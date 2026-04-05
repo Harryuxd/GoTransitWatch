@@ -1,8 +1,10 @@
 import SwiftUI
 import CoreLocation
+import Combine
 
 // MARK: - Go View
 struct GoView: View {
+    @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel = GoViewModel()
     @StateObject private var location  = LocationManager()
 
@@ -16,11 +18,27 @@ struct GoView: View {
                 // ── Liquid Glass Search ────────────────────────────────────
                 LiquidGlassSearchBar(text: $viewModel.searchText)
 
+                if !viewModel.sameStation {
+                    HStack {
+                        Toggle("", isOn: $viewModel.includeBuses)
+                            .labelsHidden()
+                            .tint(Color("GOGreen"))
+                        Label("Show Buses", systemImage: "bus.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+
                 // ── Content ────────────────────────────────────────────────
                 if viewModel.sameStation {
                     SameStationPrompt()
                 } else if viewModel.isLoading && viewModel.trips.isEmpty {
                     TrainLoadingView()
+                } else if let error = viewModel.error, viewModel.trips.isEmpty {
+                    ServiceErrorView(message: error)
                 } else if viewModel.filteredTrips.isEmpty {
                     EmptyTripsView(searchActive: !viewModel.searchText.isEmpty) {
                         viewModel.searchText = ""
@@ -49,14 +67,11 @@ struct GoView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 12) {
-                        PulseDot()
-                        Button {
-                            Task { await viewModel.loadTrips() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .foregroundColor(Color("GOGreen"))
-                        }
+                    Button {
+                        Task { await viewModel.loadTrips() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundColor(Color("GOGreen"))
                     }
                 }
             }
@@ -84,12 +99,36 @@ struct GoView: View {
         .task {
             location.requestLocationIfNeeded()
             await viewModel.loadTrips()
-            viewModel.startAutoRefresh()
+            viewModel.startPlatformBootstrap()
+            if settings.autoRefreshDepartures {
+                viewModel.startAutoRefresh()
+            }
         }
         .onChange(of: location.nearestStation) { _, nearest in
-            if let nearest { viewModel.applyNearestStation(nearest) }
+            guard settings.allowAutoSwitchFromStation, let nearest else { return }
+            viewModel.applyNearestStation(nearest, force: true)
         }
-        .onDisappear { viewModel.stopAutoRefresh() }
+        .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
+            guard isEnabled, let nearest = location.nearestStation else { return }
+            viewModel.applyNearestStation(nearest, force: true)
+        }
+        .onChange(of: settings.showBusesByDefault) { _, showBuses in
+            viewModel.includeBuses = showBuses
+        }
+        .onChange(of: viewModel.includeBuses) { _, showBuses in
+            settings.showBusesByDefault = showBuses
+        }
+        .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
+            if isEnabled {
+                viewModel.startAutoRefresh()
+            } else {
+                viewModel.stopAutoRefresh()
+            }
+        }
+        .onDisappear {
+            viewModel.stopAutoRefresh()
+            viewModel.stopPlatformBootstrap()
+        }
     }
 }
 
@@ -199,17 +238,18 @@ struct GoRouteHeader: View {
                     // Swap button
                     Button {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                            viewModel.hasManualFrom = true
-                            let tmp             = viewModel.fromStation
-                            viewModel.fromStation = viewModel.toStation
-                            viewModel.toStation   = tmp
-                            Task { await viewModel.loadTrips() }
+                            viewModel.swapStations()
                         }
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down.circle.fill")
-                            .font(.system(size: 28))
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundColor(Color("GOGreen"))
-                            .symbolEffect(.bounce, value: viewModel.fromStation.stopCode)
+                            .frame(width: 40, height: 40)
+                            .glassEffect(in: Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
+                            )
                     }
                     .padding(.trailing, 20)
                 }
@@ -228,10 +268,12 @@ struct GoRouteHeader: View {
 
 // MARK: - Trip List
 struct GoTripList: View {
+    @EnvironmentObject private var settings: AppSettings
     let trips:   [GoViewModel.GoTrip]
     let from:    GOStation
     let to:      GOStation
     let updated: Date?
+    @State private var now = Date()
 
     var body: some View {
         ScrollView {
@@ -243,7 +285,7 @@ struct GoTripList: View {
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
                             .foregroundColor(.secondary)
                         Spacer()
-                        Text("Updated \(updated.formatted(.relative(presentation: .named)))")
+                        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                     }
@@ -259,116 +301,295 @@ struct GoTripList: View {
             .padding(.bottom, 24)
         }
         .background(Color(UIColor.systemGroupedBackground))
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { value in
+            now = value
+        }
+    }
+
+    private func relativeUpdatedText(from updated: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(updated)))
+        if seconds < 60 { return "\(seconds)s ago" }
+
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+
+        let hours = minutes / 60
+        let remMinutes = minutes % 60
+        if remMinutes == 0 { return "\(hours)h ago" }
+        return "\(hours)h \(remMinutes)m ago"
     }
 }
 
 // MARK: - Trip Card
+// MARK: - Trip Card
 struct GoTripCard: View {
+    @EnvironmentObject private var settings: AppSettings
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to:   GOStation
+
+    @State private var isExpanded = false
+    @StateObject private var timelineLoader = GoTripTimelineLoader()
 
     var lineColor: Color {
         Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
     }
 
+    private var hasConfirmedPlatform: Bool {
+        if let platform = trip.platform {
+            return !platform.isEmpty
+        }
+        return false
+    }
+
+    private var hasLikelyPlatform: Bool {
+        if let platform = trip.likelyPlatform {
+            return !platform.isEmpty
+        }
+        return false
+    }
+
+    private var platformText: String {
+        if hasConfirmedPlatform, let platform = trip.platform {
+            return "Platform \(platform)"
+        }
+        if hasLikelyPlatform, let platform = trip.likelyPlatform {
+            return "Likely \(platform)"
+        }
+        return "Platform --"
+    }
+
+    private var platformBadgeColor: Color {
+        if hasConfirmedPlatform {
+            return lineColor
+        }
+        if hasLikelyPlatform {
+            return Color(hex: "#DDDDDD")
+        }
+        return lineColor.opacity(0.7)
+    }
+
+    private var platformBadgeTextColor: Color {
+        if hasLikelyPlatform && !hasConfirmedPlatform {
+            return .black
+        }
+        return .white
+    }
+
+    private var platformStatusText: String? {
+        guard hasLikelyPlatform,
+              let confidence = trip.likelyPlatformConfidence,
+              let samples = trip.likelyPlatformSampleSize else { return nil }
+        let pct = Int((confidence * 100).rounded())
+        return "Historical estimate \(pct)% (\(samples) samples)"
+    }
+
+    private var countdownText: String {
+        let seconds = trip.departDate.timeIntervalSinceNow
+        if seconds <= 0 { return "Now" }
+        let totalMinutes = Int(ceil(seconds / 60))
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+
+        if hours == 0 {
+            return totalMinutes == 1 ? "in 1min" : "in \(totalMinutes)mins"
+        }
+
+        if minutes == 0 {
+            return hours == 1 ? "in 1hr" : "in \(hours)hrs"
+        }
+
+        let hourText = hours == 1 ? "1hr" : "\(hours)hrs"
+        let minuteText = minutes == 1 ? "1min" : "\(minutes)mins"
+        return "in \(hourText) \(minuteText)"
+    }
+
+    private var centerLabelText: String {
+        switch trip.status {
+        case .delayed:
+            if let detail = trip.statusDetail, !detail.isEmpty {
+                return "Delayed \(detail)"
+            }
+            return "Delayed"
+        case .boarding:
+            return "Boarding"
+        case .departed:
+            return "Departed"
+        case .cancelled:
+            return "Cancelled"
+        case .onTime, .scheduled:
+            return countdownText
+        }
+    }
+
+    private var centerLabelColor: Color {
+        switch trip.status {
+        case .delayed, .boarding, .departed, .cancelled:
+            return trip.status.color
+        case .onTime, .scheduled:
+            return .secondary
+        }
+    }
+
+    private var shouldShowStatusBadge: Bool {
+        trip.status != .onTime && trip.status != .scheduled
+    }
+
+    private var timelineStops: [GoViewModel.TimelineStop] {
+        if !timelineLoader.stops.isEmpty {
+            return timelineLoader.stops
+        }
+        return trip.timelineStops ?? []
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            // Left accent bar
-            Rectangle()
-                .fill(lineColor)
-                .frame(width: 4)
-                .opacity(trip.status == .cancelled ? 0.3 : 1)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                // Left accent bar
+                Rectangle()
+                    .fill(lineColor)
+                    .frame(width: 4)
+                    .opacity(trip.status == .cancelled ? 0.3 : 1)
 
-            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
 
-                // ── Times row ──────────────────────────────────────────
-                HStack(alignment: .center) {
-                    // Depart
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(trip.departTime)
-                            .font(.system(size: 26, weight: .black, design: .monospaced))
-                            .foregroundColor(.primary)
-                        Text(from.name)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    // Journey line visual
-                    HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(lineColor.opacity(0.3))
-                            .frame(height: 1.5)
-                        Image(systemName: "train.side.front.car")
-                            .font(.system(size: 12))
-                            .foregroundColor(lineColor)
-                            .padding(.horizontal, 5)
-                            .background(Color(UIColor.systemBackground))
-                        Rectangle()
-                            .fill(lineColor.opacity(0.3))
-                            .frame(height: 1.5)
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    // Arrive
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(trip.arrivalTime)
-                            .font(.system(size: 26, weight: .black, design: .monospaced))
-                            .foregroundColor(.primary)
-                        Text(to.name)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                // ── Meta row ───────────────────────────────────────────
-                HStack(spacing: 10) {
-                    // Line badge
-                    if let code = trip.lineCode {
-                        Text(code)
-                            .font(.system(size: 10, weight: .black, design: .monospaced))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(lineColor)
-                            .cornerRadius(5)
-                    }
-
-                    // Duration
-                    Label(trip.duration, systemImage: "clock")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    // Platform
-                    if let plt = trip.platform {
-                        VStack(spacing: 1) {
-                            Text("PLT")
-                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    // ── Times row ──────────────────────────────────────────
+                    HStack(alignment: .center) {
+                        // Depart
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(trip.departDate.formattedTransitTime(using: settings.timeFormat))
+                                .font(.system(size: 19, weight: .black, design: .monospaced))
+                                .foregroundColor(.primary)
+                            Text(from.name.truncated(to: 14))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.secondary)
-                            Text(plt)
-                                .font(.system(size: 15, weight: .bold, design: .monospaced))
-                                .foregroundColor(lineColor)
+                                .lineLimit(1)
+                        }
+
+                        // Journey line visual
+                        VStack(spacing: 4) {
+                            Text(platformText)
+                                .font(.system(size: 10, weight: .black, design: .monospaced))
+                                .foregroundColor(platformBadgeTextColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(platformBadgeColor)
+                                .cornerRadius(5)
+
+                            HStack(spacing: 0) {
+                                Rectangle()
+                                    .fill(lineColor.opacity(0.3))
+                                    .frame(height: 1.5)
+                                Image(systemName: trip.mode == .bus ? "bus.fill" : "train.side.front.car")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(lineColor)
+                                    .padding(.horizontal, 5)
+                                Rectangle()
+                                    .fill(lineColor.opacity(0.3))
+                                    .frame(height: 1.5)
+                            }
+
+                            Text(centerLabelText)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundColor(centerLabelColor)
+                            if let platformStatusText {
+                                Text(platformStatusText)
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        // Arrive
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(trip.arrivalDate.formattedTransitTime(using: settings.timeFormat))
+                                .font(.system(size: 19, weight: .black, design: .monospaced))
+                                .foregroundColor(.primary)
+                            Text(to.name.truncated(to: 14))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                            if shouldShowStatusBadge {
+                                StatusBadge(status: trip.status, detail: trip.statusDetail)
+                            }
                         }
                     }
-
-                    // Status badge
-                    StatusBadge(status: trip.status)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 14)
             .background(
                 trip.status == .boarding
                     ? Color("GOGreen").opacity(0.04)
                     : Color(UIColor.systemBackground)
             )
+
+            // ── Expanded Timeline ───────────────────────────────────────
+            if isExpanded {
+                Divider()
+                    .padding(.horizontal, 14)
+                    .transition(.opacity)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("FULL SCHEDULE")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .padding(.leading, 20)
+                        .padding(.top, 16)
+                        .padding(.bottom, 8)
+
+                    if timelineLoader.isLoading && timelineStops.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(Color("GOGreen"))
+                            Text("Loading trip stops…")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 16)
+                    } else if let error = timelineLoader.error, timelineStops.isEmpty {
+                        Text(error)
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 16)
+                    } else {
+                        ForEach(Array(timelineStops.enumerated()), id: \.element.id) { idx, stop in
+                            StopTimelineRow(
+                                name:     stop.name,
+                                time:     stop.time.formattedTransitTime(using: settings.timeFormat),
+                                passed:   stop.time <= Date(),
+                                lineColor: lineColor,
+                                isFirst:  idx == 0,
+                                isLast:   idx == timelineStops.count - 1
+                            )
+                        }
+                        .padding(.bottom, 12)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(UIColor.systemBackground))
+                .transition(
+                    .asymmetric(
+                        insertion: .scale(scale: 0.97, anchor: .top).combined(with: .opacity),
+                        removal: .scale(scale: 0.985, anchor: .top).combined(with: .opacity)
+                    )
+                )
+            }
         }
         .cornerRadius(14)
         .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86, blendDuration: 0.18)) {
+                isExpanded.toggle()
+            }
+        }
+        .task(id: isExpanded) {
+            guard isExpanded else { return }
+            await timelineLoader.loadIfNeeded(for: trip, from: from, to: to)
+        }
     }
 }
 
@@ -423,6 +644,28 @@ struct EmptyTripsView: View {
     }
 }
 
+// MARK: - Service Error View
+struct ServiceErrorView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 52))
+                .foregroundColor(.orange)
+            Text("Live service unavailable")
+                .font(.headline)
+            Text(message)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            Spacer()
+        }
+    }
+}
+
 // MARK: - Pulse Dot
 struct PulseDot: View {
     @State private var pulse = false
@@ -444,15 +687,26 @@ struct PulseDot: View {
 // MARK: - Status Badge (shared with TripDetailView)
 struct StatusBadge: View {
     let status: DepartureStatus
+    var detail: String? = nil
 
     var body: some View {
-        Text(status.label.uppercased())
-            .font(.system(size: 8, weight: .bold, design: .monospaced))
-            .foregroundColor(status.color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(status.color.opacity(0.12))
-            .cornerRadius(5)
+        HStack(spacing: 4) {
+            Image(systemName: status.icon)
+                .font(.system(size: 8, weight: .bold))
+            Text(status.label.uppercased())
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+            if let detail, !detail.isEmpty {
+                Text("•")
+                    .font(.system(size: 7, weight: .bold))
+                Text(detail)
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+            }
+        }
+        .foregroundColor(status.color)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(status.color.opacity(0.12))
+        .cornerRadius(5)
     }
 }
 
@@ -529,6 +783,7 @@ struct LiquidGlassSearchBar: View {
 
 // MARK: - Station Picker Sheet (shared, used for both FROM and TO)
 struct StationPickerSheet: View {
+    @EnvironmentObject private var settings: AppSettings
     let title:       String
     let currentCode: String             // currently selected stop code (shows checkmark)
     @ObservedObject var location: LocationManager
@@ -551,7 +806,7 @@ struct StationPickerSheet: View {
             }
         }
 
-        if let userLoc = location.userLocation {
+        if settings.preferNearbyStations, let userLoc = location.userLocation {
             return list.sorted { $0.distance(from: userLoc) < $1.distance(from: userLoc) }
         }
         return list.sorted { $0.name < $1.name }
@@ -605,9 +860,21 @@ struct StationPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                        .foregroundColor(Color("GOGreen"))
+                    Button(action: { dismiss() }) {
+                        ZStack {
+                            Capsule()
+                                .fill(Color("GOGreen"))
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .opacity(0.25)
+                            Text("Done")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.white.opacity(0.5))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                        }
+                        .fixedSize()
+                    }
                 }
             }
         }
@@ -662,12 +929,16 @@ struct StationPickerRow: View {
                         .font(.system(size: 15, weight: isSelected ? .bold : .semibold))
                         .foregroundColor(.primary)
                     if isNearest {
-                        Label("Nearest", systemImage: "location.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(Color("GOGreen"))
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(Color("GOGreen").opacity(0.10))
-                            .clipShape(Capsule())
+                        HStack(spacing: 3) {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("Nearest")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundColor(Color("GOGreen"))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color("GOGreen").opacity(0.10))
+                        .clipShape(Capsule())
                     }
                 }
                 HStack(spacing: 4) {

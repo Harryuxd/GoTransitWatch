@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - API Configuration
 struct APIConfig {
-    // Direct Metrolinx Open Data API - key appended to each endpoint path
+    // Direct Metrolinx Open Data API - key is appended as a query parameter (?key=...)
     static let baseURL = "https://api.openmetrolinx.com/OpenDataAPI/api/V1"
     static let apiKey  = "30027226"
 }
@@ -58,7 +58,7 @@ struct Departure: Codable, Identifiable {
     }
 
     var displayTime: String {
-        estimatedDepartureTime ?? scheduledDepartureTime ?? "N/A"
+        (estimatedDepartureTime ?? scheduledDepartureTime ?? "N/A").to12Hour()
     }
 
     var departureStatus: DepartureStatus {
@@ -87,6 +87,16 @@ enum DepartureStatus {
         }
     }
 
+    var icon: String {
+        switch self {
+        case .onTime, .scheduled: return "checkmark.circle.fill"
+        case .delayed: return "clock.badge.exclamationmark.fill"
+        case .cancelled: return "xmark.circle.fill"
+        case .boarding: return "figure.walk.circle.fill"
+        case .departed: return "arrowshape.forward.circle.fill"
+        }
+    }
+
     var label: String {
         switch self {
         case .onTime:   return "On Time"
@@ -94,7 +104,24 @@ enum DepartureStatus {
         case .cancelled:return "Cancelled"
         case .boarding: return "Boarding"
         case .departed: return "Departed"
-        case .scheduled:return "Scheduled"
+        case .scheduled:return "On Time"
+        }
+    }
+
+    init(fromString s: String?) {
+        switch s?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "s", "on time", "on-time", "ontime", "scheduled":
+            self = .onTime
+        case "m", "d", "delayed", "late":
+            self = .delayed
+        case "c", "cancelled", "canceled":
+            self = .cancelled
+        case "b", "boarding":
+            self = .boarding
+        case "x", "departed":
+            self = .departed
+        default:
+            self = .scheduled
         }
     }
 }
@@ -153,14 +180,50 @@ struct NextServiceData: Codable {
 
 struct LineService: Codable, Identifiable {
     let id = UUID()
+    let stopCode: String?
     let lineCode: String?
     let lineName: String?
+    let directionName: String?
+    let scheduledDepartureTime: String?
+    let computedDepartureTime: String?
+    let scheduledPlatform: String?
+    let actualPlatform: String?
+    let tripNumber: String?
+    let status: String?
     let trips:    [TripService]?
 
     enum CodingKeys: String, CodingKey {
+        case stopCode = "StopCode"
         case lineCode = "LineCode"
         case lineName = "LineName"
+        case directionName = "DirectionName"
+        case scheduledDepartureTime = "ScheduledDepartureTime"
+        case computedDepartureTime = "ComputedDepartureTime"
+        case scheduledPlatform = "ScheduledPlatform"
+        case actualPlatform = "ActualPlatform"
+        case tripNumber = "TripNumber"
+        case status = "Status"
         case trips    = "Trips"
+    }
+
+    var extractedTrips: [TripService] {
+        if let trips, !trips.isEmpty { return trips }
+        guard tripNumber != nil || scheduledDepartureTime != nil || computedDepartureTime != nil else { return [] }
+        return [
+            TripService(
+                tripNumber: tripNumber,
+                scheduledTime: nil,
+                estimatedTime: nil,
+                scheduledDepartureTime: scheduledDepartureTime,
+                computedDepartureTime: computedDepartureTime,
+                status: status,
+                destinationCode: nil,
+                destinationName: directionName,
+                scheduledPlatform: scheduledPlatform,
+                actualPlatform: actualPlatform,
+                platform: nil
+            )
+        ]
     }
 }
 
@@ -169,22 +232,57 @@ struct TripService: Codable, Identifiable {
     let tripNumber:    String?
     let scheduledTime: String?
     let estimatedTime: String?
+    let scheduledDepartureTime: String?
+    let computedDepartureTime: String?
     let status:        String?
     let destinationCode: String?
     let destinationName: String?
+    let scheduledPlatform: String?
+    let actualPlatform: String?
     let platform:      String?
 
     enum CodingKeys: String, CodingKey {
         case tripNumber     = "TripNumber"
         case scheduledTime  = "ScheduledTime"
         case estimatedTime  = "EstimatedTime"
+        case scheduledDepartureTime = "ScheduledDepartureTime"
+        case computedDepartureTime = "ComputedDepartureTime"
         case status         = "Status"
         case destinationCode = "DestinationCode"
         case destinationName = "DestinationName"
+        case scheduledPlatform = "ScheduledPlatform"
+        case actualPlatform = "ActualPlatform"
         case platform       = "Platform"
     }
 
-    var displayTime: String { estimatedTime ?? scheduledTime ?? "N/A" }
+    var departureTimeRaw: String? {
+        estimatedTime ?? computedDepartureTime ?? scheduledTime ?? scheduledDepartureTime
+    }
+
+    var resolvedPlatform: String? {
+        let candidates = [actualPlatform, scheduledPlatform, platform]
+        return candidates
+            .compactMap { value -> String? in
+                guard let value else { return nil }
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty || trimmed == "-" { return nil }
+                return trimmed
+            }
+            .first
+    }
+
+    var displayTime: String {
+        guard let raw = departureTimeRaw else { return "N/A" }
+
+        let fullFormatter = DateFormatter()
+        fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        if let date = fullFormatter.date(from: raw) {
+            return date.formattedTransitTime(using: .twelveHour)
+        }
+
+        return raw.to12Hour()
+    }
 }
 
 // MARK: - Service Alerts
@@ -251,13 +349,13 @@ struct GOLine {
     let shortName: String
 
     static let all: [GOLine] = [
-        GOLine(code: "LW", name: "Lakeshore West",  color: "#00853F", shortName: "LW"),
-        GOLine(code: "LE", name: "Lakeshore East",  color: "#00853F", shortName: "LE"),
-        GOLine(code: "KI", name: "Kitchener",        color: "#DA291C", shortName: "KI"),
-        GOLine(code: "BR", name: "Barrie",           color: "#003DA5", shortName: "BR"),
-        GOLine(code: "RH", name: "Richmond Hill",    color: "#7B2C8B", shortName: "RH"),
-        GOLine(code: "ST", name: "Stouffville",      color: "#F5A623", shortName: "ST"),
-        GOLine(code: "MI", name: "Milton",           color: "#E91E8C", shortName: "MI"),
+        GOLine(code: "LW", name: "Lakeshore West",  color: "#98002E", shortName: "LW"),
+        GOLine(code: "LE", name: "Lakeshore East",  color: "#EE3124", shortName: "LE"),
+        GOLine(code: "KI", name: "Kitchener",        color: "#008652", shortName: "KI"),
+        GOLine(code: "BR", name: "Barrie",           color: "#003768", shortName: "BR"),
+        GOLine(code: "RH", name: "Richmond Hill",    color: "#0097A9", shortName: "RH"),
+        GOLine(code: "ST", name: "Stouffville",      color: "#7C4D25", shortName: "ST"),
+        GOLine(code: "MI", name: "Milton",           color: "#F58220", shortName: "MI"),
     ]
 
     static func find(code: String?) -> GOLine? {
@@ -305,6 +403,111 @@ struct ActiveTrain: Codable, Identifiable {
     }
 }
 
+// MARK: - Schedule Journey
+struct ScheduleJourneyResponse: Codable {
+    let schJourneys: [SchJourney]?
+
+    enum CodingKeys: String, CodingKey {
+        case schJourneys = "SchJourneys"
+    }
+}
+
+struct SchJourney: Codable {
+    let date: String?
+    let time: String?
+    let to: String?
+    let from: String?
+    let services: [JourneyService]?
+
+    enum CodingKeys: String, CodingKey {
+        case date = "Date"
+        case time = "Time"
+        case to = "To"
+        case from = "From"
+        case services = "Services"
+    }
+}
+
+struct JourneyService: Codable {
+    let colour: String?
+    let type: String?
+    let direction: String?
+    let code: String?
+    let startTime: String?
+    let endTime: String?
+    let duration: String?
+    let accessible: String?
+    let trips: JourneyTripsContainer?
+
+    enum CodingKeys: String, CodingKey {
+        case colour = "Colour"
+        case type = "Type"
+        case direction = "Direction"
+        case code = "Code"
+        case startTime = "StartTime"
+        case endTime = "EndTime"
+        case duration = "Duration"
+        case accessible = "Accessible"
+        case trips = "Trips"
+    }
+}
+
+struct JourneyTripsContainer: Codable {
+    let trip: [JourneyTrip]?
+
+    enum CodingKeys: String, CodingKey {
+        case trip = "Trip"
+    }
+}
+
+struct JourneyTrip: Codable {
+    let number: String?
+    let display: String?
+    let line: String?
+    let direction: String?
+    let lineVariant: String?
+    let type: String?
+    let stops: JourneyStopsContainer?
+
+    enum CodingKeys: String, CodingKey {
+        case number = "Number"
+        case display = "Display"
+        case line = "Line"
+        case direction = "Direction"
+        case lineVariant = "LineVariant"
+        case type = "Type"
+        case stops = "Stops"
+    }
+}
+
+struct JourneyStopsContainer: Codable {
+    let stop: [JourneyStop]?
+
+    enum CodingKeys: String, CodingKey {
+        case stop = "Stop"
+    }
+}
+
+struct JourneyStop: Codable {
+    let code: String?
+    let stopName: String?
+    let publicStopName: String?
+    let order: Int?
+    let time: String?
+    let sortingTime: String?
+    let isMajor: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+        case stopName = "StopName"
+        case publicStopName = "PublicStopName"
+        case order = "Order"
+        case time = "Time"
+        case sortingTime = "sortingTime"
+        case isMajor = "IsMajor"
+    }
+}
+
 // MARK: - Color extension
 extension Color {
     init(hex: String) {
@@ -320,5 +523,48 @@ extension Color {
         }
         self.init(.sRGB, red: Double(r)/255, green: Double(g)/255,
                   blue: Double(b)/255, opacity: Double(a)/255)
+    }
+}
+
+// MARK: - Time Formatting
+extension String {
+    func to12Hour() -> String {
+        formattedTransitTime(using: .twelveHour)
+    }
+
+    func transitDate() -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        // Try HH:mm first
+        formatter.dateFormat = "HH:mm"
+        if let date = formatter.date(from: self) {
+            return date
+        }
+        // Try HH:mm:ss
+        formatter.dateFormat = "HH:mm:ss"
+        if let date = formatter.date(from: self) {
+            return date
+        }
+        return nil
+    }
+
+    func formattedTransitTime(using format: AppSettings.TimeFormat) -> String {
+        guard let date = transitDate() else { return self }
+        return date.formattedTransitTime(using: format)
+    }
+
+    /// Returns the string truncated to `limit` characters, appending "…" if needed.
+    func truncated(to limit: Int) -> String {
+        guard self.count > limit else { return self }
+        return String(self.prefix(limit)) + "…"
+    }
+}
+
+extension Date {
+    func formattedTransitTime(using format: AppSettings.TimeFormat) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = format.dateFormat
+        return formatter.string(from: self)
     }
 }

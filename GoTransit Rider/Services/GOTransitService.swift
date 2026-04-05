@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import os
 
 enum APIError: Error, LocalizedError {
     case invalidURL
@@ -21,6 +22,8 @@ enum APIError: Error, LocalizedError {
 
 class GOTransitService: ObservableObject {
     static let shared = GOTransitService()
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "GoTransit Rider", category: "GOTransitService")
+    private static let requestCoordinator = RequestCoordinator(cacheTTL: 10)
 
     private let baseURL: String
     private let apiKey:  String
@@ -30,35 +33,130 @@ class GOTransitService: ObservableObject {
         self.apiKey  = apiKey
     }
 
-    // MARK: - Generic Fetch
-    // Metrolinx API format: GET /OpenDataAPI/api/V1/<path>/<apiKey>
-    private func fetch<T: Decodable>(_ path: String) async throws -> T {
-        let urlString = "\(baseURL)\(path)/\(apiKey)"
-        guard let url = URL(string: urlString) else {
+    private actor RequestCoordinator {
+        struct CachedResponse {
+            let data: Data
+            let statusCode: Int
+            let timestamp: Date
+        }
+
+        private var inFlightRequests: [String: Task<(Data, Int), Error>] = [:]
+        private var cachedResponses: [String: CachedResponse] = [:]
+
+        let cacheTTL: TimeInterval
+
+        init(cacheTTL: TimeInterval) {
+            self.cacheTTL = cacheTTL
+        }
+
+        func execute(request: URLRequest, context: String) async throws -> (Data, Int, Bool) {
+            let cacheKey = request.url?.absoluteString ?? context
+
+            if let cached = cachedResponses[cacheKey], Date().timeIntervalSince(cached.timestamp) < cacheTTL {
+                GOTransitService.logger.debug("Cache hit for \(context, privacy: .public)")
+                return (cached.data, cached.statusCode, true)
+            }
+
+            if let inFlight = inFlightRequests[cacheKey] {
+                GOTransitService.logger.debug("Coalescing in-flight request for \(context, privacy: .public)")
+                let result = try await inFlight.value
+                return (result.0, result.1, true)
+            }
+
+            let task = Task { () throws -> (Data, Int) in
+                let (data, response) = try await URLSession.shared.data(for: request)
+
+                guard let http = response as? HTTPURLResponse else {
+                    throw APIError.noData
+                }
+
+                return (data, http.statusCode)
+            }
+
+            inFlightRequests[cacheKey] = task
+            defer { inFlightRequests[cacheKey] = nil }
+
+            let result = try await task.value
+            if (200...299).contains(result.1) {
+                cachedResponses[cacheKey] = CachedResponse(data: result.0, statusCode: result.1, timestamp: Date())
+            }
+
+            return (result.0, result.1, false)
+        }
+    }
+
+    private func makeURL(path: String, queryItems: [URLQueryItem] = []) throws -> URL {
+        guard var components = URLComponents(string: baseURL + path) else {
             throw APIError.invalidURL
         }
 
+        var items = queryItems
+        items.append(URLQueryItem(name: "key", value: apiKey))
+        components.queryItems = items
+
+        guard let url = components.url else {
+            throw APIError.invalidURL
+        }
+
+        return url
+    }
+
+    private func request(for path: String, queryItems: [URLQueryItem] = []) throws -> URLRequest {
+        let url = try makeURL(path: path, queryItems: queryItems)
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func performRequest(_ request: URLRequest, context: String) async throws -> (Data, Int) {
+        let sanitizedURL = request.url?.absoluteString.replacingOccurrences(of: "key=\(apiKey)", with: "key=<redacted>") ?? "<invalid-url>"
+        Self.logger.debug("Starting \(context, privacy: .public): \(sanitizedURL, privacy: .public)")
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, statusCode, usedCache) = try await Self.requestCoordinator.execute(request: request, context: context)
 
-            guard let http = response as? HTTPURLResponse else {
-                throw APIError.noData
-            }
-            guard (200...299).contains(http.statusCode) else {
-                throw APIError.serverError(http.statusCode)
+            if usedCache {
+                Self.logger.debug("\(context, privacy: .public) served from cache with status \(statusCode), bytes \(data.count)")
+            } else {
+                Self.logger.debug("\(context, privacy: .public) completed with status \(statusCode), bytes \(data.count)")
             }
 
+            guard (200...299).contains(statusCode) else {
+                Self.logger.error("\(context, privacy: .public) failed with status \(statusCode)")
+                throw APIError.serverError(statusCode)
+            }
+
+            return (data, statusCode)
+        } catch let error as APIError {
+            Self.logger.error("\(context, privacy: .public) API error: \(String(describing: error), privacy: .public)")
+            throw error
+        } catch let error as URLError {
+            Self.logger.error("\(context, privacy: .public) network error: \(error.localizedDescription, privacy: .public)")
+            throw APIError.networkError(error)
+        } catch {
+            Self.logger.error("\(context, privacy: .public) unexpected error: \(error.localizedDescription, privacy: .public)")
+            throw APIError.networkError(error)
+        }
+    }
+
+    // MARK: - Generic Fetch
+    // Metrolinx API format: GET /OpenDataAPI/api/V1/<path>?key=<apiKey>
+    private func fetch<T: Decodable>(_ path: String) async throws -> T {
+        let request = try request(for: path)
+
+        do {
+            let (data, _) = try await performRequest(request, context: path)
             let decoder = JSONDecoder()
             return try decoder.decode(T.self, from: data)
         } catch let error as APIError {
+            Self.logger.error("Decoding/fetch failure for \(path, privacy: .public): \(String(describing: error), privacy: .public)")
             throw error
         } catch let error as DecodingError {
+            Self.logger.error("Decoding failure for \(path, privacy: .public): \(String(describing: error), privacy: .public)")
             throw APIError.decodingError(error)
         } catch {
+            Self.logger.error("Unexpected fetch failure for \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             throw APIError.networkError(error)
         }
     }
@@ -85,8 +183,8 @@ class GOTransitService: ObservableObject {
     /// GET /Stop/Destinations/{StopCode}/{FromTime}/{ToTime}
     /// Displays destinations of a stop (time format: HHmm e.g. "0800")
     func getStopDestinations(stopCode: String, from: String, to: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Stop/Destinations/\(stopCode)/\(from)/\(to)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Stop/Destinations/\(stopCode)/\(from)/\(to)")
+        let (data, _) = try await performRequest(request, context: "/Stop/Destinations/\(stopCode)/\(from)/\(to)")
         return data
     }
 
@@ -104,8 +202,8 @@ class GOTransitService: ObservableObject {
     /// GET /ServiceUpdate/Exceptions/All  (also /Train or /Bus)
     /// Returns schedule exceptions — cancelled trips/stops
     func getExceptions(mode: String = "All") async throws -> Data {
-        let url = URL(string: "\(baseURL)/ServiceUpdate/Exceptions/\(mode)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/ServiceUpdate/Exceptions/\(mode)")
+        let (data, _) = try await performRequest(request, context: "/ServiceUpdate/Exceptions/\(mode)")
         return data
     }
 
@@ -113,24 +211,24 @@ class GOTransitService: ObservableObject {
     /// GET /Schedule/Line/{Date}/{LineCode}/{LineDirection}
     /// e.g. date = "20260402", lineCode = "LW", direction = "Inbound"
     func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Schedule/Line/\(date)/\(lineCode)/\(direction)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Schedule/Line/\(date)/\(lineCode)/\(direction)")
+        let (data, _) = try await performRequest(request, context: "/Schedule/Line/\(date)/\(lineCode)/\(direction)")
         return data
     }
 
     /// GET /Schedule/Line/All/{Date}
     /// Displays the lines in effect for the date provided
     func getAllLinesForDate(date: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Schedule/Line/All/\(date)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Schedule/Line/All/\(date)")
+        let (data, _) = try await performRequest(request, context: "/Schedule/Line/All/\(date)")
         return data
     }
 
     /// GET /Schedule/Trip/{Date}/{TripNumber}
     /// Displays trip stops in effect for the given trip number and date
     func getTripSchedule(date: String, tripNumber: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Schedule/Trip/\(date)/\(tripNumber)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Schedule/Trip/\(date)/\(tripNumber)")
+        let (data, _) = try await performRequest(request, context: "/Schedule/Trip/\(date)/\(tripNumber)")
         return data
     }
 
@@ -138,23 +236,23 @@ class GOTransitService: ObservableObject {
     /// Displays a journey's lines, trips, stops and transfers. MaxJourney 1–5.
     func getJourney(date: String, fromStop: String, toStop: String,
                     startTime: String, maxJourney: Int = 3) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(maxJourney)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(maxJourney)")
+        let (data, _) = try await performRequest(request, context: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(maxJourney)")
         return data
     }
 
     // MARK: - Fares
     /// GET /Fares/{FromStopCode}/{ToStopCode}
     func getFares(from: String, to: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Fares/\(from)/\(to)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Fares/\(from)/\(to)")
+        let (data, _) = try await performRequest(request, context: "/Fares/\(from)/\(to)")
         return data
     }
 
     /// GET /Fares/{FromStopCode}/{ToStopCode}/{OperationalDay}
     func getFares(from: String, to: String, operationalDay: String) async throws -> Data {
-        let url = URL(string: "\(baseURL)/Fares/\(from)/\(to)/\(operationalDay)/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/Fares/\(from)/\(to)/\(operationalDay)")
+        let (data, _) = try await performRequest(request, context: "/Fares/\(from)/\(to)/\(operationalDay)")
         return data
     }
 
@@ -166,8 +264,8 @@ class GOTransitService: ObservableObject {
 
     /// GET /ServiceataGlance/Buses/All
     func getActiveBuses() async throws -> Data {
-        let url = URL(string: "\(baseURL)/ServiceataGlance/Buses/All/\(apiKey)")!
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let request = try request(for: "/ServiceataGlance/Buses/All")
+        let (data, _) = try await performRequest(request, context: "/ServiceataGlance/Buses/All")
         return data
     }
 }

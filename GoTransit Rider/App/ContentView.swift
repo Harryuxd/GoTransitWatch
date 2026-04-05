@@ -29,6 +29,12 @@ struct RootTabView: View {
                     Label("Alerts", systemImage: "exclamationmark.triangle")
                 }
                 .tag(3)
+
+            SettingsView()
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .tag(4)
         }
         .tint(Color("GOGreen"))
         .onAppear {

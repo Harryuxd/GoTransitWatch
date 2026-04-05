@@ -11,7 +11,7 @@ struct GOStation: Identifiable, Hashable {
     let longitude: Double
     let lines    : [String]     // GO line codes that stop here
 
-    var displayName: String { name + " GO" }
+    var displayName: String { name }
 
     // Distance from a given CLLocation (metres)
     func distance(from location: CLLocation) -> CLLocationDistance {
@@ -34,6 +34,15 @@ struct GOStation: Identifiable, Hashable {
 
 // MARK: - Full Station List
 extension GOStation {
+    private static func canonicalStopCode(for rawCode: String?) -> String? {
+        guard let rawCode else { return nil }
+        switch rawCode.uppercased() {
+        case "BR": return "BP"   // schedule alias for Brampton Innovation District GO
+        case "BE": return "BR2"  // schedule alias for Bramalea GO
+        case "WE": return "WN"   // schedule alias for Weston GO
+        default: return rawCode
+        }
+    }
 
     /// All GO Transit rail stations ordered geographically per line
     static let all: [GOStation] = [
@@ -86,25 +95,29 @@ extension GOStation {
                   latitude: 43.8924, longitude: -78.8547, lines: ["LE"]),
 
         // ── Kitchener ────────────────────────────────────────────────────
-        GOStation(stopCode: "BL", name: "Bloor",
+        GOStation(stopCode: "BL", name: "Bloor GO",
                   latitude: 43.6596, longitude: -79.4523, lines: ["KI"]),
-        GOStation(stopCode: "WN", name: "Weston",
+        GOStation(stopCode: "MD", name: "Mount Dennis GO",
+                  latitude: 43.6908, longitude: -79.4876, lines: ["KI"]),
+        GOStation(stopCode: "WN", name: "Weston GO",
                   latitude: 43.7023, longitude: -79.5168, lines: ["KI"]),
-        GOStation(stopCode: "ET", name: "Etobicoke North",
+        GOStation(stopCode: "ET", name: "Etobicoke North GO",
                   latitude: 43.7249, longitude: -79.5619, lines: ["KI"]),
-        GOStation(stopCode: "MA", name: "Malton",
+        GOStation(stopCode: "MA", name: "Malton GO",
                   latitude: 43.7234, longitude: -79.6475, lines: ["KI"]),
-        GOStation(stopCode: "BP", name: "Brampton",
+        GOStation(stopCode: "BR2", name: "Bramalea GO",
+                  latitude: 43.7050, longitude: -79.7143, lines: ["KI"]),
+        GOStation(stopCode: "BP", name: "Brampton Innovation District GO",
                   latitude: 43.6834, longitude: -79.7651, lines: ["KI"]),
-        GOStation(stopCode: "MP", name: "Mount Pleasant",
+        GOStation(stopCode: "MP", name: "Mount Pleasant GO",
                   latitude: 43.6607, longitude: -79.8403, lines: ["KI"]),
-        GOStation(stopCode: "GT", name: "Georgetown",
+        GOStation(stopCode: "GT", name: "Georgetown GO",
                   latitude: 43.6524, longitude: -79.9235, lines: ["KI"]),
-        GOStation(stopCode: "AC", name: "Acton",
+        GOStation(stopCode: "AC", name: "Acton GO",
                   latitude: 43.6308, longitude: -80.0457, lines: ["KI"]),
-        GOStation(stopCode: "GL", name: "Guelph",
+        GOStation(stopCode: "GL", name: "Guelph Central GO",
                   latitude: 43.5449, longitude: -80.2456, lines: ["KI"]),
-        GOStation(stopCode: "KI", name: "Kitchener",
+        GOStation(stopCode: "KI", name: "Kitchener GO",
                   latitude: 43.4516, longitude: -80.4990, lines: ["KI"]),
 
         // ── Barrie ───────────────────────────────────────────────────────
@@ -178,6 +191,15 @@ extension GOStation {
     /// Stations that serve a particular GO line
     static func stations(forLine code: String) -> [GOStation] {
         all.filter { $0.lines.contains(code) }
+    }
+
+    static func station(forStopCode code: String?) -> GOStation? {
+        guard let canonical = canonicalStopCode(for: code) else { return nil }
+        return all.first { $0.stopCode == canonical }
+    }
+
+    static func displayName(forStopCode code: String?) -> String {
+        station(forStopCode: code)?.displayName ?? code ?? "Unknown Stop"
     }
 
     /// Find nearest station to a given CLLocation

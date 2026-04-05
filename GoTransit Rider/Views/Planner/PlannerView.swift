@@ -2,6 +2,7 @@ import SwiftUI
 
 // MARK: - Plan Trip View (main user flow: from → to → results)
 struct PlannerView: View {
+    @EnvironmentObject private var settings: AppSettings
     @StateObject private var stopsVM   = StopsViewModel()
     @StateObject private var journeyVM = JourneyViewModel()
 
@@ -10,8 +11,22 @@ struct PlannerView: View {
     @State private var travelDate = Date()
     @State private var showFromPicker = false
     @State private var showToPicker   = false
+    @State private var timePreference: JourneyViewModel.TimePreference = .departAt
+    @State private var modeFilter: JourneyViewModel.ModeFilter = .all
+    @State private var accessibleOnly = false
 
-    var canSearch: Bool { fromStop != nil && toStop != nil }
+    var canSearch: Bool {
+        guard let fromStop, let toStop else { return false }
+        return fromStop.stopCode != toStop.stopCode
+    }
+
+    private var searchOptions: JourneyViewModel.SearchOptions {
+        JourneyViewModel.SearchOptions(
+            timePreference: timePreference,
+            modeFilter: modeFilter,
+            accessibleOnly: accessibleOnly
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -66,9 +81,28 @@ struct PlannerView: View {
                     .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 2)
                     .padding(.horizontal, 16)
 
+                    // ─── Trip Intent (GO-style flow) ───
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Trip time", systemImage: "clock.arrow.circlepath")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .padding(.leading, 4)
+
+                        Picker("Trip time preference", selection: $timePreference) {
+                            ForEach(JourneyViewModel.TimePreference.allCases) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(6)
+                        .background(Color(UIColor.systemBackground))
+                        .cornerRadius(12)
+                    }
+                    .padding(.horizontal, 16)
+
                     // ─── Date & Time Picker ───
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("When are you travelling?", systemImage: "calendar.clock")
+                        Label("When are you travelling?", systemImage: "clock")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.secondary)
                             .padding(.leading, 4)
@@ -86,10 +120,52 @@ struct PlannerView: View {
                     }
                     .padding(.horizontal, 16)
 
+                    // ─── Filters (GO-style chips) ───
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Filter trips", systemImage: "line.3.horizontal.decrease.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .padding(.leading, 4)
+
+                        HStack(spacing: 8) {
+                            ForEach(JourneyViewModel.ModeFilter.allCases) { mode in
+                                Button {
+                                    modeFilter = mode
+                                } label: {
+                                    Text(mode.title)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(modeFilter == mode ? .white : .primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(modeFilter == mode ? Color("GOGreen") : Color(UIColor.systemBackground))
+                                        .clipShape(Capsule())
+                                }
+                            }
+                        }
+
+                        Toggle(isOn: $accessibleOnly) {
+                            Label("Accessible trips only", systemImage: "figure.roll")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .toggleStyle(.switch)
+                        .tint(Color("GOGreen"))
+                        .padding(12)
+                        .background(Color(UIColor.systemBackground))
+                        .cornerRadius(12)
+                    }
+                    .padding(.horizontal, 16)
+
                     // ─── Search Button ───
                     Button {
                         guard let from = fromStop, let to = toStop else { return }
-                        Task { await journeyVM.searchJourney(from: from, to: to, date: travelDate) }
+                        Task {
+                            await journeyVM.searchJourney(
+                                from: from,
+                                to: to,
+                                date: travelDate,
+                                options: searchOptions
+                            )
+                        }
                     } label: {
                         HStack(spacing: 10) {
                             if journeyVM.isLoading {
@@ -119,7 +195,10 @@ struct PlannerView: View {
                                 from: from,
                                 to: to,
                                 date: travelDate,
-                                results: journeyVM.journeyResults
+                                timePreference: timePreference,
+                                results: journeyVM.journeyResults,
+                                isLoading: journeyVM.isLoading,
+                                error: journeyVM.error
                             )
                         }
                     }
@@ -143,7 +222,35 @@ struct PlannerView: View {
                 }
             }
         }
+        .onChange(of: timePreference) { _, _ in
+            rerunSearchIfNeeded()
+        }
+        .onChange(of: modeFilter) { _, _ in
+            rerunSearchIfNeeded()
+        }
+        .onChange(of: accessibleOnly) { _, _ in
+            rerunSearchIfNeeded()
+        }
+        .onChange(of: travelDate) { _, _ in
+            rerunSearchIfNeeded()
+        }
         .task { await stopsVM.loadStops() }
+    }
+
+    private func rerunSearchIfNeeded() {
+        guard journeyVM.hasSearched,
+              let from = fromStop,
+              let to = toStop,
+              canSearch,
+              !journeyVM.isLoading else { return }
+        Task {
+            await journeyVM.searchJourney(
+                from: from,
+                to: to,
+                date: travelDate,
+                options: searchOptions
+            )
+        }
     }
 }
 
@@ -191,7 +298,10 @@ struct JourneyResultsSection: View {
     let from:    Stop
     let to:      Stop
     let date:    Date
+    let timePreference: JourneyViewModel.TimePreference
     let results: [JourneyViewModel.JourneyOption]
+    let isLoading: Bool
+    let error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -205,15 +315,50 @@ struct JourneyResultsSection: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
+                    if !isLoading {
+                        Text("\(results.count) option" + (results.count == 1 ? "" : "s"))
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 Spacer()
-                Text(date.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(timePreference.title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             .padding(.horizontal, 20)
 
-            if results.isEmpty {
+            if isLoading {
+                VStack(spacing: 10) {
+                    ProgressView()
+                        .tint(Color("GOGreen"))
+                    Text("Loading trip options...")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 30)
+            } else if let error {
+                VStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(.orange)
+                    Text("Couldn’t load trips")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
+                    Text(error)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 30)
+            } else if results.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "calendar.badge.exclamationmark")
                         .font(.system(size: 36))
@@ -239,10 +384,21 @@ struct JourneyResultsSection: View {
 
 // MARK: - Journey Option Card
 struct JourneyOptionCard: View {
+    @EnvironmentObject private var settings: AppSettings
     let option: JourneyViewModel.JourneyOption
 
     var lineColor: Color {
         Color(hex: GOLine.find(code: option.lineCode)?.color ?? "#00853F")
+    }
+
+    private var modeIcon: String {
+        if option.includesTrain && !option.includesBus {
+            return "train.side.front.car"
+        }
+        if option.includesBus && !option.includesTrain {
+            return "bus.fill"
+        }
+        return "arrow.triangle.branch"
     }
 
     var body: some View {
@@ -250,8 +406,8 @@ struct JourneyOptionCard: View {
             HStack(alignment: .center, spacing: 0) {
                 // Depart
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(option.departTime)
-                        .font(.system(size: 26, weight: .black, design: .monospaced))
+                    Text(option.departDate.formattedTransitTime(using: settings.timeFormat))
+                        .font(.system(size: 22, weight: .black, design: .monospaced))
                         .foregroundColor(.primary)
                     Text("Depart")
                         .font(.caption2)
@@ -265,12 +421,13 @@ struct JourneyOptionCard: View {
                     Text(option.duration)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(lineColor)
-                    HStack(spacing: 2) {
-                        Rectangle().fill(lineColor).frame(height: 2)
-                        Image(systemName: "train.side.front.car")
+                    HStack(spacing: 0) {
+                        Rectangle().fill(lineColor.opacity(0.3)).frame(height: 1.5)
+                        Image(systemName: modeIcon)
                             .font(.system(size: 12))
                             .foregroundColor(lineColor)
-                        Rectangle().fill(lineColor).frame(height: 2)
+                            .padding(.horizontal, 5)
+                        Rectangle().fill(lineColor.opacity(0.3)).frame(height: 1.5)
                     }
                     Text(option.transfers)
                         .font(.caption2)
@@ -282,8 +439,8 @@ struct JourneyOptionCard: View {
 
                 // Arrive
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(option.arriveTime)
-                        .font(.system(size: 26, weight: .black, design: .monospaced))
+                    Text(option.arriveDate.formattedTransitTime(using: settings.timeFormat))
+                        .font(.system(size: 22, weight: .black, design: .monospaced))
                         .foregroundColor(.primary)
                     Text("Arrive")
                         .font(.caption2)
@@ -291,7 +448,7 @@ struct JourneyOptionCard: View {
                 }
             }
 
-            // Platform info
+            // Meta row
             HStack(spacing: 8) {
                 Text(option.lineCode)
                     .font(.system(size: 10, weight: .black, design: .monospaced))
@@ -301,18 +458,34 @@ struct JourneyOptionCard: View {
                     .background(lineColor)
                     .cornerRadius(5)
 
+                if option.isAccessible {
+                    Label("Accessible", systemImage: "figure.roll")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color("GOGreen"))
+                }
+
                 if let plt = option.platform {
-                    Label("Platform \(plt)", systemImage: "signpost.right.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(lineColor)
+                    HStack(spacing: 4) {
+                        Image(systemName: "signpost.right.fill")
+                            .font(.system(size: 10))
+                        VStack(spacing: 0) {
+                            Text("PLATFORM")
+                                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                .foregroundColor(.secondary)
+                            Text(plt)
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundColor(lineColor)
+                        }
+                    }
+                    .foregroundColor(lineColor)
                 }
 
                 Spacer()
 
-                // Book / see details hint
-                Text("Tap for details")
+                Text(option.legSummary)
                     .font(.caption2)
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
         }
         .padding(18)
@@ -351,13 +524,21 @@ struct StopPickerSheet: View {
                     onSelect?()
                     dismiss()
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "mappin.circle.fill")
-                            .foregroundColor(Color("GOGreen"))
+                    HStack(spacing: 14) {
+                        ZStack {
+                            Circle()
+                                .fill(selected?.stopCode == stop.stopCode
+                                      ? Color("GOGreen")
+                                      : Color("GOGreen").opacity(0.10))
+                                .frame(width: 40, height: 40)
+                            Image(systemName: selected?.stopCode == stop.stopCode ? "checkmark" : "tram.fill")
+                                .font(.system(size: selected?.stopCode == stop.stopCode ? 14 : 16))
+                                .foregroundColor(selected?.stopCode == stop.stopCode ? .white : Color("GOGreen"))
+                        }
 
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(stop.displayName)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 15, weight: selected?.stopCode == stop.stopCode ? .bold : .semibold))
                                 .foregroundColor(.primary)
                             if let code = stop.stopCode {
                                 Text("Stop \(code)")
@@ -376,17 +557,34 @@ struct StopPickerSheet: View {
                     .padding(.vertical, 4)
                 }
                 .listRowBackground(Color(UIColor.systemBackground))
+                .listRowSeparatorTint(Color(UIColor.systemGray5))
             }
             .listStyle(.plain)
             .searchable(text: $searchText, prompt: "Search stations & stops...")
-            .navigationTitle(title)
+            .navigationTitle(title + " Station")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundColor(Color("GOGreen"))
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { dismiss() }) {
+                        ZStack {
+                            Capsule()
+                                .fill(Color("GOGreen"))
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .opacity(0.25)
+                            Text("Done")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.white.opacity(0.5))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                        }
+                        .fixedSize()
+                    }
                 }
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(24)
     }
 }

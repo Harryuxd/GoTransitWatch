@@ -2,33 +2,38 @@ import SwiftUI
 
 // MARK: - Trip Detail View
 struct TripDetailView: View {
+    @EnvironmentObject private var settings: AppSettings
+    @StateObject private var viewModel: TripDetailViewModel
     let departure: Departure
+
+    init(departure: Departure) {
+        self.departure = departure
+        _viewModel = StateObject(wrappedValue: TripDetailViewModel(departure: departure))
+    }
 
     var lineColor: Color {
         Color(hex: GOLine.find(code: departure.lineCode)?.color ?? "#00853F")
     }
 
-    // Mock stop timeline for the trip
     var stopTimeline: [(name: String, time: String, passed: Bool)] {
-        [
-            ("Union Station",   departure.scheduledDepartureTime ?? "08:00", true),
-            ("Exhibition GO",   minutesAfter(departure.scheduledDepartureTime, 8),  true),
-            ("Mimico GO",       minutesAfter(departure.scheduledDepartureTime, 14), false),
-            ("Long Branch GO",  minutesAfter(departure.scheduledDepartureTime, 22), false),
-            ("Port Credit GO",  minutesAfter(departure.scheduledDepartureTime, 31), false),
-            ("Clarkson GO",     minutesAfter(departure.scheduledDepartureTime, 39), false),
-            ("Oakville GO",     minutesAfter(departure.scheduledDepartureTime, 47), false),
-            ("Bronte GO",       minutesAfter(departure.scheduledDepartureTime, 55), false),
-            ("Appleby GO",      minutesAfter(departure.scheduledDepartureTime, 62), false),
-            (departure.destinationName ?? "Terminal", minutesAfter(departure.scheduledDepartureTime, 72), false),
-        ]
+        viewModel.stops.map {
+            (
+                name: $0.name,
+                time: $0.time.formattedTransitTime(using: settings.timeFormat),
+                passed: $0.time <= Date()
+            )
+        }
+    }
+
+    var originName: String {
+        stopTimeline.first?.name ?? "Origin"
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 // Hero card
-                TripHeroCard(departure: departure, lineColor: lineColor)
+                TripHeroCard(departure: departure, lineColor: lineColor, originName: originName)
 
                 // Stats row
                 TripStatsRow(departure: departure, lineColor: lineColor)
@@ -44,15 +49,33 @@ struct TripDetailView: View {
                         .padding(.top, 24)
                         .padding(.bottom, 12)
 
-                    ForEach(Array(stopTimeline.enumerated()), id: \.offset) { idx, stop in
-                        StopTimelineRow(
-                            name:     stop.name,
-                            time:     stop.time,
-                            passed:   stop.passed,
-                            lineColor: lineColor,
-                            isFirst:  idx == 0,
-                            isLast:   idx == stopTimeline.count - 1
-                        )
+                    if viewModel.isLoading && stopTimeline.isEmpty {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(Color("GOGreen"))
+                            Text("Loading trip stops…")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 12)
+                    } else if let error = viewModel.error, stopTimeline.isEmpty {
+                        Text(error)
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 12)
+                    } else {
+                        ForEach(Array(stopTimeline.enumerated()), id: \.offset) { idx, stop in
+                            StopTimelineRow(
+                                name:     stop.name,
+                                time:     stop.time,
+                                passed:   stop.passed,
+                                lineColor: lineColor,
+                                isFirst:  idx == 0,
+                                isLast:   idx == stopTimeline.count - 1
+                            )
+                        }
                     }
                 }
                 .padding(.bottom, 32)
@@ -61,21 +84,16 @@ struct TripDetailView: View {
         .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("Trip #\(departure.tripNumber ?? "")")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func minutesAfter(_ base: String?, _ mins: Int) -> String {
-        guard let base = base else { return "–" }
-        let parts = base.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { return "–" }
-        let total = parts[0] * 60 + parts[1] + mins
-        return String(format: "%02d:%02d", total / 60, total % 60)
+        .task { await viewModel.loadTripStops() }
     }
 }
 
 // MARK: - Trip Hero Card
 struct TripHeroCard: View {
+    @EnvironmentObject private var settings: AppSettings
     let departure: Departure
     let lineColor:  Color
+    var originName: String = "Origin"
 
     var statusColor: Color { departure.departureStatus.color }
 
@@ -107,10 +125,10 @@ struct TripHeroCard: View {
             // Route row
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("UNION STATION")
+                    Text(originName.uppercased())
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(.secondary)
-                    Text(departure.scheduledDepartureTime ?? "–")
+                    Text((departure.scheduledDepartureTime ?? "–").formattedTransitTime(using: settings.timeFormat))
                         .font(.system(size: 28, weight: .black, design: .monospaced))
                         .foregroundColor(.primary)
                 }
@@ -205,7 +223,8 @@ struct StopTimelineRow: View {
     let isFirst:   Bool
     let isLast:    Bool
 
-    var dotColor: Color { passed ? lineColor : Color(UIColor.systemGray4) }
+    private var isEndpoint: Bool { isFirst || isLast }
+    private var indicatorColor: Color { Color("GOGreen") }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -216,10 +235,10 @@ struct StopTimelineRow: View {
                     .frame(width: 2, height: 20)
 
                 Circle()
-                    .fill(dotColor)
-                    .frame(width: isFirst || isLast ? 14 : 10, height: isFirst || isLast ? 14 : 10)
+                    .fill(isEndpoint ? indicatorColor : Color.clear)
+                    .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
                     .overlay(
-                        Circle().stroke(lineColor, lineWidth: isFirst || isLast ? 2 : 0)
+                        Circle().stroke(indicatorColor, lineWidth: 2)
                     )
 
                 Rectangle()
