@@ -19,6 +19,11 @@ class GoViewModel: ObservableObject {
         let sampleSize: Int
     }
 
+    private enum FareCacheEntry {
+        case fare(FareQuote)
+        case unavailable
+    }
+
     struct TimelineStop: Identifiable, Hashable {
         let code: String
         let name: String
@@ -38,18 +43,21 @@ class GoViewModel: ObservableObject {
     @Published var lastUpdated: Date?
     @Published var searchText: String = ""
     @Published var includeBuses = true
+    @Published var routeFare: FareQuote?
+    @Published var nextAvailableTrip: GoTrip?
 
     @Published var showFromPicker = false
     @Published var showToPicker = false
 
     private let service: GOTransitService
     private let settings: AppSettings
-    private let platformPatternsKey = "platform.patterns.v1"
+    private let platformPatternsKey = SharedDefaults.platformPatternsKey
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsRequestID = UUID()
     private var cancellables = Set<AnyCancellable>()
     private var platformPatterns: [String: PlatformPattern] = [:]
+    private var fareCache: [String: FareCacheEntry] = [:]
 
     enum ServiceMode { case train, bus }
 
@@ -68,14 +76,73 @@ class GoViewModel: ObservableObject {
         let statusDetail: String?
         let mode: ServiceMode
         let timelineStops: [TimelineStop]?
+        let isLastTrainToday: Bool
+
+        init(
+            tripNumber: String?,
+            lineCode: String?,
+            lineName: String?,
+            departDate: Date,
+            arrivalDate: Date,
+            duration: String,
+            platform: String?,
+            likelyPlatform: String?,
+            likelyPlatformConfidence: Double?,
+            likelyPlatformSampleSize: Int?,
+            status: DepartureStatus,
+            statusDetail: String?,
+            mode: ServiceMode,
+            timelineStops: [TimelineStop]?,
+            isLastTrainToday: Bool = false
+        ) {
+            self.tripNumber = tripNumber
+            self.lineCode = lineCode
+            self.lineName = lineName
+            self.departDate = departDate
+            self.arrivalDate = arrivalDate
+            self.duration = duration
+            self.platform = platform
+            self.likelyPlatform = likelyPlatform
+            self.likelyPlatformConfidence = likelyPlatformConfidence
+            self.likelyPlatformSampleSize = likelyPlatformSampleSize
+            self.status = status
+            self.statusDetail = statusDetail
+            self.mode = mode
+            self.timelineStops = timelineStops
+            self.isLastTrainToday = isLastTrainToday
+        }
 
         var id: String {
             let minuteBucket = Int(departDate.timeIntervalSince1970 / 60)
             return "\(tripNumber ?? "-")|\(lineCode ?? "-")|\(minuteBucket)"
         }
+
+        func withLastTrainToday(_ flag: Bool) -> GoTrip {
+            GoTrip(
+                tripNumber: tripNumber,
+                lineCode: lineCode,
+                lineName: lineName,
+                departDate: departDate,
+                arrivalDate: arrivalDate,
+                duration: duration,
+                platform: platform,
+                likelyPlatform: likelyPlatform,
+                likelyPlatformConfidence: likelyPlatformConfidence,
+                likelyPlatformSampleSize: likelyPlatformSampleSize,
+                status: status,
+                statusDetail: statusDetail,
+                mode: mode,
+                timelineStops: timelineStops,
+                isLastTrainToday: flag
+            )
+        }
     }
 
     var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
+
+    private var fareRouteKey: String {
+        "\(fromStation.stopCode)|\(toStation.stopCode)"
+    }
 
     var filteredTrips: [GoTrip] {
         let modeFiltered = includeBuses ? trips : trips.filter { $0.mode == .train }
@@ -139,6 +206,7 @@ class GoViewModel: ObservableObject {
         if fromStation.stopCode == toStation.stopCode {
             toStation = (fromStation.stopCode == "UN") ? GOStation.all[1] : .union
         }
+        routeFare = cachedFare(for: fareRouteKey)
         persistRouteSelection()
         Task { await loadTrips() }
     }
@@ -151,6 +219,7 @@ class GoViewModel: ObservableObject {
         if toStation.stopCode == fromStation.stopCode {
             fromStation = (toStation.stopCode == "UN") ? GOStation.all[1] : .union
         }
+        routeFare = cachedFare(for: fareRouteKey)
         persistRouteSelection()
         Task { await loadTrips() }
     }
@@ -162,7 +231,23 @@ class GoViewModel: ObservableObject {
         toStation = tmp
         persistRouteSelection()
         trips = []
+        routeFare = cachedFare(for: fareRouteKey)
         isLoading = true
+        Task { await loadTrips() }
+    }
+
+    func applyExternalRoute(fromCode: String, toCode: String) {
+        guard let fromStation = GOStation.station(forStopCode: fromCode),
+              let toStation = GOStation.station(forStopCode: toCode),
+              fromStation.stopCode != toStation.stopCode else { return }
+
+        hasManualFrom = true
+        self.fromStation = fromStation
+        self.toStation = toStation
+        trips = []
+        routeFare = cachedFare(for: fareRouteKey)
+        isLoading = true
+        persistRouteSelection()
         Task { await loadTrips() }
     }
 
@@ -189,15 +274,20 @@ class GoViewModel: ObservableObject {
 
         guard !sameStation else {
             trips = []
+            routeFare = nil
+            nextAvailableTrip = nil
             isLoading = false
             return
         }
 
         isLoading = true
         error = nil
+        routeFare = cachedFare(for: fareRouteKey)
+        nextAvailableTrip = nil
 
         do {
             let liveStopCode = normalizedScheduleStopCode(fromStation.stopCode)
+            async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
             let response = try await service.getNextService(stopCode: liveStopCode)
             guard loadTripsRequestID == requestID else { return }
 
@@ -207,23 +297,42 @@ class GoViewModel: ObservableObject {
                 // Supplement with schedule journeys to show the full upcoming window.
                 if parsedTrips.count < 6 {
                     let scheduledTrips = await loadScheduledTrips()
-                    trips = mergeLiveTrips(parsedTrips, withScheduled: scheduledTrips)
+                    trips = annotateLastTrainToday(mergeLiveTrips(parsedTrips, withScheduled: scheduledTrips))
                 } else {
-                    trips = parsedTrips
+                    trips = annotateLastTrainToday(parsedTrips)
                 }
             } else {
-                trips = await loadScheduledTrips()
+                trips = annotateLastTrainToday(await loadScheduledTrips())
             }
+
+            let fare = await fareTask
+            guard loadTripsRequestID == requestID else { return }
+            routeFare = fare
         } catch {
             guard loadTripsRequestID == requestID else { return }
+
+            async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
 
             let scheduledTrips = await loadScheduledTrips()
             if scheduledTrips.isEmpty {
                 self.error = error.localizedDescription
                 trips = []
             } else {
-                trips = scheduledTrips
+                trips = annotateLastTrainToday(scheduledTrips)
             }
+
+            let fare = await fareTask
+            guard loadTripsRequestID == requestID else { return }
+            routeFare = fare
+        }
+
+        if trips.isEmpty {
+            let upcomingTrips = await loadNextAvailableTrips()
+            guard loadTripsRequestID == requestID else { return }
+            trips = annotateLastTrainToday(Array(upcomingTrips.prefix(10)))
+            nextAvailableTrip = upcomingTrips.first
+        } else {
+            nextAvailableTrip = nil
         }
 
         guard loadTripsRequestID == requestID else { return }
@@ -249,6 +358,58 @@ class GoViewModel: ObservableObject {
             .map { $0 }
     }
 
+    private func annotateLastTrainToday(_ trips: [GoTrip]) -> [GoTrip] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let lastTrainTodayID = trips
+            .filter {
+                $0.mode == .train &&
+                $0.status != .cancelled &&
+                $0.departDate >= today &&
+                $0.departDate < endOfToday
+            }
+            .max(by: { $0.departDate < $1.departDate })?
+            .id
+
+        return trips.map { trip in
+            trip.withLastTrainToday(lastTrainTodayID == trip.id)
+        }
+    }
+
+    private func cachedFare(for routeKey: String) -> FareQuote? {
+        switch fareCache[routeKey] {
+        case .fare(let fare):
+            return fare
+        default:
+            return nil
+        }
+    }
+
+    private func loadFareSummary(from: String, to: String, routeKey: String) async -> FareQuote? {
+        switch fareCache[routeKey] {
+        case .fare(let fare):
+            return fare
+        case .unavailable:
+            return nil
+        case nil:
+            break
+        }
+
+        do {
+            let response = try await service.getFares(from: from, to: to)
+            if let fare = response.primaryFare {
+                fareCache[routeKey] = .fare(fare)
+                return fare
+            }
+            fareCache[routeKey] = .unavailable
+            return nil
+        } catch {
+            fareCache[routeKey] = .unavailable
+            return nil
+        }
+    }
+
     private func parseNextService(_ response: NextServiceResponse) -> [GoTrip] {
         guard let lines = response.nextService?.lines else { return [] }
 
@@ -272,7 +433,7 @@ class GoViewModel: ObservableObject {
 
             for trip in trips {
                 scannedTrips += 1
-                if !isTripDirectionCompatible(trip) {
+                if !isTripCompatibleWithRoute(trip, lineCode: lineCode, directionName: line.directionName) {
                     droppedByDirection += 1
                     continue
                 }
@@ -285,7 +446,8 @@ class GoViewModel: ObservableObject {
                 }()
                 let initialDepartDate = scheduledDate ?? computedDate ?? fallbackDate
                 guard let initialDepartDate else { continue }
-                guard initialDepartDate >= now, initialDepartDate <= horizonEnd else { continue }
+                let departedRetentionWindow = now.addingTimeInterval(-30 * 60)
+                guard initialDepartDate >= departedRetentionWindow, initialDepartDate <= horizonEnd else { continue }
                 let reportedStatus = DepartureStatus(fromString: trip.status)
 
                 let delayMinutesFromTimes: Int? = {
@@ -314,10 +476,14 @@ class GoViewModel: ObservableObject {
                     } else if reportedStatus == .cancelled || reportedStatus == .boarding || reportedStatus == .departed {
                         status = reportedStatus
                     } else {
-                        status = .onTime
+                        status = departDate < now ? .departed : .onTime
                     }
                 } else {
-                    status = reportedStatus
+                    if reportedStatus == .onTime || reportedStatus == .scheduled {
+                        status = departDate < now ? .departed : reportedStatus
+                    } else {
+                        status = reportedStatus
+                    }
                 }
 
                 let statusDetail: String?
@@ -403,8 +569,8 @@ class GoViewModel: ObservableObject {
         return enhanced
     }
 
-    private func isTripDirectionCompatible(_ trip: TripService) -> Bool {
-        let destination = (trip.destinationName ?? "").lowercased()
+    private func isTripCompatibleWithRoute(_ trip: TripService, lineCode: String, directionName: String?) -> Bool {
+        let destination = (trip.destinationName ?? directionName ?? "").lowercased()
         let destinationCode = normalizedScheduleStopCode(trip.destinationCode ?? "")
 
         // Commuter case: when heading to Union, keep only Union-bound trips.
@@ -412,12 +578,43 @@ class GoViewModel: ObservableObject {
             return destination.contains("union") || destinationCode == "UN"
         }
 
-        // Outbound case: from Union to elsewhere, drop Union-bound trips.
+        // Outbound case: from Union to elsewhere, drop Union-bound trips and
+        // trains whose destination terminates before the selected station.
         if fromStation.stopCode == "UN" && toStation.stopCode != "UN" {
-            return !(destination.contains("union") || destinationCode == "UN")
+            guard !(destination.contains("union") || destinationCode == "UN") else { return false }
+            if let destinationStation = inferredDestinationStation(code: trip.destinationCode, name: trip.destinationName ?? directionName),
+               let destinationIndex = stationIndex(on: lineCode, station: destinationStation),
+               let targetIndex = stationIndex(on: lineCode, station: toStation) {
+                return destinationIndex >= targetIndex
+            }
+            return true
         }
 
         return true
+    }
+
+    private func inferredDestinationStation(code: String?, name: String?) -> GOStation? {
+        if let station = GOStation.station(forStopCode: code) {
+            return station
+        }
+
+        guard let name else { return nil }
+        let normalizedName = normalizedDestinationName(name)
+        return GOStation.all.first { station in
+            normalizedDestinationName(station.name) == normalizedName
+        }
+    }
+
+    private func stationIndex(on lineCode: String, station: GOStation) -> Int? {
+        GOStation.stations(forLine: lineCode).firstIndex(where: { $0.stopCode == station.stopCode })
+    }
+
+    private func normalizedDestinationName(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "^[A-Z]{2}\\s*-\\s*", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
     }
 
     private func loadScheduledTrips() async -> [GoTrip] {
@@ -463,18 +660,24 @@ class GoViewModel: ObservableObject {
 
                         let travelMinutes = max(1, Int(arriveDate.timeIntervalSince(departDate) / 60))
                         let serviceTrips = service.trips?.trip ?? []
-                        let preferredTrip = serviceTrips.first(where: { GOLine.find(code: normalizedLineCode($0.line)) != nil }) ?? serviceTrips.first
+                        let destinationServingTrips = serviceTrips.filter {
+                            tripServesDestination($0, fromCode: fromCode, toCode: toCode)
+                        }
+                        let preferredTrip = destinationServingTrips.first(where: {
+                            GOLine.find(code: normalizedLineCode($0.line)) != nil
+                        }) ?? destinationServingTrips.first
+                        guard let preferredTrip else { continue }
 
-                        let lineCode = normalizedLineCode(preferredTrip?.line ?? service.code)
+                        let lineCode = normalizedLineCode(preferredTrip.line ?? service.code)
                         let mode: ServiceMode = GOLine.find(code: lineCode) != nil ? .train : .bus
                         let minuteBucket = Int(departDate.timeIntervalSince1970 / 60)
-                        let key = "\(preferredTrip?.number ?? "-")|\(lineCode)|\(minuteBucket)"
+                        let key = "\(preferredTrip.number ?? "-")|\(lineCode)|\(minuteBucket)"
                         guard seenKeys.insert(key).inserted else { continue }
 
                         result.append(GoTrip(
-                            tripNumber: preferredTrip?.number,
+                            tripNumber: preferredTrip.number,
                             lineCode: lineCode,
-                            lineName: preferredTrip?.display ?? GOLine.find(code: lineCode)?.name ?? lineCode,
+                            lineName: GOLine.find(code: lineCode)?.name ?? preferredTrip.display ?? lineCode,
                             departDate: departDate,
                             arrivalDate: arriveDate,
                             duration: formattedDuration(minutes: travelMinutes),
@@ -486,7 +689,7 @@ class GoViewModel: ObservableObject {
                             statusDetail: nil,
                             mode: mode,
                             timelineStops: buildTimelineStops(
-                                from: preferredTrip?.stops?.stop,
+                                from: preferredTrip.stops?.stop,
                                 referenceDate: departDate,
                                 fromCode: fromCode,
                                 toCode: toCode
@@ -522,6 +725,116 @@ class GoViewModel: ObservableObject {
         } catch {
             return []
         }
+    }
+
+    private func loadNextAvailableTrips(limit: Int = 20, maxHoursAhead: Int = 36) async -> [GoTrip] {
+        let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
+        let toCode = normalizedScheduleStopCode(toStation.stopCode)
+
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyyMMdd"
+        let timeFormatter = DateFormatter()
+        timeFormatter.dateFormat = "HHmm"
+        let now = Date()
+        let calendar = Calendar.current
+
+        do {
+            var results: [GoTrip] = []
+            var seenKeys = Set<String>()
+
+            for hourOffset in stride(from: 0, through: maxHoursAhead, by: 2) {
+                guard let windowStart = calendar.date(byAdding: .hour, value: hourOffset, to: now) else { continue }
+
+                let data = try await service.getJourney(
+                    date: dateFormatter.string(from: windowStart),
+                    fromStop: fromCode,
+                    toStop: toCode,
+                    startTime: timeFormatter.string(from: windowStart),
+                    maxJourney: 5
+                )
+
+                guard let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data),
+                      let journeys = response.schJourneys else {
+                    continue
+                }
+
+                for journey in journeys {
+                    for service in journey.services ?? [] {
+                        guard let departDate = dateFromAPIDateTime(service.startTime),
+                              let arriveDate = dateFromAPIDateTime(service.endTime),
+                              departDate > now else {
+                            continue
+                        }
+
+                        let serviceTrips = service.trips?.trip ?? []
+                        let destinationServingTrips = serviceTrips.filter {
+                            tripServesDestination($0, fromCode: fromCode, toCode: toCode)
+                        }
+                        let preferredTrip = destinationServingTrips.first(where: {
+                            GOLine.find(code: normalizedLineCode($0.line)) != nil
+                        }) ?? destinationServingTrips.first
+                        guard let preferredTrip else { continue }
+
+                        let lineCode = normalizedLineCode(preferredTrip.line ?? service.code)
+                        let mode: ServiceMode = GOLine.find(code: lineCode) != nil ? .train : .bus
+                        guard mode == .train else { continue }
+
+                        let minuteBucket = Int(departDate.timeIntervalSince1970 / 60)
+                        let key = "\(preferredTrip.number ?? "-")|\(lineCode)|\(minuteBucket)"
+                        guard seenKeys.insert(key).inserted else { continue }
+
+                        let travelMinutes = max(1, Int(arriveDate.timeIntervalSince(departDate) / 60))
+                        let candidate = GoTrip(
+                            tripNumber: preferredTrip.number,
+                            lineCode: lineCode,
+                            lineName: GOLine.find(code: lineCode)?.name ?? preferredTrip.display ?? lineCode,
+                            departDate: departDate,
+                            arrivalDate: arriveDate,
+                            duration: formattedDuration(minutes: travelMinutes),
+                            platform: nil,
+                            likelyPlatform: nil,
+                            likelyPlatformConfidence: nil,
+                            likelyPlatformSampleSize: nil,
+                            status: .scheduled,
+                            statusDetail: nil,
+                            mode: mode,
+                            timelineStops: buildTimelineStops(
+                                from: preferredTrip.stops?.stop,
+                                referenceDate: departDate,
+                                fromCode: fromCode,
+                                toCode: toCode
+                            )
+                        )
+
+                        results.append(candidate)
+                    }
+                }
+            }
+
+            return results
+                .sorted { $0.departDate < $1.departDate }
+                .prefix(limit)
+                .map { $0 }
+        } catch {
+            return []
+        }
+    }
+
+    private func tripServesDestination(_ trip: JourneyTrip, fromCode: String, toCode: String) -> Bool {
+        let normalizedFrom = normalizedScheduleStopCode(fromCode)
+        let normalizedTo = normalizedScheduleStopCode(toCode)
+        guard let stops = trip.stops?.stop, !stops.isEmpty else { return false }
+
+        let normalizedStops = stops.compactMap { stop in
+            stop.code.map(normalizedScheduleStopCode)
+        }
+
+        guard let fromIndex = normalizedStops.firstIndex(of: normalizedFrom),
+              let toIndex = normalizedStops.lastIndex(of: normalizedTo) else {
+            return false
+        }
+
+        return fromIndex < toIndex
     }
 
     private func dateFromAPIDateTime(_ raw: String?) -> Date? {
@@ -822,7 +1135,8 @@ class GoViewModel: ObservableObject {
     }
 
     private func loadPlatformPatterns() {
-        guard let data = UserDefaults.standard.data(forKey: platformPatternsKey),
+        let defaults = SharedDefaults.userDefaults()
+        guard let data = defaults.data(forKey: platformPatternsKey),
               let decoded = try? JSONDecoder().decode([String: PlatformPattern].self, from: data) else {
             platformPatterns = [:]
             return
@@ -832,7 +1146,7 @@ class GoViewModel: ObservableObject {
 
     private func savePlatformPatterns() {
         guard let data = try? JSONEncoder().encode(platformPatterns) else { return }
-        UserDefaults.standard.set(data, forKey: platformPatternsKey)
+        SharedDefaults.userDefaults().set(data, forKey: platformPatternsKey)
     }
 }
 
@@ -1207,7 +1521,7 @@ class JourneyViewModel: ObservableObject {
                 fromStop: from.stopCode ?? "",
                 toStop: to.stopCode ?? "",
                 startTime: timeStr,
-                maxJourney: 10
+                maxJourney: 5
             )
             let response = try JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
             journeyResults = parseJourneyResults(response, requestedDate: date, options: options)
@@ -1453,5 +1767,171 @@ final class TripDetailViewModel: ObservableObject {
         }
 
         return nil
+    }
+}
+
+@MainActor
+final class UnionViewModel: ObservableObject {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all
+        case train
+        case bus
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return "All"
+            case .train: return "Train"
+            case .bus: return "Bus"
+            }
+        }
+    }
+
+    @Published var departures: [Departure] = []
+    @Published var trips: [GoViewModel.GoTrip] = []
+    @Published var destinationStations: [String: GOStation] = [:]
+    @Published var isLoading = false
+    @Published var error: String?
+    @Published var filter: Filter = .all
+    @Published var lastUpdated: Date?
+
+    private let service: GOTransitService
+
+    init(service: GOTransitService? = nil) {
+        self.service = service ?? .shared
+    }
+
+    var filteredDepartures: [Departure] {
+        departures.filter { departure in
+            switch filter {
+            case .all:
+                return true
+            case .train:
+                return departure.unionMode == .train
+            case .bus:
+                return departure.unionMode == .bus
+            }
+        }
+    }
+
+    var filteredTrips: [GoViewModel.GoTrip] {
+        trips.filter { trip in
+            switch filter {
+            case .all:
+                return true
+            case .train:
+                return trip.mode == .train
+            case .bus:
+                return trip.mode == .bus
+            }
+        }
+    }
+
+    var availableFilters: [Filter] {
+        var filters: [Filter] = [.all]
+        if trips.contains(where: { $0.mode == .train }) {
+            filters.append(.train)
+        }
+        if trips.contains(where: { $0.mode == .bus }) {
+            filters.append(.bus)
+        }
+        return filters
+    }
+
+    func loadDepartures() async {
+        isLoading = true
+        error = nil
+        defer { isLoading = false }
+
+        do {
+            let response = try await service.getUnionDepartures()
+            let unionTrips = response.allDepartures?.trip ?? []
+            let mapped = unionTrips
+                .compactMap(Self.mapUnionTrip(_:))
+                .sorted { $0.trip.departDate < $1.trip.departDate }
+            departures = mapped.map { Self.departure(from: $0.source) }
+            trips = mapped.map(\.trip)
+            destinationStations = Dictionary(uniqueKeysWithValues: mapped.map { ($0.trip.id, $0.destination) })
+            if !availableFilters.contains(filter) {
+                filter = .all
+            }
+            lastUpdated = Date()
+        } catch {
+            self.error = error.localizedDescription
+            departures = []
+            trips = []
+            destinationStations = [:]
+            if !availableFilters.contains(filter) {
+                filter = .all
+            }
+        }
+    }
+
+    func destinationStation(for trip: GoViewModel.GoTrip) -> GOStation {
+        destinationStations[trip.id] ?? GOStation.union
+    }
+
+    private static func departure(from trip: UnionDepartureTrip) -> Departure {
+        Departure(
+            lineCode: trip.lineCode,
+            lineName: trip.service,
+            tripNumber: trip.tripNumber,
+            scheduledDepartureTime: trip.time,
+            estimatedDepartureTime: trip.time,
+            actualDepartureTime: nil,
+            status: trip.info,
+            platform: trip.platform,
+            direction: nil,
+            destinationCode: trip.stops?.last?.code,
+            destinationName: trip.destinationName
+        )
+    }
+
+    private static func mapUnionTrip(_ trip: UnionDepartureTrip) -> (source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation)? {
+        guard let rawTime = trip.time else { return nil }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        guard let departDate = formatter.date(from: rawTime) else { return nil }
+
+        let destinationName = trip.destinationName ?? trip.service ?? "Destination"
+        let stopCount = max(1, trip.stops?.count ?? 1)
+        let arrivalDate = Calendar.current.date(byAdding: .minute, value: max(12, stopCount * 7), to: departDate) ?? departDate
+        let lineCode = trip.lineCode ?? trip.serviceType?.uppercased()
+        let mode: GoViewModel.ServiceMode = trip.mode == .bus ? .bus : .train
+        let platform: String? = {
+            let trimmed = trip.platform?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed == "-" || trimmed?.isEmpty == true { return nil }
+            return trimmed
+        }()
+
+        let destinationStation = GOStation(
+            stopCode: trip.stops?.last?.code ?? "UNION-\(trip.tripNumber ?? UUID().uuidString)",
+            name: destinationName,
+            latitude: GOStation.union.latitude,
+            longitude: GOStation.union.longitude,
+            lines: lineCode.map { [$0] } ?? []
+        )
+
+        let goTrip = GoViewModel.GoTrip(
+            tripNumber: trip.tripNumber,
+            lineCode: lineCode,
+            lineName: trip.service ?? destinationName,
+            departDate: departDate,
+            arrivalDate: arrivalDate,
+            duration: "\(Int(arrivalDate.timeIntervalSince(departDate) / 60))m",
+            platform: platform,
+            likelyPlatform: nil,
+            likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil,
+            status: trip.departureStatus,
+            statusDetail: nil,
+            mode: mode,
+            timelineStops: nil
+        )
+
+        return (trip, goTrip, destinationStation)
     }
 }

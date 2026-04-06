@@ -2,8 +2,13 @@ import SwiftUI
 
 // MARK: - Alerts View
 struct AlertsView: View {
+    let showsNavigationContainer: Bool
     @StateObject private var viewModel = AlertsViewModel()
     @State private var selectedFilter: AlertFilter = .all
+
+    init(showsNavigationContainer: Bool = true) {
+        self.showsNavigationContainer = showsNavigationContainer
+    }
 
     enum AlertFilter: String, CaseIterable {
         case all         = "All"
@@ -19,54 +24,65 @@ struct AlertsView: View {
         }
     }
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                // Filter picker
-                Picker("Filter", selection: $selectedFilter) {
-                    ForEach(AlertFilter.allCases, id: \.self) { f in
-                        Text(f.rawValue).tag(f)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color(UIColor.systemBackground))
-                .overlay(alignment: .bottom) { Divider() }
-
-                // Content
-                if viewModel.isLoading {
-                    Spacer()
-                    ProgressView().tint(Color("GOGreen"))
-                    Spacer()
-                } else if filteredAlerts.isEmpty {
-                    NoAlertsView()
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(filteredAlerts) { alert in
-                                AlertCard(alert: alert)
-                            }
-                        }
-                        .padding(16)
-                    }
-                    .background(Color(UIColor.systemGroupedBackground))
+    @ViewBuilder
+    private var alertsContent: some View {
+        VStack(spacing: 0) {
+            Picker("Filter", selection: $selectedFilter) {
+                ForEach(AlertFilter.allCases, id: \.self) { f in
+                    Text(f.rawValue).tag(f)
                 }
             }
-            .navigationTitle("Service Alerts")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if !viewModel.allAlerts.isEmpty {
-                        Text("\(viewModel.allAlerts.count)")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.red)
-                            .clipShape(Capsule())
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color(UIColor.systemBackground))
+            .overlay(alignment: .bottom) { Divider() }
+
+            if viewModel.isLoading {
+                Spacer()
+                ProgressView().tint(Color("GOGreen"))
+                Spacer()
+            } else if filteredAlerts.isEmpty {
+                NoAlertsView()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(filteredAlerts) { alert in
+                            AlertCard(alert: alert)
+                        }
                     }
+                    .padding(16)
                 }
+                .background(Color(UIColor.systemGroupedBackground))
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if showsNavigationContainer {
+                NavigationStack {
+                    alertsContent
+                        .navigationTitle("Service Alerts")
+                        .navigationBarTitleDisplayMode(.large)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                if !viewModel.allAlerts.isEmpty {
+                                    Text("\(viewModel.allAlerts.count)")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.red)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                        }
+                }
+            } else {
+                alertsContent
+                    .navigationTitle("Service Alerts")
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
         .task { await viewModel.loadAlerts() }

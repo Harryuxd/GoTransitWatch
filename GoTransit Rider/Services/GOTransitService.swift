@@ -53,12 +53,10 @@ class GOTransitService: ObservableObject {
             let cacheKey = request.url?.absoluteString ?? context
 
             if let cached = cachedResponses[cacheKey], Date().timeIntervalSince(cached.timestamp) < cacheTTL {
-                GOTransitService.logger.debug("Cache hit for \(context, privacy: .public)")
                 return (cached.data, cached.statusCode, true)
             }
 
             if let inFlight = inFlightRequests[cacheKey] {
-                GOTransitService.logger.debug("Coalescing in-flight request for \(context, privacy: .public)")
                 let result = try await inFlight.value
                 return (result.0, result.1, true)
             }
@@ -182,10 +180,8 @@ class GOTransitService: ObservableObject {
 
     /// GET /Stop/Destinations/{StopCode}/{FromTime}/{ToTime}
     /// Displays destinations of a stop (time format: HHmm e.g. "0800")
-    func getStopDestinations(stopCode: String, from: String, to: String) async throws -> Data {
-        let request = try request(for: "/Stop/Destinations/\(stopCode)/\(from)/\(to)")
-        let (data, _) = try await performRequest(request, context: "/Stop/Destinations/\(stopCode)/\(from)/\(to)")
-        return data
+    func getStopDestinations(stopCode: String, from: String, to: String) async throws -> StopDestinationsResponse {
+        try await fetch("/Stop/Destinations/\(stopCode)/\(from)/\(to)")
     }
 
     // MARK: - Alerts
@@ -201,27 +197,21 @@ class GOTransitService: ObservableObject {
 
     /// GET /ServiceUpdate/Exceptions/All  (also /Train or /Bus)
     /// Returns schedule exceptions — cancelled trips/stops
-    func getExceptions(mode: String = "All") async throws -> Data {
-        let request = try request(for: "/ServiceUpdate/Exceptions/\(mode)")
-        let (data, _) = try await performRequest(request, context: "/ServiceUpdate/Exceptions/\(mode)")
-        return data
+    func getExceptions(mode: String = "All") async throws -> ServiceExceptionsResponse {
+        try await fetch("/ServiceUpdate/Exceptions/\(mode)")
     }
 
     // MARK: - Schedule
     /// GET /Schedule/Line/{Date}/{LineCode}/{LineDirection}
     /// e.g. date = "20260402", lineCode = "LW", direction = "Inbound"
-    func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> Data {
-        let request = try request(for: "/Schedule/Line/\(date)/\(lineCode)/\(direction)")
-        let (data, _) = try await performRequest(request, context: "/Schedule/Line/\(date)/\(lineCode)/\(direction)")
-        return data
+    func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> ScheduleLineResponse {
+        try await fetch("/Schedule/Line/\(date)/\(lineCode)/\(direction)")
     }
 
     /// GET /Schedule/Line/All/{Date}
     /// Displays the lines in effect for the date provided
-    func getAllLinesForDate(date: String) async throws -> Data {
-        let request = try request(for: "/Schedule/Line/All/\(date)")
-        let (data, _) = try await performRequest(request, context: "/Schedule/Line/All/\(date)")
-        return data
+    func getAllLinesForDate(date: String) async throws -> ScheduleLineListResponse {
+        try await fetch("/Schedule/Line/All/\(date)")
     }
 
     /// GET /Schedule/Trip/{Date}/{TripNumber}
@@ -236,24 +226,21 @@ class GOTransitService: ObservableObject {
     /// Displays a journey's lines, trips, stops and transfers. MaxJourney 1–5.
     func getJourney(date: String, fromStop: String, toStop: String,
                     startTime: String, maxJourney: Int = 3) async throws -> Data {
-        let request = try request(for: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(maxJourney)")
-        let (data, _) = try await performRequest(request, context: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(maxJourney)")
+        let clampedMaxJourney = min(max(maxJourney, 1), 5)
+        let request = try request(for: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(clampedMaxJourney)")
+        let (data, _) = try await performRequest(request, context: "/Schedule/Journey/\(date)/\(fromStop)/\(toStop)/\(startTime)/\(clampedMaxJourney)")
         return data
     }
 
     // MARK: - Fares
     /// GET /Fares/{FromStopCode}/{ToStopCode}
-    func getFares(from: String, to: String) async throws -> Data {
-        let request = try request(for: "/Fares/\(from)/\(to)")
-        let (data, _) = try await performRequest(request, context: "/Fares/\(from)/\(to)")
-        return data
+    func getFares(from: String, to: String) async throws -> FaresResponse {
+        try await fetch("/Fares/\(from)/\(to)")
     }
 
     /// GET /Fares/{FromStopCode}/{ToStopCode}/{OperationalDay}
-    func getFares(from: String, to: String, operationalDay: String) async throws -> Data {
-        let request = try request(for: "/Fares/\(from)/\(to)/\(operationalDay)")
-        let (data, _) = try await performRequest(request, context: "/Fares/\(from)/\(to)/\(operationalDay)")
-        return data
+    func getFares(from: String, to: String, operationalDay: String) async throws -> FaresResponse {
+        try await fetch("/Fares/\(from)/\(to)/\(operationalDay)")
     }
 
     // MARK: - Service at a Glance
@@ -263,10 +250,8 @@ class GOTransitService: ObservableObject {
     }
 
     /// GET /ServiceataGlance/Buses/All
-    func getActiveBuses() async throws -> Data {
-        let request = try request(for: "/ServiceataGlance/Buses/All")
-        let (data, _) = try await performRequest(request, context: "/ServiceataGlance/Buses/All")
-        return data
+    func getActiveBuses() async throws -> ActiveBusesResponse {
+        try await fetch("/ServiceataGlance/Buses/All")
     }
 }
 

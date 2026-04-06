@@ -10,12 +10,86 @@ struct APIConfig {
 
 // MARK: - Union Departures
 struct UnionDeparturesResponse: Codable {
-    let metrolinxAPIResult: MetrolinxResult?
-    let nextService: [Departure]?
+    let metadata: UnionDeparturesMetadata?
+    let allDepartures: UnionAllDepartures?
 
     enum CodingKeys: String, CodingKey {
-        case metrolinxAPIResult = "MetrolinxAPIResult"
-        case nextService        = "NextService"
+        case metadata = "Metadata"
+        case allDepartures = "AllDepartures"
+    }
+}
+
+struct UnionDeparturesMetadata: Codable {
+    let timeStamp: String?
+    let errorCode: String?
+    let errorMessage: String?
+
+    enum CodingKeys: String, CodingKey {
+        case timeStamp = "TimeStamp"
+        case errorCode = "ErrorCode"
+        case errorMessage = "ErrorMessage"
+    }
+}
+
+struct UnionAllDepartures: Codable {
+    let trip: [UnionDepartureTrip]?
+
+    enum CodingKeys: String, CodingKey {
+        case trip = "Trip"
+    }
+}
+
+struct UnionDepartureTrip: Codable, Identifiable {
+    let id = UUID()
+    let info: String?
+    let tripNumber: String?
+    let platform: String?
+    let service: String?
+    let serviceType: String?
+    let time: String?
+    let stops: [UnionDepartureStop]?
+
+    enum CodingKeys: String, CodingKey {
+        case info = "Info"
+        case tripNumber = "TripNumber"
+        case platform = "Platform"
+        case service = "Service"
+        case serviceType = "ServiceType"
+        case time = "Time"
+        case stops = "Stops"
+    }
+
+    var destinationName: String? {
+        stops?.last?.name
+    }
+
+    var mode: UnionDepartureMode {
+        serviceType?.uppercased() == "B" ? .bus : .train
+    }
+
+    var lineCode: String? {
+        GOLine.all.first(where: { line in
+            line.name.caseInsensitiveCompare(service ?? "") == .orderedSame
+        })?.code
+    }
+
+    var departureStatus: DepartureStatus {
+        let normalized = (info ?? "").lowercased()
+        if normalized.contains("cancel") { return .cancelled }
+        if normalized.contains("delay") || normalized.contains("late") { return .delayed }
+        if normalized.contains("board") { return .boarding }
+        return .scheduled
+    }
+}
+
+struct UnionDepartureStop: Codable, Identifiable {
+    let id = UUID()
+    let name: String?
+    let code: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name = "Name"
+        case code = "Code"
     }
 }
 
@@ -71,6 +145,18 @@ struct Departure: Codable, Identifiable {
         default:         return .scheduled
         }
     }
+
+    var unionMode: UnionDepartureMode {
+        if GOLine.find(code: lineCode)?.code != nil {
+            return .train
+        }
+        return .bus
+    }
+}
+
+enum UnionDepartureMode {
+    case train
+    case bus
 }
 
 enum DepartureStatus {
@@ -78,10 +164,10 @@ enum DepartureStatus {
 
     var color: Color {
         switch self {
-        case .onTime:   return Color("GOGreen")
+        case .onTime:   return Color(hex: "#00853F")
         case .delayed:  return Color.orange
         case .cancelled:return Color.red
-        case .boarding: return Color("GOGreen")
+        case .boarding: return Color(hex: "#00853F")
         case .departed: return Color.gray
         case .scheduled:return Color.blue
         }
@@ -403,6 +489,453 @@ struct ActiveTrain: Codable, Identifiable {
     }
 }
 
+struct ActiveBusesResponse: Codable {
+    let serviceataGlance: BusServiceAtGlance?
+
+    enum CodingKeys: String, CodingKey {
+        case serviceataGlance = "ServiceataGlance"
+    }
+}
+
+struct BusServiceAtGlance: Codable {
+    let buses: [ActiveBus]?
+
+    enum CodingKeys: String, CodingKey {
+        case buses = "Buses"
+    }
+}
+
+struct ActiveBus: Codable, Identifiable {
+    let id = UUID()
+    let tripNumber: String?
+    let lineCode: String?
+    let lineName: String?
+    let status: String?
+    let currentStop: String?
+    let nextStop: String?
+    let originCode: String?
+    let destinationCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case tripNumber = "TripNumber"
+        case lineCode = "LineCode"
+        case lineName = "LineName"
+        case status = "Status"
+        case currentStop = "CurrentStop"
+        case nextStop = "NextStop"
+        case originCode = "OriginCode"
+        case destinationCode = "DestinationCode"
+    }
+}
+
+// MARK: - Flexible JSON
+indirect enum JSONValue: Codable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([String: JSONValue].self) {
+            self = .object(value)
+        } else if let value = try? container.decode([JSONValue].self) {
+            self = .array(value)
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value):
+            try container.encode(value)
+        case .number(let value):
+            try container.encode(value)
+        case .bool(let value):
+            try container.encode(value)
+        case .object(let value):
+            try container.encode(value)
+        case .array(let value):
+            try container.encode(value)
+        case .null:
+            try container.encodeNil()
+        }
+    }
+}
+
+extension JSONValue {
+    var stringValue: String? {
+        switch self {
+        case .string(let value):
+            return value
+        case .number(let value):
+            if value.rounded() == value {
+                return String(Int(value))
+            }
+            return String(value)
+        case .bool(let value):
+            return value ? "true" : "false"
+        default:
+            return nil
+        }
+    }
+
+    var doubleValue: Double? {
+        switch self {
+        case .number(let value):
+            return value
+        case .string(let value):
+            let cleaned = value
+                .replacingOccurrences(of: "$", with: "")
+                .replacingOccurrences(of: ",", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Double(cleaned)
+        default:
+            return nil
+        }
+    }
+
+    var objectValue: [String: JSONValue]? {
+        guard case .object(let value) = self else { return nil }
+        return value
+    }
+
+    var arrayValue: [JSONValue]? {
+        guard case .array(let value) = self else { return nil }
+        return value
+    }
+
+    func child(forKey key: String) -> JSONValue? {
+        objectValue?.first(where: { Self.normalizedKey($0.key) == Self.normalizedKey(key) })?.value
+    }
+
+    func string(forKeys keys: [String]) -> String? {
+        for key in keys {
+            if let value = child(forKey: key)?.stringValue, !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
+
+    func objectsRecursively() -> [[String: JSONValue]] {
+        switch self {
+        case .object(let object):
+            return [object] + object.values.flatMap { $0.objectsRecursively() }
+        case .array(let array):
+            return array.flatMap { $0.objectsRecursively() }
+        default:
+            return []
+        }
+    }
+
+    func descendants(forMatchingKey predicate: (String) -> Bool) -> [JSONValue] {
+        switch self {
+        case .object(let object):
+            let directMatches = object.compactMap { key, value in
+                predicate(key) ? value : nil
+            }
+            let nestedMatches = object.values.flatMap { $0.descendants(forMatchingKey: predicate) }
+            return directMatches + nestedMatches
+        case .array(let array):
+            return array.flatMap { $0.descendants(forMatchingKey: predicate) }
+        default:
+            return []
+        }
+    }
+
+    static func normalizedKey(_ key: String) -> String {
+        key.lowercased().replacingOccurrences(of: "[^a-z0-9]", with: "", options: .regularExpression)
+    }
+}
+
+// MARK: - Additional API Responses
+struct StopDestinationsResponse: Codable {
+    let payload: JSONValue
+
+    init(from decoder: Decoder) throws {
+        payload = try JSONValue(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try payload.encode(to: encoder)
+    }
+
+    var destinations: [StopDestination] {
+        StopDestination.extract(from: payload)
+    }
+}
+
+struct StopDestination: Codable, Identifiable, Hashable {
+    let id: String
+    let code: String?
+    let name: String
+    let time: String?
+    let lineCode: String?
+
+    static func extract(from payload: JSONValue) -> [StopDestination] {
+        let objects = payload.objectsRecursively()
+        var seen = Set<String>()
+
+        return objects.compactMap { object in
+            let value = JSONValue.object(object)
+            let name = value.string(forKeys: ["DestinationName", "Destination", "Name", "Display", "PublicStopName"])
+            guard let name, !name.isEmpty else { return nil }
+
+            let code = value.string(forKeys: ["DestinationCode", "Code", "StopCode"])
+            let time = value.string(forKeys: ["Time", "DepartureTime", "ScheduledTime"])
+            let lineCode = value.string(forKeys: ["LineCode", "Line"])
+            let id = [code ?? "-", name, time ?? "-", lineCode ?? "-"].joined(separator: "|")
+            guard seen.insert(id).inserted else { return nil }
+
+            return StopDestination(id: id, code: code, name: name, time: time, lineCode: lineCode)
+        }
+    }
+}
+
+struct ServiceExceptionsResponse: Codable {
+    let payload: JSONValue
+
+    init(from decoder: Decoder) throws {
+        payload = try JSONValue(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try payload.encode(to: encoder)
+    }
+
+    var exceptions: [ServiceException] {
+        ServiceException.extract(from: payload)
+    }
+}
+
+struct ServiceException: Codable, Identifiable, Hashable {
+    let id: String
+    let tripNumber: String?
+    let lineCode: String?
+    let stopCode: String?
+    let status: String?
+    let description: String?
+
+    static func extract(from payload: JSONValue) -> [ServiceException] {
+        let objects = payload.objectsRecursively()
+        var seen = Set<String>()
+
+        return objects.compactMap { object in
+            let value = JSONValue.object(object)
+            let tripNumber = value.string(forKeys: ["TripNumber", "Number"])
+            let lineCode = value.string(forKeys: ["LineCode", "Line", "Code"])
+            let stopCode = value.string(forKeys: ["StopCode", "Code", "LocationCode"])
+            let status = value.string(forKeys: ["Status", "Type"])
+            let description = value.string(forKeys: ["Description", "Message", "Reason"])
+
+            guard tripNumber != nil || lineCode != nil || stopCode != nil || description != nil else { return nil }
+            let id = [tripNumber ?? "-", lineCode ?? "-", stopCode ?? "-", status ?? "-", description ?? "-"].joined(separator: "|")
+            guard seen.insert(id).inserted else { return nil }
+
+            return ServiceException(id: id, tripNumber: tripNumber, lineCode: lineCode, stopCode: stopCode, status: status, description: description)
+        }
+    }
+}
+
+struct ScheduleLineResponse: Codable {
+    let payload: JSONValue
+
+    init(from decoder: Decoder) throws {
+        payload = try JSONValue(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try payload.encode(to: encoder)
+    }
+
+    var summaries: [ScheduleLineSummary] {
+        ScheduleLineSummary.extract(from: payload)
+    }
+}
+
+struct ScheduleLineListResponse: Codable {
+    let payload: JSONValue
+
+    init(from decoder: Decoder) throws {
+        payload = try JSONValue(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try payload.encode(to: encoder)
+    }
+
+    var summaries: [ScheduleLineSummary] {
+        ScheduleLineSummary.extract(from: payload)
+    }
+}
+
+struct ScheduleLineSummary: Codable, Identifiable, Hashable {
+    let id: String
+    let code: String?
+    let name: String?
+    let direction: String?
+    let tripNumber: String?
+    let startTime: String?
+    let endTime: String?
+
+    static func extract(from payload: JSONValue) -> [ScheduleLineSummary] {
+        let objects = payload.objectsRecursively()
+        var seen = Set<String>()
+
+        return objects.compactMap { object in
+            let value = JSONValue.object(object)
+            let code = value.string(forKeys: ["LineCode", "Code", "Line"])
+            let name = value.string(forKeys: ["LineName", "Display", "Name"])
+            let direction = value.string(forKeys: ["Direction", "LineDirection"])
+            let tripNumber = value.string(forKeys: ["TripNumber", "Number"])
+            let startTime = value.string(forKeys: ["StartTime", "ScheduledDepartureTime", "Time"])
+            let endTime = value.string(forKeys: ["EndTime", "ScheduledArrivalTime"])
+
+            guard code != nil || name != nil || tripNumber != nil else { return nil }
+            let id = [code ?? "-", name ?? "-", direction ?? "-", tripNumber ?? "-", startTime ?? "-"].joined(separator: "|")
+            guard seen.insert(id).inserted else { return nil }
+
+            return ScheduleLineSummary(
+                id: id,
+                code: code,
+                name: name,
+                direction: direction,
+                tripNumber: tripNumber,
+                startTime: startTime,
+                endTime: endTime
+            )
+        }
+    }
+}
+
+struct FaresResponse: Codable {
+    let payload: JSONValue
+
+    init(from decoder: Decoder) throws {
+        payload = try JSONValue(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try payload.encode(to: encoder)
+    }
+
+    var fares: [FareQuote] {
+        FareQuote.extract(from: payload)
+    }
+
+    var primaryFare: FareQuote? {
+        fares.sorted { lhs, rhs in
+            FareQuote.prioritySort(lhs: lhs, rhs: rhs)
+        }.first
+    }
+}
+
+struct FareQuote: Codable, Identifiable, Hashable {
+    let id: String
+    let label: String
+    let amount: Double?
+    let amountText: String?
+    let detail: String?
+
+    var formattedAmount: String? {
+        if let amount {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.currencyCode = "CAD"
+            formatter.locale = Locale(identifier: "en_CA")
+            return formatter.string(from: NSNumber(value: amount))
+        }
+
+        guard let amountText else { return nil }
+        if amountText.contains("$") {
+            return amountText
+        }
+        return amountText.isEmpty ? nil : "$\(amountText)"
+    }
+
+    var displaySummary: String {
+        if let formattedAmount {
+            return "\(label) \(formattedAmount)"
+        }
+        return label
+    }
+
+    nonisolated fileprivate static func prioritySort(lhs: FareQuote, rhs: FareQuote) -> Bool {
+        func score(_ quote: FareQuote) -> Int {
+            let normalized = quote.label.lowercased()
+            if normalized.contains("adult") { return 0 }
+            if normalized.contains("presto") { return 1 }
+            if normalized.contains("cash") { return 2 }
+            return 3
+        }
+
+        let leftScore = score(lhs)
+        let rightScore = score(rhs)
+        if leftScore != rightScore { return leftScore < rightScore }
+        return lhs.label < rhs.label
+    }
+
+    static func extract(from payload: JSONValue) -> [FareQuote] {
+        let objects = payload.objectsRecursively()
+        var quotes: [FareQuote] = []
+        var seen = Set<String>()
+
+        func appendQuote(label: String, amountValue: JSONValue, detail: String?) {
+            let amount = amountValue.doubleValue
+            let amountText = amountValue.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard amount != nil || (amountText?.isEmpty == false) else { return }
+
+            let quote = FareQuote(
+                id: [label, amountText ?? "-", detail ?? "-"].joined(separator: "|"),
+                label: label,
+                amount: amount,
+                amountText: amountText,
+                detail: detail
+            )
+            guard seen.insert(quote.id).inserted else { return }
+            quotes.append(quote)
+        }
+
+        for object in objects {
+            let value = JSONValue.object(object)
+            let label = value.string(forKeys: ["FareType", "PassengerType", "Category", "Label", "Name", "Description", "Title", "Type"])
+            let detail = value.string(forKeys: ["Detail", "Description", "Product", "Media"])
+
+            for key in ["Fare", "Amount", "Price", "Value", "AdultFare", "CashFare", "PrestoFare"] {
+                if let amountValue = value.child(forKey: key) {
+                    appendQuote(label: label ?? key.replacingOccurrences(of: "Fare", with: "").ifEmpty("Fare"), amountValue: amountValue, detail: detail)
+                }
+            }
+
+            for (key, nestedValue) in object {
+                let normalized = JSONValue.normalizedKey(key)
+                if normalized.contains("fare") || normalized.contains("price") || normalized.contains("amount") {
+                    appendQuote(label: label ?? key.replacingOccurrences(of: "Fare", with: "").ifEmpty("Fare"), amountValue: nestedValue, detail: detail)
+                } else if ["adult", "senior", "student", "child", "presto", "cash"].contains(normalized),
+                          nestedValue.doubleValue != nil || nestedValue.stringValue != nil {
+                    appendQuote(label: key.capitalized, amountValue: nestedValue, detail: detail)
+                }
+            }
+        }
+
+        return quotes
+    }
+}
+
 // MARK: - Schedule Journey
 struct ScheduleJourneyResponse: Codable {
     let schJourneys: [SchJourney]?
@@ -557,6 +1090,10 @@ extension String {
     func truncated(to limit: Int) -> String {
         guard self.count > limit else { return self }
         return String(self.prefix(limit)) + "…"
+    }
+
+    func ifEmpty(_ fallback: String) -> String {
+        isEmpty ? fallback : self
     }
 }
 

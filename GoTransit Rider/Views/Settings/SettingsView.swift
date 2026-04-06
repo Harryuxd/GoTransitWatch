@@ -1,11 +1,23 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.openURL) private var openURL
+    @StateObject private var alertsViewModel = AlertsViewModel()
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink {
+                        AlertsView(showsNavigationContainer: false)
+                    } label: {
+                        AlertsBanner(viewModel: alertsViewModel)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Section("Display") {
                     Picker("Time Format", selection: $settings.timeFormat) {
                         ForEach(AppSettings.TimeFormat.allCases) { format in
@@ -33,8 +45,139 @@ struct SettingsView: View {
                 } footer: {
                     Text("Nearby sorting uses your current location when permission is available.")
                 }
+
+                Section {
+                    Button {
+                        openContactEmail()
+                    } label: {
+                        Label("Contact Us", systemImage: "envelope")
+                    }
+                } header: {
+                    Text("Help")
+                } footer: {
+                    Text("Opens your default mail app with support details already filled in.")
+                }
+
+                Section(footer: Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")) {
+                    EmptyView()
+                }
             }
             .navigationTitle("Settings")
         }
+        .task { await alertsViewModel.loadAlerts() }
+    }
+
+    private func openContactEmail() {
+        let info = supportEmailContext()
+        let subject = "GO Transit Rider Support"
+        let body = """
+        Hi Harry,
+
+        I need help with:
+
+
+        ---
+        App Version: \(info.appVersion)
+        Build: \(info.buildNumber)
+        Bundle ID: \(info.bundleIdentifier)
+        Device: \(info.deviceModel)
+        iOS: \(info.systemVersion)
+        """
+
+        let subjectEncoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject
+        let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
+
+        guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else {
+            return
+        }
+
+        openURL(url)
+    }
+
+    private func supportEmailContext() -> SupportEmailContext {
+        let bundle = Bundle.main
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        let bundleID = bundle.bundleIdentifier ?? "Unknown"
+        let device = UIDevice.current
+
+        return SupportEmailContext(
+            appVersion: version,
+            buildNumber: build,
+            bundleIdentifier: bundleID,
+            deviceModel: device.model,
+            systemVersion: device.systemVersion
+        )
+    }
+}
+
+private struct SupportEmailContext {
+    let appVersion: String
+    let buildNumber: String
+    let bundleIdentifier: String
+    let deviceModel: String
+    let systemVersion: String
+}
+
+private struct AlertsBanner: View {
+    @ObservedObject var viewModel: AlertsViewModel
+
+    private var topAlert: ServiceAlert? {
+        viewModel.allAlerts.first
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(bannerColor.opacity(0.12))
+                    .frame(width: 46, height: 46)
+                Image(systemName: bannerIcon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(bannerColor)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bannerTitle)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.primary)
+                Text(bannerSubtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var bannerColor: Color {
+        topAlert?.severity.color ?? Color("GOGreen")
+    }
+
+    private var bannerIcon: String {
+        topAlert?.severity.iconName ?? "checkmark.shield.fill"
+    }
+
+    private var bannerTitle: String {
+        if viewModel.isLoading {
+            return "Loading service alerts"
+        }
+
+        let count = viewModel.allAlerts.count
+        if count == 0 {
+            return "No active service alerts"
+        }
+        if count == 1 {
+            return "1 active service alert"
+        }
+        return "\(count) active service alerts"
+    }
+
+    private var bannerSubtitle: String {
+        if let error = viewModel.error, viewModel.allAlerts.isEmpty {
+            return error
+        }
+        return topAlert?.alertTitle ?? "Tap to review the latest Metrolinx updates."
     }
 }

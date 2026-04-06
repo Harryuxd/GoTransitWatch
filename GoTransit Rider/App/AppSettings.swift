@@ -73,6 +73,14 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var favoriteRouteKeys: [String] {
+        didSet { defaults.set(favoriteRouteKeys, forKey: Keys.favoriteRouteKeys) }
+    }
+
+    @Published var recentRouteKeys: [String] {
+        didSet { defaults.set(recentRouteKeys, forKey: Keys.recentRouteKeys) }
+    }
+
     private let defaults: UserDefaults
 
     private enum Keys {
@@ -83,18 +91,46 @@ final class AppSettings: ObservableObject {
         static let autoRefreshDepartures = "settings.autoRefreshDepartures"
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
+        static let favoriteRouteKeys = "settings.favoriteRouteKeys"
+        static let recentRouteKeys = "settings.recentRouteKeys"
     }
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    static let sharedKeys = [
+        Keys.timeFormat,
+        Keys.allowAutoSwitchFromStation,
+        Keys.showBusesByDefault,
+        Keys.preferNearbyStations,
+        Keys.autoRefreshDepartures,
+        Keys.lastFromStopCode,
+        Keys.lastToStopCode,
+        Keys.favoriteRouteKeys,
+        Keys.recentRouteKeys,
+    ]
 
-        let storedFormat = defaults.string(forKey: Keys.timeFormat)
+    init(defaults providedDefaults: UserDefaults? = nil) {
+        SharedDefaults.migrate(keys: Self.sharedKeys)
+        self.defaults = providedDefaults ?? SharedDefaults.userDefaults()
+
+        let storedFormat = self.defaults.string(forKey: Keys.timeFormat)
         timeFormat = TimeFormat(rawValue: storedFormat ?? "") ?? .twelveHour
-        allowAutoSwitchFromStation = defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? true
-        showBusesByDefault = defaults.object(forKey: Keys.showBusesByDefault) as? Bool ?? true
-        preferNearbyStations = defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? true
-        autoRefreshDepartures = defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
-        lastFromStopCode = defaults.string(forKey: Keys.lastFromStopCode)
-        lastToStopCode = defaults.string(forKey: Keys.lastToStopCode)
+        allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? true
+        showBusesByDefault = self.defaults.object(forKey: Keys.showBusesByDefault) as? Bool ?? true
+        preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? true
+        autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
+        lastFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
+        lastToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
+        favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
+        recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
+
+        SharedDefaults.seedWidgetRouteIfNeeded(from: lastFromStopCode, to: lastToStopCode)
+    }
+
+    func recordRecentRouteKey(_ routeKey: String, limit: Int = 12) {
+        guard !routeKey.isEmpty else { return }
+        recentRouteKeys.removeAll { $0 == routeKey }
+        recentRouteKeys.insert(routeKey, at: 0)
+        if recentRouteKeys.count > limit {
+            recentRouteKeys = Array(recentRouteKeys.prefix(limit))
+        }
     }
 }

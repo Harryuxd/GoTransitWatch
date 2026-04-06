@@ -7,16 +7,25 @@ struct GoView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel = GoViewModel()
     @StateObject private var location  = LocationManager()
+    @State private var showFavoritesSheet = false
+
+    private var currentRouteKey: String {
+        "\(viewModel.fromStation.stopCode)|\(viewModel.toStation.stopCode)"
+    }
+
+    private var isCurrentRouteFavorite: Bool {
+        settings.favoriteRouteKeys.contains(currentRouteKey)
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
 
                 // ── Route Header (FROM → TO with chevrons) ─────────────────
-                GoRouteHeader(viewModel: viewModel, location: location)
-
-                // ── Liquid Glass Search ────────────────────────────────────
-                LiquidGlassSearchBar(text: $viewModel.searchText)
+                GoRouteHeader(
+                    viewModel: viewModel,
+                    location: location
+                )
 
                 if !viewModel.sameStation {
                     HStack {
@@ -40,15 +49,28 @@ struct GoView: View {
                 } else if let error = viewModel.error, viewModel.trips.isEmpty {
                     ServiceErrorView(message: error)
                 } else if viewModel.filteredTrips.isEmpty {
-                    EmptyTripsView(searchActive: !viewModel.searchText.isEmpty) {
-                        viewModel.searchText = ""
+                    if let nextAvailableTrip = viewModel.nextAvailableTrip {
+                        GoTripList(
+                            trips: [nextAvailableTrip],
+                            from: viewModel.fromStation,
+                            to: viewModel.toStation,
+                            updated: viewModel.lastUpdated,
+                            routeFare: viewModel.routeFare
+                        )
+                    } else {
+                        EmptyTripsView(
+                            nextAvailableTrip: viewModel.nextAvailableTrip,
+                            destination: viewModel.toStation,
+                            timeFormat: settings.timeFormat
+                        )
                     }
                 } else {
                     GoTripList(
                         trips:   viewModel.filteredTrips,
                         from:    viewModel.fromStation,
                         to:      viewModel.toStation,
-                        updated: viewModel.lastUpdated
+                        updated: viewModel.lastUpdated,
+                        routeFare: viewModel.routeFare
                     )
                 }
             }
@@ -57,21 +79,36 @@ struct GoView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.right.circle.fill")
+                    Button {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                            viewModel.swapStations()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
                             .foregroundColor(Color("GOGreen"))
-                            .font(.system(size: 14))
-                        Text("GO")
-                            .font(.system(size: 18, weight: .black))
-                            .foregroundColor(Color("GOGreen"))
+                            .font(.system(size: 16, weight: .bold))
+                            .frame(width: 44, height: 44)
+                            .glassEffect(in: Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
+                            )
                     }
+                    .buttonStyle(.plain)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        Task { await viewModel.loadTrips() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .foregroundColor(Color("GOGreen"))
+                    HStack(spacing: 12) {
+                        Button {
+                            showFavoritesSheet = true
+                        } label: {
+                            Image(systemName: "heart.text.square")
+                                .foregroundColor(Color("GOGreen"))
+                        }
+
+                        Button(action: toggleCurrentRouteFavorite) {
+                            Image(systemName: isCurrentRouteFavorite ? "heart.fill" : "heart")
+                                .foregroundColor(isCurrentRouteFavorite ? .pink : Color("GOGreen"))
+                        }
                     }
                 }
             }
@@ -95,10 +132,26 @@ struct GoView: View {
                     onSelect:       viewModel.selectTo
                 )
             }
+            .sheet(isPresented: $showFavoritesSheet) {
+                FavoriteRoutesSheet(
+                    favoriteRouteKeys: $settings.favoriteRouteKeys,
+                    recentRouteKeys: $settings.recentRouteKeys,
+                    selectedRouteKey: currentRouteKey
+                ) { fromCode, toCode in
+                    let selectedKey = "\(fromCode)|\(toCode)"
+                    guard let fromStation = GOStation.station(forStopCode: fromCode),
+                          let toStation = GOStation.station(forStopCode: toCode) else { return }
+                    viewModel.selectFrom(fromStation)
+                    viewModel.selectTo(toStation)
+                    settings.recordRecentRouteKey(selectedKey)
+                    prioritizeFavoriteRouteKey(selectedKey)
+                }
+            }
         }
         .task {
             location.requestLocationIfNeeded()
             await viewModel.loadTrips()
+            settings.recordRecentRouteKey(currentRouteKey)
             viewModel.startPlatformBootstrap()
             if settings.autoRefreshDepartures {
                 viewModel.startAutoRefresh()
@@ -125,10 +178,36 @@ struct GoView: View {
                 viewModel.stopAutoRefresh()
             }
         }
+        .onChange(of: currentRouteKey) { _, newKey in
+            settings.recordRecentRouteKey(newKey)
+            guard settings.favoriteRouteKeys.contains(newKey) else { return }
+            prioritizeFavoriteRouteKey(newKey)
+        }
         .onDisappear {
             viewModel.stopAutoRefresh()
             viewModel.stopPlatformBootstrap()
         }
+        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.widgetRouteRequestedNotification)) { notification in
+            guard let userInfo = notification.userInfo,
+                  let fromCode = userInfo["fromCode"] as? String,
+                  let toCode = userInfo["toCode"] as? String else { return }
+            viewModel.applyExternalRoute(fromCode: fromCode, toCode: toCode)
+        }
+    }
+
+    private func toggleCurrentRouteFavorite() {
+        if let idx = settings.favoriteRouteKeys.firstIndex(of: currentRouteKey) {
+            settings.favoriteRouteKeys.remove(at: idx)
+        } else {
+            settings.favoriteRouteKeys.insert(currentRouteKey, at: 0)
+        }
+    }
+
+    private func prioritizeFavoriteRouteKey(_ routeKey: String) {
+        guard let idx = settings.favoriteRouteKeys.firstIndex(of: routeKey) else { return }
+        if idx == 0 { return }
+        settings.favoriteRouteKeys.remove(at: idx)
+        settings.favoriteRouteKeys.insert(routeKey, at: 0)
     }
 }
 
@@ -234,24 +313,6 @@ struct GoRouteHeader: View {
                         }
                     }
                     Spacer()
-
-                    // Swap button
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                            viewModel.swapStations()
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(Color("GOGreen"))
-                            .frame(width: 40, height: 40)
-                            .glassEffect(in: Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
-                            )
-                    }
-                    .padding(.trailing, 20)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -273,36 +334,57 @@ struct GoTripList: View {
     let from:    GOStation
     let to:      GOStation
     let updated: Date?
+    let routeFare: FareQuote?
     @State private var now = Date()
+    @State private var lastAutoScrolledTripID: String?
+
+    private var nextUpcomingTripID: String? {
+        trips.first(where: { $0.status != .departed && $0.departDate > now })?.id
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 10) {
-                // Summary row
-                if let updated {
-                    HStack {
-                        Text("TODAY'S SERVICE")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                }
-
-                ForEach(trips) { trip in
-                    GoTripCard(trip: trip, from: from, to: to)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    // Summary row
+                    if let updated {
+                        HStack {
+                            Text("TODAY'S SERVICE")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("Updated \(relativeUpdatedText(from: updated, now: now))")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
                         .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                    }
+
+                    ForEach(trips) { trip in
+                        GoTripCard(trip: trip, from: from, to: to, routeFare: routeFare, allowsExpansion: true)
+                            .padding(.horizontal, 16)
+                            .id(trip.id)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .background(Color(UIColor.systemGroupedBackground))
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { value in
+                now = value
+                guard let targetID = nextUpcomingTripID, targetID != lastAutoScrolledTripID else { return }
+                lastAutoScrolledTripID = targetID
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(targetID, anchor: .top)
                 }
             }
-            .padding(.bottom, 24)
-        }
-        .background(Color(UIColor.systemGroupedBackground))
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { value in
-            now = value
+            .onChange(of: trips.map(\.id).joined(separator: "|")) { _, _ in
+                guard let targetID = nextUpcomingTripID, targetID != lastAutoScrolledTripID else { return }
+                lastAutoScrolledTripID = targetID
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(targetID, anchor: .top)
+                }
+            }
         }
     }
 
@@ -327,12 +409,18 @@ struct GoTripCard: View {
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to:   GOStation
+    let routeFare: FareQuote?
+    let allowsExpansion: Bool
 
     @State private var isExpanded = false
     @StateObject private var timelineLoader = GoTripTimelineLoader()
 
     var lineColor: Color {
         Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
+    }
+
+    private var isDeparted: Bool {
+        trip.status == .departed
     }
 
     private var hasConfirmedPlatform: Bool {
@@ -350,16 +438,22 @@ struct GoTripCard: View {
     }
 
     private var platformText: String {
+        if trip.status == .departed {
+            return "Departed"
+        }
         if hasConfirmedPlatform, let platform = trip.platform {
             return "Platform \(platform)"
         }
         if hasLikelyPlatform, let platform = trip.likelyPlatform {
-            return "Likely \(platform)"
+            return "Predicted platform: \(platform)"
         }
         return "Platform --"
     }
 
     private var platformBadgeColor: Color {
+        if trip.status == .departed {
+            return Color(hex: "#DDDDDD")
+        }
         if hasConfirmedPlatform {
             return lineColor
         }
@@ -370,6 +464,9 @@ struct GoTripCard: View {
     }
 
     private var platformBadgeTextColor: Color {
+        if trip.status == .departed {
+            return .black
+        }
         if hasLikelyPlatform && !hasConfirmedPlatform {
             return .black
         }
@@ -382,6 +479,14 @@ struct GoTripCard: View {
               let samples = trip.likelyPlatformSampleSize else { return nil }
         let pct = Int((confidence * 100).rounded())
         return "Historical estimate \(pct)% (\(samples) samples)"
+    }
+
+    private var fareSummaryText: String? {
+        routeFare?.displaySummary
+    }
+
+    private var bottomNoteText: String? {
+        trip.isLastTrainToday ? "Last train today" : nil
     }
 
     private var countdownText: String {
@@ -414,7 +519,7 @@ struct GoTripCard: View {
         case .boarding:
             return "Boarding"
         case .departed:
-            return "Departed"
+            return ""
         case .cancelled:
             return "Cancelled"
         case .onTime, .scheduled:
@@ -431,8 +536,21 @@ struct GoTripCard: View {
         }
     }
 
+    private var cardBackgroundColor: Color {
+        if isDeparted {
+            return Color(UIColor.secondarySystemBackground)
+        }
+        if trip.status == .boarding {
+            return Color("GOGreen").opacity(0.04)
+        }
+        return Color(UIColor.systemBackground)
+    }
+
     private var shouldShowStatusBadge: Bool {
-        trip.status != .onTime && trip.status != .scheduled
+        trip.status != .onTime &&
+        trip.status != .scheduled &&
+        trip.status != .departed &&
+        trip.status != .delayed
     }
 
     private var timelineStops: [GoViewModel.TimelineStop] {
@@ -449,7 +567,7 @@ struct GoTripCard: View {
                 Rectangle()
                     .fill(lineColor)
                     .frame(width: 4)
-                    .opacity(trip.status == .cancelled ? 0.3 : 1)
+                    .opacity(trip.status == .cancelled ? 0.3 : (isDeparted ? 0.45 : 1))
 
                 VStack(alignment: .leading, spacing: 12) {
 
@@ -459,7 +577,7 @@ struct GoTripCard: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(trip.departDate.formattedTransitTime(using: settings.timeFormat))
                                 .font(.system(size: 19, weight: .black, design: .monospaced))
-                                .foregroundColor(.primary)
+                                .foregroundColor(isDeparted ? .secondary : .primary)
                             Text(from.name.truncated(to: 14))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.secondary)
@@ -497,6 +615,20 @@ struct GoTripCard: View {
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
+                            if let fareSummaryText {
+                                Text(fareSummaryText)
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color("GOGreen"))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color("GOGreen").opacity(0.1))
+                                    .clipShape(Capsule())
+                            }
+                            if let bottomNoteText {
+                                Text(bottomNoteText)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
                         }
                         .frame(maxWidth: .infinity)
 
@@ -504,7 +636,7 @@ struct GoTripCard: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(trip.arrivalDate.formattedTransitTime(using: settings.timeFormat))
                                 .font(.system(size: 19, weight: .black, design: .monospaced))
-                                .foregroundColor(.primary)
+                                .foregroundColor(isDeparted ? .secondary : .primary)
                             Text(to.name.truncated(to: 14))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.secondary)
@@ -519,10 +651,9 @@ struct GoTripCard: View {
                 .padding(.vertical, 14)
             }
             .background(
-                trip.status == .boarding
-                    ? Color("GOGreen").opacity(0.04)
-                    : Color(UIColor.systemBackground)
+                cardBackgroundColor
             )
+            .opacity(isDeparted ? 0.62 : 1)
 
             // ── Expanded Timeline ───────────────────────────────────────
             if isExpanded {
@@ -579,17 +710,158 @@ struct GoTripCard: View {
             }
         }
         .cornerRadius(14)
-        .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .shadow(color: Color.black.opacity(isDeparted ? 0.02 : 0.05), radius: isDeparted ? 3 : 6, x: 0, y: 2)
         .contentShape(Rectangle())
         .onTapGesture {
+            guard allowsExpansion else { return }
             withAnimation(.spring(response: 0.42, dampingFraction: 0.86, blendDuration: 0.18)) {
                 isExpanded.toggle()
             }
         }
         .task(id: isExpanded) {
+            guard allowsExpansion else { return }
             guard isExpanded else { return }
             await timelineLoader.loadIfNeeded(for: trip, from: from, to: to)
         }
+    }
+}
+
+// MARK: - Favorite Routes Sheet
+struct FavoriteRoutesSheet: View {
+    @Binding var favoriteRouteKeys: [String]
+    @Binding var recentRouteKeys: [String]
+    let selectedRouteKey: String
+    let onSelectRoute: (String, String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    private func parseRoutes(from keys: [String]) -> [(key: String, from: GOStation, to: GOStation)] {
+        keys.compactMap { key in
+            let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2,
+                  let from = GOStation.station(forStopCode: parts[0]),
+                  let to = GOStation.station(forStopCode: parts[1]) else { return nil }
+            return (key: key, from: from, to: to)
+        }
+    }
+
+    private var favoriteRoutes: [(key: String, from: GOStation, to: GOStation)] {
+        parseRoutes(from: favoriteRouteKeys)
+    }
+
+    private var recentRoutes: [(key: String, from: GOStation, to: GOStation)] {
+        parseRoutes(from: recentRouteKeys.filter { !favoriteRouteKeys.contains($0) })
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if favoriteRoutes.isEmpty && recentRoutes.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 28))
+                            .foregroundColor(.secondary)
+                        Text("No saved routes yet")
+                            .font(.headline)
+                        Text("Browse a route and it will appear here. Favorite any route to pin it at the top.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                    .listRowSeparator(.hidden)
+                }
+
+                if !favoriteRoutes.isEmpty {
+                    Section("Favorite Routes") {
+                        ForEach(favoriteRoutes, id: \.key) { route in
+                            RouteSheetRow(
+                                route: route,
+                                selectedRouteKey: selectedRouteKey,
+                                isFavorite: true
+                            ) {
+                                onSelectRoute(route.from.stopCode, route.to.stopCode)
+                                dismiss()
+                            }
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    favoriteRouteKeys.removeAll { $0 == route.key }
+                                } label: {
+                                    Label("Unfavorite", systemImage: "heart.slash")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !recentRoutes.isEmpty {
+                    Section("Recently Viewed") {
+                        ForEach(recentRoutes, id: \.key) { route in
+                            RouteSheetRow(
+                                route: route,
+                                selectedRouteKey: selectedRouteKey,
+                                isFavorite: false
+                            ) {
+                                onSelectRoute(route.from.stopCode, route.to.stopCode)
+                                dismiss()
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button {
+                                    favoriteRouteKeys.removeAll { $0 == route.key }
+                                    favoriteRouteKeys.insert(route.key, at: 0)
+                                } label: {
+                                    Label("Favorite", systemImage: "heart")
+                                }
+                                .tint(.pink)
+
+                                Button(role: .destructive) {
+                                    recentRouteKeys.removeAll { $0 == route.key }
+                                } label: {
+                                    Label("Remove", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Routes")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct RouteSheetRow: View {
+    let route: (key: String, from: GOStation, to: GOStation)
+    let selectedRouteKey: String
+    let isFavorite: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 12) {
+                Image(systemName: isFavorite ? "heart.fill" : "clock.arrow.circlepath")
+                    .foregroundColor(isFavorite ? .pink : Color("GOGreen"))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(route.from.displayName) → \(route.to.displayName)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text("Stops: \(route.from.stopCode) to \(route.to.stopCode)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                if route.key == selectedRouteKey {
+                    Text("Current")
+                        .font(.caption2)
+                        .foregroundColor(Color("GOGreen"))
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -618,6 +890,9 @@ struct SameStationPrompt: View {
 struct EmptyTripsView: View {
     var searchActive: Bool = false
     var onClear: (() -> Void)? = nil
+    var nextAvailableTrip: GoViewModel.GoTrip? = nil
+    var destination: GOStation? = nil
+    var timeFormat: AppSettings.TimeFormat = .twelveHour
 
     var body: some View {
         VStack(spacing: 16) {
@@ -629,7 +904,7 @@ struct EmptyTripsView: View {
                 .font(.headline)
             Text(searchActive
                  ? "Try a different line or trip number"
-                 : "No upcoming trips for this route.\nCheck back soon or try a different time.")
+                 : emptyMessage)
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -641,6 +916,15 @@ struct EmptyTripsView: View {
             }
             Spacer()
         }
+    }
+
+    private var emptyMessage: String {
+        guard let nextAvailableTrip, let destination else {
+            return "No upcoming trips for this route.\nCheck back soon or try a different time."
+        }
+
+        let departTime = nextAvailableTrip.departDate.formattedTransitTime(using: timeFormat)
+        return "No departures right now.\nNext train to \(destination.displayName) is at \(departTime)."
     }
 }
 
@@ -794,10 +1078,30 @@ struct StationPickerSheet: View {
     @State private var lineFilter: String? = nil
     @State private var searchText: String  = ""
 
+    private var selectedLinePillID: String {
+        lineFilter ?? "ALL"
+    }
+
+    private var preferredLineCode: String? {
+        guard let currentStation = GOStation.station(forStopCode: currentCode) else { return nil }
+
+        if let excludeCode,
+           let otherStation = GOStation.station(forStopCode: excludeCode) {
+            let currentLines = Set(currentStation.lines)
+            let otherLines = Set(otherStation.lines)
+            let shared = currentLines.intersection(otherLines)
+            if let sharedPreferred = GOLine.all.first(where: { shared.contains($0.code) })?.code {
+                return sharedPreferred
+            }
+        }
+
+        return GOLine.all.first(where: { currentStation.lines.contains($0.code) })?.code
+    }
+
     var stations: [GOStation] {
-        var list = lineFilter == nil
-            ? GOStation.all
-            : GOStation.all.filter { $0.lines.contains(lineFilter!) }
+        var list = lineFilter.map { selectedLine in
+            GOStation.all.filter { $0.lines.contains(selectedLine) }
+        } ?? GOStation.all
 
         if !searchText.isEmpty {
             list = list.filter {
@@ -806,34 +1110,53 @@ struct StationPickerSheet: View {
             }
         }
 
+        // Always keep Union Station pinned to the top.
         if settings.preferNearbyStations, let userLoc = location.userLocation {
-            return list.sorted { $0.distance(from: userLoc) < $1.distance(from: userLoc) }
+            return list.sorted { lhs, rhs in
+                if lhs.stopCode == "UN" { return true }
+                if rhs.stopCode == "UN" { return false }
+                return lhs.distance(from: userLoc) < rhs.distance(from: userLoc)
+            }
         }
-        return list.sorted { $0.name < $1.name }
+        return list.sorted { lhs, rhs in
+            if lhs.stopCode == "UN" { return true }
+            if rhs.stopCode == "UN" { return false }
+            return lhs.name < rhs.name
+        }
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 // Filter pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        StationLinePill(code: "All", label: "All Stations",
-                                        color: Color("GOGreen"), isSelected: lineFilter == nil) {
-                            lineFilter = nil
-                        }
-                        ForEach(GOLine.all, id: \.code) { line in
-                            StationLinePill(
-                                code: line.code, label: line.name,
-                                color: Color(hex: line.color),
-                                isSelected: lineFilter == line.code
-                            ) {
-                                lineFilter = (lineFilter == line.code) ? nil : line.code
+                ScrollViewReader { pillsProxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            StationLinePill(code: "All", label: "All Stations",
+                                            color: Color("GOGreen"), isSelected: lineFilter == nil) {
+                                lineFilter = nil
+                            }
+                            .id("ALL")
+                            ForEach(GOLine.all, id: \.code) { line in
+                                StationLinePill(
+                                    code: line.code, label: line.name,
+                                    color: Color(hex: line.color),
+                                    isSelected: lineFilter == line.code
+                                ) {
+                                    lineFilter = (lineFilter == line.code) ? nil : line.code
+                                }
+                                .id(line.code)
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .onAppear {
+                        scrollLinePillsToSelected(using: pillsProxy)
+                    }
+                    .onChange(of: lineFilter) { _, _ in
+                        scrollLinePillsToSelected(using: pillsProxy)
+                    }
                 }
                 .background(Color(UIColor.systemBackground))
                 .overlay(alignment: .bottom) { Divider() }
@@ -858,29 +1181,28 @@ struct StationPickerSheet: View {
             }
             .navigationTitle(title + " Station")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { dismiss() }) {
-                        ZStack {
-                            Capsule()
-                                .fill(Color("GOGreen"))
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .opacity(0.25)
-                            Text("Done")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(.white.opacity(0.5))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 6)
-                        }
-                        .fixedSize()
-                    }
-                }
-            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(24)
+        .onAppear {
+            lineFilter = preferredLineCode
+        }
+        .onChange(of: currentCode) { _, _ in
+            lineFilter = preferredLineCode
+        }
+        .onChange(of: excludeCode) { _, _ in
+            lineFilter = preferredLineCode
+        }
+    }
+
+    private func scrollLinePillsToSelected(using proxy: ScrollViewProxy) {
+        let target = selectedLinePillID
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(target, anchor: .center)
+            }
+        }
     }
 }
 
@@ -928,18 +1250,6 @@ struct StationPickerRow: View {
                     Text(station.displayName)
                         .font(.system(size: 15, weight: isSelected ? .bold : .semibold))
                         .foregroundColor(.primary)
-                    if isNearest {
-                        HStack(spacing: 3) {
-                            Image(systemName: "location.fill")
-                                .font(.system(size: 9, weight: .bold))
-                            Text("Nearest")
-                                .font(.system(size: 10, weight: .bold))
-                        }
-                        .foregroundColor(Color("GOGreen"))
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Color("GOGreen").opacity(0.10))
-                        .clipShape(Capsule())
-                    }
                 }
                 HStack(spacing: 4) {
                     ForEach(station.lines, id: \.self) { code in
@@ -951,6 +1261,18 @@ struct StationPickerRow: View {
                                 .background(Color(hex: line.color))
                                 .cornerRadius(3)
                         }
+                    }
+                    if isNearest {
+                        HStack(spacing: 3) {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("Nearest")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundColor(Color("GOGreen"))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color("GOGreen").opacity(0.10))
+                        .clipShape(Capsule())
                     }
                 }
             }
