@@ -8,6 +8,8 @@ struct GoView: View {
     @StateObject private var viewModel = GoViewModel()
     @StateObject private var location  = LocationManager()
     @State private var showFavoritesSheet = false
+    @State private var showRemindersSheet = false
+    @State private var showDatePickerSheet = false
 
     private var currentRouteKey: String {
         "\(viewModel.fromStation.stopCode)|\(viewModel.toStation.stopCode)"
@@ -55,7 +57,8 @@ struct GoView: View {
                             from: viewModel.fromStation,
                             to: viewModel.toStation,
                             updated: viewModel.lastUpdated,
-                            routeFare: viewModel.routeFare
+                            routeFare: viewModel.routeFare,
+                            serviceDate: viewModel.selectedServiceDate
                         )
                     } else {
                         EmptyTripsView(
@@ -70,7 +73,8 @@ struct GoView: View {
                         from:    viewModel.fromStation,
                         to:      viewModel.toStation,
                         updated: viewModel.lastUpdated,
-                        routeFare: viewModel.routeFare
+                        routeFare: viewModel.routeFare,
+                        serviceDate: viewModel.selectedServiceDate
                     )
                 }
             }
@@ -78,6 +82,23 @@ struct GoView: View {
             // ── Nav bar ───────────────────────────────────────────────────
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showDatePickerSheet = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(viewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day().year()))
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Color("GOGreen"))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
                 ToolbarItem(placement: .principal) {
                     Button {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
@@ -98,6 +119,13 @@ struct GoView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
+                        Button {
+                            showRemindersSheet = true
+                        } label: {
+                            Image(systemName: "bell.badge")
+                                .foregroundColor(Color("GOGreen"))
+                        }
+
                         Button {
                             showFavoritesSheet = true
                         } label: {
@@ -145,6 +173,16 @@ struct GoView: View {
                     viewModel.selectTo(toStation)
                     settings.recordRecentRouteKey(selectedKey)
                     prioritizeFavoriteRouteKey(selectedKey)
+                }
+            }
+            .sheet(isPresented: $showRemindersSheet) {
+                NavigationStack {
+                    SavedRemindersView(reminderManager: ReminderManager.shared)
+                }
+            }
+            .sheet(isPresented: $showDatePickerSheet) {
+                ServiceDatePickerSheet(selectedDate: viewModel.selectedServiceDate) { date in
+                    viewModel.setSelectedServiceDate(date)
                 }
             }
         }
@@ -327,6 +365,59 @@ struct GoRouteHeader: View {
     }
 }
 
+struct ServiceDatePickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedDate: Date
+    let onSelect: (Date) -> Void
+
+    init(selectedDate: Date, onSelect: @escaping (Date) -> Void) {
+        _selectedDate = State(initialValue: selectedDate)
+        self.onSelect = onSelect
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                DatePicker(
+                    "Service Date",
+                    selection: $selectedDate,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .tint(Color("GOGreen"))
+
+                Button {
+                    selectedDate = Date()
+                } label: {
+                    Text("Jump to Today")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color("GOGreen"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color("GOGreen").opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("Choose Date")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        onSelect(Calendar.current.startOfDay(for: selectedDate))
+                        dismiss()
+                    }
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
 // MARK: - Trip List
 struct GoTripList: View {
     @EnvironmentObject private var settings: AppSettings
@@ -335,6 +426,7 @@ struct GoTripList: View {
     let to:      GOStation
     let updated: Date?
     let routeFare: FareQuote?
+    let serviceDate: Date
     @State private var now = Date()
     @State private var lastAutoScrolledTripID: String?
 
@@ -349,7 +441,7 @@ struct GoTripList: View {
                     // Summary row
                     if let updated {
                         HStack {
-                            Text("TODAY'S SERVICE")
+                            Text(serviceDateHeader)
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(.secondary)
                             Spacer()
@@ -400,6 +492,14 @@ struct GoTripList: View {
         if remMinutes == 0 { return "\(hours)h ago" }
         return "\(hours)h \(remMinutes)m ago"
     }
+
+    private var serviceDateHeader: String {
+        if Calendar.current.isDateInToday(serviceDate) {
+            return "TODAY'S SERVICE"
+        }
+        return serviceDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+            .uppercased()
+    }
 }
 
 // MARK: - Trip Card
@@ -413,6 +513,10 @@ struct GoTripCard: View {
     let allowsExpansion: Bool
 
     @State private var isExpanded = false
+    @State private var customReminderMinutes = 20
+    @State private var isShowingCustomReminderSheet = false
+    @State private var reminderToast: ReminderToast?
+    @State private var now = Date()
     @StateObject private var timelineLoader = GoTripTimelineLoader()
 
     var lineColor: Color {
@@ -474,19 +578,48 @@ struct GoTripCard: View {
     }
 
     private var platformStatusText: String? {
-        guard hasLikelyPlatform,
-              let confidence = trip.likelyPlatformConfidence,
-              let samples = trip.likelyPlatformSampleSize else { return nil }
-        let pct = Int((confidence * 100).rounded())
-        return "Historical estimate \(pct)% (\(samples) samples)"
+        nil
     }
 
     private var fareSummaryText: String? {
         routeFare?.displaySummary
     }
 
+    private var expressBadgeText: String? {
+        trip.isExpress ? "Express" : nil
+    }
+
     private var bottomNoteText: String? {
         trip.isLastTrainToday ? "Last train today" : nil
+    }
+
+    private var reminderPayload: TripReminderPayload {
+        TripReminderPayload(
+            id: trip.id,
+            routeLabel: "\(compactStationName(from)) → \(compactStationName(to))",
+            fromCode: from.stopCode,
+            toCode: to.stopCode,
+            fromName: from.displayName,
+            toName: to.displayName,
+            departureDate: trip.departDate,
+            lineName: trip.lineName ?? GOLine.find(code: trip.lineCode)?.name ?? "GO Service",
+            lineCode: trip.lineCode,
+            tripNumber: trip.tripNumber,
+            platformText: reminderPlatformText,
+            statusLabel: trip.status.label,
+            statusDetail: trip.statusDetail,
+            mode: trip.mode == .bus ? "bus" : "train"
+        )
+    }
+
+    private var reminderPlatformText: String? {
+        if hasConfirmedPlatform, let platform = trip.platform {
+            return "Platform \(platform)"
+        }
+        if hasLikelyPlatform, let platform = trip.likelyPlatform {
+            return "Predicted platform \(platform)"
+        }
+        return nil
     }
 
     private var countdownText: String {
@@ -560,6 +693,16 @@ struct GoTripCard: View {
         return trip.timelineStops ?? []
     }
 
+    private var lastPassedTimelineIndex: Int? {
+        timelineStops.lastIndex(where: { $0.time <= now })
+    }
+
+    private var approachingTimelineIndex: Int? {
+        guard let lastPassedTimelineIndex else { return timelineStops.isEmpty ? nil : 0 }
+        let nextIndex = lastPassedTimelineIndex + 1
+        return nextIndex < timelineStops.count ? nextIndex : nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -615,6 +758,15 @@ struct GoTripCard: View {
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
+                            if let expressBadgeText {
+                                Text(expressBadgeText)
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(lineColor)
+                                    .clipShape(Capsule())
+                            }
                             if let fareSummaryText {
                                 Text(fareSummaryText)
                                     .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -625,9 +777,7 @@ struct GoTripCard: View {
                                     .clipShape(Capsule())
                             }
                             if let bottomNoteText {
-                                Text(bottomNoteText)
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundColor(.secondary)
+                                PulsingBadgeText(text: bottomNoteText)
                             }
                         }
                         .frame(maxWidth: .infinity)
@@ -690,7 +840,10 @@ struct GoTripCard: View {
                             StopTimelineRow(
                                 name:     stop.name,
                                 time:     stop.time.formattedTransitTime(using: settings.timeFormat),
-                                passed:   stop.time <= Date(),
+                                passed:   stop.time <= now,
+                                isApproaching: idx == approachingTimelineIndex && stop.time > now,
+                                topSegmentActive: idx > 0 && isTimelineSegmentActive(leadingIndex: idx - 1),
+                                bottomSegmentActive: idx < timelineStops.count - 1 && isTimelineSegmentActive(leadingIndex: idx),
                                 lineColor: lineColor,
                                 isFirst:  idx == 0,
                                 isLast:   idx == timelineStops.count - 1
@@ -712,16 +865,212 @@ struct GoTripCard: View {
         .cornerRadius(14)
         .shadow(color: Color.black.opacity(isDeparted ? 0.02 : 0.05), radius: isDeparted ? 3 : 6, x: 0, y: 2)
         .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if let reminderToast {
+                ReminderToastView(toast: reminderToast)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .contextMenu {
+            Button {
+                Task {
+                    await addToCalendar()
+                }
+            } label: {
+                Label("Add to Calendar", systemImage: "calendar.badge.plus")
+            }
+
+            Divider()
+
+            ForEach(ReminderLeadTime.allCases, id: \.id) { leadTime in
+                Button {
+                    Task {
+                        await scheduleReminder(leadTime)
+                    }
+                } label: {
+                    Label("Remind me in \(leadTime.label)", systemImage: "bell.badge")
+                }
+            }
+
+            Button {
+                customReminderMinutes = 20
+                isShowingCustomReminderSheet = true
+            } label: {
+                Label("Custom time", systemImage: "clock.badge")
+            }
+        }
         .onTapGesture {
             guard allowsExpansion else { return }
             withAnimation(.spring(response: 0.42, dampingFraction: 0.86, blendDuration: 0.18)) {
                 isExpanded.toggle()
             }
         }
+        .sheet(isPresented: $isShowingCustomReminderSheet) {
+            CustomReminderSheet(minutesBeforeDeparture: $customReminderMinutes) {
+                Task {
+                    if await scheduleReminder(.custom(customReminderMinutes)) {
+                        isShowingCustomReminderSheet = false
+                    }
+                }
+            }
+            .presentationDetents([.height(250)])
+            .presentationDragIndicator(.visible)
+        }
         .task(id: isExpanded) {
             guard allowsExpansion else { return }
             guard isExpanded else { return }
             await timelineLoader.loadIfNeeded(for: trip, from: from, to: to)
+        }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
+            now = value
+        }
+    }
+
+    private func compactStationName(_ station: GOStation) -> String {
+        station.name
+            .replacingOccurrences(of: " Station", with: "")
+            .replacingOccurrences(of: " Innovation District", with: "")
+            .replacingOccurrences(of: " GO", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @MainActor
+    private func scheduleReminder(_ leadTime: ReminderLeadTime) async -> Bool {
+        do {
+            let message = try await ReminderManager.shared.scheduleReminder(for: reminderPayload, leadTime: leadTime)
+            showToast(message, style: .success)
+            return true
+        } catch {
+            showToast(error.localizedDescription, style: .error)
+            return false
+        }
+    }
+
+    @MainActor
+    private func addToCalendar() async {
+        do {
+            let message = try await CalendarManager.shared.addDepartureEvent(for: reminderPayload)
+            showToast(message, style: .success)
+        } catch {
+            showToast(error.localizedDescription, style: .error)
+        }
+    }
+
+    @MainActor
+    private func showToast(_ message: String, style: ReminderToast.Style) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
+            reminderToast = ReminderToast(message: message, style: style)
+        }
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard reminderToast?.message == message else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                reminderToast = nil
+            }
+        }
+    }
+
+    private func isTimelineSegmentActive(leadingIndex: Int) -> Bool {
+        guard let lastPassedTimelineIndex else { return false }
+        return leadingIndex <= lastPassedTimelineIndex
+    }
+}
+
+struct ReminderToastView: View {
+    let toast: ReminderToast
+
+    private var backgroundColor: Color {
+        switch toast.style {
+        case .success:
+            return Color("GOGreen")
+        case .error:
+            return Color.black.opacity(0.85)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: toast.style == .success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .font(.system(size: 12, weight: .bold))
+            Text(toast.message)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(2)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(backgroundColor)
+        .clipShape(Capsule())
+        .shadow(color: Color.black.opacity(0.12), radius: 6, x: 0, y: 2)
+    }
+}
+
+private struct PulsingBadgeText: View {
+    let text: String
+    @State private var isPulsing = false
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold, design: .rounded))
+            .foregroundStyle(Color("GOGreen"))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color("GOGreen").opacity(0.12))
+            .clipShape(Capsule())
+            .scaleEffect(isPulsing ? 1.04 : 0.98)
+            .opacity(isPulsing ? 1 : 0.72)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    isPulsing = true
+                }
+            }
+    }
+}
+
+struct CustomReminderSheet: View {
+    @Binding var minutesBeforeDeparture: Int
+    let onConfirm: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Choose how many minutes before departure you want to be reminded.")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+
+                Stepper(value: $minutesBeforeDeparture, in: 1...180, step: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(minutesBeforeDeparture) minutes before")
+                            .font(.system(size: 22, weight: .black))
+                        Text("You can use this to time when to leave for the station.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .navigationTitle("Custom Reminder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Set Reminder") {
+                        onConfirm()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
         }
     }
 }

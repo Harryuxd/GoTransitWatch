@@ -1,9 +1,11 @@
 import SwiftUI
+import Combine
 
 // MARK: - Trip Detail View
 struct TripDetailView: View {
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel: TripDetailViewModel
+    @State private var now = Date()
     let departure: Departure
 
     init(departure: Departure) {
@@ -15,14 +17,25 @@ struct TripDetailView: View {
         Color(hex: GOLine.find(code: departure.lineCode)?.color ?? "#00853F")
     }
 
-    var stopTimeline: [(name: String, time: String, passed: Bool)] {
+    var stopTimeline: [(name: String, time: String, date: Date, passed: Bool)] {
         viewModel.stops.map {
             (
                 name: $0.name,
                 time: $0.time.formattedTransitTime(using: settings.timeFormat),
-                passed: $0.time <= Date()
+                date: $0.time,
+                passed: $0.time <= now
             )
         }
+    }
+
+    private var lastPassedStopIndex: Int? {
+        stopTimeline.lastIndex(where: { $0.date <= now })
+    }
+
+    private var approachingStopIndex: Int? {
+        guard let lastPassedStopIndex else { return stopTimeline.isEmpty ? nil : 0 }
+        let nextIndex = lastPassedStopIndex + 1
+        return nextIndex < stopTimeline.count ? nextIndex : nil
     }
 
     var originName: String {
@@ -71,6 +84,9 @@ struct TripDetailView: View {
                                 name:     stop.name,
                                 time:     stop.time,
                                 passed:   stop.passed,
+                                isApproaching: idx == approachingStopIndex && !stop.passed,
+                                topSegmentActive: idx > 0 && isSegmentActive(leadingIndex: idx - 1),
+                                bottomSegmentActive: idx < stopTimeline.count - 1 && isSegmentActive(leadingIndex: idx),
                                 lineColor: lineColor,
                                 isFirst:  idx == 0,
                                 isLast:   idx == stopTimeline.count - 1
@@ -85,6 +101,14 @@ struct TripDetailView: View {
         .navigationTitle("Trip #\(departure.tripNumber ?? "")")
         .navigationBarTitleDisplayMode(.inline)
         .task { await viewModel.loadTripStops() }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
+            now = value
+        }
+    }
+
+    private func isSegmentActive(leadingIndex: Int) -> Bool {
+        guard let lastPassedStopIndex else { return false }
+        return leadingIndex <= lastPassedStopIndex
     }
 }
 
@@ -219,9 +243,13 @@ struct StopTimelineRow: View {
     let name:      String
     let time:      String
     let passed:    Bool
+    let isApproaching: Bool
+    let topSegmentActive: Bool
+    let bottomSegmentActive: Bool
     let lineColor: Color
     let isFirst:   Bool
     let isLast:    Bool
+    @State private var isPulsing = false
 
     private var isEndpoint: Bool { isFirst || isLast }
     private var indicatorColor: Color { Color("GOGreen") }
@@ -229,22 +257,31 @@ struct StopTimelineRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             // Timeline column
-            VStack(spacing: 0) {
+            ZStack {
                 Rectangle()
-                    .fill(isFirst ? Color.clear : lineColor.opacity(passed ? 1 : 0.2))
-                    .frame(width: 2, height: 20)
-
-                Circle()
-                    .fill(isEndpoint ? indicatorColor : Color.clear)
-                    .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
-                    .overlay(
-                        Circle().stroke(indicatorColor, lineWidth: 2)
-                    )
-
-                Rectangle()
-                    .fill(isLast ? Color.clear : lineColor.opacity(passed ? 1 : 0.2))
+                    .fill(lineColor.opacity(0.2))
                     .frame(width: 2)
-                    .frame(minHeight: 24)
+                    .padding(.vertical, isEndpoint ? 7 : 5)
+
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(isFirst ? Color.clear : lineColor.opacity(topSegmentActive ? 1 : 0))
+                        .frame(width: 2, height: 20)
+
+                    Circle()
+                        .fill(passed || isFirst ? indicatorColor : Color.clear)
+                        .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
+                        .overlay(
+                            Circle().stroke(indicatorColor, lineWidth: 2)
+                        )
+                        .scaleEffect(isApproaching ? (isPulsing ? 1.18 : 1.0) : 1)
+                        .shadow(color: isApproaching ? indicatorColor.opacity(isPulsing ? 0.45 : 0.18) : .clear, radius: isApproaching ? 8 : 0)
+
+                    Rectangle()
+                        .fill(isLast ? Color.clear : lineColor.opacity(bottomSegmentActive ? 1 : 0))
+                        .frame(width: 2)
+                        .frame(minHeight: 24)
+                }
             }
             .frame(width: 50)
 
@@ -253,16 +290,22 @@ struct StopTimelineRow: View {
                 Text(name)
                     .font(.system(size: isFirst || isLast ? 15 : 14,
                                   weight: isFirst || isLast ? .semibold : .regular))
-                    .foregroundColor(passed ? .primary : .secondary)
+                    .foregroundColor(passed ? .primary : (isApproaching ? indicatorColor : .secondary))
                 Spacer()
                 Text(time)
                     .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundColor(passed ? lineColor : .secondary)
+                    .foregroundColor(passed ? lineColor : (isApproaching ? indicatorColor : .secondary))
             }
             .padding(.trailing, 20)
             .padding(.top, 8)
             .padding(.bottom, 8)
         }
         .padding(.leading, 20)
+        .onAppear {
+            guard isApproaching else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                isPulsing = true
+            }
+        }
     }
 }

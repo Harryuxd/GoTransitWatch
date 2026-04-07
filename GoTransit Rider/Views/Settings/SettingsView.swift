@@ -18,7 +18,7 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                 }
 
-                Section("Display") {
+                Section("Time Format") {
                     Picker("Time Format", selection: $settings.timeFormat) {
                         ForEach(AppSettings.TimeFormat.allCases) { format in
                             Text("\(format.title) (\(format.sample))")
@@ -108,6 +108,80 @@ struct SettingsView: View {
             deviceModel: device.model,
             systemVersion: device.systemVersion
         )
+    }
+}
+
+struct SavedRemindersView: View {
+    @ObservedObject var reminderManager: ReminderManager
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        List {
+            if reminderManager.pendingReminders.isEmpty {
+                ContentUnavailableView(
+                    "No Active Reminders",
+                    systemImage: "bell.slash",
+                    description: Text("Long press a service card in Schedule or Union to create one.")
+                )
+            } else {
+                ForEach(reminderManager.pendingReminders) { reminder in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(reminder.payload.routeLabel)
+                                    .font(.system(size: 16, weight: .bold))
+                                Text("Departs \(reminder.payload.departureDate.formattedTransitTime(using: settings.timeFormat))")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if reminder.ownsLiveActivity {
+                                Text("Live")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color("GOGreen"))
+                                    .clipShape(Capsule())
+                            }
+                        }
+
+                        HStack(spacing: 8) {
+                            Text("Reminder: \(reminder.leadMinutes) min before")
+                            if let platform = reminder.payload.platformText {
+                                Text(platform)
+                            }
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                        Text("Fires \(relativeFireText(reminder.fireDate))")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color("GOGreen"))
+                    }
+                    .padding(.vertical, 4)
+                    .swipeActions {
+                        Button(role: .destructive) {
+                            Task {
+                                await reminderManager.cancelReminder(id: reminder.id)
+                            }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Trip Reminders")
+        .onAppear {
+            reminderManager.cleanupExpiredReminders()
+        }
+    }
+
+    private func relativeFireText(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

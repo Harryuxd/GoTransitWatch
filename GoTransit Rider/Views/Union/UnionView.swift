@@ -46,7 +46,7 @@ struct UnionView: View {
                                     from: .union,
                                     to: viewModel.destinationStation(for: trip),
                                     routeFare: nil,
-                                    allowsExpansion: false
+                                    allowsExpansion: true
                                 )
                                 .padding(.horizontal, 16)
                             }

@@ -7,14 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		70A000102F80410000A1B001 /* GoTransitWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 70A0000A2F80410000A1B001 /* GoTransitWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		70A000112F80410000A1B001 /* GOTransitWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000B2F80410000A1B001 /* GOTransitWidgets.swift */; };
-		70A000122F80410000A1B001 /* WidgetSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000E2F80410000A1B001 /* WidgetSupport.swift */; };
-		70A000132F80410000A1B001 /* SharedDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000F2F80410000A1B001 /* SharedDefaults.swift */; };
-		70A000142F80410000A1B001 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000102F80410000A1B002 /* Models.swift */; };
-		70A000152F80410000A1B001 /* GOStations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000112F80410000A1B002 /* GOStations.swift */; };
-		70A000162F80410000A1B001 /* GOTransitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000122F80410000A1B002 /* GOTransitService.swift */; };
-		70A000172F80410000A1B001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000132F80410000A1B002 /* AppSettings.swift */; };
+		70A000122F80410000A1B001 /* GoTransit Rider/Shared/WidgetSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000E2F80410000A1B001 /* GoTransit Rider/Shared/WidgetSupport.swift */; };
+		70A000132F80410000A1B001 /* GoTransit Rider/Shared/SharedDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000F2F80410000A1B001 /* GoTransit Rider/Shared/SharedDefaults.swift */; };
+		70A000142F80410000A1B001 /* GoTransit Rider/Models/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000102F80410000A1B002 /* GoTransit Rider/Models/Models.swift */; };
+		70A000152F80410000A1B001 /* GoTransit Rider/Models/GOStations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000112F80410000A1B002 /* GoTransit Rider/Models/GOStations.swift */; };
+		70A000162F80410000A1B001 /* GoTransit Rider/Services/GOTransitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000122F80410000A1B002 /* GoTransit Rider/Services/GOTransitService.swift */; };
+		70A000172F80410000A1B001 /* GoTransit Rider/App/AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000132F80410000A1B002 /* GoTransit Rider/App/AppSettings.swift */; };
+		70A000252F80410000A1B001 /* GoTransit Rider/Shared/TripReminderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000262F80410000A1B001 /* GoTransit Rider/Shared/TripReminderModels.swift */; };
+		70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -42,23 +45,39 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5E4A4E5C2F841A20003D9C6F /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
 		5E72A5802F7F477C0099BDBA /* GoTransit Rider.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "GoTransit Rider.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		70A0000A2F80410000A1B001 /* GoTransitWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GoTransitWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		70A0000B2F80410000A1B001 /* GOTransitWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GOTransitWidgets.swift; sourceTree = "<group>"; };
 		70A0000C2F80410000A1B001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		70A0000D2F80410000A1B001 /* GoTransitWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GoTransitWidgets.entitlements; sourceTree = "<group>"; };
-		70A0000E2F80410000A1B001 /* WidgetSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Shared/WidgetSupport.swift"; sourceTree = SOURCE_ROOT; };
-		70A0000F2F80410000A1B001 /* SharedDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Shared/SharedDefaults.swift"; sourceTree = SOURCE_ROOT; };
-		70A000102F80410000A1B002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Models/Models.swift"; sourceTree = SOURCE_ROOT; };
-		70A000112F80410000A1B002 /* GOStations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Models/GOStations.swift"; sourceTree = SOURCE_ROOT; };
-		70A000122F80410000A1B002 /* GOTransitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Services/GOTransitService.swift"; sourceTree = SOURCE_ROOT; };
-		70A000132F80410000A1B002 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
-		70A000142F80410000A1B002 /* GoTransit Rider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "GoTransit Rider/GoTransit Rider.entitlements"; sourceTree = SOURCE_ROOT; };
+		70A0000E2F80410000A1B001 /* GoTransit Rider/Shared/WidgetSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Shared/WidgetSupport.swift"; sourceTree = SOURCE_ROOT; };
+		70A0000F2F80410000A1B001 /* GoTransit Rider/Shared/SharedDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Shared/SharedDefaults.swift"; sourceTree = SOURCE_ROOT; };
+		70A000102F80410000A1B002 /* GoTransit Rider/Models/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Models/Models.swift"; sourceTree = SOURCE_ROOT; };
+		70A000112F80410000A1B002 /* GoTransit Rider/Models/GOStations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Models/GOStations.swift"; sourceTree = SOURCE_ROOT; };
+		70A000122F80410000A1B002 /* GoTransit Rider/Services/GOTransitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Services/GOTransitService.swift"; sourceTree = SOURCE_ROOT; };
+		70A000132F80410000A1B002 /* GoTransit Rider/App/AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
+		70A000142F80410000A1B002 /* GoTransit Rider/GoTransit Rider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "GoTransit Rider/GoTransit Rider.entitlements"; sourceTree = SOURCE_ROOT; };
+		70A000262F80410000A1B001 /* GoTransit Rider/Shared/TripReminderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GoTransit Rider/Shared/TripReminderModels.swift"; sourceTree = SOURCE_ROOT; };
+		70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripReminderLiveActivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5E4A4C3E2F8410F7003D9C6F /* Exceptions for "GoTransit Rider" folder in "GoTransitWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+			);
+			target = 70A0001F2F80410000A1B001 /* GoTransitWidgets */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5E72A5822F7F477C0099BDBA /* GoTransit Rider */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5E4A4C3E2F8410F7003D9C6F /* Exceptions for "GoTransit Rider" folder in "GoTransitWidgets" target */,
+			);
 			path = "GoTransit Rider";
 			sourceTree = "<group>";
 		};
@@ -106,13 +125,16 @@
 				70A0000B2F80410000A1B001 /* GOTransitWidgets.swift */,
 				70A0000C2F80410000A1B001 /* Info.plist */,
 				70A0000D2F80410000A1B001 /* GoTransitWidgets.entitlements */,
-				70A0000E2F80410000A1B001 /* WidgetSupport.swift */,
-				70A0000F2F80410000A1B001 /* SharedDefaults.swift */,
-				70A000102F80410000A1B002 /* Models.swift */,
-				70A000112F80410000A1B002 /* GOStations.swift */,
-				70A000122F80410000A1B002 /* GOTransitService.swift */,
-				70A000132F80410000A1B002 /* AppSettings.swift */,
-				70A000142F80410000A1B002 /* GoTransit Rider.entitlements */,
+				70A0000E2F80410000A1B001 /* GoTransit Rider/Shared/WidgetSupport.swift */,
+				70A0000F2F80410000A1B001 /* GoTransit Rider/Shared/SharedDefaults.swift */,
+				70A000102F80410000A1B002 /* GoTransit Rider/Models/Models.swift */,
+				70A000112F80410000A1B002 /* GoTransit Rider/Models/GOStations.swift */,
+				70A000122F80410000A1B002 /* GoTransit Rider/Services/GOTransitService.swift */,
+				70A000132F80410000A1B002 /* GoTransit Rider/App/AppSettings.swift */,
+				70A000262F80410000A1B001 /* GoTransit Rider/Shared/TripReminderModels.swift */,
+				70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */,
+				70A000142F80410000A1B002 /* GoTransit Rider/GoTransit Rider.entitlements */,
+				5E4A4E5C2F841A20003D9C6F /* Media.xcassets */,
 			);
 			path = GoTransitWidgets;
 			sourceTree = "<group>";
@@ -213,6 +235,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -231,12 +254,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				70A000112F80410000A1B001 /* GOTransitWidgets.swift in Sources */,
-				70A000122F80410000A1B001 /* WidgetSupport.swift in Sources */,
-				70A000132F80410000A1B001 /* SharedDefaults.swift in Sources */,
-				70A000142F80410000A1B001 /* Models.swift in Sources */,
-				70A000152F80410000A1B001 /* GOStations.swift in Sources */,
-				70A000162F80410000A1B001 /* GOTransitService.swift in Sources */,
-				70A000172F80410000A1B001 /* AppSettings.swift in Sources */,
+				70A000122F80410000A1B001 /* GoTransit Rider/Shared/WidgetSupport.swift in Sources */,
+				70A000132F80410000A1B001 /* GoTransit Rider/Shared/SharedDefaults.swift in Sources */,
+				70A000142F80410000A1B001 /* GoTransit Rider/Models/Models.swift in Sources */,
+				70A000152F80410000A1B001 /* GoTransit Rider/Models/GOStations.swift in Sources */,
+				70A000162F80410000A1B001 /* GoTransit Rider/Services/GOTransitService.swift in Sources */,
+				70A000172F80410000A1B001 /* GoTransit Rider/App/AppSettings.swift in Sources */,
+				70A000252F80410000A1B001 /* GoTransit Rider/Shared/TripReminderModels.swift in Sources */,
+				70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -372,8 +397,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = "GoTransit Rider/GoTransit Rider.entitlements";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -419,8 +444,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = "GoTransit Rider/GoTransit Rider.entitlements";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;

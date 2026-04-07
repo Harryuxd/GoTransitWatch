@@ -1,6 +1,9 @@
 import WidgetKit
 import SwiftUI
 import AppIntents
+import OSLog
+
+private let widgetLogger = Logger(subsystem: "com.harryuxd.GoTransit-Rider.GoTransitWidgets", category: "Timeline")
 
 extension WidgetServiceScopeValue: AppEnum {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Service Scope"
@@ -54,11 +57,17 @@ struct StationEntity: AppEntity, Identifiable, Hashable {
     }
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(stopCode)")
+        DisplayRepresentation(title: "\(name)", subtitle: "\(lineSummary)")
     }
 
     var station: GOStation? {
         GOStation.station(forStopCode: stopCode)
+    }
+
+    private var lineSummary: String {
+        guard let station else { return stopCode }
+        let lines = station.lines.compactMap { GOLine.find(code: $0)?.name }
+        return lines.isEmpty ? stopCode : lines.joined(separator: " • ")
     }
 }
 
@@ -112,6 +121,7 @@ struct NextDeparturesProvider: AppIntentTimelineProvider {
         let selection = await effectiveSelection(configuration: configuration, loader: loader)
         let snapshot = await loader.loadSnapshot(selection: selection)
         let timeFormat = loader.timeFormat()
+        widgetLogger.info("Snapshot route from=\(selection.fromStation.stopCode, privacy: .public) to=\(selection.toStation.stopCode, privacy: .public) scope=\(selection.serviceScope.rawValue, privacy: .public) departures=\(snapshot.departures.count)")
         return NextDeparturesEntry(date: Date(), snapshot: snapshot, timeFormat: timeFormat)
     }
 
@@ -134,6 +144,8 @@ struct NextDeparturesProvider: AppIntentTimelineProvider {
             }
             return now.addingTimeInterval(15 * 60)
         }()
+
+        widgetLogger.info("Timeline route from=\(selection.fromStation.stopCode, privacy: .public) to=\(selection.toStation.stopCode, privacy: .public) scope=\(selection.serviceScope.rawValue, privacy: .public) departures=\(snapshot.departures.count) nextRefresh=\(nextRefresh.formatted(date: .omitted, time: .standard), privacy: .public)")
 
         return Timeline(entries: [entry], policy: .after(nextRefresh))
     }
@@ -166,7 +178,6 @@ struct NextDeparturesProvider: AppIntentTimelineProvider {
 struct NextDeparturesHomeWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: NextDeparturesEntry
-    private let goGreen = Color(hex: "#00853F")
 
     private var rowLimit: Int {
         switch family {
@@ -178,18 +189,50 @@ struct NextDeparturesHomeWidgetView: View {
     }
 
     private var displayedDepartures: [WidgetDepartureItem] {
-        Array(entry.snapshot.departures.prefix(rowLimit))
+        if family == .systemSmall {
+            let nextPreferred = entry.snapshot.departures.first(where: { $0.status != .departed })
+                ?? entry.snapshot.departures.first
+            return nextPreferred.map { [$0] } ?? []
+        }
+        return Array(entry.snapshot.departures.prefix(rowLimit))
+    }
+
+    private var gradientAccent: Color {
+        let lineCode = displayedDepartures.first?.lineCode ?? entry.snapshot.departures.first?.lineCode
+        return Color(hex: GOLine.find(code: lineCode)?.color ?? "#00853F")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: family == .systemMedium ? 6 : 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(headerTitle)
-                        .font(.system(size: family == .systemSmall ? 14 : 13, weight: .bold, design: .rounded))
-                        .lineLimit(family == .systemSmall ? 2 : 1)
-                        .minimumScaleFactor(0.78)
+                    if family == .systemSmall {
+                        HStack(spacing: 5) {
+                            Text(compactStationName(entry.snapshot.selection.fromStation))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                            Text(compactStationName(entry.snapshot.selection.toStation))
+                        }
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(.white)
+                    } else {
+                        Text("Next train from")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+
+                        HStack(spacing: 6) {
+                            Text(entry.snapshot.selection.fromStation.displayName)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                            Text(entry.snapshot.selection.toStation.displayName)
+                        }
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .foregroundStyle(.white)
+                    }
                 }
                 Spacer(minLength: 8)
                 if family != .systemSmall {
@@ -223,13 +266,15 @@ struct NextDeparturesHomeWidgetView: View {
                 }
             }
         }
-        .padding(family == .systemLarge ? 16 : 14)
+        .padding(
+            family == .systemLarge ? 16 : (family == .systemSmall ? 8 : 14)
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(for: .widget) {
             LinearGradient(
                 colors: [
                     Color.black,
-                    goGreen,
+                    gradientAccent,
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -246,12 +291,12 @@ struct NextDeparturesHomeWidgetView: View {
         if seconds < 60 { return "Now" }
         return "\(max(1, seconds / 60))m"
     }
-
-    private var headerTitle: String {
-        if family == .systemSmall {
-            return "Next train"
-        }
-        return "Next train from \(entry.snapshot.selection.fromStation.displayName)"
+    private func compactStationName(_ station: GOStation) -> String {
+        station.name
+            .replacingOccurrences(of: " Station", with: "")
+            .replacingOccurrences(of: " Innovation District", with: "")
+            .replacingOccurrences(of: " GO", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -274,33 +319,42 @@ struct SmallWidgetDepartureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                .font(.system(size: 26, weight: .black, design: .rounded))
-                .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(departure.lineName)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
+                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
                     .lineLimit(1)
-                if let badgeText = departure.badgeText {
-                    Text(badgeText)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.75), lineWidth: 1)
-                        )
-                        .lineLimit(1)
-                }
+                    .minimumScaleFactor(0.8)
+
                 Text(statusText)
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                if let badgeText = departure.badgeText {
+                    Text(badgeText)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
+                        )
+                        .lineLimit(1)
+                }
+                if departure.isExpress {
+                    Text("Express")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.16))
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                }
             }
 
             if departure.isLastTrainToday {
@@ -322,6 +376,7 @@ struct SmallWidgetDepartureView: View {
 }
 
 struct HomeDepartureRow: View {
+    @Environment(\.widgetFamily) private var family
     let entry: NextDeparturesEntry
     let departure: WidgetDepartureItem
 
@@ -334,48 +389,104 @@ struct HomeDepartureRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                    .font(.system(size: 14, weight: .black, design: .rounded))
-                    .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                Text(statusText)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                    .foregroundStyle(statusColor)
-            }
+        Group {
+            if family == .systemMedium {
+                HStack(alignment: .center, spacing: 6) {
+                    Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
+                        .font(.system(size: 14, weight: .black, design: .rounded))
+                        .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
 
-            Canvas { context, size in
-                let dash: CGFloat = 3
-                let gap: CGFloat = 3
-                var x: CGFloat = 0
+                    HStack(alignment: .center, spacing: 4) {
+                        dottedDivider
+                        Text(statusText)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .foregroundStyle(statusColor)
+                            .fixedSize(horizontal: true, vertical: false)
+                        dottedDivider
+                    }
+                    .frame(maxWidth: .infinity)
 
-                while x < size.width {
-                    let rect = CGRect(x: x, y: (size.height - 1) / 2, width: dash, height: 1)
-                    context.fill(Path(roundedRect: rect, cornerRadius: 0.5), with: .color(.white.opacity(0.22)))
-                    x += dash + gap
+                    Group {
+                        VStack(alignment: .trailing, spacing: 3) {
+                            if let badgeText = departure.badgeText {
+                                Text(badgeText)
+                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
+                                    )
+                                    .lineLimit(1)
+                            }
+                            if departure.isExpress {
+                                Text("Express")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(width: 96, alignment: .trailing)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
+                            .font(.system(size: 14, weight: .black, design: .rounded))
+                            .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
+                        Text(statusText)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .foregroundStyle(statusColor)
+                    }
+
+                    dottedDivider
+                        .frame(maxWidth: .infinity)
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let badgeText = departure.badgeText {
+                            Text(badgeText)
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .overlay(
+                                    Capsule()
+                                        .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
+                                )
+                                .lineLimit(1)
+                        }
+                        if departure.isExpress {
+                            Text("Express")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                if let badgeText = departure.badgeText {
-                    Text(badgeText)
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.75), lineWidth: 1)
-                        )
-                        .lineLimit(1)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 7)
         .opacity(isDeparted ? 0.68 : 1)
+    }
+
+    private var dottedDivider: some View {
+        Canvas { context, size in
+            let dash: CGFloat = 3
+            let gap: CGFloat = 3
+            var x: CGFloat = 0
+
+            while x < size.width {
+                let rect = CGRect(x: x, y: (size.height - 1) / 2, width: dash, height: 1)
+                context.fill(Path(roundedRect: rect, cornerRadius: 0.5), with: .color(.white.opacity(0.22)))
+                x += dash + gap
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
     }
 
     private var departureSecondaryText: String? {
@@ -421,6 +532,12 @@ struct NextDeparturesLockScreenView: View {
                     if let badgeText = departure.badgeText {
                         Text(badgeText)
                             .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(departure.usesPlatformPlaceholder ? Color.secondary.opacity(0.72) : Color.secondary)
+                            .lineLimit(1)
+                    }
+                    if departure.isExpress {
+                        Text("Express")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -491,5 +608,6 @@ struct GOTransitWidgetsBundle: WidgetBundle {
     var body: some Widget {
         NextDeparturesWidget()
         NextDeparturesLockScreenWidget()
+        TripReminderLiveActivityWidget()
     }
 }

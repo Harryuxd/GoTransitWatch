@@ -37,6 +37,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
     let platform: String?
     let predictedPlatform: String?
     let fareSummary: String?
+    let isExpress: Bool
     let isLastTrainToday: Bool
 
     init(
@@ -51,6 +52,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
         platform: String?,
         predictedPlatform: String?,
         fareSummary: String?,
+        isExpress: Bool = false,
         isLastTrainToday: Bool = false
     ) {
         self.id = id
@@ -64,6 +66,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
         self.platform = platform
         self.predictedPlatform = predictedPlatform
         self.fareSummary = fareSummary
+        self.isExpress = isExpress
         self.isLastTrainToday = isLastTrainToday
     }
 
@@ -76,10 +79,32 @@ struct WidgetDepartureItem: Identifiable, Hashable {
             if let predictedPlatform, !predictedPlatform.isEmpty {
                 return "Predicted \(predictedPlatform)"
             }
-            return nil
+            return "Platform --"
         case .bus:
             return fareSummary ?? "Bus"
         }
+    }
+
+    var usesPlatformPlaceholder: Bool {
+        mode == .train && (platform == nil || platform?.isEmpty == true) && (predictedPlatform == nil || predictedPlatform?.isEmpty == true)
+    }
+
+    func mergedWithScheduledMetadata(_ scheduled: WidgetDepartureItem) -> WidgetDepartureItem {
+        WidgetDepartureItem(
+            id: id,
+            tripNumber: tripNumber ?? scheduled.tripNumber,
+            lineCode: lineCode ?? scheduled.lineCode,
+            lineName: lineName.isEmpty ? scheduled.lineName : lineName,
+            departDate: departDate,
+            status: status,
+            statusDetail: statusDetail,
+            mode: mode,
+            platform: platform,
+            predictedPlatform: predictedPlatform ?? scheduled.predictedPlatform,
+            fareSummary: fareSummary ?? scheduled.fareSummary,
+            isExpress: isExpress || scheduled.isExpress,
+            isLastTrainToday: isLastTrainToday || scheduled.isLastTrainToday
+        )
     }
 }
 
@@ -153,6 +178,7 @@ struct GOTransitWidgetDataLoader {
                 platform: "4",
                 predictedPlatform: nil,
                 fareSummary: nil,
+                isExpress: true,
                 isLastTrainToday: false
             ),
             WidgetDepartureItem(
@@ -167,6 +193,7 @@ struct GOTransitWidgetDataLoader {
                 platform: nil,
                 predictedPlatform: "5",
                 fareSummary: nil,
+                isExpress: false,
                 isLastTrainToday: false
             ),
         ]
@@ -278,6 +305,12 @@ struct GOTransitWidgetDataLoader {
                             platform: nil,
                             predictedPlatform: prediction?.platform,
                             fareSummary: nil,
+                            isExpress: inferExpress(
+                                for: preferredTrip.stops?.stop,
+                                lineCode: lineCode,
+                                fromCode: fromCode,
+                                toCode: toCode
+                            ),
                             isLastTrainToday: false
                         )
 
@@ -310,6 +343,7 @@ struct GOTransitWidgetDataLoader {
                 platform: nil,
                 predictedPlatform: nil,
                 fareSummary: fare?.displaySummary,
+                isExpress: trip.isExpress,
                 isLastTrainToday: trip.isLastTrainToday
             )
         }
@@ -342,18 +376,22 @@ struct GOTransitWidgetDataLoader {
                 platform: trip.platform,
                 predictedPlatform: trip.predictedPlatform,
                 fareSummary: trip.fareSummary,
+                isExpress: trip.isExpress,
                 isLastTrainToday: lastTrainTodayID == trip.id
             )
         }
     }
 
     private func mergeTrips(live: [WidgetDepartureItem], scheduled: [WidgetDepartureItem]) -> [WidgetDepartureItem] {
-        var merged = live
-        let liveIDs = Set(live.map(\.id))
-        for trip in scheduled where !liveIDs.contains(trip.id) {
-            merged.append(trip)
+        var merged = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
+        for trip in scheduled {
+            if let existing = merged[trip.id] {
+                merged[trip.id] = existing.mergedWithScheduledMetadata(trip)
+            } else {
+                merged[trip.id] = trip
+            }
         }
-        return merged.sorted { $0.departDate < $1.departDate }
+        return Array(merged.values).sorted { $0.departDate < $1.departDate }
     }
 
     private func loadFareSummary(from: String, to: String) async -> FareQuote? {
@@ -451,6 +489,7 @@ struct GOTransitWidgetDataLoader {
                         platform: observedPlatform,
                         predictedPlatform: prediction?.platform,
                         fareSummary: nil,
+                        isExpress: false,
                         isLastTrainToday: false
                     )
                 )
@@ -534,6 +573,12 @@ struct GOTransitWidgetDataLoader {
                                 platform: nil,
                                 predictedPlatform: prediction?.platform,
                                 fareSummary: nil,
+                                isExpress: inferExpress(
+                                    for: preferredTrip.stops?.stop,
+                                    lineCode: lineCode,
+                                    fromCode: fromCode,
+                                    toCode: toCode
+                                ),
                                 isLastTrainToday: false
                             )
                         )
@@ -564,6 +609,50 @@ struct GOTransitWidgetDataLoader {
         }
 
         return fromIndex < toIndex
+    }
+
+    private func inferExpress(for stops: [JourneyStop]?,
+                              lineCode: String?,
+                              fromCode: String,
+                              toCode: String) -> Bool {
+        let normalizedLine = normalizedLineCode(lineCode)
+        guard GOLine.find(code: normalizedLine) != nil else { return false }
+        guard let stops, !stops.isEmpty else { return false }
+
+        let corridor = GOStation.stations(forLine: normalizedLine).map { normalizedScheduleStopCode($0.stopCode) }
+        let normalizedFrom = normalizedScheduleStopCode(fromCode)
+        let normalizedTo = normalizedScheduleStopCode(toCode)
+
+        guard let corridorFromIndex = corridor.firstIndex(of: normalizedFrom),
+              let corridorToIndex = corridor.lastIndex(of: normalizedTo),
+              corridorFromIndex < corridorToIndex else {
+            return false
+        }
+
+        let tripStopCodes = stops.compactMap { stop in
+            stop.code.map(normalizedScheduleStopCode)
+        }
+        .reduce(into: [String]()) { partial, code in
+            if partial.last != code {
+                partial.append(code)
+            }
+        }
+
+        guard let tripFromIndex = tripStopCodes.firstIndex(of: normalizedFrom),
+              let tripToIndex = tripStopCodes.lastIndex(of: normalizedTo),
+              tripFromIndex < tripToIndex else {
+            return false
+        }
+
+        let corridorSegment = Array(corridor[corridorFromIndex...corridorToIndex])
+        let intermediateCorridorStops = Array(corridorSegment.dropFirst().dropLast())
+        guard intermediateCorridorStops.count >= 2 else { return false }
+
+        let servedSegment = Array(tripStopCodes[tripFromIndex...tripToIndex])
+        let servedSet = Set(servedSegment)
+        let skippedIntermediateStops = intermediateCorridorStops.filter { !servedSet.contains($0) }
+
+        return skippedIntermediateStops.count >= 2
     }
 
     private func lineDisplayName(from raw: String?) -> String? {
