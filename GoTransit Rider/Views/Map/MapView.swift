@@ -30,6 +30,7 @@ struct MapStationPoint: Identifiable {
 }
 
 struct MapView: View {
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var hasSetInitialRegion = false
 
@@ -101,30 +102,35 @@ struct MapView: View {
             .navigationTitle("GO Map")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(legendItems) { item in
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(item.color)
-                                    .frame(width: 9, height: 9)
-                                Text(item.lineCode)
-                                    .font(.system(size: 10, weight: .black, design: .monospaced))
-                                Text(GOLine.find(code: item.lineCode)?.name ?? item.lineCode)
-                                    .font(.system(size: 11, weight: .semibold))
+                VStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(legendItems) { item in
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(item.color)
+                                        .frame(width: 9, height: 9)
+                                    Text(item.lineCode)
+                                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                                    Text(GOLine.find(code: item.lineCode)?.name ?? item.lineCode)
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color.white)
+                                )
                             }
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.white)
-                            )
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
+
+                    AdBannerPlacementView(placement: .map)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 6)
                 }
                 .background(Color.clear)
             }
@@ -160,8 +166,8 @@ struct MapView: View {
             latitude: (minLat + maxLat) / 2.0,
             longitude: (minLon + maxLon) / 2.0
         )
-        let latDelta = max(0.18, (maxLat - minLat) * 1.12)
-        let lonDelta = max(0.18, (maxLon - minLon) * 1.12)
+        let latDelta = max(0.12, (maxLat - minLat) * 1.02)
+        let lonDelta = max(0.12, (maxLon - minLon) * 1.02)
 
         return MKCoordinateRegion(
             center: center,

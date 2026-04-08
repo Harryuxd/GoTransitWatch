@@ -1,17 +1,15 @@
 {
   "images" : [
     {
-      "filename" : "gotrain3d_1x.png",
+      "filename" : "Image.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "gotrain3d_2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "gotrain3d_3x.png",
       "idiom" : "universal",
       "scale" : "3x"
     }

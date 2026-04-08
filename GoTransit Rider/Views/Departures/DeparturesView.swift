@@ -5,6 +5,7 @@ import Combine
 // MARK: - Go View
 struct GoView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @StateObject private var viewModel = GoViewModel()
     @StateObject private var location  = LocationManager()
     @State private var showFavoritesSheet = false
@@ -28,6 +29,8 @@ struct GoView: View {
                     viewModel: viewModel,
                     location: location
                 )
+
+                ProPromoBanner()
 
                 if !viewModel.sameStation {
                     HStack {
@@ -91,43 +94,28 @@ struct GoView: View {
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.82)
+                                .minimumScaleFactor(0.72)
+                                .allowsTightening(true)
+                                .layoutPriority(1)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color("GOGreen"))
                         }
-                    }
-                    .buttonStyle(.plain)
-                }
-                ToolbarItem(placement: .principal) {
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                            viewModel.swapStations()
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .foregroundColor(Color("GOGreen"))
-                            .font(.system(size: 16, weight: .bold))
-                            .frame(width: 44, height: 44)
-                            .glassEffect(in: Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
-                            )
+                        .frame(width: 132, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
                         Button {
-                            showRemindersSheet = true
+                            entitlementManager.presentPaywall(source: .reminders, bypassSessionLimit: true)
                         } label: {
                             Image(systemName: "bell.badge")
                                 .foregroundColor(Color("GOGreen"))
                         }
 
                         Button {
-                            showFavoritesSheet = true
+                            entitlementManager.presentPaywall(source: .favorites, bypassSessionLimit: true)
                         } label: {
                             Image(systemName: "heart.text.square")
                                 .foregroundColor(Color("GOGreen"))
@@ -185,23 +173,38 @@ struct GoView: View {
                     viewModel.setSelectedServiceDate(date)
                 }
             }
+            .sheet(item: $entitlementManager.presentedPaywallSource) { source in
+                ProPaywallView(source: source)
+            }
         }
         .task {
-            location.requestLocationIfNeeded()
+            if settings.allowAutoSwitchFromStation || settings.preferNearbyStations {
+                location.requestLocationIfNeeded()
+            }
             await viewModel.loadTrips()
+            await entitlementManager.refreshEntitlements()
             settings.recordRecentRouteKey(currentRouteKey)
             viewModel.startPlatformBootstrap()
             if settings.autoRefreshDepartures {
                 viewModel.startAutoRefresh()
             }
+            entitlementManager.presentHomeUpsellIfNeeded()
         }
         .onChange(of: location.nearestStation) { _, nearest in
             guard settings.allowAutoSwitchFromStation, let nearest else { return }
             viewModel.applyNearestStation(nearest, force: true)
         }
         .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
+            if isEnabled {
+                location.requestLocationIfNeeded()
+            }
             guard isEnabled, let nearest = location.nearestStation else { return }
             viewModel.applyNearestStation(nearest, force: true)
+        }
+        .onChange(of: settings.preferNearbyStations) { _, isEnabled in
+            if isEnabled {
+                location.requestLocationIfNeeded()
+            }
         }
         .onChange(of: settings.showBusesByDefault) { _, showBuses in
             viewModel.includeBuses = showBuses
@@ -231,14 +234,15 @@ struct GoView: View {
                   let toCode = userInfo["toCode"] as? String else { return }
             viewModel.applyExternalRoute(fromCode: fromCode, toCode: toCode)
         }
+        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.paywallRequestedNotification)) { notification in
+            let raw = notification.userInfo?["source"] as? String
+            let source = PurchaseSource(rawValue: raw ?? "") ?? .lockedWidget
+            entitlementManager.presentPaywall(source: source)
+        }
     }
 
     private func toggleCurrentRouteFavorite() {
-        if let idx = settings.favoriteRouteKeys.firstIndex(of: currentRouteKey) {
-            settings.favoriteRouteKeys.remove(at: idx)
-        } else {
-            settings.favoriteRouteKeys.insert(currentRouteKey, at: 0)
-        }
+        entitlementManager.presentPaywall(source: .favorites, bypassSessionLimit: true)
     }
 
     private func prioritizeFavoriteRouteKey(_ routeKey: String) {
@@ -312,21 +316,27 @@ struct GoRouteHeader: View {
             .padding(.bottom, 10)
 
             // ── Connector ────────────────────────────────────────────────
-            HStack(spacing: 14) {
-                // Dashed vertical line
-                VStack(spacing: 3) {
-                    ForEach(0..<5, id: \.self) { _ in
-                        Circle()
-                            .fill(Color(UIColor.systemGray3))
-                            .frame(width: 3, height: 3)
+            HStack(spacing: 0) {
+                Button {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                        viewModel.swapStations()
                     }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundColor(Color("GOGreen"))
+                        .font(.system(size: 16, weight: .bold))
+                        .frame(width: 44, height: 44)
+                        .glassEffect(in: Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white.opacity(0.55), lineWidth: 1)
+                        )
                 }
-                .frame(width: 20)
-                .padding(.leading, 26)
-
-                Divider()
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
             }
-            .frame(height: 24)
+            .padding(.leading, 20)
+            .frame(height: 44)
 
             // ── TO row ──────────────────────────────────────────────────
             Button {
@@ -411,6 +421,9 @@ struct ServiceDatePickerSheet: View {
                         dismiss()
                     }
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("GOGreen"))
+                    .foregroundStyle(.white)
                 }
             }
         }
@@ -436,31 +449,36 @@ struct GoTripList: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    // Summary row
-                    if let updated {
-                        HStack {
-                            Text(serviceDateHeader)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Text("Updated \(relativeUpdatedText(from: updated, now: now))")
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
+            List {
+                if let updated {
+                    HStack {
+                        Text(serviceDateHeader)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
                     }
-
-                    ForEach(trips) { trip in
-                        GoTripCard(trip: trip, from: from, to: to, routeFare: routeFare, allowsExpansion: true)
-                            .padding(.horizontal, 16)
-                            .id(trip.id)
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 }
-                .padding(.bottom, 24)
+
+                ForEach(trips) { trip in
+                    GoTripCard(trip: trip, from: from, to: to, routeFare: routeFare, allowsExpansion: true)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 5)
+                        .id(trip.id)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .background(Color(UIColor.systemGroupedBackground))
             .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { value in
                 now = value
@@ -506,6 +524,7 @@ struct GoTripList: View {
 // MARK: - Trip Card
 struct GoTripCard: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to:   GOStation
@@ -515,6 +534,7 @@ struct GoTripCard: View {
     @State private var isExpanded = false
     @State private var customReminderMinutes = 20
     @State private var isShowingCustomReminderSheet = false
+    @State private var isShowingReminderActionSheet = false
     @State private var reminderToast: ReminderToast?
     @State private var now = Date()
     @StateObject private var timelineLoader = GoTripTimelineLoader()
@@ -901,6 +921,14 @@ struct GoTripCard: View {
                 Label("Custom time", systemImage: "clock.badge")
             }
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button {
+                isShowingReminderActionSheet = true
+            } label: {
+                Label("Remind me", systemImage: "bell.badge")
+            }
+            .tint(Color("GOGreen"))
+        }
         .onTapGesture {
             guard allowsExpansion else { return }
             withAnimation(.spring(response: 0.42, dampingFraction: 0.86, blendDuration: 0.18)) {
@@ -917,6 +945,27 @@ struct GoTripCard: View {
             }
             .presentationDetents([.height(250)])
             .presentationDragIndicator(.visible)
+        }
+        .confirmationDialog("Remind me", isPresented: $isShowingReminderActionSheet, titleVisibility: .visible) {
+            Button("5 mins before departure") {
+                Task {
+                    await scheduleReminder(.fiveMinutes)
+                }
+            }
+
+            Button("15 mins before departure") {
+                Task {
+                    await scheduleReminder(.fifteenMinutes)
+                }
+            }
+
+            Button("30 mins before departure") {
+                Task {
+                    await scheduleReminder(.thirtyMinutes)
+                }
+            }
+
+            Button("Cancel", role: .cancel) { }
         }
         .task(id: isExpanded) {
             guard allowsExpansion else { return }
@@ -943,6 +992,9 @@ struct GoTripCard: View {
             showToast(message, style: .success)
             return true
         } catch {
+            if let reminderError = error as? ReminderError, reminderError == .premiumRequired {
+                entitlementManager.presentPaywall(source: .reminders)
+            }
             showToast(error.localizedDescription, style: .error)
             return false
         }
@@ -1043,7 +1095,7 @@ struct CustomReminderSheet: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
 
-                Stepper(value: $minutesBeforeDeparture, in: 1...180, step: 5) {
+                VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(minutesBeforeDeparture) minutes before")
                             .font(.system(size: 22, weight: .black))
@@ -1051,7 +1103,14 @@ struct CustomReminderSheet: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.secondary)
                     }
+
+                    Stepper("Adjust reminder time", value: $minutesBeforeDeparture, in: 1...180, step: 5)
+                        .tint(Color("GOGreen"))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
+                .padding(16)
+                .background(Color(UIColor.secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 Spacer(minLength: 0)
             }
@@ -1063,12 +1122,18 @@ struct CustomReminderSheet: View {
                     Button("Cancel") {
                         dismiss()
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("GOGreen"))
+                    .foregroundStyle(.white)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Set Reminder") {
                         onConfirm()
                     }
                     .fontWeight(.bold)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color("GOGreen"))
+                    .foregroundStyle(.white)
                 }
             }
         }
@@ -1080,6 +1145,7 @@ struct FavoriteRoutesSheet: View {
     @Binding var favoriteRouteKeys: [String]
     @Binding var recentRouteKeys: [String]
     let selectedRouteKey: String
+    var isReadOnly = false
     let onSelectRoute: (String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -1134,10 +1200,12 @@ struct FavoriteRoutesSheet: View {
                                 dismiss()
                             }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    favoriteRouteKeys.removeAll { $0 == route.key }
-                                } label: {
-                                    Label("Unfavorite", systemImage: "heart.slash")
+                                if !isReadOnly {
+                                    Button(role: .destructive) {
+                                        favoriteRouteKeys.removeAll { $0 == route.key }
+                                    } label: {
+                                        Label("Unfavorite", systemImage: "heart.slash")
+                                    }
                                 }
                             }
                         }
@@ -1156,18 +1224,20 @@ struct FavoriteRoutesSheet: View {
                                 dismiss()
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button {
-                                    favoriteRouteKeys.removeAll { $0 == route.key }
-                                    favoriteRouteKeys.insert(route.key, at: 0)
-                                } label: {
-                                    Label("Favorite", systemImage: "heart")
-                                }
-                                .tint(.pink)
+                                if !isReadOnly {
+                                    Button {
+                                        favoriteRouteKeys.removeAll { $0 == route.key }
+                                        favoriteRouteKeys.insert(route.key, at: 0)
+                                    } label: {
+                                        Label("Favorite", systemImage: "heart")
+                                    }
+                                    .tint(.pink)
 
-                                Button(role: .destructive) {
-                                    recentRouteKeys.removeAll { $0 == route.key }
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
+                                    Button(role: .destructive) {
+                                        recentRouteKeys.removeAll { $0 == route.key }
+                                    } label: {
+                                        Label("Remove", systemImage: "trash")
+                                    }
                                 }
                             }
                         }

@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Root Tab View
 struct RootTabView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @State private var selectedTab = 0
 
     var body: some View {
@@ -40,18 +41,27 @@ struct RootTabView: View {
             UITabBar.appearance().scrollEdgeAppearance = appearance
         }
         .onOpenURL { url in
-            guard let route = SharedDefaults.route(from: url) else { return }
-            selectedTab = 0
-            settings.lastFromStopCode = route.fromCode
-            settings.lastToStopCode = route.toCode
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(
-                    name: SharedDefaults.widgetRouteRequestedNotification,
-                    object: nil,
-                    userInfo: [
-                        "fromCode": route.fromCode,
-                        "toCode": route.toCode,
-                    ]
+            guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
+            switch deepLink {
+            case .route(let fromCode, let toCode):
+                selectedTab = 0
+                settings.lastFromStopCode = fromCode
+                settings.lastToStopCode = toCode
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(
+                        name: SharedDefaults.widgetRouteRequestedNotification,
+                        object: nil,
+                        userInfo: [
+                            "fromCode": fromCode,
+                            "toCode": toCode,
+                        ]
+                    )
+                }
+            case .paywall(let source):
+                selectedTab = 0
+                entitlementManager.presentPaywall(
+                    source: source,
+                    bypassSessionLimit: source == .lockedWidget
                 )
             }
         }

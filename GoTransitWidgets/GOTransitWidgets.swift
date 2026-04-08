@@ -203,6 +203,9 @@ struct NextDeparturesHomeWidgetView: View {
     }
 
     var body: some View {
+        if entry.snapshot.lockState == .premiumRequired {
+            WidgetPremiumLockedView(entry: entry)
+        } else {
         VStack(alignment: .leading, spacing: family == .systemMedium ? 6 : 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -284,6 +287,7 @@ struct NextDeparturesHomeWidgetView: View {
             from: entry.snapshot.selection.fromStation.stopCode,
             to: entry.snapshot.selection.toStation.stopCode
         ))
+        }
     }
 
     private func relativeUpdateText(_ date: Date) -> String {
@@ -516,7 +520,9 @@ struct NextDeparturesLockScreenView: View {
 
     var body: some View {
         Group {
-            if let departure = entry.snapshot.departures.first {
+            if entry.snapshot.lockState == .premiumRequired {
+                LockScreenPremiumLockedView()
+            } else if let departure = entry.snapshot.departures.first {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.snapshot.selection.routeLabel)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -562,10 +568,17 @@ struct NextDeparturesLockScreenView: View {
         .containerBackground(for: .widget) {
             Color.clear
         }
-        .widgetURL(SharedDefaults.widgetRouteURL(
+        .widgetURL(widgetURL)
+    }
+
+    private var widgetURL: URL? {
+        if entry.snapshot.lockState == .premiumRequired {
+            return SharedDefaults.paywallURL(source: .lockedWidget)
+        }
+        return SharedDefaults.widgetRouteURL(
             from: entry.snapshot.selection.fromStation.stopCode,
             to: entry.snapshot.selection.toStation.stopCode
-        ))
+        )
     }
 
     private func lockScreenStatusText(for departure: WidgetDepartureItem) -> String {
@@ -576,6 +589,90 @@ struct NextDeparturesLockScreenView: View {
     }
 }
 
+struct WidgetPremiumLockedView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: NextDeparturesEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 12) {
+            HStack {
+                Text("GO Rider Pro")
+                    .font(.system(size: family == .systemSmall ? 11 : 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+
+            if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 5) {
+                    Image("Gotrain3d")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 50, height: 30)
+                        .frame(maxWidth: .infinity, alignment: .center)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Unlock widgets")
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Start your 1-month free trial in the app.")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.76))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    Image("Gotrain3d")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 92, height: 56)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Unlock widgets")
+                            .font(.system(size: 18, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Start your 1-month free trial in the app.")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.76))
+                            .lineLimit(3)
+                    }
+                }
+            }
+
+            if family != .systemSmall {
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(family == .systemSmall ? 10 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .containerBackground(for: .widget) {
+            LinearGradient(
+                colors: [Color.black, Color(hex: "#00853F")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        .widgetURL(SharedDefaults.paywallURL(source: .lockedWidget))
+    }
+}
+
+struct LockScreenPremiumLockedView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("GO Rider Pro")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+            Text("Unlock widgets")
+                .font(.system(size: 14, weight: .black, design: .rounded))
+            Text("1 month free")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct NextDeparturesWidget: Widget {
     let kind = "NextDeparturesWidget"
 
@@ -583,8 +680,8 @@ struct NextDeparturesWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: DeparturesWidgetIntent.self, provider: NextDeparturesProvider()) { entry in
             NextDeparturesHomeWidgetView(entry: entry)
         }
-        .configurationDisplayName("GO Departures")
-        .description("See the next departures, platform, and status for a route.")
+        .configurationDisplayName("GO Departures Pro")
+        .description("Requires GO Rider Pro to show live departures, platform, and status.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -596,8 +693,8 @@ struct NextDeparturesLockScreenWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: DeparturesWidgetIntent.self, provider: NextDeparturesProvider()) { entry in
             NextDeparturesLockScreenView(entry: entry)
         }
-        .configurationDisplayName("GO Lock Screen")
-        .description("See the next departure on your Lock Screen.")
+        .configurationDisplayName("GO Lock Screen Pro")
+        .description("Requires GO Rider Pro to show a live departure on your Lock Screen.")
         .supportedFamilies([.accessoryRectangular])
         .contentMarginsDisabled()
     }

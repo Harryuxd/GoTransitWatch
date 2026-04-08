@@ -113,9 +113,9 @@ final class AppSettings: ObservableObject {
 
         let storedFormat = self.defaults.string(forKey: Keys.timeFormat)
         timeFormat = TimeFormat(rawValue: storedFormat ?? "") ?? .twelveHour
-        allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? true
+        allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? false
         showBusesByDefault = self.defaults.object(forKey: Keys.showBusesByDefault) as? Bool ?? true
-        preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? true
+        preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
         lastFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
         lastToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)

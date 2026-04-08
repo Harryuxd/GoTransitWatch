@@ -257,25 +257,31 @@ struct StopTimelineRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             // Timeline column
-            ZStack {
-                Rectangle()
-                    .fill(lineColor.opacity(0.2))
-                    .frame(width: 2)
-                    .padding(.vertical, isEndpoint ? 7 : 5)
+            VStack(spacing: 0) {
+                ZStack {
+                    Rectangle()
+                        .fill(isFirst ? Color.clear : lineColor.opacity(0.2))
+                        .frame(width: 2, height: 20)
 
-                VStack(spacing: 0) {
                     Rectangle()
                         .fill(isFirst ? Color.clear : lineColor.opacity(topSegmentActive ? 1 : 0))
                         .frame(width: 2, height: 20)
+                }
 
-                    Circle()
-                        .fill(passed || isFirst ? indicatorColor : Color.clear)
-                        .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
-                        .overlay(
-                            Circle().stroke(indicatorColor, lineWidth: 2)
-                        )
-                        .scaleEffect(isApproaching ? (isPulsing ? 1.18 : 1.0) : 1)
-                        .shadow(color: isApproaching ? indicatorColor.opacity(isPulsing ? 0.45 : 0.18) : .clear, radius: isApproaching ? 8 : 0)
+                Circle()
+                    .fill(passed || isFirst ? indicatorColor : Color.clear)
+                    .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
+                    .overlay(
+                        Circle().stroke(indicatorColor, lineWidth: 2)
+                    )
+                    .scaleEffect(isApproaching ? (isPulsing ? 1.18 : 1.0) : 1)
+                    .shadow(color: isApproaching ? indicatorColor.opacity(isPulsing ? 0.45 : 0.18) : .clear, radius: isApproaching ? 8 : 0)
+
+                ZStack {
+                    Rectangle()
+                        .fill(isLast ? Color.clear : lineColor.opacity(0.2))
+                        .frame(width: 2)
+                        .frame(minHeight: 24)
 
                     Rectangle()
                         .fill(isLast ? Color.clear : lineColor.opacity(bottomSegmentActive ? 1 : 0))

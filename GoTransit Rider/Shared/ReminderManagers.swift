@@ -4,12 +4,13 @@ import UserNotifications
 import EventKit
 import ActivityKit
 
-enum ReminderError: LocalizedError {
+enum ReminderError: LocalizedError, Equatable {
     case departedTrip
     case pastReminder
     case notificationDenied
     case calendarDenied
     case activitiesUnavailable
+    case premiumRequired
 
     var errorDescription: String? {
         switch self {
@@ -18,11 +19,13 @@ enum ReminderError: LocalizedError {
         case .pastReminder:
             return "That reminder time has already passed."
         case .notificationDenied:
-            return "Notifications are turned off for GO Transit Rider."
+            return "Notifications are turned off for Go Transit-Tracker."
         case .calendarDenied:
-            return "Calendar access is turned off for GO Transit Rider."
+            return "Calendar access is turned off for Go Transit-Tracker."
         case .activitiesUnavailable:
             return "Live Activities are unavailable on this device right now."
+        case .premiumRequired:
+            return "GO Rider Pro is required to create new trip reminders."
         }
     }
 }
@@ -50,6 +53,10 @@ final class ReminderManager: ObservableObject {
     }
 
     func scheduleReminder(for payload: TripReminderPayload, leadTime: ReminderLeadTime) async throws -> String {
+        guard EntitlementManager.shared.hasAccess(to: .reminders) else {
+            throw ReminderError.premiumRequired
+        }
+
         guard payload.departureDate > Date() else {
             throw ReminderError.departedTrip
         }

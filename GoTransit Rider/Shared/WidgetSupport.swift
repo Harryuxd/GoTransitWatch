@@ -113,6 +113,7 @@ struct WidgetRouteSnapshot {
     let departures: [WidgetDepartureItem]
     let lastUpdated: Date
     let errorMessage: String?
+    let lockState: WidgetLockState?
 }
 
 private struct PlatformPattern: Codable {
@@ -198,12 +199,23 @@ struct GOTransitWidgetDataLoader {
             ),
         ]
 
-        return WidgetRouteSnapshot(selection: selection, departures: sample, lastUpdated: now, errorMessage: nil)
+        return WidgetRouteSnapshot(selection: selection, departures: sample, lastUpdated: now, errorMessage: nil, lockState: nil)
     }
 
     func loadSnapshot(selection: WidgetRouteSelection) async -> WidgetRouteSnapshot {
+        let entitlementSnapshot = SharedDefaults.widgetEntitlementSnapshot()
+        guard entitlementSnapshot.hasAccess(to: .widgets) else {
+            return WidgetRouteSnapshot(
+                selection: selection,
+                departures: [],
+                lastUpdated: Date(),
+                errorMessage: nil,
+                lockState: .premiumRequired
+            )
+        }
+
         guard selection.fromStation.stopCode != selection.toStation.stopCode else {
-            return WidgetRouteSnapshot(selection: selection, departures: [], lastUpdated: Date(), errorMessage: nil)
+            return WidgetRouteSnapshot(selection: selection, departures: [], lastUpdated: Date(), errorMessage: nil, lockState: nil)
         }
 
         do {
@@ -221,7 +233,7 @@ struct GOTransitWidgetDataLoader {
                 let nextTrips = await loadNextAvailableTrips(selection: selection)
                 decorated = annotateLastTrainToday(decorateFare(trips: nextTrips, fare: fare, selection: selection))
             }
-            return WidgetRouteSnapshot(selection: selection, departures: Array(decorated.prefix(maxRows)), lastUpdated: Date(), errorMessage: nil)
+            return WidgetRouteSnapshot(selection: selection, departures: Array(decorated.prefix(maxRows)), lastUpdated: Date(), errorMessage: nil, lockState: nil)
         } catch {
             var scheduled = await loadScheduledTrips(selection: selection)
             if scheduled.isEmpty {
@@ -233,7 +245,8 @@ struct GOTransitWidgetDataLoader {
                 selection: selection,
                 departures: Array(decorated.prefix(maxRows)),
                 lastUpdated: Date(),
-                errorMessage: decorated.isEmpty ? error.localizedDescription : nil
+                errorMessage: decorated.isEmpty ? error.localizedDescription : nil,
+                lockState: nil
             )
         }
     }

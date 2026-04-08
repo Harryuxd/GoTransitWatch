@@ -3,8 +3,11 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.openURL) private var openURL
     @StateObject private var alertsViewModel = AlertsViewModel()
+    @StateObject private var locationManager = LocationManager()
+    @State private var presentedLegalDocument: LegalDocument?
 
     var body: some View {
         NavigationStack {
@@ -19,57 +22,128 @@ struct SettingsView: View {
                 }
 
                 Section("Time Format") {
-                    Picker("Time Format", selection: $settings.timeFormat) {
+                    Picker("", selection: $settings.timeFormat) {
                         ForEach(AppSettings.TimeFormat.allCases) { format in
                             Text("\(format.title) (\(format.sample))")
                                 .tag(format)
                         }
                     }
                     .pickerStyle(.inline)
+                    .labelsHidden()
                 }
 
                 Section {
-                    Toggle("Auto-switch FROM station using location", isOn: $settings.allowAutoSwitchFromStation)
+                    Button {
+                        if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
+                            openURL(url)
+                        } else {
+                            entitlementManager.presentPaywall(source: .managePro)
+                        }
+                    } label: {
+                        Label(entitlementManager.isProActive ? "Manage GO Rider Pro" : "Subscribe to GO Rider Pro", systemImage: "sparkles")
+                    }
+                } header: {
+                    Text("GO Rider Pro")
+                } footer: {
+                    Text(entitlementManager.isProActive ? "Widgets and reminders are currently unlocked." : "Unlock widgets and trip reminders with a monthly plan or lifetime purchase.")
+                }
+
+                Section {
+                    Toggle("Auto-switch FROM station using location", isOn: autoSwitchBinding)
                     Toggle("Show buses by default", isOn: $settings.showBusesByDefault)
                     Toggle("Auto-refresh live departures", isOn: $settings.autoRefreshDepartures)
                 } header: {
                     Text("Departures")
                 } footer: {
-                    Text("When auto-switch is on, the GO screen keeps your FROM station aligned with the nearest station detected from your location.")
+                    Text("Location access is optional and is only requested when you turn on location-based station suggestions.")
                 }
 
                 Section {
-                    Toggle("Prefer nearby stations in pickers", isOn: $settings.preferNearbyStations)
+                    Toggle("Prefer nearby stations in pickers", isOn: nearbyStationsBinding)
                 } header: {
                     Text("Stations")
                 } footer: {
-                    Text("Nearby sorting uses your current location when permission is available.")
+                    Text("Nearby sorting uses your current location only after you opt in.")
                 }
 
                 Section {
+                    Button {
+                        presentedLegalDocument = .privacyPolicy
+                    } label: {
+                        Label("Privacy Policy", systemImage: "hand.raised")
+                    }
+
+                    Button {
+                        presentedLegalDocument = .termsAndSupport
+                    } label: {
+                        Label("Terms & Support", systemImage: "doc.text")
+                    }
+
                     Button {
                         openContactEmail()
                     } label: {
                         Label("Contact Us", systemImage: "envelope")
                     }
                 } header: {
-                    Text("Help")
+                    Text("Privacy & Legal")
                 } footer: {
-                    Text("Opens your default mail app with support details already filled in.")
+                    Text("GO Rider Pro billing is handled by Apple. Privacy, support, and subscription terms are available here before you subscribe.")
                 }
 
-                Section(footer: Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")) {
-                    EmptyView()
+                Section {
+                    VStack(spacing: 14) {
+                        Image("Metrolinx")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 180, maxHeight: 40)
+                            .frame(maxWidth: .infinity)
+
+                        Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.vertical, 8)
                 }
             }
             .navigationTitle("Settings")
         }
+        .sheet(item: $entitlementManager.presentedPaywallSource) { source in
+            ProPaywallView(source: source)
+        }
+        .sheet(item: $presentedLegalDocument) { document in
+            LegalDocumentView(document: document)
+        }
         .task { await alertsViewModel.loadAlerts() }
+    }
+
+    private var autoSwitchBinding: Binding<Bool> {
+        Binding(
+            get: { settings.allowAutoSwitchFromStation },
+            set: { newValue in
+                settings.allowAutoSwitchFromStation = newValue
+                if newValue {
+                    locationManager.requestLocationIfNeeded()
+                }
+            }
+        )
+    }
+
+    private var nearbyStationsBinding: Binding<Bool> {
+        Binding(
+            get: { settings.preferNearbyStations },
+            set: { newValue in
+                settings.preferNearbyStations = newValue
+                if newValue {
+                    locationManager.requestLocationIfNeeded()
+                }
+            }
+        )
     }
 
     private func openContactEmail() {
         let info = supportEmailContext()
-        let subject = "GO Transit Rider Support"
+        let subject = "Go Transit-Tracker Support"
         let body = """
         Hi Harry,
 
@@ -114,9 +188,28 @@ struct SettingsView: View {
 struct SavedRemindersView: View {
     @ObservedObject var reminderManager: ReminderManager
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
 
     var body: some View {
         List {
+            if !entitlementManager.hasAccess(to: .reminders) {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("GO Rider Pro unlocks new trip reminders.")
+                            .font(.system(size: 15, weight: .bold))
+                        Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Button("Start free trial") {
+                            entitlementManager.presentPaywall(source: .reminders)
+                        }
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color("GOGreen"))
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+
             if reminderManager.pendingReminders.isEmpty {
                 ContentUnavailableView(
                     "No Active Reminders",
