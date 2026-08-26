@@ -6,7 +6,7 @@ enum WidgetServiceScopeValue: String, Codable, CaseIterable, Sendable {
     case includeBuses
 
     var includesBuses: Bool {
-        self == .includeBuses
+        false
     }
 }
 
@@ -411,11 +411,20 @@ struct GOTransitWidgetDataLoader {
 
     private func loadFareSummary(from: String, to: String) async -> FareQuote? {
         do {
-            let response = try await service.getFares(from: from, to: to)
+            // Fares API uses schedule codes (BR/BE/WE), not app display codes (BP/BR2/WN).
+            let response = try await service.getFares(
+                from: normalizedFareStopCode(from),
+                to: normalizedFareStopCode(to)
+            )
             return response.primaryFare
         } catch {
             return nil
         }
+    }
+
+    /// Maps app station codes to the codes Metrolinx `/Fares` expects.
+    private func normalizedFareStopCode(_ code: String) -> String {
+        GOStation.scheduleStopCode(for: code)
     }
 
     private func parseNextService(_ response: NextServiceResponse, selection: WidgetRouteSelection) -> [WidgetDepartureItem] {
@@ -758,25 +767,46 @@ struct GOTransitWidgetDataLoader {
         ].joined(separator: "|")
     }
 
-    private func isTripCompatibleWithRoute(_ trip: TripService, lineCode: String, directionName: String?, selection: WidgetRouteSelection) -> Bool {
-        let destination = (trip.destinationName ?? directionName ?? "").lowercased()
+    /// Same corridor rules as the app: short-turns / reverse runs must not appear for from → to.
+    private func isTripCompatibleWithRoute(
+        _ trip: TripService,
+        lineCode: String,
+        directionName: String?,
+        selection: WidgetRouteSelection
+    ) -> Bool {
+        let destinationLabel = trip.destinationName ?? directionName ?? ""
+        let destination = destinationLabel.lowercased()
         let destinationCode = normalizedScheduleStopCode(trip.destinationCode ?? "")
 
-        if selection.toStation.stopCode == "UN" && selection.fromStation.stopCode != "UN" {
+        if selection.toStation.stopCode == "UN", selection.fromStation.stopCode != "UN" {
             return destination.contains("union") || destinationCode == "UN"
         }
 
-        if selection.fromStation.stopCode == "UN" && selection.toStation.stopCode != "UN" {
-            guard !(destination.contains("union") || destinationCode == "UN") else { return false }
-            if let destinationStation = inferredDestinationStation(code: trip.destinationCode, name: trip.destinationName ?? directionName),
-               let destinationIndex = stationIndex(on: lineCode, station: destinationStation),
-               let targetIndex = stationIndex(on: lineCode, station: selection.toStation) {
-                return destinationIndex >= targetIndex
-            }
+        guard let fromIndex = stationIndex(on: lineCode, station: selection.fromStation),
+              let toIndex = stationIndex(on: lineCode, station: selection.toStation) else {
             return true
         }
 
-        return true
+        if let destinationStation = inferredDestinationStation(
+            code: trip.destinationCode,
+            name: trip.destinationName ?? directionName
+        ),
+           let destIndex = stationIndex(on: lineCode, station: destinationStation) {
+            if fromIndex < toIndex {
+                return destIndex >= toIndex
+            }
+            if fromIndex > toIndex {
+                return destIndex <= toIndex
+            }
+            return false
+        }
+
+        let toName = normalizedDestinationName(selection.toStation.name)
+        let label = normalizedDestinationName(destinationLabel)
+        guard !label.isEmpty else { return false }
+        return label.contains(toName)
+            || toName.contains(label)
+            || destination.contains(selection.toStation.stopCode.lowercased())
     }
 
     private func inferredDestinationStation(code: String?, name: String?) -> GOStation? {
@@ -786,8 +816,18 @@ struct GOTransitWidgetDataLoader {
 
         guard let name else { return nil }
         let normalizedName = normalizedDestinationName(name)
+        if normalizedName.isEmpty { return nil }
+
+        if let exact = GOStation.all.first(where: {
+            normalizedDestinationName($0.name) == normalizedName
+        }) {
+            return exact
+        }
+
         return GOStation.all.first { station in
-            normalizedDestinationName(station.name) == normalizedName
+            let stationName = normalizedDestinationName(station.name)
+            return !stationName.isEmpty
+                && (normalizedName.contains(stationName) || stationName.contains(normalizedName))
         }
     }
 
@@ -804,11 +844,7 @@ struct GOTransitWidgetDataLoader {
     }
 
     private func normalizedScheduleStopCode(_ code: String) -> String {
-        switch code {
-        case "BP": return "BR"
-        case "BR2": return "BR"
-        default: return code
-        }
+        GOStation.scheduleStopCode(for: code)
     }
 
     private func normalizedLineCode(_ code: String?) -> String {

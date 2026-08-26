@@ -1,0 +1,97 @@
+//
+//  BrandLogos.swift
+//  Go Transit-Tracker
+//
+//  Bundled carrier marks (GO Transit monogram, VIA Rail chevrons) and small
+//  SwiftUI helpers for amenity chips, ticket CTAs, and station connections.
+//  GO Transit uses the green mark in light mode and the white mark on ink/dark UI.
+//
+
+import SwiftUI
+
+/// Asset catalog names for official-looking carrier logos shipped with the app.
+enum BrandLogoAsset {
+    /// Green GO monogram — light backgrounds.
+    static let goTransitLight = "GO_Transit"
+    /// White GO monogram — dark / ink backgrounds.
+    static let goTransitDark = "GO_Transit_white"
+    static let viaRail = "VIA_Rail"
+
+    /// Picks the GO mark for the active color scheme (matches Metrolinx white/black swap).
+    static func goTransit(for colorScheme: ColorScheme) -> String {
+        colorScheme == .dark ? goTransitDark : goTransitLight
+    }
+}
+
+/// GO Transit logo that follows light vs dark appearance automatically.
+struct GOTransitLogoImage: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var height: CGFloat = 16
+
+    var body: some View {
+        BrandLogoImage(
+            assetName: BrandLogoAsset.goTransit(for: colorScheme),
+            height: height
+        )
+        .accessibilityLabel("GO Transit")
+    }
+}
+
+/// Compact logo image sized for chips, headers, and inline labels.
+struct BrandLogoImage: View {
+    let assetName: String
+    var height: CGFloat = 16
+
+    var body: some View {
+        Image(assetName)
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+extension BrandLogoAsset {
+    /// Carrier kind inferred from connection / amenity copy.
+    enum Carrier {
+        case goTransit
+        case viaRail
+    }
+
+    /// Maps free-text connection / amenity names onto a carrier when obvious.
+    static func carrier(matching raw: String) -> Carrier? {
+        let text = raw.lowercased()
+        if text.contains("via") {
+            return .viaRail
+        }
+        if text.contains("go transit") || text == "go" || text.hasPrefix("go ") {
+            return .goTransit
+        }
+        return nil
+    }
+
+    /// Legacy string lookup — prefer `carrier(matching:)` + `CarrierLogoView`.
+    static func assetName(matching raw: String) -> String? {
+        switch carrier(matching: raw) {
+        case .goTransit: return goTransitLight
+        case .viaRail: return viaRail
+        case .none: return nil
+        }
+    }
+}
+
+/// Renders GO or VIA logo with correct GO dark/light handling.
+struct CarrierLogoView: View {
+    let carrier: BrandLogoAsset.Carrier
+    var height: CGFloat = 16
+
+    var body: some View {
+        switch carrier {
+        case .goTransit:
+            GOTransitLogoImage(height: height)
+        case .viaRail:
+            BrandLogoImage(assetName: BrandLogoAsset.viaRail, height: height)
+                .accessibilityLabel("VIA Rail")
+        }
+    }
+}

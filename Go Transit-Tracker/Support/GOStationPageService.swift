@@ -1,0 +1,439 @@
+//
+//  GOStationPageService.swift
+//  Go Transit-Tracker
+//
+//  Fetches official GO Transit station detail pages and extracts the embedded
+//  __NEXT_DATA__ payload (address, parking, contacts, richer amenities). Basic
+//  shelter / washroom / bike / bench flags prefer Metrolinx GTFS
+//  `stop_amenities.txt` via GOStopAmenitiesCatalog; this page fills the gaps.
+//
+//  Models are `nonisolated` so the page actor can decode/parse off the default
+//  MainActor isolation used by this target.
+//
+
+import Foundation
+
+// MARK: - Snapshot models
+
+/// Cached, Codable slice of gotransit.com station page props.
+nonisolated struct GOStationPageSnapshot: Codable, Hashable, Sendable {
+    let stopCode: String
+    let info: GOStationPageInfo?
+    let parkingLots: [GOStationParkingLot]
+    let amenities: [GOStationAmenity]
+    let facilityFlags: [GOStationFacilityFlag]
+    let connectingTransit: [String]
+    let ticketSaleHours: [String]
+    let contacts: [GOStationContact]
+    let pageURL: String
+    let savedAt: Date
+}
+
+nonisolated struct GOStationPageInfo: Codable, Hashable, Sendable {
+    let code: String?
+    let name: String?
+    let transportType: String?
+    let address: String?
+    let latitude: Double?
+    let longitude: Double?
+    let locationType: String?
+    let isBusAccessible: Bool?
+    let isTrainAccessible: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+        case name = "Name"
+        case transportType = "TransportType"
+        case address = "Address"
+        case latitude = "Latitude"
+        case longitude = "Longitude"
+        case locationType = "LocationType"
+        case isBusAccessible = "IsBussAccessible"
+        case isTrainAccessible = "IsTrainAccessible"
+    }
+}
+
+nonisolated struct GOStationParkingLot: Codable, Hashable, Identifiable, Sendable {
+    var id: String { "\(code ?? name)-\(spotCount ?? 0)" }
+    let code: String?
+    let name: String
+    let spotCount: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+        case type = "Type"
+        case parkSpots = "ParkSpots"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decodeIfPresent(String.self, forKey: .code)
+        let type = try container.decodeIfPresent(String.self, forKey: .type)
+        name = type ?? code ?? "Parking"
+        spotCount = try container.decodeIfPresent(Int.self, forKey: .parkSpots)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(code, forKey: .code)
+        try container.encode(name, forKey: .type)
+        try container.encodeIfPresent(spotCount, forKey: .parkSpots)
+    }
+
+    init(code: String?, name: String, spotCount: Int?) {
+        self.code = code
+        self.name = name
+        self.spotCount = spotCount
+    }
+}
+
+nonisolated struct GOStationAmenity: Codable, Hashable, Identifiable, Sendable {
+    var id: String { component ?? text }
+    let component: String?
+    let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case component, text
+    }
+}
+
+nonisolated struct GOStationFacilityFlag: Codable, Hashable, Identifiable, Sendable {
+    var id: String { key }
+    let key: String
+    let isAvailable: Bool
+    let description: String
+
+    var displayLabel: String {
+        let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return Self.fallbackLabel(for: key)
+    }
+
+    var systemImage: String {
+        Self.icon(for: key)
+    }
+
+    static func fallbackLabel(for key: String) -> String {
+        switch key {
+        case "HasAtm": return "ATM"
+        case "HasElevator": return "Elevators"
+        case "HasBikeRack": return "Bike racks"
+        case "HasWifi": return "Wi‑Fi"
+        case "HasWaitingRoom": return "Waiting room"
+        case "HasPublicWashroom": return "Washrooms"
+        case "HasCarpool": return "Carpool"
+        case "HasReservedParking": return "Reserved parking"
+        case "HasKissAndRide": return "Kiss & Ride"
+        case "HasTicketVendingMachine": return "Ticket vending"
+        case "HasPrestoTicketVendingMachine": return "PRESTO TVM"
+        case "HasSelfServeReloadMachine": return "PRESTO reload"
+        case "HasBusTrainShelter": return "Shelters"
+        case "HasPayPhone": return "Pay phones"
+        case "HasViaRail": return "VIA Rail"
+        case "HasContactlessPayment": return "Contactless payment"
+        case "HasTaxiStand": return "Taxi stand"
+        case "HasHeatedShelter": return "Heated shelter"
+        case "HasFoodBeverageSales": return "Food & beverage"
+        case "HasBench": return "Benches"
+        case "HasZipCar": return "Zipcar"
+        case "HasPcExpress": return "PC Express"
+        default:
+            return key
+                .replacingOccurrences(of: "Has", with: "")
+                .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+        }
+    }
+
+    static func icon(for key: String) -> String {
+        switch key {
+        case "HasAtm": return "banknote"
+        case "HasElevator": return "arrow.up.arrow.down.circle"
+        case "HasBikeRack": return "bicycle"
+        case "HasWifi": return "wifi"
+        case "HasWaitingRoom": return "sofa"
+        case "HasPublicWashroom": return "toilet"
+        case "HasCarpool": return "car.2"
+        case "HasReservedParking": return "parkingsign.circle"
+        case "HasKissAndRide": return "car.side"
+        case "HasTicketVendingMachine", "HasPrestoTicketVendingMachine": return "ticket"
+        case "HasSelfServeReloadMachine": return "creditcard"
+        case "HasBusTrainShelter", "HasHeatedShelter": return "house"
+        case "HasPayPhone": return "phone"
+        case "HasViaRail": return "tram"
+        case "HasContactlessPayment": return "wave.3.right"
+        case "HasTaxiStand": return "car.circle"
+        case "HasFoodBeverageSales": return "cup.and.saucer"
+        case "HasBench": return "chair"
+        case "HasZipCar": return "car"
+        default: return "checkmark.circle"
+        }
+    }
+}
+
+nonisolated struct GOStationContact: Codable, Hashable, Identifiable, Sendable {
+    var id: String { "\(serviceName ?? "")-\(servicePhone ?? "")-\(serviceCode ?? "")" }
+    let serviceName: String?
+    let servicePhone: String?
+    let serviceWebsite: String?
+    let serviceCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case serviceName = "ServiceName"
+        case servicePhone = "ServicePhone"
+        case serviceWebsite = "ServiceWebsite"
+        case serviceCode = "ServiceCode"
+    }
+
+    var displayName: String {
+        let name = serviceName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { return name }
+        return "GO Transit Customer Care"
+    }
+}
+
+// MARK: - Service
+
+nonisolated enum GOStationPageError: LocalizedError, Sendable {
+    case invalidURL
+    case badResponse
+    case missingNextData
+    case decodeFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Invalid GO Transit station URL."
+        case .badResponse: return "GO Transit station page could not be loaded."
+        case .missingNextData: return "Station details were missing from the GO page."
+        case .decodeFailed: return "Station details could not be parsed."
+        }
+    }
+}
+
+nonisolated enum GOStationPageService {
+    static let shared = GOStationPageServiceActor()
+
+    nonisolated static func pageURL(stopCode: String) -> URL? {
+        let slug = stopCode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !slug.isEmpty else { return nil }
+        return URL(string: "https://www.gotransit.com/en/find-a-station-or-stop/\(slug)/station-details")
+    }
+}
+
+actor GOStationPageServiceActor {
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.httpAdditionalHeaders = [
+            "User-Agent": "GoTransitTracker/1.0 (iOS; station details)"
+        ]
+        return URLSession(configuration: config)
+    }()
+
+    func fetchStationPage(stopCode: String) async throws -> GOStationPageSnapshot {
+        let code = stopCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let url = GOStationPageService.pageURL(stopCode: code) else {
+            throw GOStationPageError.invalidURL
+        }
+
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw GOStationPageError.badResponse
+        }
+        guard let html = String(data: data, encoding: .utf8) else {
+            throw GOStationPageError.badResponse
+        }
+
+        return try Self.parseSnapshot(html: html, stopCode: code, pageURL: url.absoluteString)
+    }
+
+    /// Extracts `__NEXT_DATA__` JSON and maps the fields we care about.
+    nonisolated static func parseSnapshot(
+        html: String,
+        stopCode: String,
+        pageURL: String,
+        savedAt: Date = Date()
+    ) throws -> GOStationPageSnapshot {
+        guard let jsonText = extractNextDataJSON(from: html),
+              let jsonData = jsonText.data(using: .utf8) else {
+            throw GOStationPageError.missingNextData
+        }
+
+        let root: NextDataRoot
+        do {
+            root = try JSONDecoder().decode(NextDataRoot.self, from: jsonData)
+        } catch {
+            throw GOStationPageError.decodeFailed
+        }
+
+        let pageProps = root.props.pageProps
+        let details = pageProps.stationDetails
+        let info = details?.stationInfo
+
+        let parking = (details?.parkingInfo ?? []).map {
+            GOStationParkingLot(code: $0.code, name: $0.type ?? $0.code ?? "Parking", spotCount: $0.parkSpots)
+        }
+
+        let amenities = (details?.amenities ?? []).compactMap { item -> GOStationAmenity? in
+            let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !text.isEmpty else { return nil }
+            return GOStationAmenity(component: item.component, text: text)
+        }
+
+        let flags = Self.parseFacilityFlags(pageProps.facilities)
+        let contacts = (details?.stationContactDetails ?? []).filter {
+            ($0.servicePhone?.isEmpty == false) || ($0.serviceName?.isEmpty == false)
+        }.map {
+            GOStationContact(
+                serviceName: $0.serviceName,
+                servicePhone: $0.servicePhone,
+                serviceWebsite: $0.serviceWebsite,
+                serviceCode: $0.serviceCode
+            )
+        }
+
+        return GOStationPageSnapshot(
+            stopCode: stopCode,
+            info: info.map {
+                GOStationPageInfo(
+                    code: $0.code,
+                    name: $0.name,
+                    transportType: $0.transportType,
+                    address: $0.address,
+                    latitude: $0.latitude,
+                    longitude: $0.longitude,
+                    locationType: $0.locationType,
+                    isBusAccessible: $0.isBusAccessible,
+                    isTrainAccessible: $0.isTrainAccessible
+                )
+            },
+            parkingLots: parking,
+            amenities: amenities,
+            facilityFlags: flags,
+            connectingTransit: details?.connectingTransit ?? [],
+            ticketSaleHours: details?.ticketSale ?? [],
+            contacts: contacts,
+            pageURL: pageURL,
+            savedAt: savedAt
+        )
+    }
+
+    nonisolated private static func extractNextDataJSON(from html: String) -> String? {
+        guard let startRange = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">") else {
+            return nil
+        }
+        let after = html[startRange.upperBound...]
+        guard let endRange = after.range(of: "</script>") else { return nil }
+        return String(after[..<endRange.lowerBound])
+    }
+
+    nonisolated private static func parseFacilityFlags(_ raw: [String: FacilityValueDTO]?) -> [GOStationFacilityFlag] {
+        guard let raw else { return [] }
+        return raw.compactMap { key, value in
+            guard value.isAvailable else { return nil }
+            return GOStationFacilityFlag(
+                key: key,
+                isAvailable: true,
+                description: value.descriptionText
+            )
+        }
+        .sorted { $0.displayLabel.localizedCaseInsensitiveCompare($1.displayLabel) == .orderedAscending }
+    }
+}
+
+// MARK: - Private DTOs for __NEXT_DATA__
+
+nonisolated private struct NextDataRoot: Decodable, Sendable {
+    let props: NextDataProps
+}
+
+nonisolated private struct NextDataProps: Decodable, Sendable {
+    let pageProps: NextDataPageProps
+}
+
+nonisolated private struct NextDataPageProps: Decodable, Sendable {
+    let stationDetails: StationDetailsDTO?
+    let facilities: [String: FacilityValueDTO]?
+}
+
+nonisolated private struct StationDetailsDTO: Decodable, Sendable {
+    let stationInfo: GOStationPageInfo?
+    let amenities: [AmenityDTO]?
+    let parkingInfo: [ParkingDTO]?
+    let connectingTransit: [String]?
+    let ticketSale: [String]?
+    let stationContactDetails: [ContactDTO]?
+
+    enum CodingKeys: String, CodingKey {
+        case stationInfo = "StationInfo"
+        case amenities = "Amenities"
+        case parkingInfo = "ParkingInfo"
+        case connectingTransit = "ConnectingTransit"
+        case ticketSale = "TicketSale"
+        case stationContactDetails = "StationContactDetails"
+    }
+}
+
+nonisolated private struct AmenityDTO: Decodable, Sendable {
+    let component: String?
+    let text: String?
+}
+
+nonisolated private struct ParkingDTO: Decodable, Sendable {
+    let code: String?
+    let type: String?
+    let parkSpots: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+        case type = "Type"
+        case parkSpots = "ParkSpots"
+    }
+}
+
+nonisolated private struct ContactDTO: Decodable, Sendable {
+    let serviceName: String?
+    let servicePhone: String?
+    let serviceWebsite: String?
+    let serviceCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case serviceName = "ServiceName"
+        case servicePhone = "ServicePhone"
+        case serviceWebsite = "ServiceWebsite"
+        case serviceCode = "ServiceCode"
+    }
+}
+
+/// Facilities values arrive as `{ "Value": true, "Description": "…" }` or rarely a bare bool.
+nonisolated private struct FacilityValueDTO: Decodable, Sendable {
+    let isAvailable: Bool
+    let descriptionText: String
+
+    init(from decoder: Decoder) throws {
+        if let object = try? decoder.container(keyedBy: CodingKeys.self) {
+            if let bool = try object.decodeIfPresent(Bool.self, forKey: .value) {
+                isAvailable = bool
+            } else if let number = try object.decodeIfPresent(Int.self, forKey: .value) {
+                isAvailable = number != 0
+            } else {
+                isAvailable = false
+            }
+            descriptionText = (try object.decodeIfPresent(String.self, forKey: .description)) ?? ""
+            return
+        }
+
+        if let bool = try? decoder.singleValueContainer().decode(Bool.self) {
+            isAvailable = bool
+            descriptionText = ""
+            return
+        }
+
+        isAvailable = false
+        descriptionText = ""
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case value = "Value"
+        case description = "Description"
+    }
+}

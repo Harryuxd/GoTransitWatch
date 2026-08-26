@@ -1,7 +1,15 @@
 import SwiftUI
+import Combine
+
+//
+//  UnionView.swift
+//  Union live board as a root tab (and still reachable from the Trips hub).
+//  Lists only active departures so the board opens on the next train.
+//
 
 struct UnionView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel = UnionViewModel()
 
     private var isPadLayout: Bool {
@@ -11,11 +19,28 @@ struct UnionView: View {
     var body: some View {
         NavigationStack {
             unionContent
-            .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle("Union")
-            .navigationBarTitleDisplayMode(.inline)
+                .background(Color.ink.ignoresSafeArea())
+                .navigationTitle("Union")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.ink, for: .navigationBar)
+                .toolbarColorScheme(.dark, for: .navigationBar)
         }
         .task { await viewModel.loadDepartures() }
+        .onAppear {
+            if settings.autoRefreshDepartures {
+                viewModel.startLiveRefresh()
+            }
+        }
+        .onDisappear {
+            viewModel.stopLiveRefresh()
+        }
+        .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
+            if isEnabled {
+                viewModel.startLiveRefresh()
+            } else {
+                viewModel.stopLiveRefresh()
+            }
+        }
     }
 
     @ViewBuilder
@@ -45,7 +70,7 @@ struct UnionView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Color(UIColor.systemGroupedBackground))
+            .background(Color.ink)
         } else if let error = viewModel.error, viewModel.trips.isEmpty {
             ServiceErrorView(message: error)
         } else if viewModel.trips.isEmpty {
@@ -59,42 +84,107 @@ struct UnionView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List {
-                if let updated = viewModel.lastUpdated {
-                    HStack {
-                        Text("UNION STATION")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text("Updated \(relativeUpdatedText(from: updated))")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
-                    }
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
+            UnionDeparturesList(
+                trips: viewModel.filteredTrips,
+                lastUpdated: viewModel.lastUpdated,
+                isShowingCachedData: viewModel.isShowingCachedData,
+                isPadLayout: isPadLayout,
+                destinationStation: { viewModel.destinationStation(for: $0) },
+                onRefresh: { await viewModel.loadDepartures() }
+            )
+        }
+    }
+}
 
-                ForEach(viewModel.filteredTrips) { trip in
-                    GoTripCard(
-                        trip: trip,
-                        from: .union,
-                        to: viewModel.destinationStation(for: trip),
-                        routeFare: nil,
-                        allowsExpansion: true
-                    )
-                    .listRowInsets(EdgeInsets(top: 8, leading: isPadLayout ? 24 : 16, bottom: 8, trailing: isPadLayout ? 24 : 16))
+/// Union board list with hybrid paging — first ~10 active rows, then more as you scroll.
+private struct UnionDeparturesList: View {
+    let trips: [GoViewModel.GoTrip]
+    let lastUpdated: Date?
+    let isShowingCachedData: Bool
+    let isPadLayout: Bool
+    let destinationStation: (GoViewModel.GoTrip) -> GOStation
+    let onRefresh: () async -> Void
+
+    @State private var now = Date()
+    @State private var visibleCount = 10
+    @State private var tripDetailSelection: TripDetailSelection?
+    private let pageSize = 10
+
+    private var activeTrips: [GoViewModel.GoTrip] {
+        trips.filter { GoTripList.isActiveTrip($0, now: now) }
+    }
+
+    private var displayedTrips: [GoViewModel.GoTrip] {
+        Array(activeTrips.prefix(visibleCount))
+    }
+
+    var body: some View {
+        List {
+            if isShowingCachedData {
+                OfflineScheduleBanner()
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .frame(maxWidth: isPadLayout ? 920 : .infinity, alignment: .center)
+            }
+
+            if let lastUpdated {
+                HStack {
+                    Text("UNION STATION")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Text("Updated \(relativeUpdatedText(from: lastUpdated))")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            ForEach(Array(displayedTrips.enumerated()), id: \.element.id) { index, trip in
+                let destination = destinationStation(trip)
+                GoTripCard(
+                    trip: trip,
+                    from: .union,
+                    to: destination,
+                    routeFare: nil,
+                    allowsExpansion: true,
+                    isHero: index == 0,
+                    onOpenTripDetail: {
+                        tripDetailSelection = TripDetailSelection(
+                            id: trip.id,
+                            trip: trip,
+                            from: .union,
+                            to: destination
+                        )
+                    }
+                )
+                .listRowInsets(EdgeInsets(top: 8, leading: isPadLayout ? 24 : 16, bottom: 8, trailing: isPadLayout ? 24 : 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .frame(maxWidth: isPadLayout ? 920 : .infinity, alignment: .center)
+                .onAppear {
+                    guard index >= displayedTrips.count - 2 else { return }
+                    guard visibleCount < activeTrips.count else { return }
+                    visibleCount = min(activeTrips.count, visibleCount + pageSize)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color(UIColor.systemGroupedBackground))
-            .refreshable {
-                await viewModel.loadDepartures()
-            }
+        }
+        .navigationDestination(item: $tripDetailSelection) { selection in
+            TripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color.ink)
+        .refreshable {
+            await onRefresh()
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { value in
+            now = value
+        }
+        .onChange(of: trips.map(\.id).joined(separator: "|")) { _, _ in
+            visibleCount = pageSize
         }
     }
 
@@ -126,9 +216,6 @@ private struct UnionTripSkeletonRow: View {
                             skeletonCapsule(width: 102, height: 20)
                             HStack(spacing: 6) {
                                 skeletonLine(width: 48)
-                                Circle()
-                                    .fill(Color(UIColor.secondarySystemBackground))
-                                    .frame(width: 14, height: 14)
                                 skeletonLine(width: 48)
                             }
                             skeletonBlock(width: 70, height: 10)
@@ -145,8 +232,8 @@ private struct UnionTripSkeletonRow: View {
                 .padding(.vertical, 14)
             }
         }
-        .background(Color(UIColor.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.elevatedInk)
+        .clipShape(RoundedRectangle(cornerRadius: FlightyTheme.cardRadius, style: .continuous))
         .shadow(color: Color.black.opacity(0.03), radius: 6, y: 2)
         .redacted(reason: .placeholder)
     }

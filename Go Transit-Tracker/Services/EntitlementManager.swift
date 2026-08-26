@@ -8,9 +8,24 @@ final class EntitlementManager: ObservableObject {
     static let shared = EntitlementManager()
 
     enum MonetizationConfig {
-        static let monthlyProductID = "go_rider_pro_monthly"
-        static let lifetimeProductID = "go_rider_pro_lifetime"
+        static let monthlyProductID = "go_transit_rider_pro_monthly"
+        static let lifetimeProductID = "go_transit_rider_pro_lifetime"
+        // Keep legacy IDs as a fallback so older App Store Connect setups still resolve.
+        static let monthlyFallbackProductID = "go_rider_pro_monthly"
+        static let lifetimeFallbackProductID = "go_rider_pro_lifetime"
         static let weeklyUpsellInterval: TimeInterval = 7 * 24 * 60 * 60
+
+        static var monthlyProductIDs: [String] {
+            [monthlyProductID, monthlyFallbackProductID]
+        }
+
+        static var lifetimeProductIDs: [String] {
+            [lifetimeProductID, lifetimeFallbackProductID]
+        }
+
+        static var allProductIDs: [String] {
+            monthlyProductIDs + lifetimeProductIDs
+        }
     }
 
     @Published private(set) var subscriptionState: SubscriptionState = .free
@@ -19,6 +34,7 @@ final class EntitlementManager: ObservableObject {
     @Published private(set) var hasLifetimePurchase = false
     @Published private(set) var availableProducts: [Product] = []
     @Published private(set) var isPurchasing = false
+    @Published private(set) var storeKitDebugMessage: String = "StoreKit debug: not loaded yet"
     @Published var presentedPaywallSource: PurchaseSource?
 
     private let defaults: UserDefaults
@@ -54,26 +70,59 @@ final class EntitlementManager: ObservableObject {
 
     func loadProducts() async {
         do {
-            let fetchedProducts = try await Product.products(
-                for: [MonetizationConfig.monthlyProductID, MonetizationConfig.lifetimeProductID]
-            )
-            let orderedIDs = [MonetizationConfig.monthlyProductID, MonetizationConfig.lifetimeProductID]
+            let fetchedProducts = try await Product.products(for: MonetizationConfig.allProductIDs)
+            let orderedIDs = MonetizationConfig.allProductIDs
             availableProducts = fetchedProducts.sorted { lhs, rhs in
                 let lhsIndex = orderedIDs.firstIndex(of: lhs.id) ?? .max
                 let rhsIndex = orderedIDs.firstIndex(of: rhs.id) ?? .max
                 return lhsIndex < rhsIndex
             }
+            let fetchedIDs = availableProducts.map(\.id)
+            storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: fetchedIDs, errorDescription: nil)
         } catch {
             availableProducts = []
+            storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: [], errorDescription: error.localizedDescription)
         }
     }
 
+    private func makeStoreKitDebugMessage(fetchedIDs: [String], errorDescription: String?) -> String {
+        let expected = MonetizationConfig.allProductIDs.joined(separator: ", ")
+        let fetched = fetchedIDs.isEmpty ? "none" : fetchedIDs.joined(separator: ", ")
+        let receiptName = Bundle.main.appStoreReceiptURL?.lastPathComponent ?? "none"
+        let receiptPath = Bundle.main.appStoreReceiptURL?.path ?? "none"
+        let bundleID = Bundle.main.bundleIdentifier ?? "unknown"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+        let storeKitConfigPath = ProcessInfo.processInfo.environment["STOREKIT_CONFIG_PATH"] ?? "unset"
+#if targetEnvironment(simulator)
+        let runtime = "simulator"
+#else
+        let runtime = "device"
+#endif
+
+        var lines: [String] = [
+            "StoreKit debug:",
+            "expected=[\(expected)]",
+            "fetched=[\(fetched)]",
+            "bundle=[\(bundleID)] version=[\(version)] build=[\(build)] runtime=[\(runtime)]",
+            "receiptName=[\(receiptName)]",
+            "receiptPath=[\(receiptPath)]",
+            "storeKitConfigPath=[\(storeKitConfigPath)]"
+        ]
+
+        if let errorDescription {
+            lines.append("error=[\(errorDescription)]")
+        }
+
+        return lines.joined(separator: "\n")
+    }
+
     var monthlyProduct: Product? {
-        availableProducts.first(where: { $0.id == MonetizationConfig.monthlyProductID })
+        availableProducts.first(where: { MonetizationConfig.monthlyProductIDs.contains($0.id) })
     }
 
     var lifetimeProduct: Product? {
-        availableProducts.first(where: { $0.id == MonetizationConfig.lifetimeProductID })
+        availableProducts.first(where: { MonetizationConfig.lifetimeProductIDs.contains($0.id) })
     }
 
     var monthlyPurchaseButtonTitle: String {
@@ -176,18 +225,15 @@ final class EntitlementManager: ObservableObject {
             guard case .verified(let transaction) = result else { continue }
             guard transaction.revocationDate == nil else { continue }
 
-            switch transaction.productID {
-            case MonetizationConfig.monthlyProductID:
+            if MonetizationConfig.monthlyProductIDs.contains(transaction.productID) {
                 if let expirationDate = transaction.expirationDate, expirationDate > Date() {
                     hasActiveSubscription = true
                     if #available(iOS 17.2, *) {
                         detectedTrial = transaction.offer?.type == .introductory
                     }
                 }
-            case MonetizationConfig.lifetimeProductID:
+            } else if MonetizationConfig.lifetimeProductIDs.contains(transaction.productID) {
                 hasLifetimeEntitlement = true
-            default:
-                break
             }
         }
 

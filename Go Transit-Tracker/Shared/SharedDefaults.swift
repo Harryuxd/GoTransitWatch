@@ -60,7 +60,30 @@ enum WidgetLockState: String, Codable, Hashable {
 
 enum AppDeepLink: Hashable {
     case route(fromCode: String, toCode: String)
+    /// Open Trips tab and push trip detail for a specific service.
+    case trip(
+        fromCode: String,
+        toCode: String,
+        tripNumber: String?,
+        departDate: Date,
+        arrivalDate: Date,
+        lineCode: String?,
+        lineName: String?,
+        platformText: String?
+    )
     case paywall(source: PurchaseSource)
+}
+
+/// Payload carried from a Live Activity / URL into Trips → Trip Detail.
+struct PendingTripDeepLink: Hashable {
+    let fromCode: String
+    let toCode: String
+    let tripNumber: String?
+    let departDate: Date
+    let arrivalDate: Date
+    let lineCode: String?
+    let lineName: String?
+    let platformText: String?
 }
 
 enum SharedDefaults {
@@ -69,13 +92,16 @@ enum SharedDefaults {
     static let paywallRequestedNotification = Notification.Name("go.paywallRequested")
     static let widgetRouteURLScheme = "gotransittracker"
     static let widgetRouteURLHost = "route"
+    static let tripDetailURLHost = "trip"
     static let paywallURLHost = "paywall"
     static let platformPatternsKey = "platform.patterns.v1"
+    static let stopNameDirectoryCacheKey = "stop.nameDirectory.cache.v1"
     static let widgetInitialFromStopCodeKey = "widget.initialFromStopCode"
     static let widgetInitialToStopCodeKey = "widget.initialToStopCode"
     static let widgetEntitlementSnapshotKey = "widget.entitlement.snapshot.v1"
     static let lastUpsellPresentedAtKey = "monetization.lastUpsellPresentedAt"
     static let purchaseSourceKey = "monetization.purchaseSource"
+    static let lastAlertsOpenedAtKey = "alerts.lastOpenedAt"
 
     static func userDefaults() -> UserDefaults {
         UserDefaults(suiteName: appGroupID) ?? .standard
@@ -100,6 +126,42 @@ enum SharedDefaults {
         return components.url
     }
 
+    /// Deep link opened when the user taps a leave-soon or tracking Live Activity.
+    static func tripDetailURL(
+        from fromCode: String,
+        to toCode: String,
+        tripNumber: String?,
+        departDate: Date,
+        arrivalDate: Date,
+        lineCode: String?,
+        lineName: String?,
+        platformText: String?
+    ) -> URL? {
+        var components = URLComponents()
+        components.scheme = widgetRouteURLScheme
+        components.host = tripDetailURLHost
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "from", value: fromCode),
+            URLQueryItem(name: "to", value: toCode),
+            URLQueryItem(name: "depart", value: String(Int(departDate.timeIntervalSince1970))),
+            URLQueryItem(name: "arrive", value: String(Int(arrivalDate.timeIntervalSince1970))),
+        ]
+        if let tripNumber, !tripNumber.isEmpty {
+            items.append(URLQueryItem(name: "trip", value: tripNumber))
+        }
+        if let lineCode, !lineCode.isEmpty {
+            items.append(URLQueryItem(name: "line", value: lineCode))
+        }
+        if let lineName, !lineName.isEmpty {
+            items.append(URLQueryItem(name: "lineName", value: lineName))
+        }
+        if let platformText, !platformText.isEmpty {
+            items.append(URLQueryItem(name: "platform", value: platformText))
+        }
+        components.queryItems = items
+        return components.url
+    }
+
     static func paywallURL(source: PurchaseSource) -> URL? {
         var components = URLComponents()
         components.scheme = widgetRouteURLScheme
@@ -117,18 +179,45 @@ enum SharedDefaults {
             return nil
         }
 
+        let items = components.queryItems ?? []
+        func query(_ name: String) -> String? {
+            items.first(where: { $0.name == name })?.value
+        }
+
         switch host {
         case widgetRouteURLHost:
-            guard let fromCode = components.queryItems?.first(where: { $0.name == "from" })?.value,
-                  let toCode = components.queryItems?.first(where: { $0.name == "to" })?.value,
+            guard let fromCode = query("from"),
+                  let toCode = query("to"),
                   !fromCode.isEmpty,
                   !toCode.isEmpty else {
                 return nil
             }
             return .route(fromCode: fromCode, toCode: toCode)
 
+        case tripDetailURLHost:
+            guard let fromCode = query("from"),
+                  let toCode = query("to"),
+                  !fromCode.isEmpty,
+                  !toCode.isEmpty,
+                  let departRaw = query("depart"),
+                  let arriveRaw = query("arrive"),
+                  let departEpoch = TimeInterval(departRaw),
+                  let arriveEpoch = TimeInterval(arriveRaw) else {
+                return nil
+            }
+            return .trip(
+                fromCode: fromCode,
+                toCode: toCode,
+                tripNumber: query("trip"),
+                departDate: Date(timeIntervalSince1970: departEpoch),
+                arrivalDate: Date(timeIntervalSince1970: arriveEpoch),
+                lineCode: query("line"),
+                lineName: query("lineName"),
+                platformText: query("platform")
+            )
+
         case paywallURLHost:
-            let raw = components.queryItems?.first(where: { $0.name == "source" })?.value ?? PurchaseSource.lockedWidget.rawValue
+            let raw = query("source") ?? PurchaseSource.lockedWidget.rawValue
             let source = PurchaseSource(rawValue: raw) ?? .lockedWidget
             return .paywall(source: source)
 
@@ -165,5 +254,19 @@ enum SharedDefaults {
             return .free
         }
         return snapshot
+    }
+
+    static var lastAlertsOpenedAt: Date? {
+        get {
+            let value = userDefaults().double(forKey: lastAlertsOpenedAtKey)
+            return value > 0 ? Date(timeIntervalSince1970: value) : nil
+        }
+        set {
+            if let newValue {
+                userDefaults().set(newValue.timeIntervalSince1970, forKey: lastAlertsOpenedAtKey)
+            } else {
+                userDefaults().removeObject(forKey: lastAlertsOpenedAtKey)
+            }
+        }
     }
 }

@@ -23,7 +23,8 @@ enum APIError: Error, LocalizedError {
 class GOTransitService: ObservableObject {
     static let shared = GOTransitService()
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Go Transit-Tracker", category: "GOTransitService")
-    private static let requestCoordinator = RequestCoordinator(cacheTTL: 10)
+    /// Keep under Trips/Union live refresh (5s) so polls are not served stale bodies.
+    private static let requestCoordinator = RequestCoordinator(cacheTTL: 0)
 
     private let baseURL: String
     private let apiKey:  String
@@ -172,6 +173,11 @@ class GOTransitService: ObservableObject {
         try await fetch("/Stop/All")
     }
 
+    /// GET /Stop/Details/{StopCode}
+    func getStopDetails(stopCode: String) async throws -> StopDetailsResponse {
+        try await fetch("/Stop/Details/\(stopCode)")
+    }
+
     /// GET /Stop/NextService/{StopCode}
     /// Displays predictions for all lines that feed a certain bus or train stop
     func getNextService(stopCode: String) async throws -> NextServiceResponse {
@@ -277,7 +283,7 @@ extension GOTransitService {
         Departure(lineCode: "ST", lineName: "Stouffville", tripNumber: "522",
                   scheduledDepartureTime: "08:45", estimatedDepartureTime: nil,
                   actualDepartureTime: nil, status: "Cancelled", platform: nil,
-                  direction: "North", destinationCode: "LI", destinationName: "Lincolnville"),
+                  direction: "North", destinationCode: "LI", destinationName: "Old Elm"),
         Departure(lineCode: "MI", lineName: "Milton", tripNumber: "611",
                   scheduledDepartureTime: "09:00", estimatedDepartureTime: "09:00",
                   actualDepartureTime: nil, status: "On Time", platform: "3",
@@ -310,8 +316,8 @@ extension GOTransitService {
              latitude: 43.6124, longitude: -79.5051, locationCode: "MI"),
         Stop(stopCode: "LO", stopName: "Long Branch",     publicStopName: "Long Branch GO",
              latitude: 43.5951, longitude: -79.5420, locationCode: "LO"),
-        Stop(stopCode: "PC", stopName: "Port Credit",     publicStopName: "Port Credit GO",
-             latitude: 43.5520, longitude: -79.5833, locationCode: "PC"),
+        Stop(stopCode: "PO", stopName: "Port Credit",     publicStopName: "Port Credit GO",
+             latitude: 43.5520, longitude: -79.5833, locationCode: "PO"),
         Stop(stopCode: "OA", stopName: "Oakville",        publicStopName: "Oakville GO",
              latitude: 43.4499, longitude: -79.6789, locationCode: "OA"),
         Stop(stopCode: "AL", stopName: "Aldershot",       publicStopName: "Aldershot GO",

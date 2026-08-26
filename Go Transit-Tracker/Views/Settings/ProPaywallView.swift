@@ -1,6 +1,11 @@
 import SwiftUI
 import StoreKit
 
+//
+//  ProPaywallView.swift
+//  Ink canvas, benefit list, monthly/lifetime plans, and one lime purchase CTA.
+//
+
 struct ProPaywallView: View {
     private enum SelectedPlan {
         case monthly
@@ -90,7 +95,7 @@ struct ProPaywallView: View {
                 .font(.system(size: 32, weight: .black, design: .rounded))
                 .foregroundStyle(heroTitleColor)
 
-            Text(selectedPlan == .lifetime ? "Go all in with a one-time unlock for widgets, reminders, favorites, and an ad-free ride." : "Start with a monthly plan and 1-month free trial, or switch to lifetime for a permanent unlock.")
+            Text(selectedPlan == .lifetime ? "Go all in with a one-time unlock for widgets, reminders, favorites, and faster route planning." : "Start with a monthly plan and 1-month free trial, or switch to lifetime for a permanent unlock.")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(heroSubtitleColor)
         }
@@ -103,7 +108,7 @@ struct ProPaywallView: View {
             benefitRow(icon: "square.grid.2x2.fill", title: "Premium widgets", detail: "Put your route on the Home Screen with live departures and platform status.")
             benefitRow(icon: "bell.badge.fill", title: "Trip reminders", detail: "Get departure reminders and Live Activities for the trips you care about.")
             benefitRow(icon: "heart.text.square.fill", title: "Favorites and saved routes", detail: "Save frequent trips, keep favorite routes pinned, and jump back in faster.")
-            benefitRow(icon: "slash.circle.fill", title: "No ads", detail: "Enjoy Map and Union without banner ads once GO Rider Pro is active.")
+            benefitRow(icon: "sparkles", title: "More rider tools", detail: "Keep the commute essentials bundled in one focused GO companion.")
         }
     }
 
@@ -121,7 +126,7 @@ struct ProPaywallView: View {
                 planCard(
                     title: "GO Rider Pro Monthly",
                     subtitle: "Start with a 1-month free trial, then continue monthly.",
-                    priceLabel: entitlementManager.monthlyProduct?.displayPrice ?? "$3.99/mo",
+                    priceLabel: entitlementManager.monthlyProduct?.displayPrice ?? "$2.99/mo",
                     badge: "Best to start",
                     isSelected: selectedPlan == .monthly
                 )
@@ -166,7 +171,7 @@ struct ProPaywallView: View {
                 HStack(spacing: 10) {
                     if entitlementManager.isPurchasing {
                         ProgressView()
-                            .tint(selectedPlan == .lifetime ? lifetimeBackgroundStart : Color("GOGreen"))
+                            .tint(selectedPlan == .lifetime ? lifetimeBackgroundStart : Color.lime)
                     }
                     Text(selectedPlan == .lifetime ? entitlementManager.lifetimePurchaseButtonTitle : entitlementManager.monthlyPurchaseButtonTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -174,12 +179,12 @@ struct ProPaywallView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selectedPlan == .lifetime ? lifetimeButtonText : Color("GOGreen"))
+            .foregroundStyle(selectedPlan == .lifetime ? lifetimeButtonText : Color.ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .background {
                 Capsule(style: .continuous)
-                    .fill(selectedPlan == .lifetime ? AnyShapeStyle(lifetimeButtonFill) : AnyShapeStyle(.white))
+                    .fill(selectedPlan == .lifetime ? AnyShapeStyle(lifetimeButtonFill) : AnyShapeStyle(Color.lime))
             }
             .overlay {
                 Capsule(style: .continuous)
@@ -262,6 +267,11 @@ struct ProPaywallView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(sectionTitleColor)
             }
+
+            Text(entitlementManager.storeKitDebugMessage)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(bodyTextColor.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -379,7 +389,7 @@ struct ProPaywallView: View {
     }
 
     private var subscriptionDisclosureText: String {
-        let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$3.99"
+        let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$2.99"
         let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$49.99"
         return "GO Rider Pro Monthly is an auto-renewing subscription. After the 1-month free trial, your Apple Account will be charged \(monthlyPrice) each month unless you cancel at least 24 hours before renewal. GO Rider Pro Lifetime is a one-time purchase for \(lifetimePrice)."
     }
@@ -399,21 +409,11 @@ struct ProPaywallView: View {
             )
         }
 
-        return AnyShapeStyle(
-            LinearGradient(
-                colors: [
-                    Color("GOGreen"),
-                    Color("GOGreen").opacity(0.94),
-                    Color.black.opacity(0.78)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        return AnyShapeStyle(Color.ink)
     }
 
     private var toolbarBackgroundColor: Color {
-        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color("GOGreen")
+        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color.ink
     }
 
     private var heroTitleColor: Color {
@@ -453,7 +453,7 @@ struct ProPaywallView: View {
     }
 
     private var selectedBadgeTextColor: Color {
-        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color("GOGreen")
+        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color.lime
     }
 
     private var selectedPlanCardFill: LinearGradient {
@@ -515,30 +515,5 @@ struct ProPaywallView: View {
 
     private var lifetimeButtonText: Color {
         Color(red: 0.23, green: 0.12, blue: 0.02)
-    }
-}
-
-struct ProPromoBanner: View {
-    @EnvironmentObject private var entitlementManager: EntitlementManager
-
-    var body: some View {
-        if entitlementManager.isProActive {
-            EmptyView()
-        } else {
-            standardBannerCard
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 4)
-        }
-    }
-
-    private var standardBannerCard: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            AdMobDisplayView(style: .banner)
-                .frame(width: 320, height: 50)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity)
     }
 }

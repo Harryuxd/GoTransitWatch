@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 
 @main
 struct GoTransitTrackerApp: App {
@@ -13,24 +14,40 @@ struct GoTransitTrackerApp: App {
     @StateObject private var entitlementManager = EntitlementManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
+        ReminderManager.registerNotificationCategories()
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootTabView()
+            Group {
+                if settings.hasCompletedOnboarding {
+                    RootTabView()
+                } else {
+                    OnboardingView()
+                }
+            }
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
-                .preferredColorScheme(.light)
-                .fontDesign(.rounded)   // SF Pro Rounded throughout the app
+                .environmentObject(StationCatalog.shared)
+                .preferredColorScheme(.dark)
+                .fontDesign(.default)
                 .onAppear {
                     entitlementManager.configure()
-                    AdService.shared.startIfNeeded()
                     ReminderManager.shared.cleanupExpiredReminders()
+                    Task {
+                        await StationCatalog.shared.refreshIfNeeded()
+                    }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     guard newPhase == .active else { return }
                     Task {
                         await entitlementManager.refreshEntitlements()
+                        await StationCatalog.shared.refreshIfNeeded()
                     }
-                    ReminderManager.shared.cleanupExpiredReminders()
+                    ReminderManager.shared.handleSceneBecameActive()
+                    TrainTrackingManager.shared.handleSceneBecameActive()
                 }
         }
     }

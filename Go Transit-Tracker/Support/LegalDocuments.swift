@@ -34,7 +34,7 @@ struct LegalDocumentView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         Text(document.title)
                             .font(.system(size: 28, weight: .black, design: .rounded))
-                            .foregroundStyle(Color("GOGreen"))
+                            .foregroundStyle(Color.lime)
 
                         ForEach(document.sections) { section in
                             VStack(alignment: .leading, spacing: 8) {
@@ -85,12 +85,8 @@ private extension LegalDocument {
                     body: "Location is used only when you enable nearby station sorting or auto-switching your departure station. Calendar access is used only when you choose Add to Calendar. Notifications and Live Activities are used only when you create trip reminders. Subscription status is checked through Apple's StoreKit APIs to unlock GO Rider Pro features."
                 ),
                 LegalSection(
-                    heading: "Ads",
-                    body: "The free version of Go Transit-Tracker shows Google AdMob ads. This release is configured for non-personalized ads and does not add an in-app tracking permission prompt. We do not sell your personal information."
-                ),
-                LegalSection(
                     heading: "Data Sharing",
-                    body: "Transit data requests are sent to Metrolinx Open Data services so the app can load schedules, departures, and service updates. Ad requests are sent to Google AdMob in the free experience. Subscription purchases are processed by Apple. Support emails are sent only when you choose to contact support."
+                    body: "Transit data requests are sent to Metrolinx Open Data services so the app can load schedules, departures, and service updates. Subscription purchases are processed by Apple. Support emails are sent only when you choose to contact support."
                 ),
                 LegalSection(
                     heading: "Your Choices",

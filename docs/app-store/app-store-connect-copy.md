@@ -26,7 +26,6 @@ GO Rider Pro unlocks:
 - Home Screen widgets
 - Trip reminders and Live Activities
 - Saved favorites
-- Ad-free browsing
 
 Go Transit-Tracker is built for riders who want a faster, cleaner way to check GO service on iPhone and iPad.
 
@@ -44,7 +43,7 @@ GO Rider Pro Monthly
 
 ## Subscription description
 
-Unlock widgets, trip reminders, favorites, and ad-free browsing with a monthly auto-renewing GO Rider Pro subscription. Includes a one-month introductory trial when eligible.
+Unlock widgets, trip reminders, and favorites with a monthly auto-renewing GO Rider Pro subscription. Includes a one-month introductory trial when eligible.
 
 ## Lifetime purchase display name
 

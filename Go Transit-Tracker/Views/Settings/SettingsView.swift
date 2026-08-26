@@ -1,18 +1,29 @@
 import SwiftUI
 import UIKit
 
+//
+//  SettingsView.swift
+//  Grouped settings on ink, with a lime GO Rider Pro row.
+//
+
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var alertsViewModel = AlertsViewModel()
     @StateObject private var locationManager = LocationManager()
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
+    @State private var showAlertsDestination = false
 
     private var isPadLayout: Bool {
         isPadRegularLayout(horizontalSizeClass)
+    }
+
+    private var metrolinxLogoAssetName: String {
+        colorScheme == .dark ? "Metrolinx_white" : "Metrolinx_black"
     }
 
     var body: some View {
@@ -31,6 +42,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .navigationDestination(isPresented: $showAlertsDestination) {
+                AlertsView(showsNavigationContainer: false)
+            }
         }
         .sheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
@@ -53,21 +67,36 @@ struct SettingsView: View {
     private var settingsForm: some View {
         Form {
             Section {
-                if isPadLayout {
-                    Button {
+                Button {
+                    if isPadLayout {
                         showAlertsSheet = true
-                    } label: {
-                        AlertsBanner(viewModel: alertsViewModel)
+                    } else {
+                        showAlertsDestination = true
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    NavigationLink {
-                        AlertsView(showsNavigationContainer: false)
-                    } label: {
-                        AlertsBanner(viewModel: alertsViewModel)
-                    }
-                    .buttonStyle(.plain)
+                } label: {
+                    AlertsBanner(viewModel: alertsViewModel)
                 }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
+
+            Section {
+                Toggle("Auto-switch FROM station using location", isOn: autoSwitchBinding)
+                Toggle("Auto-refresh live departures", isOn: $settings.autoRefreshDepartures)
+                Toggle("Show GO buses", isOn: $settings.includeGOBuses)
+            } header: {
+                Text("Departures")
+            } footer: {
+                Text("Location access is optional and is only requested when you turn on location-based station suggestions. When Show GO buses is on, buses appear in the Trips list with trains, sorted by departure — useful after the last train.")
+            }
+
+            Section {
+                Toggle("Prefer nearby stations in pickers", isOn: nearbyStationsBinding)
+            } header: {
+                Text("Stations")
+            } footer: {
+                Text("Nearby sorting uses your current location only after you opt in.")
             }
 
             Section("Time Format") {
@@ -79,6 +108,18 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+            }
+
+            Section {
+                NavigationLink {
+                    SavedRemindersView(reminderManager: ReminderManager.shared)
+                } label: {
+                    Label("Trip Reminders", systemImage: "bell.badge")
+                }
+            } header: {
+                Text("Reminders")
+            } footer: {
+                Text("Leave-soon alerts are time-sensitive and stay in Notification Center until you clear them or cancel the reminder.")
             }
 
             Section {
@@ -95,24 +136,6 @@ struct SettingsView: View {
                 Text("GO Rider Pro")
             } footer: {
                 Text(entitlementManager.isProActive ? "Widgets and reminders are currently unlocked." : "Unlock widgets and trip reminders with a monthly plan or lifetime purchase.")
-            }
-
-            Section {
-                Toggle("Auto-switch FROM station using location", isOn: autoSwitchBinding)
-                Toggle("Show buses by default", isOn: $settings.showBusesByDefault)
-                Toggle("Auto-refresh live departures", isOn: $settings.autoRefreshDepartures)
-            } header: {
-                Text("Departures")
-            } footer: {
-                Text("Location access is optional and is only requested when you turn on location-based station suggestions.")
-            }
-
-            Section {
-                Toggle("Prefer nearby stations in pickers", isOn: nearbyStationsBinding)
-            } header: {
-                Text("Stations")
-            } footer: {
-                Text("Nearby sorting uses your current location only after you opt in.")
             }
 
             Section {
@@ -141,11 +164,14 @@ struct SettingsView: View {
 
             Section {
                 VStack(spacing: 14) {
-                    Image("Metrolinx")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 180, maxHeight: 40)
-                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 20) {
+                        GOTransitLogoImage(height: 28)
+                        Image(metrolinxLogoAssetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 140, maxHeight: 32)
+                    }
+                    .frame(maxWidth: .infinity)
 
                     Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")
                         .font(.footnote)
@@ -155,6 +181,8 @@ struct SettingsView: View {
                 .padding(.vertical, 8)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ink)
     }
 
     private var autoSwitchBinding: Binding<Bool> {
@@ -244,7 +272,7 @@ struct SavedRemindersView: View {
                             entitlementManager.presentPaywall(source: .reminders)
                         }
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color("GOGreen"))
+                        .foregroundStyle(Color.lime)
                     }
                     .padding(.vertical, 6)
                 }
@@ -254,7 +282,7 @@ struct SavedRemindersView: View {
                 ContentUnavailableView(
                     "No Active Reminders",
                     systemImage: "bell.slash",
-                    description: Text("Long press a service card in Schedule or Union to create one.")
+                    description: Text("Use the bell action, swipe a trip card, or long press a service in Schedule or Union to create one.")
                 )
             } else {
                 ForEach(reminderManager.pendingReminders) { reminder in
@@ -271,10 +299,10 @@ struct SavedRemindersView: View {
                             if reminder.ownsLiveActivity {
                                 Text("Live")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Color.ink)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
-                                    .background(Color("GOGreen"))
+                                    .background(Color.lime)
                                     .clipShape(Capsule())
                             }
                         }
@@ -290,7 +318,7 @@ struct SavedRemindersView: View {
 
                         Text("Fires \(relativeFireText(reminder.fireDate))")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color("GOGreen"))
+                            .foregroundStyle(Color.lime)
                     }
                     .padding(.vertical, 4)
                     .swipeActions {
@@ -306,6 +334,8 @@ struct SavedRemindersView: View {
             }
         }
         .navigationTitle("Trip Reminders")
+        .scrollContentBackground(.hidden)
+        .background(Color.ink)
         .onAppear {
             reminderManager.cleanupExpiredReminders()
         }
@@ -330,61 +360,97 @@ private struct AlertsBanner: View {
     @ObservedObject var viewModel: AlertsViewModel
 
     private var topAlert: ServiceAlert? {
-        viewModel.allAlerts.first
+        viewModel.sortedAlerts.first
+    }
+
+    private var lastOpenedAt: Date? {
+        SharedDefaults.lastAlertsOpenedAt
+    }
+
+    private var isUnread: Bool {
+        guard let topAlert else { return false }
+        return viewModel.isUnread(topAlert, since: lastOpenedAt)
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(bannerColor.opacity(0.12))
-                    .frame(width: 46, height: 46)
-                Image(systemName: bannerIcon)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(bannerColor)
+        VStack(alignment: .leading, spacing: 12) {
+            alertHeaderRow
+
+            if viewModel.isLoading {
+                Text("Loading alerts…")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.paper.opacity(0.55))
+            } else if let alert = topAlert {
+                Text(alert.alertTitle ?? "Service alert")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.paper)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !alertBody(for: alert).isEmpty {
+                    Text(alertBody(for: alert))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(Color.paper.opacity(0.55))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("All clear")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.paper)
+
+                Text("No active service alerts")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(Color.paper.opacity(0.55))
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(bannerTitle)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.primary)
-                Text(bannerSubtitle)
+            HStack {
+                Spacer(minLength: 0)
+                Text("View all")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.lime)
+            }
+            .accessibilityHidden(true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityHint("Opens all alerts")
+    }
+
+    private var alertHeaderRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.orange)
+
+            Text("Alert")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.paper.opacity(0.55))
+
+            if isUnread {
+                Circle()
+                    .fill(Color.lime)
+                    .frame(width: 7, height: 7)
+                    .accessibilityLabel("Unread")
+            }
+
+            Spacer(minLength: 8)
+
+            if viewModel.isLoading {
+                ProgressView()
+                    .tint(Color.lime)
+                    .scaleEffect(0.85)
+            } else if viewModel.allAlerts.count > 1 {
+                Text("\(viewModel.allAlerts.count) updates")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
+                    .foregroundStyle(Color.paper.opacity(0.55))
             }
-            Spacer()
         }
-        .padding(.vertical, 4)
     }
 
-    private var bannerColor: Color {
-        topAlert?.severity.color ?? Color("GOGreen")
-    }
-
-    private var bannerIcon: String {
-        topAlert?.severity.iconName ?? "checkmark.shield.fill"
-    }
-
-    private var bannerTitle: String {
-        if viewModel.isLoading {
-            return "Loading service alerts"
-        }
-
-        let count = viewModel.allAlerts.count
-        if count == 0 {
-            return "No active service alerts"
-        }
-        if count == 1 {
-            return "1 active service alert"
-        }
-        return "\(count) active service alerts"
-    }
-
-    private var bannerSubtitle: String {
-        if let error = viewModel.error, viewModel.allAlerts.isEmpty {
-            return error
-        }
-        return topAlert?.alertTitle ?? "Tap to review the latest Metrolinx updates."
+    private func alertBody(for alert: ServiceAlert) -> String {
+        let preview = alert.previewBody.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !preview.isEmpty { return preview }
+        return alert.alertDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 }

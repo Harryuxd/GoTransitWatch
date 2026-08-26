@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
+		5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */; };
 		70A000102F80410000A1B001 /* Go Transit-Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		70A000112F80410000A1B001 /* GoTransitTrackerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */; };
 		70A000122F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */; };
@@ -19,7 +20,7 @@
 		70A000172F80410000A1B001 /* Go Transit-Tracker/App/AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */; };
 		70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */; };
 		70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */; };
-		7A0100012F85100000A1B222 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 7A0100002F85100000A1B222 /* GoogleMobileAds */; };
+		70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -48,6 +49,7 @@
 
 /* Begin PBXFileReference section */
 		5E4A4E5C2F841A20003D9C6F /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = GoTransitTracker.storekit; sourceTree = "<group>"; };
 		5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Go Transit-Tracker.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Go Transit-Tracker Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoTransitTrackerWidgets.swift; sourceTree = "<group>"; };
@@ -62,24 +64,12 @@
 		70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Go Transit-Tracker/Go Transit-Tracker.entitlements"; sourceTree = SOURCE_ROOT; };
 		70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/TripReminderModels.swift"; sourceTree = SOURCE_ROOT; };
 		70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripReminderLiveActivity.swift; sourceTree = "<group>"; };
+		70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/StationCatalog.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
-
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		5E4A4C3E2F8410F7003D9C6F /* Exceptions for "Go Transit-Tracker" folder in "Go Transit-Tracker Widgets" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Assets.xcassets,
-			);
-			target = 70A0001F2F80410000A1B001 /* Go Transit-Tracker Widgets */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5E72A5822F7F477C0099BDBA /* Go Transit-Tracker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				5E4A4C3E2F8410F7003D9C6F /* Exceptions for "Go Transit-Tracker" folder in "Go Transit-Tracker Widgets" target */,
-			);
 			path = "Go Transit-Tracker";
 			sourceTree = "<group>";
 		};
@@ -90,7 +80,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7A0100012F85100000A1B222 /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -107,6 +96,7 @@
 		5E72A5772F7F477C0099BDBA = {
 			isa = PBXGroup;
 			children = (
+				5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */,
 				5E72A5822F7F477C0099BDBA /* Go Transit-Tracker */,
 				70A000092F80410000A1B001 /* GoTransitTrackerWidgets */,
 				5E72A5812F7F477C0099BDBA /* Products */,
@@ -135,6 +125,7 @@
 				70A000122F80410000A1B002 /* Go Transit-Tracker/Services/GOTransitService.swift */,
 				70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */,
 				70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */,
+				70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */,
 				70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */,
 				70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */,
 				5E4A4E5C2F841A20003D9C6F /* Media.xcassets */,
@@ -164,7 +155,6 @@
 			);
 			name = "Go Transit-Tracker";
 			packageProductDependencies = (
-				7A0100002F85100000A1B222 /* GoogleMobileAds */,
 			);
 			productName = "Go Transit-Tracker";
 			productReference = 5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */;
@@ -217,7 +207,6 @@
 			mainGroup = 5E72A5772F7F477C0099BDBA;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				7A0100022F85100000A1B222 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5E72A5812F7F477C0099BDBA /* Products */;
@@ -236,6 +225,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */,
+				5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -269,6 +259,7 @@
 				70A000162F80410000A1B001 /* Go Transit-Tracker/Services/GOTransitService.swift in Sources */,
 				70A000172F80410000A1B001 /* Go Transit-Tracker/App/AppSettings.swift in Sources */,
 				70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */,
+				70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */,
 				70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -415,7 +406,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -466,7 +457,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -516,7 +507,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -540,7 +531,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -589,25 +580,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		7A0100022F85100000A1B222 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 12.0.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		7A0100002F85100000A1B222 /* GoogleMobileAds */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7A0100022F85100000A1B222 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
-			productName = GoogleMobileAds;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5E72A5782F7F477C0099BDBA /* Project object */;
 }

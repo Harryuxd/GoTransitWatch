@@ -1,6 +1,13 @@
+//
+//  ContentView.swift
+//  Go Transit-Tracker
+//
+//  Root chrome: charcoal tab bar, lime tint, five Flighty-style destinations
+//  (Trips, Union, UP, Map, Settings). Alerts live under Settings.
+//
+
 import SwiftUI
 
-// MARK: - Root Tab View
 struct RootTabView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
@@ -15,9 +22,11 @@ struct RootTabView: View {
                         Label(section.title, systemImage: section.systemImage)
                             .tag(section)
                     }
-                    .navigationTitle("Go Transit-Tracker")
+                    .navigationTitle("GO Tracker")
+                    .scrollContentBackground(.hidden)
+                    .background(Color.ink)
                 } detail: {
-                    sectionView(for: appShellNavigation.selectedSection ?? .schedule)
+                    sectionView(for: appShellNavigation.selectedSection ?? .trips)
                 }
                 .navigationSplitViewStyle(.balanced)
             } else {
@@ -33,15 +42,12 @@ struct RootTabView: View {
             }
         }
         .environmentObject(appShellNavigation)
-        .tint(Color("GOGreen"))
+        .tint(Color.lime)
+        .preferredColorScheme(.dark)
         .onAppear {
-            let appearance = UITabBarAppearance()
-            appearance.configureWithOpaqueBackground()
-            appearance.backgroundColor = UIColor.white
-            UITabBar.appearance().standardAppearance   = appearance
-            UITabBar.appearance().scrollEdgeAppearance = appearance
+            applyTabBarChrome()
             if appShellNavigation.selectedSection == nil {
-                appShellNavigation.selectedSection = .schedule
+                appShellNavigation.selectedSection = .trips
             }
         }
         .onOpenURL { url in
@@ -49,6 +55,20 @@ struct RootTabView: View {
             switch deepLink {
             case .route(let fromCode, let toCode):
                 appShellNavigation.openRoute(fromCode: fromCode, toCode: toCode, settings: settings)
+            case .trip(let fromCode, let toCode, let tripNumber, let departDate, let arrivalDate, let lineCode, let lineName, let platformText):
+                appShellNavigation.openTrip(
+                    PendingTripDeepLink(
+                        fromCode: fromCode,
+                        toCode: toCode,
+                        tripNumber: tripNumber,
+                        departDate: departDate,
+                        arrivalDate: arrivalDate,
+                        lineCode: lineCode,
+                        lineName: lineName,
+                        platformText: platformText
+                    ),
+                    settings: settings
+                )
             case .paywall(let source):
                 appShellNavigation.focusSchedule()
                 entitlementManager.presentPaywall(
@@ -61,7 +81,7 @@ struct RootTabView: View {
 
     private var selectedSectionBinding: Binding<AppSection> {
         Binding(
-            get: { appShellNavigation.selectedSection ?? .schedule },
+            get: { appShellNavigation.selectedSection ?? .trips },
             set: { appShellNavigation.selectedSection = $0 }
         )
     }
@@ -69,14 +89,30 @@ struct RootTabView: View {
     @ViewBuilder
     private func sectionView(for section: AppSection) -> some View {
         switch section {
-        case .schedule:
+        case .trips:
             GoView()
-        case .map:
-            MapView()
         case .union:
             UnionView()
+        case .up:
+            UPExpressView()
+        case .map:
+            MapView()
         case .settings:
             SettingsView()
         }
+    }
+
+    private func applyTabBarChrome() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor(Color.ink)
+        let muted = UIColor.white.withAlphaComponent(0.45)
+        let lime = UIColor(Color.lime)
+        appearance.stackedLayoutAppearance.normal.iconColor = muted
+        appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: muted]
+        appearance.stackedLayoutAppearance.selected.iconColor = lime
+        appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: lime]
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 }

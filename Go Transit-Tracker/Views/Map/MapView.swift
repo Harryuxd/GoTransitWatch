@@ -1,6 +1,12 @@
 import SwiftUI
 import MapKit
 
+//
+//  MapView.swift
+//  Dark map canvas with official GO line colors. Tapping a station opens a
+//  Flighty-styled detail sheet with live departures (cached offline).
+//
+
 struct MapLineOverlay: Identifiable {
     let id: String
     let lineCode: String
@@ -8,7 +14,7 @@ struct MapLineOverlay: Identifiable {
     let coordinates: [CLLocationCoordinate2D]
 }
 
-struct MapStationPoint: Identifiable {
+struct MapStationPoint: Identifiable, Hashable {
     let id: String
     let stopCode: String
     let title: String
@@ -17,7 +23,7 @@ struct MapStationPoint: Identifiable {
 
     var markerColor: Color {
         if stopCode == "UN" {
-            return Color("GOGreen")
+            return Color.lime
         }
 
         if let firstLine = servedLines.first,
@@ -25,7 +31,15 @@ struct MapStationPoint: Identifiable {
             return Color(hex: line.color)
         }
 
-        return Color("GOGreen")
+        return Color.lime
+    }
+
+    static func == (lhs: MapStationPoint, rhs: MapStationPoint) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 }
 
@@ -34,29 +48,38 @@ struct MapView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @StateObject private var location = LocationManager()
+    @ObservedObject private var stationCatalog = StationCatalog.shared
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var hasSetInitialRegion = false
+    /// Presented via sheet on explicit annotation tap — never auto-selected on load.
     @State private var selectedStation: MapStationPoint?
+    @State private var isMapBootstrapping = true
+    @State private var shouldRecenterOnUser = false
 
-    private let stationPoints: [MapStationPoint] = GOStation.all.map { station in
-        MapStationPoint(
-            id: station.stopCode,
-            stopCode: station.stopCode,
-            title: station.displayName,
-            coordinate: CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude),
-            servedLines: station.lines
-        )
+    private var stationPoints: [MapStationPoint] {
+        stationCatalog.stations.map { station in
+            MapStationPoint(
+                id: station.stopCode,
+                stopCode: station.stopCode,
+                title: station.displayName,
+                coordinate: CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude),
+                servedLines: station.lines
+            )
+        }
     }
 
-    private let lineOverlays: [MapLineOverlay] = GOLine.all.compactMap { line in
-        let stations = GOStation.stations(forLine: line.code)
-        guard stations.count > 1 else { return nil }
-        return MapLineOverlay(
-            id: line.code,
-            lineCode: line.code,
-            color: Color(hex: line.color),
-            coordinates: stations.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        )
+    private var lineOverlays: [MapLineOverlay] {
+        GOLine.all.compactMap { line in
+            let stations = GOStation.stations(forLine: line.code)
+            guard stations.count > 1 else { return nil }
+            return MapLineOverlay(
+                id: line.code,
+                lineCode: line.code,
+                color: Color(hex: line.color),
+                coordinates: stations.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+            )
+        }
     }
 
     private var legendItems: [MapLineOverlay] {
@@ -76,33 +99,55 @@ struct MapView: View {
             Group {
                 if isPadLayout {
                     HStack(spacing: 0) {
-                        mapCanvas
+                        ZStack {
+                            mapCanvas
+                            if isMapBootstrapping {
+                                MapLoadingOverlay()
+                            }
+                        }
                         Divider()
                         mapSidePanel
                             .frame(width: IPadPolish.sidePanelWidth)
                     }
                 } else {
-                    mapCanvas
-                        .safeAreaInset(edge: .bottom) {
-                            VStack(spacing: 8) {
-                                legendScroll
-                                AdBannerPlacementView(placement: .map)
-                                    .padding(.horizontal, 12)
-                                    .padding(.bottom, 6)
-                            }
-                            .background(Color.clear)
+                    ZStack {
+                        mapCanvas
+                        if isMapBootstrapping {
+                            MapLoadingOverlay()
                         }
+                    }
+                    .safeAreaInset(edge: .bottom) {
+                        legendScroll
+                            .padding(.top, 8)
+                            .padding(.bottom, 8)
+                            .background(Color.ink.opacity(0.94))
+                    }
                 }
             }
             .navigationTitle(isPadLayout ? "GO Map" : "")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $selectedStation, onDismiss: {
+                selectedStation = nil
+            }) { station in
+                StationDetailSheet(
+                    station: station,
+                    userLocation: location.userLocation
+                )
+                .environmentObject(settings)
+                .environmentObject(appShellNavigation)
+            }
             .task {
                 guard !hasSetInitialRegion else { return }
                 cameraPosition = .region(regionForNetwork(stations: stationPoints))
                 hasSetInitialRegion = true
-                if selectedStation == nil {
-                    selectedStation = stationPoints.first(where: { $0.stopCode == "UN" }) ?? stationPoints.first
+                withAnimation(.easeOut(duration: 0.22)) {
+                    isMapBootstrapping = false
                 }
+            }
+            .onChange(of: location.userLocation) { _, newLocation in
+                guard shouldRecenterOnUser, let newLocation else { return }
+                shouldRecenterOnUser = false
+                centerMap(on: newLocation.coordinate)
             }
         }
     }
@@ -127,7 +172,13 @@ struct MapView: View {
                                     Circle()
                                         .stroke(.white, lineWidth: station.stopCode == "UN" ? 2.5 : 2)
                                 )
-                                .shadow(color: selectedStation?.id == station.id ? station.markerColor.opacity(0.45) : .clear, radius: 10, y: 3)
+                                .shadow(
+                                    color: selectedStation?.id == station.id
+                                        ? station.markerColor.opacity(0.45)
+                                        : .clear,
+                                    radius: 10,
+                                    y: 3
+                                )
                             Text(station.stopCode)
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundColor(.primary)
@@ -142,11 +193,42 @@ struct MapView: View {
 
             UserAnnotation()
         }
-        .mapStyle(.standard(elevation: .realistic))
-        .mapControls {
-            MapUserLocationButton()
-            MapCompass()
-            MapScaleView()
+        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .overlay(alignment: .topTrailing) {
+            mapLocationButton
+                .padding(.top, 12)
+                .padding(.trailing, 16)
+        }
+    }
+
+    private var mapLocationButton: some View {
+        Button {
+            shouldRecenterOnUser = true
+            location.requestLocationIfNeeded()
+            if let userLocation = location.userLocation {
+                shouldRecenterOnUser = false
+                centerMap(on: userLocation.coordinate)
+            }
+        } label: {
+            Image(systemName: "location.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.ink)
+                .frame(width: 44, height: 44)
+                .background(Color.lime, in: Circle())
+                .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Center map on your location")
+    }
+
+    private func centerMap(on coordinate: CLLocationCoordinate2D) {
+        withAnimation(.easeInOut(duration: 0.35)) {
+            cameraPosition = .region(
+                MKCoordinateRegion(
+                    center: coordinate,
+                    span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+                )
+            )
         }
     }
 
@@ -162,87 +244,23 @@ struct MapView: View {
         }
     }
 
+    /// iPad legend-only panel — station details open in the shared sheet.
     private var mapSidePanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Selected station")
+                    Text("Stations")
                         .font(.system(size: 12, weight: .black, design: .monospaced))
-                        .foregroundStyle(Color("GOGreen").opacity(0.88))
+                        .foregroundStyle(Color.lime.opacity(0.88))
                         .tracking(0.8)
 
-                    if let selectedStation {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text(selectedStation.title)
-                                .font(.system(size: 28, weight: .black, design: .rounded))
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-
-                            HStack(spacing: 10) {
-                                Text(selectedStation.stopCode)
-                                    .font(.system(size: 12, weight: .black, design: .monospaced))
-                                    .foregroundStyle(Color("GOGreen"))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(Color("GOGreen").opacity(0.08))
-                                    .clipShape(Capsule())
-
-                                Text("\(selectedStation.servedLines.count) line\(selectedStation.servedLines.count == 1 ? "" : "s")")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Served lines")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(.secondary)
-
-                                FlowLayout(spacing: 8) {
-                                    ForEach(selectedStation.servedLines, id: \.self) { code in
-                                        if let line = GOLine.find(code: code) {
-                                            stationLineChip(code: code, name: line.name, color: Color(hex: line.color))
-                                        }
-                                    }
-                                }
-                            }
-
-                            VStack(spacing: 12) {
-                                Button {
-                                    appShellNavigation.openRoute(
-                                        fromCode: selectedStation.stopCode,
-                                        toCode: settings.lastToStopCode ?? "UN",
-                                        settings: settings
-                                    )
-                                } label: {
-                                    Label("Use as departure station", systemImage: "arrow.up.right")
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(Color("GOGreen"))
-
-                                Button {
-                                    appShellNavigation.openRoute(
-                                        fromCode: settings.lastFromStopCode ?? "UN",
-                                        toCode: selectedStation.stopCode,
-                                        settings: settings
-                                    )
-                                } label: {
-                                    Label("Use as arrival station", systemImage: "arrow.down.right")
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(Color("GOGreen"))
-                            }
-                        }
-                    } else {
-                        Text("Select a station on the map to inspect served lines and jump into Schedule.")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("Tap a station on the map for live departures, platforms, facilities, and alerts.")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
-                .background(Color(UIColor.systemBackground))
+                .background(Color.elevatedInk)
                 .clipShape(RoundedRectangle(cornerRadius: IPadPolish.cardCornerRadius, style: .continuous))
                 .shadow(color: IPadPolish.shadowColor, radius: IPadPolish.shadowRadius, y: IPadPolish.shadowYOffset)
 
@@ -259,20 +277,17 @@ struct MapView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
-                .background(Color.white.opacity(0.86))
+                .background(Color.elevatedInk)
                 .clipShape(RoundedRectangle(cornerRadius: IPadPolish.quietCardCornerRadius, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: IPadPolish.quietCardCornerRadius, style: .continuous)
                         .stroke(Color.black.opacity(0.03), lineWidth: 1)
                 }
                 .shadow(color: Color.black.opacity(0.03), radius: 10, y: 4)
-
-                AdBannerPlacementView(placement: .map)
-                    .padding(.top, 2)
             }
             .padding(20)
         }
-        .background(Color(UIColor.systemGroupedBackground))
+        .background(Color.ink)
     }
 
     private func legendPill(for item: MapLineOverlay) -> some View {
@@ -290,23 +305,8 @@ struct MapView: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white)
+                .fill(Color.elevatedInk)
         )
-    }
-
-    private func stationLineChip(code: String, name: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(code)
-                .font(.system(size: 10, weight: .black, design: .monospaced))
-            Text(name)
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(color)
-        .clipShape(Capsule())
     }
 
     private func regionForNetwork(stations: [MapStationPoint]) -> MKCoordinateRegion {
@@ -343,17 +343,37 @@ struct MapView: View {
     }
 }
 
-private struct FlowLayout<Content: View>: View {
-    let spacing: CGFloat
-    let content: Content
-
-    init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
-        self.spacing = spacing
-        self.content = content()
-    }
-
+private struct MapLoadingOverlay: View {
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
+        ZStack {
+            Color.ink.opacity(0.72)
+                .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.elevatedInk)
+                    .frame(maxWidth: 540)
+                    .frame(height: 210)
+                    .overlay(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color(UIColor.tertiarySystemFill))
+                                .frame(width: 140, height: 12)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color(UIColor.tertiarySystemFill))
+                                .frame(width: 210, height: 10)
+                        }
+                        .padding(14)
+                    }
+                    .redacted(reason: .placeholder)
+                    .shimmering()
+
+                Text("Loading GO map…")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 20)
+        }
+        .allowsHitTesting(true)
     }
 }

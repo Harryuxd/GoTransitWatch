@@ -11,17 +11,15 @@ Go Transit-Tracker is a transit companion app for GO Transit schedules, route pl
 - Notifications and Live Activities: only when the user creates trip reminders.
 - Subscription status: checked through Apple's StoreKit APIs to unlock GO Rider Pro features.
 
-## Ads and tracking
+## Tracking
 
-- The free experience uses Google AdMob.
-- This release is configured for non-personalized ads.
-- The app does not present an App Tracking Transparency prompt in this release.
+- The app does not use an advertising SDK.
+- The app does not present an App Tracking Transparency prompt.
 - The app does not intentionally track users across apps or websites for advertising.
 
 ## Data sharing
 
 - Transit requests are sent to Metrolinx Open Data services to load schedules, departures, fares, and service updates.
-- Ad requests are sent to Google AdMob in the free version.
 - Subscription purchase and billing data are handled by Apple.
 - Support emails are sent only when the user chooses to contact support.
 

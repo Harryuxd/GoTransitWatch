@@ -14,7 +14,7 @@ struct StopsView: View {
                         NavigationLink(destination: StopDetailView(stop: stop)) {
                             StopRow(stop: stop)
                         }
-                        .listRowBackground(Color(UIColor.systemBackground))
+                        .listRowBackground(Color.elevatedInk)
                         .listRowSeparatorTint(Color(UIColor.systemGray5))
                     }
                     .listStyle(.plain)
@@ -36,11 +36,11 @@ struct StopRow: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(Color("GOGreen").opacity(0.12))
+                    .fill(Color.lime.opacity(0.12))
                     .frame(width: 42, height: 42)
                 Image(systemName: "train.side.front.car")
                     .font(.system(size: 18))
-                    .foregroundColor(Color("GOGreen"))
+                    .foregroundColor(Color.lime)
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -48,13 +48,13 @@ struct StopRow: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
                 HStack(spacing: 8) {
-                    if let code = stop.stopCode {
+                    if let code = stop.serviceCode {
                         Text(code)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundColor(Color("GOGreen"))
+                            .foregroundColor(Color.lime)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color("GOGreen").opacity(0.10))
+                            .background(Color.lime.opacity(0.10))
                             .cornerRadius(4)
                     }
                     if let lat = stop.latitude, let lon = stop.longitude {
@@ -87,7 +87,7 @@ struct StopDetailView: View {
 
                 if viewModel.isLoading {
                     ProgressView()
-                        .tint(Color("GOGreen"))
+                        .tint(Color.lime)
                         .padding(30)
                 } else if let service = viewModel.nextService {
                     NextServiceSection(service: service)
@@ -105,7 +105,7 @@ struct StopDetailView: View {
             }
             .padding(.bottom, 32)
         }
-        .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+        .background(Color.ink.ignoresSafeArea())
         .navigationTitle(stop.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .task { await viewModel.loadNextService() }
@@ -121,11 +121,11 @@ struct StopHeaderCard: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(Color("GOGreen").opacity(0.12))
+                        .fill(Color.lime.opacity(0.12))
                         .frame(width: 52, height: 52)
                     Image(systemName: "mappin.and.ellipse")
                         .font(.system(size: 22))
-                        .foregroundColor(Color("GOGreen"))
+                        .foregroundColor(Color.lime)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -133,17 +133,17 @@ struct StopHeaderCard: View {
                         .font(.title3)
                         .fontWeight(.bold)
                         .foregroundColor(.primary)
-                    if let code = stop.stopCode {
+                    if let code = stop.serviceCode {
                         HStack(spacing: 4) {
                             Text("Stop Code")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             Text(code)
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundColor(Color("GOGreen"))
+                                .foregroundColor(Color.lime)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color("GOGreen").opacity(0.10))
+                                .background(Color.lime.opacity(0.10))
                                 .cornerRadius(4)
                         }
                     }
@@ -155,7 +155,7 @@ struct StopHeaderCard: View {
                 HStack(spacing: 6) {
                     Image(systemName: "location.fill")
                         .font(.caption)
-                        .foregroundColor(Color("GOGreen"))
+                        .foregroundColor(Color.lime)
                     Text(String(format: "%.4f° N,  %.4f° W", lat, abs(lon)))
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -163,7 +163,7 @@ struct StopHeaderCard: View {
             }
         }
         .padding(18)
-        .background(Color(UIColor.systemBackground))
+        .background(Color.elevatedInk)
         .cornerRadius(16)
         .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 2)
         .padding(.horizontal, 16)
@@ -262,7 +262,7 @@ struct LineServiceCard: View {
                 }
             }
         }
-        .background(Color(UIColor.systemBackground))
+        .background(Color.elevatedInk)
         .cornerRadius(14)
         .overlay(
             RoundedRectangle(cornerRadius: 14)

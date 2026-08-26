@@ -160,11 +160,20 @@ enum UnionDepartureMode {
 }
 
 enum DepartureStatus {
-    case onTime, delayed, cancelled, boarding, departed, scheduled
+    case onTime, early, delayed, cancelled, boarding, departed, scheduled
+
+    /// Light orange for delays (Maps-style traffic), red for cancelled.
+    var clockTimeColor: Color {
+        switch self {
+        case .delayed: return Color(hex: "#FFB020")
+        case .cancelled: return Color(hex: "#FF6B4A")
+        default: return Color.white.opacity(0.82)
+        }
+    }
 
     var color: Color {
         switch self {
-        case .onTime:   return Color(hex: "#00853F")
+        case .onTime, .early: return Color(hex: "#00853F")
         case .delayed:  return Color.orange
         case .cancelled:return Color.red
         case .boarding: return Color(hex: "#00853F")
@@ -175,7 +184,7 @@ enum DepartureStatus {
 
     var icon: String {
         switch self {
-        case .onTime, .scheduled: return "checkmark.circle.fill"
+        case .onTime, .early, .scheduled: return "checkmark.circle.fill"
         case .delayed: return "clock.badge.exclamationmark.fill"
         case .cancelled: return "xmark.circle.fill"
         case .boarding: return "figure.walk.circle.fill"
@@ -186,6 +195,7 @@ enum DepartureStatus {
     var label: String {
         switch self {
         case .onTime:   return "On Time"
+        case .early:    return "Early"
         case .delayed:  return "Delayed"
         case .cancelled:return "Cancelled"
         case .boarding: return "Boarding"
@@ -194,10 +204,24 @@ enum DepartureStatus {
         }
     }
 
+    /// Plain status under a clock time — e.g. "Delayed · +5m", never a chip.
+    func statusUnderTimeLabel(detail: String?) -> String {
+        let base = label
+        guard self == .delayed || self == .early,
+              let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !detail.isEmpty else {
+            return base
+        }
+        return "\(base) · \(detail)"
+    }
+
     init(fromString s: String?) {
-        switch s?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        let raw = s?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        switch raw {
         case "s", "on time", "on-time", "ontime", "scheduled":
             self = .onTime
+        case "e", "early":
+            self = .early
         case "m", "d", "delayed", "late":
             self = .delayed
         case "c", "cancelled", "canceled":
@@ -207,17 +231,43 @@ enum DepartureStatus {
         case "x", "departed":
             self = .departed
         default:
-            self = .scheduled
+            if raw.contains("early") {
+                self = .early
+            } else if raw.contains("delay") || raw.contains("late") {
+                self = .delayed
+            } else {
+                self = .scheduled
+            }
         }
     }
 }
 
 // MARK: - Stop
-struct StopListResponse: Codable {
+struct StopListResponse: Decodable {
     let stops: [Stop]?
 
     enum CodingKeys: String, CodingKey {
         case stops = "Stops"
+        case stations = "Stations"
+    }
+
+    enum StationCodingKeys: String, CodingKey {
+        case station = "Station"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let stops = try container.decodeIfPresent([Stop].self, forKey: .stops) {
+            self.stops = stops
+            return
+        }
+
+        if container.contains(.stations),
+           let stationsContainer = try? container.nestedContainer(keyedBy: StationCodingKeys.self, forKey: .stations) {
+            self.stops = try stationsContainer.decodeIfPresent([Stop].self, forKey: .station)
+        } else {
+            self.stops = nil
+        }
     }
 }
 
@@ -226,6 +276,9 @@ struct Stop: Codable, Identifiable, Hashable {
     let stopCode:       String?
     let stopName:       String?
     let publicStopName: String?
+    let locationName:   String?
+    let locationType:   String?
+    let publicStopId:   String?
     let latitude:       Double?
     let longitude:      Double?
     let locationCode:   String?
@@ -234,15 +287,72 @@ struct Stop: Codable, Identifiable, Hashable {
         case stopCode       = "StopCode"
         case stopName       = "StopName"
         case publicStopName = "PublicStopName"
+        case locationName   = "LocationName"
+        case locationType   = "LocationType"
+        case publicStopId   = "PublicStopId"
         case latitude       = "Latitude"
         case longitude      = "Longitude"
         case locationCode   = "LocationCode"
     }
 
-    var displayName: String { publicStopName ?? stopName ?? stopCode ?? "Unknown Stop" }
+    init(
+        stopCode: String?,
+        stopName: String?,
+        publicStopName: String?,
+        locationName: String? = nil,
+        locationType: String? = nil,
+        publicStopId: String? = nil,
+        latitude: Double?,
+        longitude: Double?,
+        locationCode: String?
+    ) {
+        self.stopCode = stopCode
+        self.stopName = stopName
+        self.publicStopName = publicStopName
+        self.locationName = locationName
+        self.locationType = locationType
+        self.publicStopId = publicStopId
+        self.latitude = latitude
+        self.longitude = longitude
+        self.locationCode = locationCode
+    }
 
-    static func == (lhs: Stop, rhs: Stop) -> Bool { lhs.stopCode == rhs.stopCode }
-    func hash(into hasher: inout Hasher) { hasher.combine(stopCode) }
+    var serviceCode: String? { stopCode ?? locationCode ?? publicStopId }
+    var displayName: String { publicStopName ?? stopName ?? locationName ?? serviceCode ?? "Unknown Stop" }
+
+    static func == (lhs: Stop, rhs: Stop) -> Bool { lhs.serviceCode == rhs.serviceCode }
+    func hash(into hasher: inout Hasher) { hasher.combine(serviceCode) }
+}
+
+// MARK: - Stop Details
+struct StopDetailsResponse: Codable {
+    let stop: StopDetails?
+
+    enum CodingKeys: String, CodingKey {
+        case stop = "Stop"
+    }
+}
+
+/// Metrolinx `/Stop/Details/{code}` — lat/long often arrive as strings.
+struct StopDetails: Codable {
+    let code: String?
+    let stopName: String?
+    let latitude: String?
+    let longitude: String?
+    let isTrain: Bool?
+    let isBus: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+        case stopName = "StopName"
+        case latitude = "Latitude"
+        case longitude = "Longitude"
+        case isTrain = "IsTrain"
+        case isBus = "IsBus"
+    }
+
+    var latitudeValue: Double? { Double(latitude ?? "") }
+    var longitudeValue: Double? { Double(longitude ?? "") }
 }
 
 // MARK: - Next Service at Stop
@@ -345,16 +455,21 @@ struct TripService: Codable, Identifiable {
         estimatedTime ?? computedDepartureTime ?? scheduledTime ?? scheduledDepartureTime
     }
 
+    /// Prefer live/actual platform; when it differs from scheduled, keep both so UI can show the change.
     var resolvedPlatform: String? {
-        let candidates = [actualPlatform, scheduledPlatform, platform]
-        return candidates
-            .compactMap { value -> String? in
-                guard let value else { return nil }
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty || trimmed == "-" { return nil }
-                return trimmed
-            }
-            .first
+        let actual = Self.normalizedPlatform(actualPlatform)
+        let scheduled = Self.normalizedPlatform(scheduledPlatform) ?? Self.normalizedPlatform(platform)
+        if let actual, let scheduled, actual != scheduled {
+            return "\(actual) · was \(scheduled)"
+        }
+        return actual ?? scheduled
+    }
+
+    private static func normalizedPlatform(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "-" { return nil }
+        return trimmed
     }
 
     var displayTime: String {
@@ -373,15 +488,31 @@ struct TripService: Codable, Identifiable {
 
 // MARK: - Service Alerts
 struct AlertsResponse: Codable {
-    let serviceAlerts: [ServiceAlert]?
+    let metadata: UnionDeparturesMetadata?
+    let messages: AlertMessages?
+
+    var serviceAlerts: [ServiceAlert]? {
+        messages?.message
+    }
 
     enum CodingKeys: String, CodingKey {
-        case serviceAlerts = "ServiceAlerts"
+        case metadata = "Metadata"
+        case messages = "Messages"
     }
 }
 
 struct ServiceAlert: Codable, Identifiable {
-    let id = UUID()
+    let code:             String?
+    let parentCode:       String?
+    let status:           String?
+    let postedDateTime:   String?
+    let subjectEnglish:   String?
+    let bodyEnglish:      String?
+    let category:         String?
+    let subCategory:      String?
+    let lines:            [AlertLine]?
+    let stops:            [AlertStop]?
+    let trips:            [AlertTrip]?
     let alertTitle:       String?
     let alertDescription: String?
     let affectedLines:    String?
@@ -389,7 +520,22 @@ struct ServiceAlert: Codable, Identifiable {
     let endDate:          String?
     let alertType:        String?
 
+    var id: String {
+        code ?? [alertTitle, alertDescription, startDate].compactMap { $0 }.joined(separator: "|")
+    }
+
     enum CodingKeys: String, CodingKey {
+        case code             = "Code"
+        case parentCode       = "ParentCode"
+        case status           = "Status"
+        case postedDateTime   = "PostedDateTime"
+        case subjectEnglish   = "SubjectEnglish"
+        case bodyEnglish      = "BodyEnglish"
+        case category         = "Category"
+        case subCategory      = "SubCategory"
+        case lines            = "Lines"
+        case stops            = "Stops"
+        case trips            = "Trips"
         case alertTitle       = "AlertTitle"
         case alertDescription = "AlertDescription"
         case affectedLines    = "AffectedLines"
@@ -398,12 +544,266 @@ struct ServiceAlert: Codable, Identifiable {
         case alertType        = "AlertType"
     }
 
+    init(
+        code: String? = nil,
+        parentCode: String? = nil,
+        status: String? = nil,
+        postedDateTime: String? = nil,
+        subjectEnglish: String? = nil,
+        bodyEnglish: String? = nil,
+        category: String? = nil,
+        subCategory: String? = nil,
+        lines: [AlertLine]? = nil,
+        stops: [AlertStop]? = nil,
+        trips: [AlertTrip]? = nil,
+        alertTitle: String? = nil,
+        alertDescription: String? = nil,
+        affectedLines: String? = nil,
+        startDate: String? = nil,
+        endDate: String? = nil,
+        alertType: String? = nil
+    ) {
+        self.code = code
+        self.parentCode = parentCode
+        self.status = status
+        self.postedDateTime = postedDateTime
+        self.subjectEnglish = subjectEnglish
+        self.bodyEnglish = bodyEnglish
+        self.category = category
+        self.subCategory = subCategory
+        self.lines = lines
+        self.stops = stops
+        self.trips = trips
+        self.alertTitle = alertTitle
+        self.alertDescription = alertDescription
+        self.affectedLines = affectedLines
+        self.startDate = startDate
+        self.endDate = endDate
+        self.alertType = alertType
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decodeIfPresent(String.self, forKey: .code)
+        parentCode = try container.decodeIfPresent(String.self, forKey: .parentCode)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        postedDateTime = try container.decodeIfPresent(String.self, forKey: .postedDateTime)
+        subjectEnglish = try container.decodeIfPresent(String.self, forKey: .subjectEnglish)
+        bodyEnglish = try container.decodeIfPresent(String.self, forKey: .bodyEnglish)
+        category = try container.decodeIfPresent(String.self, forKey: .category)
+        subCategory = try container.decodeIfPresent(String.self, forKey: .subCategory)
+        lines = try container.decodeIfPresent([AlertLine].self, forKey: .lines)
+        stops = try container.decodeIfPresent([AlertStop].self, forKey: .stops)
+        trips = try container.decodeIfPresent([AlertTrip].self, forKey: .trips)
+        alertTitle = try container.decodeIfPresent(String.self, forKey: .alertTitle) ?? subjectEnglish
+        alertDescription = try container.decodeIfPresent(String.self, forKey: .alertDescription) ?? bodyEnglish
+        affectedLines = try container.decodeIfPresent(String.self, forKey: .affectedLines) ?? ServiceAlert.formatLineCodes(lines)
+        startDate = try container.decodeIfPresent(String.self, forKey: .startDate) ?? postedDateTime
+        endDate = try container.decodeIfPresent(String.self, forKey: .endDate)
+        alertType = try container.decodeIfPresent(String.self, forKey: .alertType) ?? category
+    }
+
+    func tagged(as type: String) -> ServiceAlert {
+        ServiceAlert(
+            code: code,
+            parentCode: parentCode,
+            status: status,
+            postedDateTime: postedDateTime,
+            subjectEnglish: subjectEnglish,
+            bodyEnglish: bodyEnglish,
+            category: category,
+            subCategory: subCategory,
+            lines: lines,
+            stops: stops,
+            trips: trips,
+            alertTitle: alertTitle,
+            alertDescription: alertDescription,
+            affectedLines: affectedLines,
+            startDate: startDate,
+            endDate: endDate,
+            alertType: type
+        )
+    }
+
+    private static func formatLineCodes(_ lines: [AlertLine]?) -> String? {
+        let codes = lines?.compactMap(\.code).filter { !$0.isEmpty } ?? []
+        return codes.isEmpty ? nil : codes.joined(separator: ", ")
+    }
+
     var severity: AlertSeverity {
         switch alertType?.lowercased() {
         case "service":     return .service
         case "information": return .information
         default:            return .general
         }
+    }
+
+    /// Best-effort parse of Metrolinx posted/start timestamps.
+    var postedDate: Date? {
+        Self.parseAlertDate(postedDateTime)
+            ?? Self.parseAlertDate(startDate)
+    }
+
+    /// Truncated body copy for list rows (~140 characters).
+    var previewBody: String {
+        let raw = alertDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !raw.isEmpty else { return "" }
+        if raw.count <= 140 { return raw }
+        let index = raw.index(raw.startIndex, offsetBy: 137)
+        return String(raw[..<index]).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+
+    func isUnread(since lastOpened: Date?) -> Bool {
+        guard let postedDate else { return lastOpened == nil }
+        guard let lastOpened else { return true }
+        return postedDate > lastOpened
+    }
+
+    var relativeTimestamp: String {
+        AlertRelativeTimestampFormatter.string(for: postedDate)
+    }
+
+    var primaryLine: GOLine? {
+        if let code = lines?.compactMap(\.code).first(where: { !$0.isEmpty }) {
+            return GOLine.find(code: code)
+        }
+        if let affectedLines {
+            return GOLine.all.first { line in
+                affectedLines.localizedCaseInsensitiveContains(line.name)
+                    || affectedLines.localizedCaseInsensitiveContains(line.code)
+            }
+        }
+        return nil
+    }
+
+    /// Station and line labels for alert list chips.
+    var affectedChipLabels: [String] {
+        var labels: [String] = []
+
+        if let lines {
+            for line in lines {
+                guard let code = line.code?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !code.isEmpty else { continue }
+                if let goLine = GOLine.find(code: code) {
+                    labels.append(goLine.name)
+                } else {
+                    labels.append(code)
+                }
+            }
+        }
+
+        if let stops {
+            for stop in stops {
+                if let name = stop.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                    labels.append(name)
+                } else if let code = stop.code,
+                          let station = GOStation.station(forStopCode: code) {
+                    labels.append(station.displayName)
+                } else if let code = stop.code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+                    labels.append(code)
+                }
+            }
+        }
+
+        if labels.isEmpty, let affectedLines {
+            labels = affectedLines
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+
+        return labels
+    }
+
+    private static func parseAlertDate(_ raw: String?) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: raw) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: raw) { return date }
+
+        let formats = [
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd",
+            "MM/dd/yyyy HH:mm:ss",
+            "MM/dd/yyyy",
+        ]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        for format in formats {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: raw) { return date }
+        }
+        return nil
+    }
+}
+
+enum AlertRelativeTimestampFormatter {
+    static func string(for date: Date?, now: Date = Date()) -> String {
+        guard let date else { return "" }
+
+        let calendar = Calendar.current
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale.current
+        timeFormatter.dateFormat = "h:mma"
+        let time = timeFormatter.string(from: date).lowercased()
+
+        if calendar.isDateInToday(date) {
+            return time
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday \(time)"
+        }
+        if calendar.dateComponents([.day], from: date, to: now).day ?? 0 < 7 {
+            let dayFormatter = DateFormatter()
+            dayFormatter.locale = Locale.current
+            dayFormatter.dateFormat = "EEE"
+            return "\(dayFormatter.string(from: date)) \(time)"
+        }
+
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale.current
+        dateFormatter.dateFormat = "MMM d"
+        return "\(dateFormatter.string(from: date)) \(time)"
+    }
+}
+
+struct AlertMessages: Codable {
+    let message: [ServiceAlert]?
+
+    enum CodingKeys: String, CodingKey {
+        case message = "Message"
+    }
+}
+
+struct AlertLine: Codable, Hashable {
+    let code: String?
+
+    enum CodingKeys: String, CodingKey {
+        case code = "Code"
+    }
+}
+
+struct AlertStop: Codable, Hashable {
+    let name: String?
+    let code: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name = "Name"
+        case code = "Code"
+    }
+}
+
+struct AlertTrip: Codable, Hashable {
+    let number: String?
+
+    enum CodingKeys: String, CodingKey {
+        case number = "Number"
     }
 }
 
@@ -452,9 +852,15 @@ struct GOLine {
 // MARK: - Active Trains
 struct ActiveTrainsResponse: Codable {
     let serviceataGlance: ServiceAtGlance?
+    let trips: ActiveTrainTrips?
 
     enum CodingKeys: String, CodingKey {
         case serviceataGlance = "ServiceataGlance"
+        case trips = "Trips"
+    }
+
+    var activeTrains: [ActiveTrain] {
+        serviceataGlance?.trains ?? trips?.trip ?? []
     }
 }
 
@@ -466,34 +872,112 @@ struct ServiceAtGlance: Codable {
     }
 }
 
-struct ActiveTrain: Codable, Identifiable {
-    let id = UUID()
-    let tripNumber:      String?
-    let lineCode:        String?
-    let lineName:        String?
-    let status:          String?
-    let currentStop:     String?
-    let nextStop:        String?
-    let originCode:      String?
-    let destinationCode: String?
+struct ActiveTrainTrips: Codable {
+    let trip: [ActiveTrain]?
 
     enum CodingKeys: String, CodingKey {
-        case tripNumber      = "TripNumber"
-        case lineCode        = "LineCode"
-        case lineName        = "LineName"
-        case status          = "Status"
-        case currentStop     = "CurrentStop"
-        case nextStop        = "NextStop"
-        case originCode      = "OriginCode"
+        case trip = "Trip"
+    }
+}
+
+/// Live train from ServiceataGlance — includes motion and station presence.
+struct ActiveTrain: Codable, Identifiable {
+    let id = UUID()
+    let cars: String?
+    let tripNumber: String?
+    let startTime: String?
+    let endTime: String?
+    let lineCode: String?
+    let lineName: String?
+    let routeNumber: String?
+    let variantDir: String?
+    let display: String?
+    let status: String?
+    let currentStop: String?
+    let nextStop: String?
+    let originCode: String?
+    let destinationCode: String?
+    let latitude: Double?
+    let longitude: Double?
+    let isInMotion: Bool?
+    let delaySeconds: Int?
+    let course: Double?
+    let firstStopCode: String?
+    let lastStopCode: String?
+    let prevStopCode: String?
+    let nextStopCode: String?
+    let atStationCode: String?
+    let modifiedDate: String?
+    let occupancyPercentage: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case cars = "Cars"
+        case tripNumber = "TripNumber"
+        case startTime = "StartTime"
+        case endTime = "EndTime"
+        case lineCode = "LineCode"
+        case lineName = "LineName"
+        case routeNumber = "RouteNumber"
+        case variantDir = "VariantDir"
+        case display = "Display"
+        case status = "Status"
+        case currentStop = "CurrentStop"
+        case nextStop = "NextStop"
+        case originCode = "OriginCode"
         case destinationCode = "DestinationCode"
+        case latitude = "Latitude"
+        case longitude = "Longitude"
+        case isInMotion = "IsInMotion"
+        case delaySeconds = "DelaySeconds"
+        case course = "Course"
+        case firstStopCode = "FirstStopCode"
+        case lastStopCode = "LastStopCode"
+        case prevStopCode = "PrevStopCode"
+        case nextStopCode = "NextStopCode"
+        case atStationCode = "AtStationCode"
+        case modifiedDate = "ModifiedDate"
+        case occupancyPercentage = "OccupancyPercentage"
+    }
+
+    var motionLabel: String {
+        if let isInMotion {
+            if isInMotion { return "Moving" }
+            if let code = atStationCode, !code.isEmpty {
+                let name = GOStation.station(forStopCode: code)?.displayName ?? code
+                return "At \(compactStationName(name))"
+            }
+            return "Stopped"
+        }
+        return status?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "In service"
+    }
+
+    private func compactStationName(_ name: String) -> String {
+        name
+            .replacingOccurrences(of: " Station", with: "")
+            .replacingOccurrences(of: " Innovation District", with: "")
+            .replacingOccurrences(of: " GO", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
 struct ActiveBusesResponse: Codable {
     let serviceataGlance: BusServiceAtGlance?
+    let trips: ActiveBusTrips?
 
     enum CodingKeys: String, CodingKey {
         case serviceataGlance = "ServiceataGlance"
+        case trips = "Trips"
+    }
+
+    var activeBuses: [ActiveBus] {
+        serviceataGlance?.buses ?? trips?.trip ?? []
     }
 }
 
@@ -505,26 +989,74 @@ struct BusServiceAtGlance: Codable {
     }
 }
 
+struct ActiveBusTrips: Codable {
+    let trip: [ActiveBus]?
+
+    enum CodingKeys: String, CodingKey {
+        case trip = "Trip"
+    }
+}
+
 struct ActiveBus: Codable, Identifiable {
     let id = UUID()
     let tripNumber: String?
     let lineCode: String?
     let lineName: String?
+    let routeNumber: String?
+    let display: String?
     let status: String?
     let currentStop: String?
     let nextStop: String?
     let originCode: String?
     let destinationCode: String?
+    let latitude: Double?
+    let longitude: Double?
+    let isInMotion: Bool?
+    let delaySeconds: Int?
+    let firstStopCode: String?
+    let lastStopCode: String?
+    let prevStopCode: String?
+    let nextStopCode: String?
+    let atStationCode: String?
 
     enum CodingKeys: String, CodingKey {
         case tripNumber = "TripNumber"
         case lineCode = "LineCode"
         case lineName = "LineName"
+        case routeNumber = "RouteNumber"
+        case display = "Display"
         case status = "Status"
         case currentStop = "CurrentStop"
         case nextStop = "NextStop"
         case originCode = "OriginCode"
         case destinationCode = "DestinationCode"
+        case latitude = "Latitude"
+        case longitude = "Longitude"
+        case isInMotion = "IsInMotion"
+        case delaySeconds = "DelaySeconds"
+        case firstStopCode = "FirstStopCode"
+        case lastStopCode = "LastStopCode"
+        case prevStopCode = "PrevStopCode"
+        case nextStopCode = "NextStopCode"
+        case atStationCode = "AtStationCode"
+    }
+
+    var displayRouteNumber: String {
+        let candidates = [routeNumber, lineCode, lineName]
+        return candidates
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? "GO"
+    }
+
+    var displayDestination: String {
+        let candidates = [display, lineName, destinationCode]
+        return candidates
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? "GO bus"
+    }
+
+    var bestStopCode: String? {
+        atStationCode ?? nextStopCode ?? nextStop ?? currentStop ?? prevStopCode ?? firstStopCode ?? lastStopCode
     }
 }
 
@@ -608,6 +1140,22 @@ extension JSONValue {
         }
     }
 
+    var boolValue: Bool? {
+        switch self {
+        case .bool(let value):
+            return value
+        case .string(let value):
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if ["true", "y", "yes", "1"].contains(normalized) { return true }
+            if ["false", "n", "no", "0"].contains(normalized) { return false }
+            return nil
+        case .number(let value):
+            return value != 0
+        default:
+            return nil
+        }
+    }
+
     var objectValue: [String: JSONValue]? {
         guard case .object(let value) = self else { return nil }
         return value
@@ -629,6 +1177,23 @@ extension JSONValue {
             }
         }
         return nil
+    }
+
+    func bool(forKeys keys: [String]) -> Bool? {
+        for key in keys {
+            if let value = child(forKey: key)?.boolValue {
+                return value
+            }
+        }
+        return nil
+    }
+
+    func values(forKey key: String) -> [JSONValue] {
+        guard let child = child(forKey: key) else { return [] }
+        if let array = child.arrayValue {
+            return array
+        }
+        return [child]
     }
 
     func objectsRecursively() -> [[String: JSONValue]] {
@@ -677,6 +1242,10 @@ struct StopDestinationsResponse: Codable {
     var destinations: [StopDestination] {
         StopDestination.extract(from: payload)
     }
+
+    var destinationLines: [StopDestinationLine] {
+        StopDestinationLine.extract(from: payload)
+    }
 }
 
 struct StopDestination: Codable, Identifiable, Hashable {
@@ -702,6 +1271,42 @@ struct StopDestination: Codable, Identifiable, Hashable {
             guard seen.insert(id).inserted else { return nil }
 
             return StopDestination(id: id, code: code, name: name, time: time, lineCode: lineCode)
+        }
+    }
+}
+
+struct StopDestinationLine: Codable, Identifiable, Hashable {
+    let lineCode: String
+    let display: String?
+    let direction: String
+    let destinationStop: String
+
+    var id: String { "\(lineCode)|\(direction)|\(destinationStop)|\(display ?? "")" }
+
+    static func extract(from payload: JSONValue) -> [StopDestinationLine] {
+        let objects = payload.objectsRecursively()
+        var seen = Set<String>()
+
+        return objects.compactMap { object in
+            let value = JSONValue.object(object)
+            guard let destinationStop = value.string(forKeys: ["DestinationStop"]),
+                  let lineCode = value.string(forKeys: ["Code", "LineCode", "Line"]),
+                  let direction = value.string(forKeys: ["Direction"]),
+                  !destinationStop.isEmpty,
+                  !lineCode.isEmpty,
+                  !direction.isEmpty else {
+                return nil
+            }
+
+            let display = value.string(forKeys: ["Display", "Name"])
+            let id = "\(lineCode)|\(direction)|\(destinationStop)"
+            guard seen.insert(id).inserted else { return nil }
+            return StopDestinationLine(
+                lineCode: lineCode,
+                display: display,
+                direction: direction,
+                destinationStop: destinationStop
+            )
         }
     }
 }
@@ -765,6 +1370,10 @@ struct ScheduleLineResponse: Codable {
     var summaries: [ScheduleLineSummary] {
         ScheduleLineSummary.extract(from: payload)
     }
+
+    var busTrips: [BusRouteTrip] {
+        BusRouteTrip.extract(from: payload)
+    }
 }
 
 struct ScheduleLineListResponse: Codable {
@@ -780,6 +1389,145 @@ struct ScheduleLineListResponse: Codable {
 
     var summaries: [ScheduleLineSummary] {
         ScheduleLineSummary.extract(from: payload)
+    }
+
+    var busRoutes: [BusRouteSummary] {
+        BusRouteSummary.extract(from: payload)
+    }
+}
+
+struct BusRouteSummary: Codable, Identifiable, Hashable {
+    let code: String
+    let name: String
+    let variants: [BusRouteVariant]
+
+    var id: String { code }
+
+    var displayTitle: String {
+        "\(code) \(name)"
+    }
+
+    static func extract(from payload: JSONValue) -> [BusRouteSummary] {
+        let lines = payload
+            .child(forKey: "AllLines")?
+            .values(forKey: "Line") ?? []
+
+        return lines.compactMap { lineValue in
+            guard let object = lineValue.objectValue else { return nil }
+            let value = JSONValue.object(object)
+            guard value.bool(forKeys: ["IsBus"]) == true,
+                  let code = value.string(forKeys: ["Code", "LineCode"]),
+                  let name = value.string(forKeys: ["Name", "LineName", "Display"]) else {
+                return nil
+            }
+
+            let variants = value.values(forKey: "Variant").compactMap { variantValue -> BusRouteVariant? in
+                guard let variantObject = variantValue.objectValue else { return nil }
+                return BusRouteVariant.extract(from: JSONValue.object(variantObject))
+            }
+
+            return BusRouteSummary(code: code, name: name, variants: variants)
+        }
+        .sorted { lhs, rhs in
+            lhs.code.localizedStandardCompare(rhs.code) == .orderedAscending
+        }
+    }
+}
+
+struct BusRouteVariant: Codable, Identifiable, Hashable {
+    let code: String
+    let display: String
+    let direction: String
+
+    var id: String { "\(code)|\(direction)|\(display)" }
+
+    var directionName: String {
+        switch direction.uppercased() {
+        case "E": return "Eastbound"
+        case "W": return "Westbound"
+        case "N": return "Northbound"
+        case "S": return "Southbound"
+        default: return direction
+        }
+    }
+
+    static func extract(from value: JSONValue) -> BusRouteVariant? {
+        guard let code = value.string(forKeys: ["Code", "LineCode"]),
+              let display = value.string(forKeys: ["Display", "Name"]),
+              let direction = value.string(forKeys: ["Direction", "LineDirection"]) else {
+            return nil
+        }
+
+        return BusRouteVariant(code: code, display: display, direction: direction)
+    }
+}
+
+struct BusRouteTrip: Codable, Identifiable, Hashable {
+    let lineCode: String
+    let direction: String
+    let type: String?
+    let number: String
+    let display: String?
+    let stops: [BusRouteStop]
+
+    var id: String { number }
+
+    static func extract(from payload: JSONValue) -> [BusRouteTrip] {
+        let lines = payload
+            .child(forKey: "Lines")?
+            .values(forKey: "Line") ?? []
+
+        return lines.flatMap { lineValue -> [BusRouteTrip] in
+            guard let lineObject = lineValue.objectValue else { return [] }
+            let line = JSONValue.object(lineObject)
+            let lineCode = line.string(forKeys: ["Code", "LineCode"]) ?? ""
+            let direction = line.string(forKeys: ["Direction", "LineDirection"]) ?? ""
+            let type = line.string(forKeys: ["Type"])
+
+            return line.values(forKey: "Trip").compactMap { tripValue in
+                guard let tripObject = tripValue.objectValue else { return nil }
+                let trip = JSONValue.object(tripObject)
+                guard let number = trip.string(forKeys: ["Number", "TripNumber"]) else { return nil }
+                let stops = trip.values(forKey: "Stops")
+                    .flatMap { $0.values(forKey: "Stop") }
+                    .compactMap { BusRouteStop.extract(from: $0) }
+                    .sorted { $0.order < $1.order }
+
+                guard !stops.isEmpty else { return nil }
+                return BusRouteTrip(
+                    lineCode: lineCode,
+                    direction: direction,
+                    type: type,
+                    number: number,
+                    display: trip.string(forKeys: ["Display", "Name"]),
+                    stops: stops
+                )
+            }
+        }
+    }
+}
+
+struct BusRouteStop: Codable, Identifiable, Hashable {
+    let code: String
+    let order: Int
+    let time: String?
+    let sortingTime: String?
+    let isMajor: Bool
+
+    var id: String { "\(code)|\(order)|\(time ?? sortingTime ?? "")" }
+
+    static func extract(from value: JSONValue) -> BusRouteStop? {
+        guard let object = value.objectValue else { return nil }
+        let stop = JSONValue.object(object)
+        guard let code = stop.string(forKeys: ["Code", "StopCode", "LocationCode"]) else { return nil }
+        let order = Int(stop.string(forKeys: ["Order"]) ?? "") ?? 0
+        return BusRouteStop(
+            code: code,
+            order: order,
+            time: stop.string(forKeys: ["Time"]),
+            sortingTime: stop.string(forKeys: ["sortingTime", "SortingTime"]),
+            isMajor: stop.bool(forKeys: ["IsMajor"]) ?? false
+        )
     }
 }
 
@@ -877,16 +1625,35 @@ struct FareQuote: Codable, Identifiable, Hashable {
     nonisolated fileprivate static func prioritySort(lhs: FareQuote, rhs: FareQuote) -> Bool {
         func score(_ quote: FareQuote) -> Int {
             let normalized = quote.label.lowercased()
-            if normalized.contains("adult") { return 0 }
-            if normalized.contains("presto") { return 1 }
-            if normalized.contains("cash") { return 2 }
-            return 3
+            // Prefer a true one-way product; day/group passes are easy to misread as the trip fare.
+            if normalized.contains("day pass") || normalized.contains("daypass") { return 80 }
+            if normalized.contains("group") { return 90 }
+            if normalized.contains("single") || normalized.contains("one way") || normalized.contains("one-way") {
+                if normalized.contains("adult") { return 0 }
+                if normalized.contains("student") { return 2 }
+                if normalized.contains("senior") { return 3 }
+                return 1
+            }
+            // PRESTO tier 1 is the typical stored-value one-way adult fare.
+            if normalized.contains("prestotrips1") || normalized == "presto" {
+                return 4
+            }
+            if normalized.contains("adult") { return 10 }
+            if normalized.contains("presto") { return 11 }
+            if normalized.contains("cash") { return 12 }
+            return 50
         }
 
         let leftScore = score(lhs)
         let rightScore = score(rhs)
         if leftScore != rightScore { return leftScore < rightScore }
-        return lhs.label < rhs.label
+        // Prefer the lower amount among equal-priority quotes (avoids day-pass ties).
+        switch (lhs.amount, rhs.amount) {
+        case let (l?, r?) where l != r:
+            return l < r
+        default:
+            return lhs.label < rhs.label
+        }
     }
 
     static func extract(from payload: JSONValue) -> [FareQuote] {
@@ -912,7 +1679,7 @@ struct FareQuote: Codable, Identifiable, Hashable {
 
         for object in objects {
             let value = JSONValue.object(object)
-            let label = value.string(forKeys: ["FareType", "PassengerType", "Category", "Label", "Name", "Description", "Title", "Type"])
+            let label = value.string(forKeys: ["FareType", "PassengerType", "Type", "Label", "Name", "Description", "Title", "Category"])
             let detail = value.string(forKeys: ["Detail", "Description", "Product", "Media"])
 
             for key in ["Fare", "Amount", "Price", "Value", "AdultFare", "CashFare", "PrestoFare"] {
@@ -1025,6 +1792,9 @@ struct JourneyStop: Codable {
     let code: String?
     let stopName: String?
     let publicStopName: String?
+    let name: String?
+    let locationName: String?
+    let status: String?
     let order: Int?
     let time: String?
     let sortingTime: String?
@@ -1034,6 +1804,9 @@ struct JourneyStop: Codable {
         case code = "Code"
         case stopName = "StopName"
         case publicStopName = "PublicStopName"
+        case name = "Name"
+        case locationName = "LocationName"
+        case status = "Status"
         case order = "Order"
         case time = "Time"
         case sortingTime = "sortingTime"

@@ -1,62 +1,107 @@
+//
+//  AppShellNavigation.swift
+//  Go Transit-Tracker
+//
+//  Five-tab Flighty-style shell: Trips, Union, UP, Map, Settings.
+//  Service alerts live under Settings rather than a root tab.
+//
+
 import SwiftUI
 import Combine
 
 enum AppSection: Int, CaseIterable, Hashable, Identifiable {
-    case schedule
-    case map
+    case trips
     case union
+    case up
+    case map
     case settings
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .schedule:
-            return "Schedule"
-        case .map:
-            return "Map"
-        case .union:
-            return "Union"
-        case .settings:
-            return "Settings"
+        case .trips:    return "Trips"
+        case .union:    return "Union"
+        case .up:       return "UP"
+        case .map:      return "Map"
+        case .settings: return "Settings"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .schedule:
-            return "calendar"
-        case .map:
-            return "map"
-        case .union:
-            return "building.2"
-        case .settings:
-            return "gearshape"
+        case .trips:    return "tram.fill"
+        case .union:    return "building.2.fill"
+        case .up:       return "airplane.departure"
+        case .map:      return "map"
+        case .settings: return "gearshape"
         }
     }
 }
 
 @MainActor
 final class AppShellNavigationModel: ObservableObject {
-    @Published var selectedSection: AppSection? = .schedule
+    @Published var selectedSection: AppSection? = .trips
+    /// When set, Trips opens Trip Detail for this Live Activity / deep-link trip.
+    @Published var pendingTripDeepLink: PendingTripDeepLink?
 
     func openRoute(fromCode: String, toCode: String, settings: AppSettings) {
-        selectedSection = .schedule
-        settings.lastFromStopCode = fromCode
-        settings.lastToStopCode = toCode
+        let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
+        let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
+        selectedSection = .trips
+        settings.lastFromStopCode = from
+        settings.lastToStopCode = to
 
         NotificationCenter.default.post(
             name: SharedDefaults.widgetRouteRequestedNotification,
             object: nil,
             userInfo: [
-                "fromCode": fromCode,
-                "toCode": toCode,
+                "fromCode": from,
+                "toCode": to,
             ]
         )
     }
 
+    func openTrip(_ pending: PendingTripDeepLink, settings: AppSettings) {
+        let from = GOStation.canonicalStopCode(for: pending.fromCode) ?? pending.fromCode.uppercased()
+        let to = GOStation.canonicalStopCode(for: pending.toCode) ?? pending.toCode.uppercased()
+        let normalized = PendingTripDeepLink(
+            fromCode: from,
+            toCode: to,
+            tripNumber: pending.tripNumber,
+            departDate: pending.departDate,
+            arrivalDate: pending.arrivalDate,
+            lineCode: pending.lineCode,
+            lineName: pending.lineName,
+            platformText: pending.platformText
+        )
+        selectedSection = .trips
+        settings.lastFromStopCode = from
+        settings.lastToStopCode = to
+        pendingTripDeepLink = normalized
+
+        NotificationCenter.default.post(
+            name: SharedDefaults.widgetRouteRequestedNotification,
+            object: nil,
+            userInfo: [
+                "fromCode": from,
+                "toCode": to,
+            ]
+        )
+    }
+
+    func consumePendingTripDeepLink() -> PendingTripDeepLink? {
+        let value = pendingTripDeepLink
+        pendingTripDeepLink = nil
+        return value
+    }
+
     func focusSchedule() {
-        selectedSection = .schedule
+        selectedSection = .trips
+    }
+
+    func focusUnion() {
+        selectedSection = .union
     }
 }
 
@@ -84,7 +129,7 @@ enum IPadPolish {
     static let quietCardCornerRadius: CGFloat = 24
     static let sidePanelWidth: CGFloat = 360
     static let sectionSpacing: CGFloat = 14
-    static let shadowColor = Color.black.opacity(0.055)
+    static let shadowColor = Color.black.opacity(0.18)
     static let shadowRadius: CGFloat = 18
     static let shadowYOffset: CGFloat = 6
 }
