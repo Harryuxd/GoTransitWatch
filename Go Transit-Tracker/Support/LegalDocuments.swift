@@ -1,4 +1,28 @@
+//
+//  LegalDocuments.swift
+//  Go Transit-Tracker
+//
+//  In-app Privacy Policy and Terms & Support sheets, plus the public Vercel
+//  URLs used for App Store Connect once legal-site/ is deployed.
+//
+
 import SwiftUI
+
+/// Hosted legal pages from `legal-site/` after Vercel deploy.
+/// Replace `baseURL` with your production domain, then App Store Connect can
+/// point at `/privacy` and `/terms`.
+enum LegalWebLinks {
+    /// Root of the legal site (no trailing slash).
+    static let baseURL = URL(string: "https://legal-site-azure.vercel.app")!
+
+    static var privacyPolicy: URL {
+        baseURL.appendingPathComponent("privacy")
+    }
+
+    static var termsAndSupport: URL {
+        baseURL.appendingPathComponent("terms")
+    }
+}
 
 enum LegalDocument: String, Identifiable {
     case privacyPolicy
@@ -12,6 +36,16 @@ enum LegalDocument: String, Identifiable {
             return "Privacy Policy"
         case .termsAndSupport:
             return "Terms & Support"
+        }
+    }
+
+    /// Public web mirror for ASC / external sharing.
+    var webURL: URL {
+        switch self {
+        case .privacyPolicy:
+            return LegalWebLinks.privacyPolicy
+        case .termsAndSupport:
+            return LegalWebLinks.termsAndSupport
         }
     }
 }
@@ -78,11 +112,15 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Overview",
-                    body: "Go Transit-Tracker helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the information needed to provide those features and to keep the app working reliably."
+                    body: "\(AppBranding.displayName) helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the information needed to provide those features and to keep the app working reliably."
                 ),
                 LegalSection(
                     heading: "Data We Use",
                     body: "Location is used only when you enable nearby station sorting or auto-switching your departure station. Calendar access is used only when you choose Add to Calendar. Notifications and Live Activities are used only when you create trip reminders. Subscription status is checked through Apple's StoreKit APIs to unlock GO Rider Pro features."
+                ),
+                LegalSection(
+                    heading: "Tracking",
+                    body: "The app does not use an advertising SDK, does not show an App Tracking Transparency prompt, and does not intentionally track users across apps or websites for advertising."
                 ),
                 LegalSection(
                     heading: "Data Sharing",
@@ -97,15 +135,15 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Service Terms",
-                    body: "Go Transit-Tracker is provided as a transit companion tool for schedule lookup, route planning, live departures, widgets, and reminder features. Transit times, platforms, and service status depend on third-party data sources and may change without notice."
+                    body: "\(AppBranding.displayName) is provided as a transit companion tool for schedule lookup, route planning, live departures, widgets, and reminder features. Transit times, platforms, and service status depend on third-party data sources and may change without notice."
                 ),
                 LegalSection(
                     heading: "GO Rider Pro",
-                    body: "GO Rider Pro is an auto-renewing monthly subscription sold through Apple. It unlocks widgets, trip reminders, favorites, and ad removal. A one-month introductory trial may be available. Payment is charged to your Apple Account after the trial ends and renews automatically unless cancelled at least 24 hours before the current period ends."
+                    body: "GO Rider Pro Yearly is an auto-renewing subscription sold through Apple. It unlocks Home Screen widgets, platform numbers on departures and trip details, trip reminders and Live Activities, and train tracking on the Tracked tab. New installs receive full Pro access for the first 30 days automatically — no signup required. After that period, payment is charged to your Apple Account when you subscribe and renews each year unless cancelled at least 24 hours before the current period ends. GO Rider Pro Lifetime is a one-time purchase that permanently unlocks the same features."
                 ),
                 LegalSection(
                     heading: "Managing Billing",
-                    body: "You can restore purchases in the paywall and manage or cancel your subscription from App Store subscription settings. Free trial eligibility, billing, refunds, and subscription management are handled by Apple under App Store terms."
+                    body: "You can restore purchases in the paywall and manage or cancel your subscription from App Store subscription settings. Billing, refunds, and subscription management are handled by Apple under App Store terms."
                 ),
                 LegalSection(
                     heading: "Support",

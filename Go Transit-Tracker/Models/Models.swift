@@ -204,13 +204,25 @@ enum DepartureStatus {
         }
     }
 
-    /// Plain status under a clock time — e.g. "Delayed · +5m", never a chip.
+    /// Plain status under a clock time — e.g. "Delayed · +5m", "Early 1m".
     func statusUnderTimeLabel(detail: String?) -> String {
         let base = label
         guard self == .delayed || self == .early,
               let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines),
               !detail.isEmpty else {
             return base
+        }
+        // Early: "Early 1m" — no middle dot, no minus (magnitude only).
+        if self == .early {
+            let digits = detail
+                .replacingOccurrences(of: "−", with: "")
+                .replacingOccurrences(of: "-", with: "")
+                .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let minutes = Int(digits), minutes > 0 {
+                return "Early \(minutes)m"
+            }
+            return "Early"
         }
         return "\(base) · \(detail)"
     }
@@ -222,8 +234,12 @@ enum DepartureStatus {
             self = .onTime
         case "e", "early":
             self = .early
-        case "m", "d", "delayed", "late":
+        // Metrolinx NextService: "D" = Delayed. Do NOT map "M" here —
+        // "M" means Modified (a live time was applied), which is often still on time.
+        case "d", "delayed", "late":
             self = .delayed
+        case "m", "modified":
+            self = .onTime
         case "c", "cancelled", "canceled":
             self = .cancelled
         case "b", "boarding":
@@ -465,11 +481,54 @@ struct TripService: Codable, Identifiable {
         return actual ?? scheduled
     }
 
-    private static func normalizedPlatform(_ value: String?) -> String? {
+    /// True platform token — rejects Metrolinx HHmm times (e.g. `0910`) mis-filed as platforms.
+    static func normalizedPlatform(_ value: String?) -> String? {
         guard let value else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "-" { return nil }
+
+        for prefix in [
+            "Scheduled platform:",
+            "Scheduled platform ",
+            "Predicted platform:",
+            "Predicted platform ",
+            "Platform:",
+            "Platform ",
+            "Plat ",
+            "Track ",
+        ] {
+            if trimmed.lowercased().hasPrefix(prefix.lowercased()) {
+                trimmed = String(trimmed.dropFirst(prefix.count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+
+        // If a dual label leaked in, keep the live/current side only here.
+        if let wasRange = trimmed.lowercased().range(of: " · was ") {
+            trimmed = String(trimmed[..<wasRange.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        guard isPlausiblePlatform(trimmed) else { return nil }
         return trimmed
+    }
+
+    private static func isPlausiblePlatform(_ token: String) -> Bool {
+        if token.contains(":") { return false }
+
+        // Four-digit HHmm departure times often land in ScheduledPlatform — not a platform.
+        if token.count == 4, token.allSatisfy(\.isNumber),
+           let hours = Int(token.prefix(2)),
+           let minutes = Int(token.suffix(2)),
+           (0...23).contains(hours), (0...59).contains(minutes) {
+            return false
+        }
+
+        // Real platforms are short: digits, optional letters, or dual `5&6` style.
+        if token.count > 8 { return false }
+        // Lone letters like "S" are noise from mangled " · was S" tails — not platforms.
+        if token.count == 1, token.first?.isLetter == true { return false }
+        return token.contains(where: \.isNumber)
     }
 
     var displayTime: String {

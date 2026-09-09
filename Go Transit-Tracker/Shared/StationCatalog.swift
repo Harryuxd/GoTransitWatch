@@ -49,14 +49,15 @@ final class StationCatalog: ObservableObject {
         let stations: [CachedStation]
     }
 
-    private struct CachedStation: Codable {
+        private struct CachedStation: Codable {
         let stopCode: String
         let name: String
         let latitude: Double
         let longitude: Double
         let lines: [String]
 
-        init(station: GOStation) {
+        /// Nonisolated so App Group cache writes can run off the main actor.
+        nonisolated init(station: GOStation) {
             stopCode = station.stopCode
             name = station.name
             latitude = station.latitude
@@ -99,7 +100,9 @@ final class StationCatalog: ObservableObject {
     }
 
     /// Refreshes when the cache is missing/stale (or `force` is true).
-    func refreshIfNeeded(service: GOTransitService = .shared, force: Bool = false) async {
+    /// `service` defaults via MainActor so this catalog can stay off-main.
+    func refreshIfNeeded(service: GOTransitService? = nil, force: Bool = false) async {
+        let resolvedService = await resolveService(service)
         let refreshedAt = lastRefreshedAt
         let count = stations.count
         if !force,
@@ -108,10 +111,11 @@ final class StationCatalog: ObservableObject {
            count > 0 {
             return
         }
-        await refresh(service: service)
+        await refresh(service: resolvedService)
     }
 
-    func refresh(service: GOTransitService = .shared) async {
+    func refresh(service: GOTransitService? = nil) async {
+        let resolvedService = await resolveService(service)
         // Claim the refresh slot under scoped lock — never hold it across awaits.
         let shouldRefresh = state.withLock { current -> Bool in
             if current.isRefreshing { return false }
@@ -125,7 +129,7 @@ final class StationCatalog: ObservableObject {
         }
 
         do {
-            let response = try await service.getAllStops()
+            let response = try await resolvedService.getAllStops()
             let railStops = (response.stops ?? []).filter(Self.isRailStop)
             guard !railStops.isEmpty else { return }
 
@@ -177,7 +181,7 @@ final class StationCatalog: ObservableObject {
                 guard var station = merged[code] else { continue }
                 guard abs(station.latitude) < 0.01, abs(station.longitude) < 0.01 else { continue }
                 do {
-                    let details = try await service.getStopDetails(stopCode: code)
+                    let details = try await resolvedService.getStopDetails(stopCode: code)
                     guard let detail = details.stop else { continue }
                     let lat = detail.latitudeValue ?? station.latitude
                     let lon = detail.longitudeValue ?? station.longitude
@@ -215,6 +219,12 @@ final class StationCatalog: ObservableObject {
             print("[StationCatalog] refresh failed: \(error.localizedDescription)")
             #endif
         }
+    }
+
+    /// Hop to the main actor only to grab `GOTransitService.shared` when callers omit it.
+    private func resolveService(_ service: GOTransitService?) async -> GOTransitService {
+        if let service { return service }
+        return await MainActor.run { GOTransitService.shared }
     }
 
     // MARK: - Filtering / ordering

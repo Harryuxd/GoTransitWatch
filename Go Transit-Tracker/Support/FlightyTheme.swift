@@ -5,15 +5,49 @@
 //  Shared Flighty-inspired tokens and small reusable pieces for the GO rebuild.
 //  Canvas is charcoal (#231F20), accent is lime (#B6DC79), type is white.
 //  Official GO line hex values stay on badges, map polylines, and filter chips.
+//  Duration helper: under 60m stays `45m`; longer rides use `1hr` / `1hr 1m`.
 //
 
 import SwiftUI
 
+extension UIColor {
+    static let dynamicInk = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0x23/255.0, green: 0x1F/255.0, blue: 0x20/255.0, alpha: 1.0)
+            : UIColor(red: 0xF2/255.0, green: 0xF4/255.0, blue: 0xF7/255.0, alpha: 1.0)
+    }
+
+    static let dynamicElevatedInk = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0x2C/255.0, green: 0x28/255.0, blue: 0x29/255.0, alpha: 1.0)
+            : UIColor.white
+    }
+
+    static let dynamicPaper = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white
+            : UIColor(red: 0x18/255.0, green: 0x18/255.0, blue: 0x1B/255.0, alpha: 1.0)
+    }
+
+    static let dynamicLime = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0xB6/255.0, green: 0xDC/255.0, blue: 0x79/255.0, alpha: 1.0)
+            : UIColor(red: 0x3E/255.0, green: 0x83/255.0, blue: 0x14/255.0, alpha: 1.0)
+    }
+
+    static let dynamicContrastTextOnLime = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0x23/255.0, green: 0x1F/255.0, blue: 0x20/255.0, alpha: 1.0)
+            : UIColor.white
+    }
+}
+
 extension Color {
-    static let ink = Color(hex: "#231F20")
-    static let elevatedInk = Color(hex: "#2C2829")
-    static let lime = Color(hex: "#B6DC79")
-    static let paper = Color.white
+    static let ink = Color(uiColor: .dynamicInk)
+    static let elevatedInk = Color(uiColor: .dynamicElevatedInk)
+    static let lime = Color(uiColor: .dynamicLime)
+    static let paper = Color(uiColor: .dynamicPaper)
+    static let contrastTextOnLime = Color(uiColor: .dynamicContrastTextOnLime)
     /// Official UP Express brand blue from GTFS `route_color`.
     static let upBlue = Color(hex: "#0075D2")
 }
@@ -78,7 +112,35 @@ enum FlightyTheme {
         return "Delayed \(raw)"
     }
 
-    /// Card subtitle: "Ride 6 stops (45 mins)" when stop count is known.
+    /// Formats early detail into "Early 1m" (no bullet, no minus sign).
+    static func earlyLabel(detail: String?) -> String {
+        guard let raw = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return "Early"
+        }
+        let digits = raw
+            .replacingOccurrences(of: "−", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: "early", with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let minutes = Int(digits), minutes > 0 {
+            return "Early \(minutes)m"
+        }
+        return "Early"
+    }
+
+    /// Compact ride length for trip cards: `45m`, `1hr`, `1hr 1m`.
+    /// Uses hours once the trip is longer than 60 minutes.
+    static func durationLabel(minutes: Int) -> String {
+        let total = max(1, minutes)
+        let hours = total / 60
+        let mins = total % 60
+        if hours == 0 { return "\(mins)m" }
+        if mins == 0 { return "\(hours)hr" }
+        return "\(hours)hr \(mins)m"
+    }
+
+    /// Card subtitle: "Ride 6 stops (45m)" when stop count is known.
     static func rideSummary(stopCount: Int?, duration: String) -> String {
         let friendly = friendlyDuration(duration)
         guard let stopCount, stopCount > 0 else {
@@ -88,27 +150,51 @@ enum FlightyTheme {
         return "Ride \(stopCount) \(noun) (\(friendly))"
     }
 
+    /// Normalizes stored duration strings (`90m`, `1h 5m`, `1 hr 5 mins`) into card form.
     static func friendlyDuration(_ duration: String) -> String {
         let trimmed = duration.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return "—" }
-        if trimmed.lowercased().contains("min") || trimmed.lowercased().contains("hr") {
-            return trimmed
+
+        if let minutes = parseDurationMinutes(trimmed) {
+            return durationLabel(minutes: minutes)
         }
-        // Convert compact forms like "45m" / "1h 5m" into rider-facing copy.
-        var result = trimmed
-            .replacingOccurrences(of: "hrs", with: " hr")
-            .replacingOccurrences(of: "hr", with: " hr")
-            .replacingOccurrences(of: "mins", with: " mins")
-            .replacingOccurrences(of: "min", with: " mins")
-        if result.hasSuffix("m"), let value = Int(result.dropLast()) {
-            return value == 1 ? "1 min" : "\(value) mins"
+
+        // Already compact with hr / m — just tidy spacing.
+        let result = trimmed
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(\d+)\s*h(?:ou)?rs?\b"#, with: "$1hr", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"(\d+)\s*mins?\b"#, with: "$1m", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"(\d+)h\b"#, with: "$1hr", options: .regularExpression)
+        return result.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Parses compact or verbose duration strings into total minutes when possible.
+    private static func parseDurationMinutes(_ raw: String) -> Int? {
+        let lower = raw.lowercased()
+
+        // Pure minutes: "90m", "90 min", "90 mins"
+        if let match = lower.range(of: #"^(\d+)\s*(m|min|mins)$"#, options: .regularExpression) {
+            let digits = lower[match].prefix(while: { $0.isNumber })
+            return Int(digits)
         }
-        if result.hasSuffix("h"), let value = Int(result.dropLast()) {
-            return value == 1 ? "1 hr" : "\(value) hr"
+
+        // Hours + optional minutes: "1h 1m", "1hr 1m", "1 hr 1 min", "2h"
+        let pattern = #"^(\d+)\s*h(?:ou)?rs?\s*(?:(\d+)\s*(?:m|min|mins)?)?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
         }
-        result = result.replacingOccurrences(of: #"(\d+)m\b"#, with: "$1 mins", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"(\d+)h\b"#, with: "$1 hr", options: .regularExpression)
-        return result.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+        let range = NSRange(lower.startIndex..<lower.endIndex, in: lower)
+        guard let match = regex.firstMatch(in: lower, options: [], range: range),
+              match.numberOfRanges >= 2,
+              let hoursRange = Range(match.range(at: 1), in: lower),
+              let hours = Int(lower[hoursRange]) else {
+            return nil
+        }
+        var minutes = 0
+        if match.numberOfRanges >= 3, let minsRange = Range(match.range(at: 2), in: lower) {
+            minutes = Int(lower[minsRange]) ?? 0
+        }
+        return hours * 60 + minutes
     }
 }
 
@@ -141,20 +227,26 @@ struct TripRouteHeader: View {
     }
 }
 
+/// Crisscross brand mark (lime + paper). Round caps are inset so start/end
+/// terminals aren’t clipped flat by the canvas bounds.
 struct InterwovenPathMark: View {
     var lineColor: Color = .lime
 
     var body: some View {
         Canvas { context, size in
             let stroke = max(3, size.height * 0.22)
+            // Half-stroke inset keeps fully round line caps inside the view.
+            let inset = stroke * 0.5
+            let minX = inset
+            let maxX = size.width - inset
             var lower = Path()
-            lower.move(to: CGPoint(x: 0, y: size.height * 0.72))
+            lower.move(to: CGPoint(x: minX, y: size.height * 0.72))
             lower.addLine(to: CGPoint(x: size.width * 0.38, y: size.height * 0.28))
-            lower.addLine(to: CGPoint(x: size.width, y: size.height * 0.72))
+            lower.addLine(to: CGPoint(x: maxX, y: size.height * 0.72))
             var upper = Path()
-            upper.move(to: CGPoint(x: 0, y: size.height * 0.38))
+            upper.move(to: CGPoint(x: minX, y: size.height * 0.38))
             upper.addLine(to: CGPoint(x: size.width * 0.62, y: size.height * 0.78))
-            upper.addLine(to: CGPoint(x: size.width, y: size.height * 0.32))
+            upper.addLine(to: CGPoint(x: maxX, y: size.height * 0.32))
             context.stroke(lower, with: .color(lineColor), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
             context.stroke(upper, with: .color(Color.paper), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
         }
@@ -169,8 +261,7 @@ struct StatusChip: View {
     var body: some View {
         Text(labelText)
             .font(.system(size: 11, weight: .semibold))
-            // Ink on lime/orange for contrast; paper only on dark cancelled/departed chips.
-            .foregroundStyle(usesInkText ? Color.ink : Color.paper)
+            .foregroundStyle(textColor)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(chipBackground, in: Capsule())
@@ -184,12 +275,14 @@ struct StatusChip: View {
         return status.label
     }
 
-    private var usesInkText: Bool {
+    private var textColor: Color {
         switch status {
-        case .delayed, .onTime, .early, .scheduled, .boarding:
-            return true
+        case .delayed, .cancelled:
+            return .white
+        case .departed:
+            return Color.paper.opacity(0.55)
         default:
-            return false
+            return Color.contrastTextOnLime
         }
     }
 
@@ -197,7 +290,7 @@ struct StatusChip: View {
         switch status {
         case .delayed: return .orange
         case .cancelled: return .red
-        case .departed: return Color.paper.opacity(0.18)
+        case .departed: return Color.paper.opacity(0.12)
         default: return Color.lime
         }
     }
@@ -211,6 +304,10 @@ struct InkCard<Content: View>: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: FlightyTheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: FlightyTheme.cardRadius, style: .continuous)
+                    .stroke(Color.paper.opacity(0.06), lineWidth: 1)
+            }
     }
 }
 
@@ -253,12 +350,15 @@ struct FlightyLineFilterRow: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
-                // Lime/ALL keeps ink text; dark line chips use white when selected.
-                .foregroundStyle(selected ? (usesInkWhenSelected ? Color.ink : Color.paper) : Color.paper)
+                // Lime/ALL keeps contrastTextOnLime; dark line chips use white when selected.
+                .foregroundStyle(selected ? (usesInkWhenSelected ? Color.contrastTextOnLime : Color.white) : Color.paper)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(selected ? color : Color.elevatedInk, in: Capsule())
-                .overlay { Capsule().stroke(color.opacity(selected ? 0 : 0.85), lineWidth: 1) }
+                .overlay {
+                    Capsule()
+                        .stroke(selected ? Color.clear : color.opacity(0.85), lineWidth: 1)
+                }
         }
         .buttonStyle(.plain)
     }
@@ -282,7 +382,8 @@ struct OfflineScheduleBanner: View {
 }
 
 struct UnionNowHubCard: View {
-    var trainCount: Int?
+    /// When stacked with another hub card, omit the spacer and fill height.
+    var compact: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -296,16 +397,6 @@ struct UnionNowHubCard: View {
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
-
-                if let trainCount {
-                    Text("\(trainCount)")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.ink)
-                        .monospacedDigit()
-                        .frame(minWidth: 24, minHeight: 24)
-                        .padding(.horizontal, trainCount >= 10 ? 4 : 0)
-                        .background(Color.paper, in: Circle())
-                }
             }
 
             Text("Every departure from Union Station")
@@ -314,7 +405,9 @@ struct UnionNowHubCard: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 0)
+            if !compact {
+                Spacer(minLength: 0)
+            }
 
             Text("View all")
                 .font(.system(size: 13, weight: .semibold))
@@ -322,17 +415,106 @@ struct UnionNowHubCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity, alignment: .topLeading)
         .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.paper.opacity(0.06), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Live board. Every departure from Union Station.")
+        .accessibilityHint("Opens Union departures")
+    }
+}
+
+/// Trips hub card for the train the rider is actively tracking (Live Activity session).
+/// Header: “Tracking” on the left; line chip + On Time (or live motion) top-right.
+struct TrackingNowHubCard: View {
+    let payload: TripReminderPayload
+    var motionLabel: String?
+    var isInMotion: Bool?
+
+    private var lineChipColor: Color {
+        Color(hex: GOLine.find(code: payload.lineCode)?.color ?? "#00853F")
+    }
+
+    private var statusText: String {
+        if let motionLabel, !motionLabel.isEmpty {
+            return motionLabel
+        }
+        return payload.statusLabel
+    }
+
+    private var lineTitle: String {
+        FlightyTheme.lineChipTitle(payload.lineName)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.lime)
+
+                Text("Tracking")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.paper.opacity(0.55))
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                // Line + status live in the header trailing edge (same slot as Union’s count).
+                HStack(alignment: .center, spacing: 8) {
+                    if let lineCode = payload.lineCode, !lineCode.isEmpty {
+                        Text(lineCode)
+                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .foregroundStyle(Color.paper)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(lineChipColor, in: Capsule())
+                            .accessibilityLabel(lineTitle)
+                    }
+
+                    Text(statusText)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.paper.opacity(0.55))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                    if isInMotion == true {
+                        Circle()
+                            .fill(Color.lime)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+
+            Text(payload.routeLabel)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.paper)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text("View tracked")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.lime)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.paper.opacity(0.06), lineWidth: 1)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
-        .accessibilityHint("Opens Union departures")
+        .accessibilityHint("Opens tracked trips")
     }
 
     private var accessibilitySummary: String {
-        if let trainCount {
-            return "Live board. \(trainCount) trains at Union. Every departure from Union Station."
-        }
-        return "Live board. Every departure from Union Station."
+        "Tracking \(payload.routeLabel). \(lineTitle). \(statusText)."
     }
 }

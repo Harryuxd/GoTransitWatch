@@ -2,8 +2,8 @@
 //  ContentView.swift
 //  Go Transit-Tracker
 //
-//  Root chrome: charcoal tab bar, lime tint, five Flighty-style destinations
-//  (Trips, Union, UP, Map, Settings). Alerts live under Settings.
+//  Root chrome: charcoal tab bar, lime tint. Tabs are Trips, Tracked,
+//  UP, Map, Settings. Union board opens as a sheet from the Trips hub card.
 //
 
 import SwiftUI
@@ -13,16 +13,21 @@ struct RootTabView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var appShellNavigation = AppShellNavigationModel()
+    @ObservedObject private var commuteManager = CommuteRoutineManager.shared
+
+    private var visibleSections: [AppSection] {
+        AppSection.visibleSections
+    }
 
     var body: some View {
         Group {
             if isPadRegularLayout(horizontalSizeClass) {
                 NavigationSplitView {
-                    List(AppSection.allCases, selection: $appShellNavigation.selectedSection) { section in
+                    List(visibleSections, selection: $appShellNavigation.selectedSection) { section in
                         Label(section.title, systemImage: section.systemImage)
                             .tag(section)
                     }
-                    .navigationTitle("GO Tracker")
+                    .navigationTitle(AppBranding.displayName)
                     .scrollContentBackground(.hidden)
                     .background(Color.ink)
                 } detail: {
@@ -31,7 +36,7 @@ struct RootTabView: View {
                 .navigationSplitViewStyle(.balanced)
             } else {
                 TabView(selection: selectedSectionBinding) {
-                    ForEach(AppSection.allCases) { section in
+                    ForEach(visibleSections) { section in
                         sectionView(for: section)
                             .tabItem {
                                 Label(section.title, systemImage: section.systemImage)
@@ -43,12 +48,33 @@ struct RootTabView: View {
         }
         .environmentObject(appShellNavigation)
         .tint(Color.lime)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appearance.colorScheme)
+        .sheet(isPresented: $appShellNavigation.isPresentingUnionBoard) {
+            UnionView()
+                .environmentObject(settings)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .onAppear {
             applyTabBarChrome()
-            if appShellNavigation.selectedSection == nil {
+            if let selected = appShellNavigation.selectedSection,
+               visibleSections.contains(selected) {
+                // Keep current tab.
+            } else {
                 appShellNavigation.selectedSection = .trips
             }
+            consumeCommuteNavigationIfNeeded()
+        }
+        .onChange(of: settings.appearance) { _, _ in
+            applyTabBarChrome()
+        }
+        .onChange(of: commuteManager.navigationTick) { _, _ in
+            consumeCommuteNavigationIfNeeded()
+        }
+        .alert("No matching train today", isPresented: $commuteManager.showNoMatchAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("We couldn't find a train for your commute today. Check Trips for the latest schedule.")
         }
         .onOpenURL { url in
             guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
@@ -66,8 +92,7 @@ struct RootTabView: View {
                         lineCode: lineCode,
                         lineName: lineName,
                         platformText: platformText
-                    ),
-                    settings: settings
+                    )
                 )
             case .paywall(let source):
                 appShellNavigation.focusSchedule()
@@ -91,8 +116,8 @@ struct RootTabView: View {
         switch section {
         case .trips:
             GoView()
-        case .union:
-            UnionView()
+        case .tracked:
+            TrackedTripsView()
         case .up:
             UPExpressView()
         case .map:
@@ -102,12 +127,22 @@ struct RootTabView: View {
         }
     }
 
+    private func consumeCommuteNavigationIfNeeded() {
+        if let deepLink = commuteManager.consumePendingTripDeepLink() {
+            appShellNavigation.openTrip(deepLink)
+            return
+        }
+        if let route = commuteManager.consumePendingRouteCodes() {
+            appShellNavigation.openRoute(fromCode: route.from, toCode: route.to, settings: settings)
+        }
+    }
+
     private func applyTabBarChrome() {
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(Color.ink)
-        let muted = UIColor.white.withAlphaComponent(0.45)
-        let lime = UIColor(Color.lime)
+        appearance.backgroundColor = .dynamicInk
+        let muted = UIColor.dynamicPaper.withAlphaComponent(0.45)
+        let lime = UIColor.dynamicLime
         appearance.stackedLayoutAppearance.normal.iconColor = muted
         appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: muted]
         appearance.stackedLayoutAppearance.selected.iconColor = lime

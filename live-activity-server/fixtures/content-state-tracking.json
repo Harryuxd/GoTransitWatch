@@ -1,0 +1,27 @@
+{
+  "kind": "tracking",
+  "routeLabel": "Union Station GO → Brampton GO",
+  "departureDate": 748492800,
+  "arrivalDate": 748495020,
+  "lineName": "Kitchener",
+  "lineCode": "KI",
+  "statusLabel": "On Time",
+  "statusDetail": null,
+  "fromPlatformText": "Platform 13",
+  "toPlatformText": "Platform 2",
+  "stopPlatforms": {
+    "UN": "Platform 13",
+    "ET": "Platform 4",
+    "BR": "Platform 2"
+  },
+  "isInMotion": false,
+  "atStationCode": "UN",
+  "atStationName": "Union Station GO",
+  "prevStopCode": null,
+  "nextStopCode": null,
+  "stopCodes": ["UN", "ET", "BR"],
+  "lastPassedIndex": -1,
+  "trainLatitude": null,
+  "trainLongitude": null,
+  "trainDistanceToOriginKm": null
+}

@@ -1,0 +1,21 @@
+# Decisions
+
+Lightweight index of consequential UX/product decisions. Sources: App Store docs, `memory.md`, shipped code on `codex-app-store-readiness`.
+
+| Date | Decision | Status | Notes |
+|------|----------|--------|-------|
+| 2026 | Flighty-inspired **dark** charcoal + lime UI; GO line colors retained on badges/map | **KNOWN** | `FlightyTheme.swift` |
+| 2026 | Primary IA is **tab shell**: Trips, Tracked, UP, Map, Settings | **KNOWN** | `AppShellNavigation.swift` |
+| 2026 | **No account**; core schedule/map/alerts free | **KNOWN** | `docs/app-store/review-notes.md` |
+| 2026 | **GO Rider Pro** gates widgets, platform numbers, reminders/Live Activities, train tracking | **KNOWN** | Store copy + entitlements |
+| 2026 | **Ads removed** from shipping build | **KNOWN** | AdService / AdsLab deleted |
+| 2026 | **Planner view removed**; trip planning lives in Trips FROM→TO flow | **KNOWN** | `PlannerView` deleted; review notes may still say “Plan” — treat code as truth |
+| 2026 | GO **buses opt-in** (`includeGOBuses`, default off) | **KNOWN** | Settings + ViewModels |
+| 2026 | Trips UX: show **NextService immediately**, merge full-day schedule async; cache + adaptive refresh | **KNOWN** | Performance decision |
+| 2026 | Fare UI prefers **one-way / Single Ride** over Day Pass when sorting quotes | **KNOWN** | Avoid misleading Day Pass price as default |
+| 2026 | Permissions only when feature used (location nearby/auto-from, notifications for reminders, calendar on add) | **KNOWN** | Review notes |
+| 2026-09-04 | Commute uses a **departure window** + split onboarding (route, then days/window/remind) | **KNOWN** | Replaces single “usual departure”; one daily ping before window start |
+| 2026-09-04 | Onboarding is **always dark** with **pure black** canvas (`#000000`, not charcoal ink); welcome hero = **train logo** + Metal black→`#2A9C64` field; Welcome/name sit above tagline; fixed page dots | **KNOWN** | Ignores Settings appearance until `completeOnboarding()`; steps 2–5 stay solid black |
+| — | Station selection for **line-unaware riders** (All Stations default, friendly names, reachable TO, map-first) | **OPEN** | Discussed; not decided/shipped as package |
+
+No separate ADR folder in repo. Prefer updating this file (and `memory.md`) when a decision changes product behavior or IA.

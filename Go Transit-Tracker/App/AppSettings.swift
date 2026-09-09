@@ -1,15 +1,48 @@
 import Foundation
+import SwiftUI
 import Combine
 
 //
 //  AppSettings.swift
 //  Go Transit-Tracker
 //
-//  Persisted user preferences (time format, location helpers, route history, onboarding).
+//  Persisted user preferences (time format, appearance, location helpers, route history, onboarding).
 //
 
 @MainActor
 final class AppSettings: ObservableObject {
+    enum AppAppearance: String, CaseIterable, Identifiable {
+        case system
+        case light
+        case dark
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .system: "System"
+            case .light: "Light"
+            case .dark: "Dark"
+            }
+        }
+
+        var iconName: String {
+            switch self {
+            case .system: "gearshape"
+            case .light: "sun.max"
+            case .dark: "circle.righthalf.filled"
+            }
+        }
+
+        var colorScheme: ColorScheme? {
+            switch self {
+            case .system: return nil
+            case .light: return .light
+            case .dark: return .dark
+            }
+        }
+    }
+
     enum TimeFormat: String, CaseIterable, Identifiable {
         case twelveHour
         case twentyFourHour
@@ -40,6 +73,10 @@ final class AppSettings: ObservableObject {
 
     static let shared = AppSettings()
 
+    @Published var appearance: AppAppearance {
+        didSet { defaults.set(appearance.rawValue, forKey: Keys.appearance) }
+    }
+
     @Published var timeFormat: TimeFormat {
         didSet { defaults.set(timeFormat.rawValue, forKey: Keys.timeFormat) }
     }
@@ -54,11 +91,6 @@ final class AppSettings: ObservableObject {
 
     @Published var autoRefreshDepartures: Bool {
         didSet { defaults.set(autoRefreshDepartures, forKey: Keys.autoRefreshDepartures) }
-    }
-
-    /// When on, Trips mixes GO bus rows with trains by departure time (off by default).
-    @Published var includeGOBuses: Bool {
-        didSet { defaults.set(includeGOBuses, forKey: Keys.includeGOBuses) }
     }
 
     @Published var hasCompletedOnboarding: Bool {
@@ -96,11 +128,11 @@ final class AppSettings: ObservableObject {
     private let defaults: UserDefaults
 
     private enum Keys {
+        static let appearance = "settings.appearance"
         static let timeFormat = "settings.timeFormat"
         static let allowAutoSwitchFromStation = "settings.allowAutoSwitchFromStation"
         static let preferNearbyStations = "settings.preferNearbyStations"
         static let autoRefreshDepartures = "settings.autoRefreshDepartures"
-        static let includeGOBuses = "settings.includeGOBuses"
         static let hasCompletedOnboarding = "settings.hasCompletedOnboarding"
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
@@ -110,11 +142,11 @@ final class AppSettings: ObservableObject {
     }
 
     static let sharedKeys = [
+        Keys.appearance,
         Keys.timeFormat,
         Keys.allowAutoSwitchFromStation,
         Keys.preferNearbyStations,
         Keys.autoRefreshDepartures,
-        Keys.includeGOBuses,
         Keys.hasCompletedOnboarding,
         Keys.lastFromStopCode,
         Keys.lastToStopCode,
@@ -126,12 +158,13 @@ final class AppSettings: ObservableObject {
         SharedDefaults.migrate(keys: Self.sharedKeys)
         self.defaults = providedDefaults ?? SharedDefaults.userDefaults()
 
+        let storedAppearance = self.defaults.string(forKey: Keys.appearance)
+        appearance = AppAppearance(rawValue: storedAppearance ?? "") ?? .system
         let storedFormat = self.defaults.string(forKey: Keys.timeFormat)
         timeFormat = TimeFormat(rawValue: storedFormat ?? "") ?? .twelveHour
         allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? false
         preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
-        includeGOBuses = self.defaults.object(forKey: Keys.includeGOBuses) as? Bool ?? false
         hasCompletedOnboarding = self.defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false
         lastFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
         lastToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
@@ -182,8 +215,27 @@ final class AppSettings: ObservableObject {
         hasCompletedOnboarding = true
     }
 
+    /// DEBUG: send the user back through welcome → location → notifications → commute → finish (always dark).
+    func resetOnboardingForDebug() {
+        hasCompletedOnboarding = false
+    }
+
     func enableLocationBasedSuggestions() {
         allowAutoSwitchFromStation = true
         preferNearbyStations = true
+    }
+
+    /// Turns off location-based station features when the user skips or denies location during onboarding.
+    func disableLocationBasedSuggestions() {
+        allowAutoSwitchFromStation = false
+        preferNearbyStations = false
+    }
+
+    /// Ensures manual station picking works when location is unavailable — seeds a sensible default route once.
+    func applyOnboardingFallbackRouteIfNeeded() {
+        guard lastFromStopCode == nil, lastToStopCode == nil else { return }
+        lastFromStopCode = GOStation.union.stopCode
+        lastToStopCode = "BR"
+        SharedDefaults.seedWidgetRouteIfNeeded(from: lastFromStopCode, to: lastToStopCode)
     }
 }

@@ -1,8 +1,10 @@
-# Go Transit-Tracker Privacy Policy
+# Go train watch Privacy Policy
 
-Last updated: April 8, 2026
+Last updated: August 26, 2026
 
-Go Transit-Tracker is a transit companion app for GO Transit schedules, route planning, Union departures, widgets, and trip reminders.
+Go train watch is a transit companion app for GO Transit schedules, route planning, Union departures, widgets, and trip reminders.
+
+Public web copy also lives in `legal-site/privacy.html` for Vercel / App Store Connect.
 
 ## What the app accesses
 

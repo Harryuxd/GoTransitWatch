@@ -1,11 +1,15 @@
-import SwiftUI
-import MapKit
-
 //
 //  MapView.swift
-//  Dark map canvas with official GO line colors. Tapping a station opens a
-//  Flighty-styled detail sheet with live departures (cached offline).
+//  Go Transit-Tracker
 //
+//  Full-screen dark map canvas with official GO line colors. Lime location
+//  control floats above the tab bar (safe area). Station taps open
+//  StationDetailSheet. User location renders as a dark-green disc with a lime
+//  ring. No top nav bar — the map is edge-to-edge under the status bar.
+//
+
+import SwiftUI
+import MapKit
 
 struct MapLineOverlay: Identifiable {
     let id: String
@@ -47,7 +51,6 @@ struct MapView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var location = LocationManager()
     @ObservedObject private var stationCatalog = StationCatalog.shared
     @State private var cameraPosition: MapCameraPosition = .automatic
@@ -56,6 +59,9 @@ struct MapView: View {
     @State private var selectedStation: MapStationPoint?
     @State private var isMapBootstrapping = true
     @State private var shouldRecenterOnUser = false
+
+    /// Dark GO green for the user location disc (lime ring sits on top).
+    private static let userLocationFill = Color(hex: "#006847")
 
     private var stationPoints: [MapStationPoint] {
         stationCatalog.stations.map { station in
@@ -82,50 +88,28 @@ struct MapView: View {
         }
     }
 
-    private var legendItems: [MapLineOverlay] {
-        lineOverlays.sorted { lhs, rhs in
-            let lhsIndex = GOLine.all.firstIndex(where: { $0.code == lhs.lineCode }) ?? 0
-            let rhsIndex = GOLine.all.firstIndex(where: { $0.code == rhs.lineCode }) ?? 0
-            return lhsIndex < rhsIndex
-        }
-    }
-
-    private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
-    }
-
     var body: some View {
         NavigationStack {
-            Group {
-                if isPadLayout {
-                    HStack(spacing: 0) {
-                        ZStack {
-                            mapCanvas
-                            if isMapBootstrapping {
-                                MapLoadingOverlay()
-                            }
-                        }
-                        Divider()
-                        mapSidePanel
-                            .frame(width: IPadPolish.sidePanelWidth)
-                    }
-                } else {
-                    ZStack {
-                        mapCanvas
-                        if isMapBootstrapping {
-                            MapLoadingOverlay()
-                        }
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        legendScroll
-                            .padding(.top, 8)
-                            .padding(.bottom, 8)
-                            .background(Color.ink.opacity(0.94))
+            ZStack {
+                mapCanvas
+                    // Full-bleed map only — keep floating controls in the safe area.
+                    .ignoresSafeArea()
+
+                if isMapBootstrapping {
+                    MapLoadingOverlay()
+                }
+
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        mapLocationButton
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 16)
                     }
                 }
             }
-            .navigationTitle(isPadLayout ? "GO Map" : "")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selectedStation, onDismiss: {
                 selectedStation = nil
             }) { station in
@@ -191,14 +175,21 @@ struct MapView: View {
                 }
             }
 
-            UserAnnotation()
+            // Dark green disc + lime ring (replaces the default blue user puck).
+            UserAnnotation {
+                ZStack {
+                    Circle()
+                        .fill(Self.userLocationFill)
+                        .frame(width: 18, height: 18)
+                    Circle()
+                        .stroke(Color.lime, lineWidth: 3)
+                        .frame(width: 18, height: 18)
+                }
+                .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
+                .accessibilityLabel("Your location")
+            }
         }
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
-        .overlay(alignment: .topTrailing) {
-            mapLocationButton
-                .padding(.top, 12)
-                .padding(.trailing, 16)
-        }
     }
 
     private var mapLocationButton: some View {
@@ -212,10 +203,10 @@ struct MapView: View {
         } label: {
             Image(systemName: "location.fill")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.ink)
-                .frame(width: 44, height: 44)
+                .foregroundStyle(Color.contrastTextOnLime)
+                .frame(width: 48, height: 48)
                 .background(Color.lime, in: Circle())
-                .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
+                .shadow(color: Color.black.opacity(0.22), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Center map on your location")
@@ -230,83 +221,6 @@ struct MapView: View {
                 )
             )
         }
-    }
-
-    private var legendScroll: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(legendItems) { item in
-                    legendPill(for: item)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-        }
-    }
-
-    /// iPad legend-only panel — station details open in the shared sheet.
-    private var mapSidePanel: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Stations")
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
-                        .foregroundStyle(Color.lime.opacity(0.88))
-                        .tracking(0.8)
-
-                    Text("Tap a station on the map for live departures, platforms, facilities, and alerts.")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
-                .background(Color.elevatedInk)
-                .clipShape(RoundedRectangle(cornerRadius: IPadPolish.cardCornerRadius, style: .continuous))
-                .shadow(color: IPadPolish.shadowColor, radius: IPadPolish.shadowRadius, y: IPadPolish.shadowYOffset)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Network legend")
-                        .font(.system(size: 11, weight: .black, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .tracking(0.7)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(legendItems) { item in
-                            legendPill(for: item)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-                .background(Color.elevatedInk)
-                .clipShape(RoundedRectangle(cornerRadius: IPadPolish.quietCardCornerRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: IPadPolish.quietCardCornerRadius, style: .continuous)
-                        .stroke(Color.black.opacity(0.03), lineWidth: 1)
-                }
-                .shadow(color: Color.black.opacity(0.03), radius: 10, y: 4)
-            }
-            .padding(20)
-        }
-        .background(Color.ink)
-    }
-
-    private func legendPill(for item: MapLineOverlay) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(item.color)
-                .frame(width: 8, height: 8)
-            Text(item.lineCode)
-                .font(.system(size: 9, weight: .black, design: .monospaced))
-            Text(GOLine.find(code: item.lineCode)?.name ?? item.lineCode)
-                .font(.system(size: 10, weight: .semibold))
-        }
-        .foregroundColor(.primary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.elevatedInk)
-        )
     }
 
     private func regionForNetwork(stations: [MapStationPoint]) -> MKCoordinateRegion {

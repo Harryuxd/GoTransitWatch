@@ -52,10 +52,12 @@ struct GOStation: Identifiable, Hashable {
 
 // MARK: - Code normalization
 
-extension GOStation {
+/// Pure stop-code aliases. Marked `nonisolated` so Live Activity / widget code
+/// (default isolation is MainActor in the app target) can canonicalize off-main.
+nonisolated enum GOStationStopCodes: Sendable {
     /// Maps any known alias (legacy app code or schedule code) → Metrolinx LocationCode.
-    /// Safe for live API codes: official codes pass through unchanged.
-    static func canonicalStopCode(for rawCode: String?) -> String? {
+    /// Official codes pass through unchanged.
+    static func canonical(for rawCode: String?) -> String? {
         guard let rawCode else { return nil }
         let code = rawCode
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,6 +107,14 @@ extension GOStation {
         default:
             return code
         }
+    }
+}
+
+extension GOStation {
+    /// Maps any known alias (legacy app code or schedule code) → Metrolinx LocationCode.
+    /// Forwards to `GOStationStopCodes` so MainActor isolation on `GOStation` cannot leak.
+    nonisolated static func canonicalStopCode(for rawCode: String?) -> String? {
+        GOStationStopCodes.canonical(for: rawCode)
     }
 
     /// One-hop rewrite for codes persisted before Metrolinx alignment.
@@ -163,6 +173,12 @@ extension GOStation {
                   latitude: 43.3280, longitude: -79.8608, lines: ["LW"]),
         GOStation(stopCode: "HA", name: "Hamilton GO Centre",
                   latitude: 43.2528, longitude: -79.8672, lines: ["LW"]),
+        GOStation(stopCode: "WR", name: "West Harbour GO",
+                  latitude: 43.2669, longitude: -79.8663, lines: ["LW"]),
+        GOStation(stopCode: "CF", name: "Confederation GO",
+                  latitude: 43.2425, longitude: -79.7660, lines: ["LW"]),
+        GOStation(stopCode: "NI", name: "Niagara Falls GO",
+                  latitude: 43.1089, longitude: -79.0636, lines: ["LW"]),
 
         // ── Lakeshore East ───────────────────────────────────────────────
         GOStation(stopCode: "DA", name: "Danforth GO",
@@ -209,6 +225,8 @@ extension GOStation {
                   latitude: 43.5449, longitude: -80.2456, lines: ["KI"]),
         GOStation(stopCode: "KI", name: "Kitchener GO",
                   latitude: 43.4516, longitude: -80.4990, lines: ["KI"]),
+        GOStation(stopCode: "SF", name: "Stratford GO",
+                  latitude: 43.3700, longitude: -80.9820, lines: ["KI"]),
 
         // ── Barrie ───────────────────────────────────────────────────────
         GOStation(stopCode: "DW", name: "Downsview Park GO",
@@ -301,5 +319,74 @@ extension GOStation {
     /// Find nearest station to a given CLLocation
     static func nearest(to location: CLLocation) -> GOStation {
         all.min { $0.distance(from: location) < $1.distance(from: location) } ?? union
+    }
+}
+
+// MARK: - Route / line alignment
+
+/// Keeps FROM → TO pickers and the line filter chip aligned on one corridor.
+/// Auto-nearest FROM must use the same rules as a manual FROM change so a
+/// leftover destination (e.g. Burlington) cannot sit on a Kitchener origin.
+enum GORouteLineAlignment {
+    /// Single-line stops (e.g. Brampton → Kitchener only).
+    static func primaryLine(for station: GOStation) -> String? {
+        station.lines.count == 1 ? station.lines.first : nil
+    }
+
+    static func sharedLines(between from: GOStation, and to: GOStation) -> Set<String> {
+        Set(from.lines).intersection(Set(to.lines))
+    }
+
+    /// Line that should constrain the TO picker and trip list for the current route.
+    static func effectiveLine(
+        from: GOStation,
+        to: GOStation,
+        selectedLineCode: String?
+    ) -> String? {
+        if let selectedLineCode,
+           from.lines.contains(selectedLineCode),
+           to.lines.contains(selectedLineCode) {
+            return selectedLineCode
+        }
+        if let primary = primaryLine(for: from) {
+            return primary
+        }
+        let shared = sharedLines(between: from, and: to)
+        if shared.count == 1 {
+            return shared.first
+        }
+        return nil
+    }
+
+    static func stationServesLine(_ station: GOStation, lineCode: String) -> Bool {
+        station.lines.contains(lineCode)
+    }
+
+    /// Default destination when FROM moves onto a line the current TO doesn't serve.
+    static func defaultToStation(
+        forFrom from: GOStation,
+        onLine lineCode: String,
+        excludingFrom: Bool = true
+    ) -> GOStation {
+        let candidates = GOStation.stations(forLine: lineCode)
+        if stationServesLine(.union, lineCode: lineCode),
+           from.stopCode != GOStation.union.stopCode {
+            return .union
+        }
+        return candidates.first { station in
+            !excludingFrom || station.stopCode != from.stopCode
+        } ?? .union
+    }
+
+    /// Ensures TO is valid for FROM on the given line; returns a replacement when not.
+    static func normalizedToStation(
+        _ to: GOStation,
+        from: GOStation,
+        lineCode: String
+    ) -> GOStation {
+        guard stationServesLine(to, lineCode: lineCode), to.stopCode != from.stopCode else {
+            return defaultToStation(forFrom: from, onLine: lineCode)
+        }
+        return to
     }
 }

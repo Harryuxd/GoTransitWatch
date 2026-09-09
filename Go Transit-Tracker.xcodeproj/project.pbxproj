@@ -21,6 +21,8 @@
 		70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */; };
 		70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */; };
 		70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */; };
+		70A0002B2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */; };
+		70A0002D2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,6 +67,8 @@
 		70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/TripReminderModels.swift"; sourceTree = SOURCE_ROOT; };
 		70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripReminderLiveActivity.swift; sourceTree = "<group>"; };
 		70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/StationCatalog.swift"; sourceTree = SOURCE_ROOT; };
+		70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/AppBranding.swift"; sourceTree = SOURCE_ROOT; };
+		70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/OriginBoardingState.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -126,6 +130,8 @@
 				70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */,
 				70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */,
 				70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */,
+				70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */,
+				70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */,
 				70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */,
 				70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */,
 				5E4A4E5C2F841A20003D9C6F /* Media.xcassets */,
@@ -260,6 +266,8 @@
 				70A000172F80410000A1B001 /* Go Transit-Tracker/App/AppSettings.swift in Sources */,
 				70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */,
 				70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */,
+				70A0002B2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift in Sources */,
+				70A0002D2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift in Sources */,
 				70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -414,11 +422,11 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Go Transit-Tracker-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Go Transit-Tracker";
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Go Transit-Tracker uses your calendar so you can save upcoming departures and leave for the station on time.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go Transit-Tracker uses your location to suggest nearby stations and optionally auto-select your departure station.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Go train watch adds departures you save to your calendar so you can leave for the station on time.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go train watch uses your location to suggest nearby stations and optionally auto-select your departure station.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -429,7 +437,7 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -465,11 +473,11 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Go Transit-Tracker-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Go Transit-Tracker";
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "Go Transit-Tracker uses your calendar so you can save upcoming departures and leave for the station on time.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go Transit-Tracker uses your location to suggest nearby stations and optionally auto-select your departure station.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Go train watch adds departures you save to your calendar so you can leave for the station on time.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go train watch uses your location to suggest nearby stations and optionally auto-select your departure station.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -480,7 +488,7 @@
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -511,8 +519,8 @@
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Go Transit-Tracker";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -535,8 +543,8 @@
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Go Transit-Tracker";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";

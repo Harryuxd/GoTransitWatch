@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.harryuxd.gotransittracker.train-tracking-refresh</string>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -26,11 +30,20 @@
 			</array>
 		</dict>
 	</array>
+	<key>LiveActivityPushBaseURL</key>
+	<string>https://go-tracker-live-activity.vercel.app</string>
+	<key>LiveActivityPushSecret</key>
+	<string>REPLACE_ME_LOCAL_ONLY</string>
 	<key>MKDirectionsApplicationSupportedModes</key>
 	<array>
 		<string>MKDirectionsModeBus</string>
 		<string>MKDirectionsModeOther</string>
 		<string>MKDirectionsModeTrain</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

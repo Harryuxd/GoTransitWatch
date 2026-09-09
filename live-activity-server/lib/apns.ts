@@ -1,0 +1,163 @@
+/**
+ * APNs Live Activity push sender (JWT auth + content-state payload).
+ *
+ * Apple’s provider API is HTTP/2 only. Node’s undici `fetch` speaks HTTP/1.1
+ * and fails with HTTPParserError when Apple returns binary SETTINGS frames —
+ * so this module uses the built-in `node:http2` client instead.
+ */
+
+import http2 from "node:http2";
+import { SignJWT, importPKCS8 } from "jose";
+import type { ContentState } from "./types.js";
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+function apnsAuthority(environment: "sandbox" | "production"): string {
+  return environment === "production"
+    ? "https://api.push.apple.com"
+    : "https://api.sandbox.push.apple.com";
+}
+
+function bundleId(): string {
+  return process.env.APNS_BUNDLE_ID?.trim() || "com.harryuxd.gotransittracker";
+}
+
+async function apnsAuthToken(): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedToken && cachedToken.expiresAt - 120 > now) {
+    return cachedToken.value;
+  }
+
+  const keyID = process.env.APNS_KEY_ID?.trim();
+  const teamID = process.env.APNS_TEAM_ID?.trim();
+  const privateKeyRaw = process.env.APNS_PRIVATE_KEY?.replace(/\\n/g, "\n").trim();
+  if (!keyID || !teamID || !privateKeyRaw) {
+    throw new Error("APNs credentials are not configured");
+  }
+
+  const privateKey = await importPKCS8(privateKeyRaw, "ES256");
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: keyID })
+    .setIssuer(teamID)
+    .setIssuedAt(now)
+    .setExpirationTime(now + 3600)
+    .sign(privateKey);
+
+  cachedToken = { value: token, expiresAt: now + 3600 };
+  return token;
+}
+
+/**
+ * POST one Live Activity update/end over a short-lived HTTP/2 session.
+ * Opens a fresh connection per call so serverless invocations stay isolated.
+ */
+export async function sendLiveActivityUpdate(params: {
+  pushToken: string;
+  environment: "sandbox" | "production";
+  contentState: ContentState;
+  event: "update" | "end";
+  priority: 5 | 10;
+}): Promise<void> {
+  const auth = await apnsAuthToken();
+  const topic = `${bundleId()}.push-type.liveactivity`;
+  const authority = apnsAuthority(params.environment);
+  const path = `/3/device/${params.pushToken}`;
+
+  const payload = JSON.stringify({
+    aps: {
+      timestamp: Math.floor(Date.now() / 1000),
+      event: params.event,
+      "content-state": params.contentState,
+    },
+  });
+
+  const { status, body } = await http2PostJSON({
+    authority,
+    path,
+    headers: {
+      authorization: `bearer ${auth}`,
+      "apns-push-type": "liveactivity",
+      "apns-topic": topic,
+      "apns-priority": String(params.priority),
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(payload),
+    },
+    body: payload,
+  });
+
+  if (status !== 200) {
+    throw new Error(`APNs ${params.event} failed HTTP ${status}: ${body}`);
+  }
+}
+
+/** Minimal HTTP/2 POST helper with request timeout (APNs is HTTP/2-only). */
+function http2PostJSON(options: {
+  authority: string;
+  path: string;
+  headers: Record<string, string | number>;
+  body: string;
+}): Promise<{ status: number; body: string }> {
+  const requestTimeoutMs = 15_000;
+
+  return new Promise((resolve, reject) => {
+    const client = http2.connect(options.authority);
+    let settled = false;
+
+    const finish = (error: Error | null, status = 0, body = "") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      // Destroy so the serverless isolate does not keep the TLS socket open.
+      if (!client.closed) {
+        client.close();
+      }
+      if (error) reject(error);
+      else resolve({ status, body });
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error(`APNs HTTP/2 request timed out (${options.path})`));
+    }, requestTimeoutMs);
+
+    client.on("error", (error) => {
+      finish(error instanceof Error ? error : new Error(String(error)));
+    });
+
+    const req = client.request({
+      ":method": "POST",
+      ":scheme": "https",
+      ":path": options.path,
+      ...options.headers,
+    });
+
+    let status = 0;
+    let responseBody = "";
+
+    req.setEncoding("utf8");
+    req.on("response", (headers) => {
+      status = Number(headers[":status"] ?? 0);
+    });
+    req.on("data", (chunk) => {
+      responseBody += chunk;
+    });
+    req.on("end", () => {
+      finish(null, status, responseBody);
+    });
+    req.on("error", (error) => {
+      finish(error instanceof Error ? error : new Error(String(error)));
+    });
+
+    req.end(options.body);
+  });
+}
+
+export function contentStatePayloadSizeBytes(contentState: ContentState): number {
+  return Buffer.byteLength(JSON.stringify(contentState), "utf8");
+}
+
+export function assertContentStateSize(contentState: ContentState): void {
+  const bytes = contentStatePayloadSizeBytes(contentState);
+  if (bytes > 4096) {
+    throw new Error(`ContentState exceeds 4KB (${bytes} bytes)`);
+  }
+}

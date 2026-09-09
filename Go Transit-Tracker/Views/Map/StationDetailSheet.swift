@@ -17,6 +17,7 @@ import Combine
 // MARK: - Sheet
 
 struct StationDetailSheet: View {
+    @EnvironmentObject private var settings: AppSettings
     let station: MapStationPoint
     var userLocation: CLLocation? = nil
 
@@ -55,19 +56,23 @@ struct StationDetailSheet: View {
                     if viewModel.isShowingCachedData {
                         cachedBanner
                     }
-                    tabPicker
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
 
-                Divider().overlay(Color.paper.opacity(0.08))
+                // Lime underline sits on the horizontal divider (ZStack), not above it.
+                tabPicker
 
-                ScrollView {
-                    tabContent
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
-                        .padding(.bottom, 32)
+                if viewModel.selectedTab == .alerts {
+                    alertsScrollContent
+                } else {
+                    ScrollView {
+                        tabContent
+                            .padding(.horizontal, 20)
+                            .padding(.top, 16)
+                            .padding(.bottom, 32)
+                    }
                 }
             }
             .background(Color.ink.ignoresSafeArea())
@@ -80,7 +85,7 @@ struct StationDetailSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appearance.colorScheme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.ink)
@@ -93,23 +98,21 @@ struct StationDetailSheet: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // Stop code + distance share one baseline row (km next to BR).
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(station.stopCode)
                     .font(FlightyTheme.stationCodeFont(hero: true))
                     .foregroundStyle(Color.paper)
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
 
-                Spacer(minLength: 8)
-
-                // Carrier mark for the GO network this station belongs to.
-                GOTransitLogoImage(height: 22)
-
                 if let distanceText {
                     Text(distanceText)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.lime)
                 }
+
+                Spacer(minLength: 0)
             }
 
             Text(station.title)
@@ -163,9 +166,8 @@ struct StationDetailSheet: View {
         .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// Riot Mobile–style section tabs: left-aligned labels, bold paper when
-    /// selected, thick lime underline under the active title only.
-    /// Reference: https://mobbin.com/screens/9c23aaa2-2ffc-4f58-8a90-a41459d65bf6
+    /// Riot Mobile–style section tabs. Lime underline shares the divider edge
+    /// (ZStack) so the accent rides the rule instead of floating above it.
     private var tabPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .bottom, spacing: 24) {
@@ -176,13 +178,14 @@ struct StationDetailSheet: View {
                             viewModel.selectedTab = tab
                         }
                     } label: {
-                        // Underline width follows the title (Riot: accent bar under text, not full track).
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Text(tab.title)
                                 .font(.system(size: 15, weight: isSelected ? .bold : .medium))
                                 .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.45))
+                                .padding(.bottom, 10)
 
-                            Group {
+                            // 3pt band: divider paints behind; selected lime bar on top.
+                            ZStack {
                                 if isSelected {
                                     Capsule()
                                         .fill(Color.lime)
@@ -203,7 +206,13 @@ struct StationDetailSheet: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
+            .padding(.horizontal, 20)
             .padding(.trailing, 8)
+            .background(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color.paper.opacity(0.08))
+                    .frame(height: 1)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Station sections")
@@ -219,7 +228,52 @@ struct StationDetailSheet: View {
         case .departures:
             departuresTab
         case .alerts:
-            alertsTab
+            EmptyView()
+        }
+    }
+
+    /// Dedicated scroll host so Recent / Earlier headers can pin like AlertsView.
+    private var alertsScrollContent: some View {
+        Group {
+            if viewModel.isLoading && viewModel.alerts.isEmpty {
+                ScrollView {
+                    tabShimmer
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                        .padding(.bottom, 32)
+                }
+            } else if viewModel.alerts.isEmpty {
+                ScrollView {
+                    emptyState(
+                        icon: "bell.slash",
+                        title: "No alerts for this station",
+                        message: "Service looks clear on the lines that serve this stop."
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    .padding(.bottom, 32)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        ForEach(viewModel.alertSections) { section in
+                            Section {
+                                ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
+                                    ServiceAlertRow(
+                                        alert: alert,
+                                        isUnread: alert.isUnread(since: SharedDefaults.lastAlertsOpenedAt),
+                                        style: .full,
+                                        showsDivider: index < section.alerts.count - 1
+                                    )
+                                }
+                            } header: {
+                                AlertsSectionHeader(title: section.title)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 32)
+                }
+            }
         }
     }
 
@@ -253,12 +307,12 @@ struct StationDetailSheet: View {
                     }
                 }
 
-                if let connections = page?.connectingTransit, !connections.isEmpty {
+                if let connections = sortedTransitConnections, !connections.isEmpty {
                     detailCard(title: "TRANSIT CONNECTIONS") {
                         ForEach(connections, id: \.self) { name in
                             HStack(spacing: 10) {
                                 if let carrier = BrandLogoAsset.carrier(matching: name) {
-                                    CarrierLogoView(carrier: carrier, height: 14)
+                                    CarrierLogoView(carrier: carrier, height: 16)
                                 } else {
                                     Image(systemName: "arrow.triangle.branch")
                                         .font(.system(size: 13, weight: .semibold))
@@ -295,20 +349,39 @@ struct StationDetailSheet: View {
 
                 if let url = GOStationPageService.pageURL(stopCode: station.stopCode) {
                     Link(destination: url) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text("Open on gotransit.com")
-                                .font(.system(size: 14, weight: .semibold))
-                            Spacer()
+                                .font(.system(size: 16, weight: .bold))
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 13, weight: .bold))
                         }
                         .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
-                        .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(Color.lime, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open station page on gotransit.com")
                 }
             }
+        }
+    }
+
+    /// GO Transit connections first (logo above VIA), then VIA, then everything else.
+    private var sortedTransitConnections: [String]? {
+        guard let connections = viewModel.stationPage?.connectingTransit, !connections.isEmpty else {
+            return nil
+        }
+        return connections.sorted { lhs, rhs in
+            connectionSortRank(lhs) < connectionSortRank(rhs)
+        }
+    }
+
+    private func connectionSortRank(_ name: String) -> Int {
+        switch BrandLogoAsset.carrier(matching: name) {
+        case .goTransit: return 0
+        case .viaRail: return 1
+        case .none: return 2
         }
     }
 
@@ -424,11 +497,11 @@ struct StationDetailSheet: View {
                     .font(FlightyTheme.trackedLabelFont)
                     .tracking(1.2)
                     .foregroundStyle(Color.paper.opacity(0.5))
-                if viewModel.isLoading && viewModel.lines.isEmpty {
+                if viewModel.isLoading && viewModel.departureItems.isEmpty {
                     ProgressView()
                         .tint(Color.lime)
                         .scaleEffect(0.7)
-                } else if !viewModel.isShowingCachedData, !viewModel.lines.isEmpty {
+                } else if !viewModel.isShowingCachedData, !viewModel.departureItems.isEmpty {
                     Circle()
                         .fill(Color.lime)
                         .frame(width: 6, height: 6)
@@ -436,48 +509,39 @@ struct StationDetailSheet: View {
                 Spacer(minLength: 0)
             }
 
-            if viewModel.isLoading && viewModel.lines.isEmpty {
+            if viewModel.isLoading && viewModel.departureItems.isEmpty {
                 tabShimmer
-            } else if let error = viewModel.errorMessage, viewModel.lines.isEmpty {
+            } else if let error = viewModel.errorMessage, viewModel.departureItems.isEmpty {
                 emptyState(
                     icon: "exclamationmark.triangle",
                     title: "Couldn't load departures",
                     message: error
                 )
-            } else if viewModel.lines.isEmpty {
+            } else if viewModel.departureItems.isEmpty {
                 emptyState(
                     icon: "clock.badge.questionmark",
                     title: "No upcoming service",
                     message: "Nothing scheduled from this stop right now."
                 )
+            } else if let fromStation = goStation {
+                ForEach(Array(viewModel.departureItems.enumerated()), id: \.element.id) { index, item in
+                    GoTripCard(
+                        trip: item.trip,
+                        from: fromStation,
+                        to: item.destination,
+                        routeFare: nil,
+                        allowsExpansion: true,
+                        isHero: index == 0,
+                        onOpenTripDetail: nil
+                    )
+                }
             } else {
-                ForEach(viewModel.lines) { group in
-                    StationLineDepartureGroup(group: group)
-                }
+                emptyState(
+                    icon: "mappin.and.ellipse",
+                    title: "Station unavailable",
+                    message: "Couldn't match this stop to the GO station catalog."
+                )
             }
-        }
-    }
-
-    // MARK: - Alerts tab
-
-    @ViewBuilder
-    private var alertsTab: some View {
-        if viewModel.isLoading && viewModel.alerts.isEmpty {
-            tabShimmer
-        } else if viewModel.alerts.isEmpty {
-            emptyState(
-                icon: "bell.slash",
-                title: "No alerts for this station",
-                message: "Service looks clear on the lines that serve this stop."
-            )
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(viewModel.alerts) { alert in
-                    ServiceAlertRow(alert: alert, style: .compact, showsDivider: true)
-                }
-            }
-            .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
@@ -557,108 +621,6 @@ struct StationDetailSheet: View {
     }
 }
 
-// MARK: - Departure group
-
-private struct StationLineDepartureGroup: View {
-    let group: StationDetailViewModel.LineGroup
-
-    private var lineColor: Color {
-        Color(hex: GOLine.find(code: group.lineCode)?.color ?? "#00853F")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text(group.lineCode)
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(Color.paper)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(lineColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-
-                Text(group.lineName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.paper.opacity(0.75))
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-
-            Rectangle()
-                .fill(Color.paper.opacity(0.06))
-                .frame(height: 1)
-
-            ForEach(Array(group.trips.enumerated()), id: \.element.id) { index, trip in
-                StationDepartureRow(trip: trip, lineColor: lineColor)
-                if index < group.trips.count - 1 {
-                    Rectangle()
-                        .fill(Color.paper.opacity(0.05))
-                        .frame(height: 1)
-                        .padding(.leading, 14)
-                }
-            }
-        }
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-private struct StationDepartureRow: View {
-    let trip: StationDetailViewModel.DepartureRow
-    let lineColor: Color
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(trip.timeLabel)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.paper)
-                    .monospacedDigit()
-
-                Text(trip.statusLabel)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(statusColor)
-            }
-            .frame(width: 72, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(trip.destination)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.paper.opacity(0.88))
-                    .lineLimit(2)
-
-                if let platform = trip.platformLabel {
-                    Text(platform)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.paper.opacity(0.45))
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Text(trip.countdownLabel)
-                .font(.system(size: 15, weight: .light))
-                .foregroundStyle(Color.lime)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var statusColor: Color {
-        switch trip.status {
-        case .delayed: return Color.orange.opacity(0.9)
-        case .cancelled: return Color.red.opacity(0.9)
-        case .boarding: return Color.lime
-        case .early: return Color.lime.opacity(0.85)
-        default: return Color.paper.opacity(0.45)
-        }
-    }
-}
-
 // MARK: - View model
 
 @MainActor
@@ -681,26 +643,23 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    struct DepartureRow: Identifiable, Hashable {
+    /// One board row ready for `GoTripCard` (same cards as Trips / UP / Union).
+    struct DepartureItem: Identifiable, Hashable {
         let id: String
-        let timeLabel: String
-        let destination: String
-        let platformLabel: String?
-        let status: DepartureStatus
-        let statusLabel: String
-        let countdownLabel: String
-        let departDate: Date?
+        let trip: GoViewModel.GoTrip
+        let destination: GOStation
+
+        static func == (lhs: DepartureItem, rhs: DepartureItem) -> Bool {
+            lhs.id == rhs.id
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(id)
+        }
     }
 
-    struct LineGroup: Identifiable, Hashable {
-        let id: String
-        let lineCode: String
-        let lineName: String
-        let trips: [DepartureRow]
-    }
-
-    @Published var selectedTab: Tab = .departures
-    @Published private(set) var lines: [LineGroup] = []
+    @Published var selectedTab: Tab = .facilities
+    @Published private(set) var departureItems: [DepartureItem] = []
     @Published private(set) var stopDetails: StopDetails?
     @Published private(set) var stationPage: GOStationPageSnapshot?
     /// GTFS `stop_amenities` preferred, then GO website facility flags.
@@ -717,6 +676,11 @@ final class StationDetailViewModel: ObservableObject {
     private let servedLines: [String]
     private let service = GOTransitService.shared
 
+    /// Recent / Earlier buckets matching AlertsView.
+    var alertSections: [AlertsSection] {
+        Self.groupedAlertSections(from: alerts)
+    }
+
     init(stopCode: String, stationName: String, servedLines: [String]) {
         self.stopCode = stopCode
         self.stationName = stationName
@@ -726,7 +690,7 @@ final class StationDetailViewModel: ObservableObject {
     func load() async {
         paintFromCache()
         rebuildAmenityChips()
-        isLoading = lines.isEmpty && stationPage == nil && amenityChips.isEmpty && alerts.isEmpty
+        isLoading = departureItems.isEmpty && stationPage == nil && amenityChips.isEmpty && alerts.isEmpty
         errorMessage = nil
         stationPageError = nil
 
@@ -739,12 +703,11 @@ final class StationDetailViewModel: ObservableObject {
 
         rebuildAmenityChips()
         isLoading = false
-        reconcileCacheBanner()
     }
 
     private func paintFromCache() {
         if let cached = TransitDataCache.loadNextService(stopCode: stopCode) {
-            lines = Self.makeGroups(from: cached.nextService)
+            departureItems = Self.makeDepartureItems(from: cached.nextService, originStopCode: stopCode)
             isShowingCachedData = true
         }
         if let cached = TransitDataCache.loadStopDetails(stopCode: stopCode) {
@@ -764,7 +727,6 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    /// Rebuild amenity chips whenever GTFS catalog or station page changes.
     private func rebuildAmenityChips() {
         amenityChips = GOStopAmenitiesCatalog.mergedAmenityChips(
             stopCode: stopCode,
@@ -772,23 +734,18 @@ final class StationDetailViewModel: ObservableObject {
         )
     }
 
-    private func reconcileCacheBanner() {
-        // Banner stays if any primary feed is still only from cache after refresh attempts.
-        // Cleared when live next-service or station page succeeded.
-    }
-
     private func refreshNextService() async {
         do {
             let response = try await service.getNextService(stopCode: stopCode)
             let next = response.nextService
-            lines = Self.makeGroups(from: next)
+            departureItems = Self.makeDepartureItems(from: next, originStopCode: stopCode)
             errorMessage = nil
             TransitDataCache.saveNextService(
                 .init(stopCode: stopCode, nextService: next, savedAt: Date())
             )
             isShowingCachedData = false
         } catch {
-            if lines.isEmpty {
+            if departureItems.isEmpty {
                 errorMessage = error.localizedDescription
             } else {
                 isShowingCachedData = true
@@ -822,29 +779,19 @@ final class StationDetailViewModel: ObservableObject {
             } else {
                 isShowingCachedData = true
             }
-            // GTFS amenity chips still paint without the website page.
             rebuildAmenityChips()
         }
     }
 
     private func refreshAlerts() async {
         do {
-            async let serviceAlerts = service.getServiceAlerts()
-            async let infoAlerts = service.getInfoAlerts()
-            let (serviceResponse, infoResponse) = try await (serviceAlerts, infoAlerts)
-            let all = (serviceResponse.serviceAlerts ?? []) + (infoResponse.serviceAlerts ?? [])
+            // Reuses device cache + coalesced network refresh (10 min freshness).
+            let payload = try await ServiceAlertsStore.load(forceRefresh: false)
             alerts = Self.filterAlerts(
-                all,
+                payload.serviceAlerts + payload.infoAlerts,
                 stopCode: stopCode,
                 stationName: stationName,
                 servedLines: servedLines
-            )
-            TransitDataCache.saveAlerts(
-                .init(
-                    serviceAlerts: serviceResponse.serviceAlerts ?? [],
-                    infoAlerts: infoResponse.serviceAlerts ?? [],
-                    savedAt: Date()
-                )
             )
         } catch {
             // Keep filtered cache if present.
@@ -863,6 +810,33 @@ final class StationDetailViewModel: ObservableObject {
         } catch {
             fareToUnion = nil
         }
+    }
+
+    private static func groupedAlertSections(from alerts: [ServiceAlert]) -> [AlertsSection] {
+        let recentCutoff = Date().addingTimeInterval(-48 * 3600)
+        var recent: [ServiceAlert] = []
+        var earlier: [ServiceAlert] = []
+
+        for alert in alerts {
+            if let date = alert.postedDate {
+                if date >= recentCutoff {
+                    recent.append(alert)
+                } else {
+                    earlier.append(alert)
+                }
+            } else {
+                recent.append(alert)
+            }
+        }
+
+        var sections: [AlertsSection] = []
+        if !recent.isEmpty {
+            sections.append(AlertsSection(id: "recent", title: "Recent", alerts: recent))
+        }
+        if !earlier.isEmpty {
+            sections.append(AlertsSection(id: "earlier", title: "Earlier", alerts: earlier))
+        }
+        return sections
     }
 
     private static func filterAlerts(
@@ -921,38 +895,47 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    private static func makeGroups(from data: NextServiceData?) -> [LineGroup] {
+    private static func makeDepartureItems(from data: NextServiceData?, originStopCode: String) -> [DepartureItem] {
         guard let lines = data?.lines, !lines.isEmpty else { return [] }
         let now = Date()
+        var items: [DepartureItem] = []
 
-        return lines.compactMap { line -> LineGroup? in
+        for line in lines {
             let code = (line.lineCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let displayCode = code.isEmpty ? "GO" : code
-            let name = line.lineName
+            let resolvedLineName = line.lineName
                 ?? GOLine.find(code: displayCode)?.name
                 ?? line.directionName
                 ?? "GO Service"
 
-            let trips = line.extractedTrips.prefix(6).enumerated().map { index, trip in
-                makeRow(trip: trip, lineCode: displayCode, index: index, now: now)
+            for (index, trip) in line.extractedTrips.prefix(8).enumerated() {
+                guard let item = makeDepartureItem(
+                    trip: trip,
+                    lineCode: displayCode,
+                    lineName: resolvedLineName,
+                    directionName: line.directionName,
+                    index: index,
+                    now: now,
+                    originStopCode: originStopCode
+                ) else { continue }
+                items.append(item)
             }
-            guard !trips.isEmpty else { return nil }
+        }
 
-            return LineGroup(
-                id: "\(displayCode)|\(line.directionName ?? "")|\(line.tripNumber ?? "")",
-                lineCode: displayCode,
-                lineName: name,
-                trips: Array(trips)
-            )
+        return items.sorted { lhs, rhs in
+            lhs.trip.departDate < rhs.trip.departDate
         }
     }
 
-    private static func makeRow(
+    private static func makeDepartureItem(
         trip: TripService,
         lineCode: String,
+        lineName: String,
+        directionName: String?,
         index: Int,
-        now: Date
-    ) -> DepartureRow {
+        now: Date,
+        originStopCode: String
+    ) -> DepartureItem? {
         let departDate = dateFromTransitTime(
             trip.computedDepartureTime
                 ?? trip.estimatedTime
@@ -960,37 +943,101 @@ final class StationDetailViewModel: ObservableObject {
                 ?? trip.scheduledTime,
             reference: now
         )
-        let status = DepartureStatus(fromString: trip.status)
-        let platform = trip.resolvedPlatform.map { "Platform \($0)" }
+        guard let departDate else { return nil }
 
-        return DepartureRow(
-            id: "\(lineCode)|\(trip.tripNumber ?? "-")|\(index)|\(trip.displayTime)",
-            timeLabel: trip.displayTime,
-            destination: compactDestination(trip.destinationName ?? trip.destinationCode ?? "Destination"),
-            platformLabel: platform,
+        let status = DepartureStatus(fromString: trip.status)
+        let destinationName = compactDestination(
+            trip.destinationName ?? trip.destinationCode ?? directionName ?? lineName
+        )
+        let destination = resolveDestination(
+            code: trip.destinationCode,
+            name: trip.destinationName ?? destinationName,
+            lineCode: lineCode
+        )
+        let travelMinutes = estimatedTravelMinutes(
+            fromCode: originStopCode,
+            to: destination
+        )
+        let arriveDate = Calendar.current.date(byAdding: .minute, value: travelMinutes, to: departDate)
+            ?? departDate
+
+        let goTrip = GoViewModel.GoTrip(
+            tripNumber: trip.tripNumber,
+            lineCode: lineCode,
+            lineName: lineName,
+            departDate: departDate,
+            arrivalDate: arriveDate,
+            duration: FlightyTheme.durationLabel(minutes: travelMinutes),
+            platform: trip.resolvedPlatform,
+            likelyPlatform: nil,
+            likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil,
             status: status,
-            statusLabel: status.label,
-            countdownLabel: countdownPhrase(until: departDate, now: now, status: status),
-            departDate: departDate
+            statusDetail: nil,
+            mode: GOLine.find(code: lineCode) != nil ? .train : .bus,
+            timelineStops: nil,
+            isExpress: false
+        )
+
+        return DepartureItem(
+            id: "\(lineCode)|\(trip.tripNumber ?? "-")|\(index)|\(Int(departDate.timeIntervalSince1970))",
+            trip: goTrip,
+            destination: destination
         )
     }
 
-    private static func countdownPhrase(until date: Date?, now: Date, status: DepartureStatus) -> String {
-        if status == .cancelled { return "—" }
-        if status == .boarding { return "Board" }
-        guard let date else { return "—" }
-        let seconds = date.timeIntervalSince(now)
-        if seconds <= 0 { return "Now" }
-        let totalMinutes = max(1, Int(ceil(seconds / 60)))
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours == 0 {
-            return totalMinutes == 1 ? "1 min" : "\(totalMinutes) min"
+    private static func resolveDestination(code: String?, name: String, lineCode: String) -> GOStation {
+        if let code, let station = GOStation.station(forStopCode: code) {
+            return station
         }
-        if minutes == 0 {
-            return hours == 1 ? "1 hr" : "\(hours) hr"
+
+        let needle = normalizedDestinationName(name)
+        if !needle.isEmpty {
+            let stations = GOStation.all
+            if let exact = stations.first(where: {
+                normalizedDestinationName($0.name) == needle
+                    || normalizedDestinationName($0.contextMenuName) == needle
+            }) {
+                return exact
+            }
+            let contained = stations.filter {
+                let candidate = normalizedDestinationName($0.name)
+                return candidate.contains(needle) || needle.contains(normalizedDestinationName($0.contextMenuName))
+            }
+            if contained.count == 1 {
+                return contained[0]
+            }
         }
-        return "\(hours)h \(minutes)m"
+
+        let terminals = GOStation.stations(forLine: lineCode)
+            .filter { $0.stopCode != "UN" }
+        if let terminal = terminals.last {
+            return terminal
+        }
+
+        return GOStation(
+            stopCode: "—",
+            name: name,
+            latitude: GOStation.union.latitude,
+            longitude: GOStation.union.longitude,
+            lines: [lineCode]
+        )
+    }
+
+    private static func estimatedTravelMinutes(fromCode: String, to: GOStation) -> Int {
+        guard let from = GOStation.station(forStopCode: fromCode) else { return 25 }
+        let distanceKm = from.distance(
+            from: CLLocation(latitude: to.latitude, longitude: to.longitude)
+        ) / 1000
+        return max(8, Int(distanceKm / 50 * 60))
+    }
+
+    private static func normalizedDestinationName(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "^[A-Z]{2}\\s*-\\s*", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
     }
 
     private static func compactDestination(_ name: String) -> String {
@@ -1022,6 +1069,10 @@ final class StationDetailViewModel: ObservableObject {
         parts.hour = clock.hour
         parts.minute = clock.minute
         parts.second = clock.second ?? 0
-        return calendar.date(from: parts)
+        guard var date = calendar.date(from: parts) else { return nil }
+        if date < reference.addingTimeInterval(-2 * 60 * 60) {
+            date = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+        }
+        return date
     }
 }

@@ -199,7 +199,6 @@ struct ServiceAlertDetailSheet: View {
             .navigationTitle("Alert")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.ink, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

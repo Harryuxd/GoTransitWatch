@@ -21,7 +21,7 @@ struct ShimmerModifier: ViewModifier {
                         LinearGradient(
                             colors: [
                                 .clear,
-                                Color.white.opacity(0.42),
+                                Color.paper.opacity(0.24),
                                 .clear
                             ],
                             startPoint: .topLeading,

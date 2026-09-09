@@ -5,6 +5,7 @@
 //  Bundled carrier marks (GO Transit monogram, VIA Rail chevrons) and small
 //  SwiftUI helpers for amenity chips, ticket CTAs, and station connections.
 //  GO Transit uses the green mark in light mode and the white mark on ink/dark UI.
+//  Assets are transparent PNGs derived from the official interlocking GO monogram.
 //
 
 import SwiftUI

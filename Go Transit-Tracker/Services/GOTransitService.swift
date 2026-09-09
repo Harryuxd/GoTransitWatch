@@ -22,7 +22,10 @@ enum APIError: Error, LocalizedError {
 
 class GOTransitService: ObservableObject {
     static let shared = GOTransitService()
-    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Go Transit-Tracker", category: "GOTransitService")
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? AppBranding.loggerSubsystem,
+        category: "GOTransitService"
+    )
     /// Keep under Trips/Union live refresh (5s) so polls are not served stale bodies.
     private static let requestCoordinator = RequestCoordinator(cacheTTL: 0)
 

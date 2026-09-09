@@ -1,22 +1,35 @@
-# Go Transit-Tracker Terms and Support
+# Go train watch Terms and Support
 
-Last updated: April 8, 2026
+Last updated: August 26, 2026
+
+Public web copy also lives in `legal-site/terms.html` for Vercel / App Store Connect.
 
 ## Service terms
 
-Go Transit-Tracker is provided as a companion tool for schedule lookup, route planning, live departures, widgets, and reminder features. Transit schedules, platform information, and service status depend on third-party data and may change without notice.
+Go train watch is provided as a companion tool for schedule lookup, route planning, live departures, widgets, and reminder features. Transit schedules, platform information, and service status depend on third-party data and may change without notice.
 
 ## GO Rider Pro
 
-GO Rider Pro is an auto-renewing monthly subscription sold through Apple.
+GO Rider Pro Monthly is an auto-renewing subscription sold through Apple.
 
-- Includes: widgets, trip reminders, favorites, and ad removal
+- Includes: Home Screen widgets, platform numbers, trip reminders and Live Activities, and train tracking
 - Trial: one-month introductory trial when eligible
-- Billing: charged to the user's Apple Account after the trial ends
+- Billing: charged to the user's Apple Account after the trial ends (or immediately if not eligible)
 - Renewal: renews automatically unless cancelled at least 24 hours before the current billing period ends
-- Management: managed through App Store subscription settings
+- Management: managed through App Store subscription settings; restore purchases is available in-app
 
 GO Rider Pro Lifetime is a non-consumable one-time purchase sold through Apple. It permanently unlocks the same premium features without recurring billing.
+
+## Free vs Pro
+
+Free riders can browse schedules, plan trips, use the map, and save favorite routes.
+
+GO Rider Pro is required for:
+
+- Home Screen widgets
+- Platform numbers on departures and trip details
+- Trip reminders and reminder Live Activities
+- Train tracking on the Tracked tab
 
 ## Support
 

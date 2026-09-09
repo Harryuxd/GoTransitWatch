@@ -26,13 +26,13 @@ enum ReminderError: LocalizedError, Equatable {
         case .pastReminder:
             return "That reminder time has already passed."
         case .notificationDenied:
-            return "Notifications are turned off for Go Transit-Tracker."
+            return "Notifications are turned off for \(AppBranding.displayName)."
         case .calendarDenied:
-            return "Calendar access is turned off for Go Transit-Tracker."
+            return "Calendar access is turned off for \(AppBranding.displayName)."
         case .activitiesUnavailable:
             return "Live Activities are unavailable on this device right now."
         case .premiumRequired:
-            return "GO Rider Pro is required to create new trip reminders."
+            return "GO Rider Pro is required for trip reminders and train tracking."
         }
     }
 }
@@ -49,6 +49,7 @@ final class ReminderManager: ObservableObject {
     private let decoder = JSONDecoder()
     private var liveActivityActivationTasks: [String: Task<Void, Never>] = [:]
     private var liveActivityUpdateTasks: [String: Task<Void, Never>] = [:]
+    private var pushTokenTasks: [String: Task<Void, Never>] = [:]
     private var activeReminderActivities: [String: Activity<TripReminderActivityAttributes>] = [:]
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
 
@@ -68,13 +69,19 @@ final class ReminderManager: ObservableObject {
     static func registerNotificationCategories() {
         // Category marks leave-soon reminders; no custom actions — the delivered
         // banner stays in Notification Center until the user clears it.
-        let category = UNNotificationCategory(
+        let leaveCategory = UNNotificationCategory(
             identifier: ReminderNotificationCategory.leaveSoon,
             actions: [],
             intentIdentifiers: [],
             options: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        let commuteCategory = UNNotificationCategory(
+            identifier: CommuteNotificationCategory.dailyCommute,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([leaveCategory, commuteCategory])
     }
 
     func scheduleReminder(for payload: TripReminderPayload, leadTime: ReminderLeadTime) async throws -> String {
@@ -146,6 +153,17 @@ final class ReminderManager: ObservableObject {
                 $0.attributes.sessionID == reminder.id && $0.attributes.kind == .reminder
             }
             if alreadyActive {
+                if let activity = Activity<TripReminderActivityAttributes>.activities.first(where: {
+                    $0.attributes.sessionID == reminder.id && $0.attributes.kind == .reminder
+                }) {
+                    activeReminderActivities[reminder.id] = activity
+                    observePushTokenUpdates(
+                        activity: activity,
+                        reminder: reminder,
+                        attributes: activity.attributes,
+                        contentState: activity.content.state
+                    )
+                }
                 startLiveActivityPolling(for: reminder)
             }
         }
@@ -328,31 +346,48 @@ final class ReminderManager: ObservableObject {
 
         // Seed with a live API snapshot so status/platform aren't frozen at schedule time.
         let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
-        let stopCodes = payload.resolvedStopCodes
-        let lastPassed = LiveActivityStopProgress.lastPassedIndex(
-            stopCodes: stopCodes,
-            atStationCode: snapshot.atStationCode,
-            prevStopCode: snapshot.prevStopCode,
-            nextStopCode: snapshot.nextStopCode
-        )
-        let state = TripReminderActivityAttributes.ContentState.reminder(
-            routeLabel: payload.routeLabel,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
-            lineName: payload.lineName,
-            lineCode: payload.lineCode,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            fromPlatformText: snapshot.fromPlatformText,
-            toPlatformText: snapshot.toPlatformText,
-            stopCodes: stopCodes,
-            lastPassedIndex: lastPassed
+        let state = LiveActivityContentStateBuilder.reminderState(
+            snapshot: snapshot,
+            payload: payload
         )
 
         let content = ActivityContent(state: state, staleDate: snapshot.departureDate.addingTimeInterval(30 * 60))
-        let activity = try Activity.request(attributes: attributes, content: content)
+        let activity = try Activity.request(
+            attributes: attributes,
+            content: content,
+            pushType: .token
+        )
         activeReminderActivities[reminder.id] = activity
+        observePushTokenUpdates(
+            activity: activity,
+            reminder: reminder,
+            attributes: attributes,
+            contentState: state
+        )
         startLiveActivityPolling(for: reminder)
+    }
+
+    private func observePushTokenUpdates(
+        activity: Activity<TripReminderActivityAttributes>,
+        reminder: PendingTripReminder,
+        attributes: TripReminderActivityAttributes,
+        contentState: TripReminderActivityAttributes.ContentState
+    ) {
+        pushTokenTasks[reminder.id]?.cancel()
+        pushTokenTasks[reminder.id] = Task {
+            for await tokenData in activity.pushTokenUpdates {
+                guard !Task.isCancelled else { return }
+                let hex = LiveActivityPushJSON.hexString(from: tokenData)
+                await LiveActivityPushSessionClient.register(
+                    sessionID: reminder.id,
+                    pushToken: hex,
+                    kind: .reminder,
+                    payload: reminder.payload,
+                    attributes: attributes,
+                    contentState: contentState
+                )
+            }
+        }
     }
 
     /// Polls Metrolinx APIs and pushes ContentState updates until departure.
@@ -363,7 +398,7 @@ final class ReminderManager: ObservableObject {
                 guard let self else { return }
                 let shouldContinue = await self.refreshReminderLiveActivity(id: reminder.id)
                 guard shouldContinue else { return }
-                let interval = TransitDataCache.liveRefreshInterval
+                let interval = TransitDataCache.liveActivityRefreshInterval
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
         }
@@ -388,25 +423,9 @@ final class ReminderManager: ObservableObject {
         }
 
         let snapshot = await LiveActivityTripUpdater.refresh(payload: reminder.payload)
-        let stopCodes = reminder.payload.resolvedStopCodes
-        let lastPassed = LiveActivityStopProgress.lastPassedIndex(
-            stopCodes: stopCodes,
-            atStationCode: snapshot.atStationCode,
-            prevStopCode: snapshot.prevStopCode,
-            nextStopCode: snapshot.nextStopCode
-        )
-        let state = TripReminderActivityAttributes.ContentState.reminder(
-            routeLabel: reminder.payload.routeLabel,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
-            lineName: reminder.payload.lineName,
-            lineCode: reminder.payload.lineCode,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            fromPlatformText: snapshot.fromPlatformText,
-            toPlatformText: snapshot.toPlatformText,
-            stopCodes: stopCodes,
-            lastPassedIndex: lastPassed
+        let state = LiveActivityContentStateBuilder.reminderState(
+            snapshot: snapshot,
+            payload: reminder.payload
         )
         let content = ActivityContent(
             state: state,
@@ -428,6 +447,10 @@ final class ReminderManager: ObservableObject {
     private func endLiveActivity(for reminderID: String) async {
         liveActivityUpdateTasks[reminderID]?.cancel()
         liveActivityUpdateTasks[reminderID] = nil
+        pushTokenTasks[reminderID]?.cancel()
+        pushTokenTasks[reminderID] = nil
+
+        await LiveActivityPushSessionClient.unregister(sessionID: reminderID)
 
         if let activity = activeReminderActivities.removeValue(forKey: reminderID) {
             await activity.end(nil, dismissalPolicy: .immediate)
@@ -499,7 +522,7 @@ final class CalendarManager {
 
     private func requestAccessIfNeeded() async throws -> Bool {
         if #available(iOS 17.0, *) {
-            return try await store.requestFullAccessToEvents()
+            return try await store.requestWriteOnlyAccessToEvents()
         } else {
             return try await withCheckedThrowingContinuation { continuation in
                 store.requestAccess(to: .event) { granted, error in

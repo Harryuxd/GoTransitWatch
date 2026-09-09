@@ -3,7 +3,8 @@ import Foundation
 enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case widgets
     case reminders
-    case favorites
+    case tracking
+    case platformNumbers
 }
 
 enum SubscriptionState: String, Codable {
@@ -24,10 +25,12 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case homeUpsell
     case promoBanner
     case reminders
-    case favorites
+    case tracking
+    case platformNumbers
     case widgets
     case lockedWidget
     case managePro
+    case commuteRoutine
 
     var id: String { rawValue }
 
@@ -87,7 +90,8 @@ struct PendingTripDeepLink: Hashable {
 }
 
 enum SharedDefaults {
-    static let appGroupID = "group.com.harryuxd.gotransittracker"
+    /// App Group suite — nonisolated so widgets / background code can read defaults safely.
+    nonisolated static let appGroupID = "group.com.harryuxd.gotransittracker"
     static let widgetRouteRequestedNotification = Notification.Name("go.widgetRouteRequested")
     static let paywallRequestedNotification = Notification.Name("go.paywallRequested")
     static let widgetRouteURLScheme = "gotransittracker"
@@ -102,8 +106,10 @@ enum SharedDefaults {
     static let lastUpsellPresentedAtKey = "monetization.lastUpsellPresentedAt"
     static let purchaseSourceKey = "monetization.purchaseSource"
     static let lastAlertsOpenedAtKey = "alerts.lastOpenedAt"
+    static let commuteRoutinesKey = "commute.routines"
+    static let commuteLastProcessedKey = "commute.lastProcessed.v1"
 
-    static func userDefaults() -> UserDefaults {
+    nonisolated static func userDefaults() -> UserDefaults {
         UserDefaults(suiteName: appGroupID) ?? .standard
     }
 

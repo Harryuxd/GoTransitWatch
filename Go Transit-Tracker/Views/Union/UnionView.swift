@@ -3,8 +3,9 @@ import Combine
 
 //
 //  UnionView.swift
-//  Union live board as a root tab (and still reachable from the Trips hub).
+//  Union live board presented as a sheet from the Trips hub card (not a root tab).
 //  Lists only active departures so the board opens on the next train.
+//  Trip cards use ScrollView + LazyVStack (same expand model as Trips / UP).
 //
 
 struct UnionView: View {
@@ -23,7 +24,6 @@ struct UnionView: View {
                 .navigationTitle("Union")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Color.ink, for: .navigationBar)
-                .toolbarColorScheme(.dark, for: .navigationBar)
         }
         .task { await viewModel.loadDepartures() }
         .onAppear {
@@ -46,29 +46,29 @@ struct UnionView: View {
     @ViewBuilder
     private var unionContent: some View {
         if viewModel.isLoading && viewModel.trips.isEmpty {
-            List {
-                HStack {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemBackground))
-                        .frame(width: 108, height: 12)
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemBackground))
-                        .frame(width: 92, height: 12)
-                }
-                .redacted(reason: .placeholder)
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    HStack {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color(UIColor.secondarySystemBackground))
+                            .frame(width: 108, height: 12)
+                        Spacer()
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color(UIColor.secondarySystemBackground))
+                            .frame(width: 92, height: 12)
+                    }
+                    .redacted(reason: .placeholder)
+                    .padding(.horizontal, isPadLayout ? 24 : FlightyTheme.horizontalPadding)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
 
-                ForEach(0..<4, id: \.self) { _ in
-                    UnionTripSkeletonRow()
-                        .listRowInsets(EdgeInsets(top: 8, leading: isPadLayout ? 24 : 16, bottom: 8, trailing: isPadLayout ? 24 : 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                    ForEach(0..<4, id: \.self) { _ in
+                        UnionTripSkeletonRow()
+                            .padding(.horizontal, isPadLayout ? 24 : FlightyTheme.horizontalPadding)
+                            .padding(.bottom, 12)
+                    }
                 }
             }
-            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color.ink)
         } else if let error = viewModel.error, viewModel.trips.isEmpty {
@@ -97,6 +97,7 @@ struct UnionView: View {
 }
 
 /// Union board list with hybrid paging — first ~10 active rows, then more as you scroll.
+/// Uses ScrollView (not List) so GoTripCard expand/collapse matches Trips and UP.
 private struct UnionDeparturesList: View {
     let trips: [GoViewModel.GoTrip]
     let lastUpdated: Date?
@@ -118,63 +119,56 @@ private struct UnionDeparturesList: View {
         Array(activeTrips.prefix(visibleCount))
     }
 
+    private var serviceHeaderCaption: String {
+        let word = activeTrips.count == 1 ? "train" : "trains"
+        return "\(word) left today"
+    }
+
     var body: some View {
-        List {
-            if isShowingCachedData {
-                OfflineScheduleBanner()
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    if isShowingCachedData {
+                        OfflineScheduleBanner()
+                            .padding(.horizontal, isPadLayout ? 24 : FlightyTheme.horizontalPadding)
+                            .padding(.bottom, 8)
+                    }
 
-            if let lastUpdated {
-                HStack {
-                    Text("UNION STATION")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Text("Updated \(relativeUpdatedText(from: lastUpdated))")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-
-            ForEach(Array(displayedTrips.enumerated()), id: \.element.id) { index, trip in
-                let destination = destinationStation(trip)
-                GoTripCard(
-                    trip: trip,
-                    from: .union,
-                    to: destination,
-                    routeFare: nil,
-                    allowsExpansion: true,
-                    isHero: index == 0,
-                    onOpenTripDetail: {
-                        tripDetailSelection = TripDetailSelection(
-                            id: trip.id,
+                    ForEach(Array(displayedTrips.enumerated()), id: \.element.id) { index, trip in
+                        let destination = destinationStation(trip)
+                        GoTripCard(
                             trip: trip,
                             from: .union,
-                            to: destination
+                            to: destination,
+                            routeFare: nil,
+                            allowsExpansion: true,
+                            isHero: index == 0,
+                            onOpenTripDetail: {
+                                tripDetailSelection = TripDetailSelection(
+                                    id: trip.id,
+                                    trip: trip,
+                                    from: .union,
+                                    to: destination
+                                )
+                            }
                         )
+                        .frame(maxWidth: isPadLayout ? 920 : .infinity, alignment: .center)
+                        .padding(.horizontal, isPadLayout ? 24 : FlightyTheme.horizontalPadding)
+                        .padding(.bottom, 12)
+                        .onAppear {
+                            guard index >= displayedTrips.count - 2 else { return }
+                            guard visibleCount < activeTrips.count else { return }
+                            visibleCount = min(activeTrips.count, visibleCount + pageSize)
+                        }
                     }
-                )
-                .listRowInsets(EdgeInsets(top: 8, leading: isPadLayout ? 24 : 16, bottom: 8, trailing: isPadLayout ? 24 : 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .frame(maxWidth: isPadLayout ? 920 : .infinity, alignment: .center)
-                .onAppear {
-                    guard index >= displayedTrips.count - 2 else { return }
-                    guard visibleCount < activeTrips.count else { return }
-                    visibleCount = min(activeTrips.count, visibleCount + pageSize)
+                } header: {
+                    stickyServiceHeader
                 }
             }
         }
         .navigationDestination(item: $tripDetailSelection) { selection in
             TripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
         }
-        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Color.ink)
         .refreshable {
@@ -185,6 +179,29 @@ private struct UnionDeparturesList: View {
         }
         .onChange(of: trips.map(\.id).joined(separator: "|")) { _, _ in
             visibleCount = pageSize
+        }
+    }
+
+    private var stickyServiceHeader: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("UNION STATION")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.paper.opacity(0.55))
+                Spacer(minLength: 0)
+                if let lastUpdated {
+                    Text("Updated \(relativeUpdatedText(from: lastUpdated))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.paper.opacity(0.45))
+                } else {
+                    Text(serviceHeaderCaption)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.paper.opacity(0.45))
+                }
+            }
+            .padding(.horizontal, isPadLayout ? 24 : FlightyTheme.horizontalPadding)
+            .padding(.vertical, 10)
+            .background(Color.ink)
         }
     }
 

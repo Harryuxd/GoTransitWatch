@@ -1,10 +1,12 @@
-import SwiftUI
-import UIKit
-
 //
 //  SettingsView.swift
 //  Grouped settings on ink, with a lime GO Rider Pro row.
+//  Alerts card: latest alert preview (2-line body), posted time + View all,
+//  unread indicated by count — no header dot.
 //
+
+import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
@@ -67,6 +69,14 @@ struct SettingsView: View {
     private var settingsForm: some View {
         Form {
             Section {
+                appearanceCardPicker
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+            } header: {
+                Text("Appearance")
+            }
+
+            Section {
                 Button {
                     if isPadLayout {
                         showAlertsSheet = true
@@ -78,25 +88,24 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             }
 
             Section {
-                Toggle("Auto-switch FROM station using location", isOn: autoSwitchBinding)
-                Toggle("Auto-refresh live departures", isOn: $settings.autoRefreshDepartures)
-                Toggle("Show GO buses", isOn: $settings.includeGOBuses)
+                Toggle("Set FROM to nearest station", isOn: autoSwitchBinding)
+                Toggle("Keep live departures updating", isOn: $settings.autoRefreshDepartures)
             } header: {
                 Text("Departures")
             } footer: {
-                Text("Location access is optional and is only requested when you turn on location-based station suggestions. When Show GO buses is on, buses appear in the Trips list with trains, sorted by departure — useful after the last train.")
+                Text("Nearest station uses your location only when you turn it on. Live updates refresh the Trips board while you’re looking at it.")
             }
 
             Section {
-                Toggle("Prefer nearby stations in pickers", isOn: nearbyStationsBinding)
+                Toggle("Show nearby stations first", isOn: nearbyStationsBinding)
             } header: {
                 Text("Stations")
             } footer: {
-                Text("Nearby sorting uses your current location only after you opt in.")
+                Text("Station pickers list closer stops first. Location is only requested when this is on.")
             }
 
             Section("Time Format") {
@@ -116,11 +125,33 @@ struct SettingsView: View {
                 } label: {
                     Label("Trip Reminders", systemImage: "bell.badge")
                 }
+                NavigationLink {
+                    CommuteRoutineSettingsView()
+                } label: {
+                    Label("Commute routine", systemImage: "calendar.badge.clock")
+                }
             } header: {
                 Text("Reminders")
-            } footer: {
-                Text("Leave-soon alerts are time-sensitive and stay in Notification Center until you clear them or cancel the reminder.")
             }
+
+            #if DEBUG
+            Section {
+                NavigationLink {
+                    LiveActivityDebugPhasesView()
+                } label: {
+                    Label("Live Activity phases", systemImage: "rectangle.bottomthird.inset.filled")
+                }
+                Button {
+                    settings.resetOnboardingForDebug()
+                } label: {
+                    Label("Replay onboarding", systemImage: "arrow.counterclockwise")
+                }
+            } header: {
+                Text("Developer")
+            } footer: {
+                Text("DEBUG builds only. Live Activity phases force Lock Screen strip states. Replay onboarding returns to the first-launch flow without deleting the app.")
+            }
+            #endif
 
             Section {
                 Button {
@@ -135,7 +166,7 @@ struct SettingsView: View {
             } header: {
                 Text("GO Rider Pro")
             } footer: {
-                Text(entitlementManager.isProActive ? "Widgets and reminders are currently unlocked." : "Unlock widgets and trip reminders with a monthly plan or lifetime purchase.")
+                Text(proFooterCopy)
             }
 
             Section {
@@ -163,7 +194,7 @@ struct SettingsView: View {
             }
 
             Section {
-                VStack(spacing: 14) {
+                VStack(alignment: .center, spacing: 14) {
                     HStack(spacing: 20) {
                         GOTransitLogoImage(height: 28)
                         Image(metrolinxLogoAssetName)
@@ -177,12 +208,71 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
                 }
                 .padding(.vertical, 8)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Color.ink)
+    }
+
+    private var appearanceCardPicker: some View {
+        HStack(spacing: 12) {
+            ForEach(AppSettings.AppAppearance.allCases) { option in
+                let isSelected = settings.appearance == option
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        settings.appearance = option
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Image(systemName: option.iconName)
+                            .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.45))
+                            .frame(width: 24, height: 24, alignment: .leading)
+
+                        Spacer(minLength: 22)
+
+                        Text(option.title)
+                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 98)
+                    .background {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color.elevatedInk)
+                    }
+                    // Inset stroke so the selected ring isn’t clipped by the Form row.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? Color.paper : Color.paper.opacity(0.08),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                    }
+                }
+                .buttonStyle(AppearanceCardButtonStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityLabel("\(option.title) appearance")
+            }
+        }
+    }
+
+    private var proFooterCopy: String {
+        if entitlementManager.isInGracePeriod {
+            let days = entitlementManager.graceDaysRemaining
+            return "Full Pro access for \(days) more day\(days == 1 ? "" : "s"). After your first month, subscribe yearly or buy lifetime to keep widgets, platform numbers, reminders, and tracking."
+        }
+        if entitlementManager.isProActive {
+            return "Widgets, platform numbers, reminders, and tracking are unlocked."
+        }
+        return "Unlock widgets, platform numbers, trip reminders, and train tracking with a yearly subscription or lifetime purchase."
     }
 
     private var autoSwitchBinding: Binding<Bool> {
@@ -211,7 +301,7 @@ struct SettingsView: View {
 
     private func openContactEmail() {
         let info = supportEmailContext()
-        let subject = "Go Transit-Tracker Support"
+        let subject = "\(AppBranding.displayName) Support"
         let body = """
         Hi Harry,
 
@@ -268,7 +358,7 @@ struct SavedRemindersView: View {
                         Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Button("Start free trial") {
+                        Button("Unlock GO Rider Pro") {
                             entitlementManager.presentPaywall(source: .reminders)
                         }
                         .font(.system(size: 14, weight: .bold))
@@ -299,7 +389,7 @@ struct SavedRemindersView: View {
                             if reminder.ownsLiveActivity {
                                 Text("Live")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Color.ink)
+                                    .foregroundStyle(Color.contrastTextOnLime)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(Color.lime)
@@ -373,7 +463,7 @@ private struct AlertsBanner: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             alertHeaderRow
 
             if viewModel.isLoading {
@@ -384,14 +474,13 @@ private struct AlertsBanner: View {
                 Text(alert.alertTitle ?? "Service alert")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.paper)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
 
                 if !alertBody(for: alert).isEmpty {
                     Text(alertBody(for: alert))
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(Color.paper.opacity(0.55))
                         .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("All clear")
@@ -401,10 +490,19 @@ private struct AlertsBanner: View {
                 Text("No active service alerts")
                     .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(Color.paper.opacity(0.55))
+                    .lineLimit(2)
             }
 
-            HStack {
+            HStack(alignment: .center, spacing: 8) {
+                if let alert = topAlert, !alert.relativeTimestamp.isEmpty {
+                    Text(alert.relativeTimestamp)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.paper.opacity(0.38))
+                        .lineLimit(1)
+                }
+
                 Spacer(minLength: 0)
+
                 Text("View all")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.lime)
@@ -414,7 +512,12 @@ private struct AlertsBanner: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityHint("Opens all alerts")
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.paper.opacity(0.06), lineWidth: 1)
+        }
+        .accessibilityHint(accessibilityCardHint)
+        .accessibilityLabel(accessibilityCardLabel)
     }
 
     private var alertHeaderRow: some View {
@@ -426,13 +529,6 @@ private struct AlertsBanner: View {
             Text("Alert")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.paper.opacity(0.55))
-
-            if isUnread {
-                Circle()
-                    .fill(Color.lime)
-                    .frame(width: 7, height: 7)
-                    .accessibilityLabel("Unread")
-            }
 
             Spacer(minLength: 8)
 
@@ -453,4 +549,32 @@ private struct AlertsBanner: View {
         if !preview.isEmpty { return preview }
         return alert.alertDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
+
+    private var accessibilityCardLabel: String {
+        if viewModel.isLoading {
+            return "Alerts, loading"
+        }
+        guard let alert = topAlert else {
+            return "Alerts, all clear"
+        }
+        var parts = ["Alerts", alert.alertTitle ?? "Service alert"]
+        let body = alertBody(for: alert)
+        if !body.isEmpty { parts.append(body) }
+        if !alert.relativeTimestamp.isEmpty { parts.append(alert.relativeTimestamp) }
+        if isUnread { parts.append("Unread") }
+        return parts.joined(separator: ", ")
+    }
+
+    private var accessibilityCardHint: String {
+        "Opens all alerts"
+    }
 }
+
+private struct AppearanceCardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+

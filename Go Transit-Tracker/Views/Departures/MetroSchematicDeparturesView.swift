@@ -374,8 +374,10 @@ private struct MetroTripCard: View {
     let lineColor: Color
 
     private var countdownMinutes: Int {
-        let diff = Int(trip.departDate.timeIntervalSince(Date()) / 60)
-        return max(0, diff)
+        // Ceil so sub-minute remaining is 1, not a truncated 0.
+        let seconds = trip.departDate.timeIntervalSince(Date())
+        guard seconds > 0 else { return 0 }
+        return max(1, Int(ceil(seconds / 60)))
     }
 
     var body: some View {

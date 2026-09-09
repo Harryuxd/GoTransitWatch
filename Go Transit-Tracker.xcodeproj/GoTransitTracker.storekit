@@ -15,17 +15,17 @@
   ],
   "products" : [
     {
-      "displayPrice" : "39.99",
+      "displayPrice" : "30.00",
       "familyShareable" : true,
       "internalID" : "6762024121",
       "localizations" : [
         {
-          "description" : "One-time unlock for widgets, reminders, and favorites.",
+          "description" : "One-time unlock for widgets, platform numbers, trip reminders, and train tracking.",
           "displayName" : "GO Rider Pro Lifetime",
           "locale" : "en_CA"
         }
       ],
-      "productID" : "go_transit_rider_pro_lifetime",
+      "productID" : "go_train_watch_pro_lifetime",
       "referenceName" : "GO Rider Pro Lifetime",
       "type" : "NonConsumable"
     }
@@ -62,21 +62,21 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "2.99",
+          "displayPrice" : "10.00",
           "familyShareable" : true,
           "groupNumber" : 1,
           "internalID" : "6762023917",
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "Unlock widgets, reminders, and favourites",
-              "displayName" : "GO Rider Pro",
+              "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
+              "displayName" : "GO Rider Pro Yearly",
               "locale" : "en_CA"
             }
           ],
-          "productID" : "go_transit_rider_pro_monthly",
-          "recurringSubscriptionPeriod" : "P1M",
-          "referenceName" : "GO Rider Pro Monthly",
+          "productID" : "go_train_watch_pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "GO Rider Pro Yearly",
           "subscriptionGroupID" : "22026045",
           "type" : "RecurringSubscription",
           "winbackOffers" : [

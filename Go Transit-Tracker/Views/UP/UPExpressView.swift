@@ -29,7 +29,6 @@ struct UPExpressView: View {
             .navigationTitle(isPadLayout ? "UP Express" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.ink, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
         }
         .task { await viewModel.loadBoard() }
         .onAppear {

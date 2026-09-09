@@ -10,14 +10,19 @@ import Foundation
 
 /// JSON snapshots keyed by route / feed, stored in the App Group defaults.
 enum TransitDataCache {
-    /// Union board / train tracking poll cadence (platforms change quickly).
-    static let liveRefreshInterval: TimeInterval = 5
+    /// Union / UP live-board poll cadence (not Live Activity).
+    static let liveRefreshInterval: TimeInterval = 30
+    /// Tracking + reminder Live Activity poll while the app is awake.
+    static let liveActivityRefreshInterval: TimeInterval = 15
     /// How long a full-day Journey schedule stays reusable for Trips merges.
     static let scheduledTripsCacheTTL: TimeInterval = 15 * 60
     static let liveStaleThreshold: TimeInterval = 30
     static let offlineMaxAge: TimeInterval = 7 * 24 * 3600
     static let serviceDayGrace: TimeInterval = 24 * 3600
+    /// Keep alerts on disk for offline paint even after the freshness window.
     static let alertsOfflineRetention: TimeInterval = 24 * 3600
+    /// Skip network reload while the device snapshot is newer than this.
+    static let alertsFreshTTL: TimeInterval = 10 * 60
     static let maxTripsRouteDayEntries = 30
 
     private static let prefix = "transit.cache.v1."
@@ -128,6 +133,11 @@ enum TransitDataCache {
             return nil
         }
         return payload
+    }
+
+    /// Fresh enough to skip a Metrolinx ServiceAlert/InfoAlert round-trip.
+    static func isAlertsFresh(_ payload: AlertsPayload, now: Date = Date()) -> Bool {
+        age(of: payload.savedAt, now: now) < alertsFreshTTL
     }
 
     // MARK: - Union

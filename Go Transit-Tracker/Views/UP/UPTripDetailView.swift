@@ -250,7 +250,6 @@ struct UPTripDetailView: View {
         .navigationTitle("Trip \(UPExpressService.tripIDSuffix(trip.tripNumber ?? ""))")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.ink, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .task {
             await loadFare()
             updateMapCamera()

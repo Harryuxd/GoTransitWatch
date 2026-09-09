@@ -16,7 +16,7 @@ final class UPExpressService {
     static let shared = UPExpressService()
 
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "Go Transit-Tracker",
+        subsystem: Bundle.main.bundleIdentifier ?? AppBranding.loggerSubsystem,
         category: "UPExpressService"
     )
 

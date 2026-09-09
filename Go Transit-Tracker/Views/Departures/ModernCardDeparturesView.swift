@@ -504,8 +504,10 @@ private struct NextTripHeroCard: View {
     }
 
     private var countdownMinutes: Int {
-        let diff = Int(trip.departDate.timeIntervalSince(Date()) / 60)
-        return max(0, diff)
+        // Ceil so 0–59s remaining is still 1 minute, not a misleading 0.
+        let seconds = trip.departDate.timeIntervalSince(Date())
+        guard seconds > 0 else { return 0 }
+        return max(1, Int(ceil(seconds / 60)))
     }
 
     var body: some View {

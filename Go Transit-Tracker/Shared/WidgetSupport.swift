@@ -77,7 +77,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
                 return "Platform \(platform)"
             }
             if let predictedPlatform, !predictedPlatform.isEmpty {
-                return "Predicted \(predictedPlatform)"
+                return "Platform \(predictedPlatform)"
             }
             return "Platform --"
         case .bus:
@@ -438,11 +438,15 @@ struct GOTransitWidgetDataLoader {
 
         for line in lines {
             let lineCode = normalizedLineCode(line.lineCode)
+            let mode: WidgetDepartureMode = GOLine.find(code: lineCode) != nil ? .train : .bus
+            // Impossible OD (no shared corridor) must not invent widget rows from distance.
+            if mode == .train, sharedLines.isEmpty {
+                continue
+            }
             if !sharedLines.isEmpty, !sharedLines.contains(lineCode) {
                 continue
             }
 
-            let mode: WidgetDepartureMode = GOLine.find(code: lineCode) != nil ? .train : .bus
             if !selection.serviceScope.includesBuses && mode == .bus {
                 continue
             }

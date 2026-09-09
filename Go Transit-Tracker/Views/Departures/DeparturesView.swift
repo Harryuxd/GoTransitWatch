@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Trips home: Flighty from/to header, lime countdown hero, quieter later trains,
-//  official line-color filters, and a Union hub that switches to the Union tab.
+//  official line-color filters, and a Union hub card that opens the Union board sheet.
 //
 
 import SwiftUI
@@ -28,16 +28,20 @@ struct GoView: View {
     }
 
     private var inferredCurrentLineCode: String? {
-        let sharedLines = Set(viewModel.fromStation.lines).intersection(Set(viewModel.toStation.lines))
+        GORouteLineAlignment.effectiveLine(
+            from: viewModel.fromStation,
+            to: viewModel.toStation,
+            selectedLineCode: nil
+        )
+    }
 
-        if viewModel.fromStation.stopCode == GOStation.union.stopCode,
-           viewModel.toStation.stopCode == GOStation.union.stopCode {
-            return nil
-        }
-
-        return GOLine.all.first { sharedLines.contains($0.code) }?.code
-            ?? GOLine.all.first { viewModel.fromStation.lines.contains($0.code) && viewModel.toStation.stopCode == GOStation.union.stopCode }?.code
-            ?? GOLine.all.first { viewModel.toStation.lines.contains($0.code) && viewModel.fromStation.stopCode == GOStation.union.stopCode }?.code
+    /// Line that constrains the TO picker — e.g. Brampton → Kitchener only.
+    private var effectiveToLineCode: String? {
+        GORouteLineAlignment.effectiveLine(
+            from: viewModel.fromStation,
+            to: viewModel.toStation,
+            selectedLineCode: activeScheduleLineCode
+        )
     }
 
     private var activeScheduleLineCode: String? {
@@ -95,11 +99,11 @@ struct GoView: View {
                     viewModel.stopAutoRefresh()
                 }
             }
-            .onChange(of: settings.includeGOBuses) { _, _ in
-                Task { await viewModel.loadTrips(forceScheduleRefresh: true) }
-            }
             .onChange(of: currentRouteKey) { _, newKey in
                 handleRouteKeyChange(newKey)
+            }
+            .onChange(of: viewModel.fromStation.stopCode) { _, _ in
+                syncScheduleLineWithFromStation()
             }
             .onDisappear {
                 viewModel.stopAutoRefresh()
@@ -125,7 +129,6 @@ struct GoView: View {
             .background(Color.ink.ignoresSafeArea())
             .toolbarBackground(Color.ink, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationTitle(isPadLayout ? "Trips" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -202,6 +205,7 @@ struct GoView: View {
                   let toStation = GOStation.station(forStopCode: toCode) else { return }
             viewModel.selectFrom(fromStation)
             viewModel.selectTo(toStation)
+            syncScheduleLineWithFromStation()
             settings.recordRecentRouteKey(selectedKey)
             prioritizeFavoriteRouteKey(selectedKey)
         }
@@ -215,9 +219,9 @@ struct GoView: View {
             location.requestLocationIfNeeded()
         }
         await viewModel.loadTrips()
-        await viewModel.refreshUnionTrainCount()
         await alertsViewModel.loadAlerts()
         await entitlementManager.refreshEntitlements()
+        syncScheduleLineWithFromStation()
         settings.recordRecentRouteKey(currentRouteKey)
         viewModel.startPlatformBootstrap()
         if settings.autoRefreshDepartures {
@@ -252,6 +256,13 @@ struct GoView: View {
         prioritizeFavoriteRouteKey(newKey)
     }
 
+    /// When FROM is a single-line stop (e.g. Brampton), pin the line chip to that corridor.
+    private func syncScheduleLineWithFromStation() {
+        guard let primaryLine = GORouteLineAlignment.primaryLine(for: viewModel.fromStation) else { return }
+        guard selectedScheduleLineCode != primaryLine else { return }
+        selectedScheduleLineCode = primaryLine
+    }
+
     private func handleWidgetRouteNotification(_ notification: Notification) {
         guard let userInfo = notification.userInfo,
               let fromCode = userInfo["fromCode"] as? String,
@@ -273,11 +284,7 @@ struct GoView: View {
     }
 
     private func openFavorites() {
-        if entitlementManager.hasAccess(to: .favorites) {
-            showFavoritesSheet = true
-        } else {
-            entitlementManager.presentPaywall(source: .favorites, bypassSessionLimit: true)
-        }
+        showFavoritesSheet = true
     }
 
     private func selectScheduleLine(_ line: GOLine) {
@@ -304,7 +311,8 @@ struct GoView: View {
             GoRouteHeader(
                 viewModel: viewModel,
                 location: location,
-                lineScopeCode: activeScheduleLineCode
+                lineScopeCode: activeScheduleLineCode,
+                toLineScopeCode: effectiveToLineCode
             )
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -341,17 +349,15 @@ struct GoView: View {
                 GoRouteHeader(
                     viewModel: viewModel,
                     location: location,
-                    lineScopeCode: activeScheduleLineCode
+                    lineScopeCode: activeScheduleLineCode,
+                    toLineScopeCode: effectiveToLineCode
                 )
 
                 TripsHubPageCarousel(
                     line: activeScheduleLine,
                     alerts: routeLineAlerts,
-                    endOfDayMessage: viewModel.serviceDateNotice,
-                    busesEnabled: settings.includeGOBuses,
-                    unionTrainCount: viewModel.unionActiveTrainCount,
                     onOpenUnion: { appShellNavigation.focusUnion() },
-                    onEnableGOBuses: { settings.includeGOBuses = true }
+                    onOpenTracked: { appShellNavigation.focusTracked() }
                 )
 
                 HStack(alignment: .top, spacing: 18) {
@@ -404,8 +410,8 @@ struct GoView: View {
 
                     HStack(alignment: .top, spacing: 12) {
                         actionButton(
-                            title: entitlementManager.hasAccess(to: .favorites) ? "Favorite routes" : "Unlock favorites",
-                            subtitle: entitlementManager.hasAccess(to: .favorites) ? "Jump between recent and favorite routes faster." : "Open GO Rider Pro to save favorite routes.",
+                            title: "Favorite routes",
+                            subtitle: "Jump between recent and favorite routes faster.",
                             systemImage: "clock.arrow.circlepath"
                         ) {
                             openFavorites()
@@ -428,7 +434,7 @@ struct GoView: View {
                         Text("\(viewModel.fromStation.displayName) to \(viewModel.toStation.displayName)")
                             .font(.system(size: compactWorkspace ? 22 : 24, weight: .bold, design: .rounded))
                             .lineLimit(2)
-                        Text("Live departures, platforms, and trip timeline details update in place.")
+                        Text("Live departures and trip timeline details update in place. Platform numbers require GO Rider Pro.")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -457,37 +463,13 @@ struct GoView: View {
                     Task { await viewModel.loadTrips() }
                 }
             }
-        } else if viewModel.filteredTrips.isEmpty {
-            if let nextAvailableTrip = viewModel.nextAvailableTrip {
-                GoTripList(
-                    trips: [nextAvailableTrip],
-                    from: viewModel.fromStation,
-                    to: viewModel.toStation,
-                    updated: viewModel.lastUpdated,
-                    routeFare: viewModel.routeFare,
-                    serviceDate: viewModel.selectedServiceDate,
-                    serviceDateNotice: viewModel.serviceDateNotice,
-                    scheduleLine: activeScheduleLine,
-                    hubAlerts: includesHubCarousel ? routeLineAlerts : [],
-                    showsHubCarousel: includesHubCarousel,
-                    unionActiveTrainCount: viewModel.unionActiveTrainCount,
-                    isShowingCachedData: viewModel.isShowingCachedData,
-                    onOpenUnion: includesHubCarousel ? { appShellNavigation.focusUnion() } : nil,
-                    onRefresh: {
-                        async let tripsLoad: Void = viewModel.loadTrips(forceScheduleRefresh: true)
-                        async let unionCountLoad: Void = viewModel.refreshUnionTrainCount()
-                        _ = await (tripsLoad, unionCountLoad)
-                    },
-                    onEnableGOBuses: { settings.includeGOBuses = true }
+        } else if viewModel.filteredTrips.isEmpty && viewModel.serviceDateNotice == nil {
+            tripsScrollScaffold(includesHubCarousel: includesHubCarousel) {
+                EmptyTripsView(
+                    nextAvailableTrip: viewModel.nextAvailableTrip,
+                    destination: viewModel.toStation,
+                    timeFormat: settings.timeFormat
                 )
-            } else {
-                tripsScrollScaffold(includesHubCarousel: includesHubCarousel) {
-                    EmptyTripsView(
-                        nextAvailableTrip: viewModel.nextAvailableTrip,
-                        destination: viewModel.toStation,
-                        timeFormat: settings.timeFormat
-                    )
-                }
             }
         } else {
             GoTripList(
@@ -501,15 +483,15 @@ struct GoView: View {
                 scheduleLine: activeScheduleLine,
                 hubAlerts: includesHubCarousel ? routeLineAlerts : [],
                 showsHubCarousel: includesHubCarousel,
-                unionActiveTrainCount: viewModel.unionActiveTrainCount,
                 isShowingCachedData: viewModel.isShowingCachedData,
                 onOpenUnion: includesHubCarousel ? { appShellNavigation.focusUnion() } : nil,
-                onRefresh: {
-                    async let tripsLoad: Void = viewModel.loadTrips(forceScheduleRefresh: true)
-                    async let unionCountLoad: Void = viewModel.refreshUnionTrainCount()
-                    _ = await (tripsLoad, unionCountLoad)
+                onOpenTracked: includesHubCarousel ? { appShellNavigation.focusTracked() } : nil,
+                onShowTomorrow: {
+                    viewModel.showNextServiceDay()
                 },
-                onEnableGOBuses: { settings.includeGOBuses = true }
+                onRefresh: {
+                    await viewModel.loadTrips(forceScheduleRefresh: true)
+                }
             )
         }
     }
@@ -528,11 +510,8 @@ struct GoView: View {
                         TripsHubPageCarousel(
                             line: activeScheduleLine,
                             alerts: routeLineAlerts,
-                            endOfDayMessage: viewModel.serviceDateNotice,
-                            busesEnabled: settings.includeGOBuses,
-                            unionTrainCount: viewModel.unionActiveTrainCount,
                             onOpenUnion: { appShellNavigation.focusUnion() },
-                            onEnableGOBuses: { settings.includeGOBuses = true }
+                            onOpenTracked: { appShellNavigation.focusTracked() }
                         )
                         .padding(.horizontal, FlightyTheme.horizontalPadding)
                     }
@@ -631,12 +610,14 @@ struct GoRouteHeader: View {
     @ObservedObject private var stationCatalog = StationCatalog.shared
     /// When set, the From menu only lists stops on this GO line.
     var lineScopeCode: String? = nil
+    /// When set, the To menu only lists stops on this corridor line.
+    var toLineScopeCode: String? = nil
     /// Spins the path mark 180° on each swap so the reverse reads as a clear turnaround.
     @State private var pathFlipDegrees: Double = 0
 
     private enum StationMenuScope {
         case lineFiltered(String?)
-        case linesSharedWith(GOStation)
+        case corridorLine(lineCode: String?, fromStation: GOStation)
     }
 
     var isNearestFrom: Bool {
@@ -695,7 +676,7 @@ struct GoRouteHeader: View {
                 name: viewModel.toStation.displayName,
                 selectedCode: viewModel.toStation.stopCode,
                 excludeCode: viewModel.fromStation.stopCode,
-                scope: .linesSharedWith(viewModel.fromStation),
+                scope: .corridorLine(lineCode: toLineScopeCode, fromStation: viewModel.fromStation),
                 alignment: .trailing,
                 onSelect: viewModel.selectTo
             )
@@ -773,9 +754,13 @@ struct GoRouteHeader: View {
             if let lineCode {
                 list = list.filter { $0.lines.contains(lineCode) }
             }
-        case .linesSharedWith(let fromStation):
-            let fromLines = Set(fromStation.lines)
-            list = list.filter { !Set($0.lines).isDisjoint(with: fromLines) }
+        case .corridorLine(let lineCode, let fromStation):
+            if let lineCode {
+                list = list.filter { $0.lines.contains(lineCode) }
+            } else {
+                let fromLines = Set(fromStation.lines)
+                list = list.filter { !Set($0.lines).isDisjoint(with: fromLines) }
+            }
         }
         list = list.filter { $0.stopCode != excludeCode }
         return list.sorted { lhs, rhs in
@@ -961,11 +946,11 @@ struct GoTripList: View {
     var scheduleLine: GOLine? = nil
     var hubAlerts: [ServiceAlert] = []
     var showsHubCarousel: Bool = false
-    var unionActiveTrainCount: Int? = nil
     var isShowingCachedData: Bool = false
     var onOpenUnion: (() -> Void)? = nil
+    var onOpenTracked: (() -> Void)? = nil
+    var onShowTomorrow: (() -> Void)? = nil
     var onRefresh: (() async -> Void)? = nil
-    var onEnableGOBuses: (() -> Void)? = nil
     @State private var now = Date()
     @State private var tripDetailSelection: TripDetailSelection?
     /// Hybrid list: show the first page immediately, then grow as the user scrolls.
@@ -973,15 +958,10 @@ struct GoTripList: View {
 
     private let pageSize = 10
 
-    /// Apply rail chip filter to trains; buses stay visible for this from→to when enabled.
+    /// Apply rail chip filter to trains on the active corridor.
     private var lineScopedTrips: [GoViewModel.GoTrip] {
         guard let lineCode = scheduleLine?.code else { return trips }
-        return trips.filter { trip in
-            if trip.mode == .bus, settings.includeGOBuses {
-                return true
-            }
-            return Self.matchesRailLine(trip.lineCode, selected: lineCode)
-        }
+        return trips.filter { Self.matchesRailLine($0.lineCode, selected: lineCode) }
     }
 
     /// Drop departed / past trains so the list always opens on the next ride.
@@ -995,13 +975,7 @@ struct GoTripList: View {
 
     /// Caption beside the count — singular when one trip remains.
     private var serviceHeaderCaption: String {
-        let hasBuses = activeTrips.contains { $0.mode == .bus }
-        let unitWord: String = {
-            if hasBuses {
-                return activeTrips.count == 1 ? "trip" : "trips"
-            }
-            return activeTrips.count == 1 ? "train" : "trains"
-        }()
+        let unitWord = activeTrips.count == 1 ? "train" : "trains"
         if Calendar.current.isDateInToday(serviceDate) {
             return "\(unitWord) left today"
         }
@@ -1018,15 +992,12 @@ struct GoTripList: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if showsHubCarousel, let onOpenUnion {
+                if showsHubCarousel, let onOpenUnion, let onOpenTracked {
                     TripsHubPageCarousel(
                         line: scheduleLine,
                         alerts: hubAlerts,
-                        endOfDayMessage: serviceDateNotice,
-                        busesEnabled: settings.includeGOBuses,
-                        unionTrainCount: unionActiveTrainCount,
                         onOpenUnion: onOpenUnion,
-                        onEnableGOBuses: onEnableGOBuses
+                        onOpenTracked: onOpenTracked
                     )
                     .padding(.horizontal, FlightyTheme.horizontalPadding)
                 }
@@ -1036,6 +1007,15 @@ struct GoTripList: View {
                         OfflineScheduleBanner()
                             .padding(.horizontal, 16)
                             .padding(.bottom, 6)
+                    }
+
+                    if activeTrips.isEmpty, let notice = serviceDateNotice {
+                        EndOfDayServiceListBanner(
+                            message: notice,
+                            onShowTomorrow: onShowTomorrow
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
                     }
 
                     ForEach(Array(displayedTrips.enumerated()), id: \.element.id) { index, trip in
@@ -1096,8 +1076,9 @@ struct GoTripList: View {
     /// Opens Trip Detail when the user tapped a Live Activity for this corridor.
     private func openPendingTripDeepLinkIfNeeded() {
         guard let pending = appShellNavigation.pendingTripDeepLink else { return }
-        guard pending.fromCode.caseInsensitiveCompare(from.stopCode) == .orderedSame,
-              pending.toCode.caseInsensitiveCompare(to.stopCode) == .orderedSame else {
+        guard let linkFrom = GOStation.station(forStopCode: pending.fromCode),
+              let linkTo = GOStation.station(forStopCode: pending.toCode),
+              linkFrom.stopCode != linkTo.stopCode else {
             return
         }
 
@@ -1132,24 +1113,21 @@ struct GoTripList: View {
         tripDetailSelection = TripDetailSelection(
             id: "deeplink-\(trip.id)",
             trip: trip,
-            from: from,
-            to: to
+            from: linkFrom,
+            to: linkTo
         )
     }
 
     private func deepLinkDurationLabel(from start: Date, to end: Date) -> String {
         let totalMinutes = max(1, Int(round(end.timeIntervalSince(start) / 60)))
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours == 0 { return "\(minutes)m" }
-        if minutes == 0 { return "\(hours)h" }
-        return "\(hours)h \(minutes)m"
+        return FlightyTheme.durationLabel(minutes: totalMinutes)
     }
 
     private func deepLinkPlatformNumber(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw
             .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: "Scheduled platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Predicted platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Plat ", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1182,11 +1160,15 @@ struct GoTripList: View {
         .textCase(nil)
     }
 
-    /// Boarding stays visible; everything else must still be departing in the future.
+    /// Boarding stays visible; recently departed trains stay until arrival or grace elapses.
+    static let boardingVisibilityGrace: TimeInterval = 20 * 60
+
     static func isActiveTrip(_ trip: GoViewModel.GoTrip, now: Date) -> Bool {
-        if trip.status == .departed { return false }
+        if trip.status == .cancelled { return false }
         if trip.status == .boarding { return true }
-        return trip.departDate > now
+        if trip.arrivalDate <= now { return false }
+        if trip.departDate > now { return true }
+        return now.timeIntervalSince(trip.departDate) <= boardingVisibilityGrace
     }
 
     private func loadMoreIfNeeded(currentIndex: Int) {
@@ -1300,18 +1282,46 @@ private extension ServiceAlert {
 }
 
 
-// MARK: - Hub carousel (Union Now + line alerts + end-of-day)
+// MARK: - Hub carousel (Union Now + line alerts)
 ///
-/// Full-width cards in a horizontal paging scroll. Pages: Live Board, optional
-/// line alerts, optional end-of-rail notice (with GO bus tip).
+/// Full-width cards in a horizontal paging scroll. Pages: Live Board (+ active tracking when live),
+/// optional line alerts.
+private struct TripsHubUnionStack: View {
+    let onOpenUnion: () -> Void
+    let onOpenTracked: () -> Void
+
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+
+    private var showsTrackingCard: Bool {
+        tracker.isTracking && tracker.activeTrackingPayload != nil
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button(action: onOpenUnion) {
+                UnionNowHubCard(compact: showsTrackingCard)
+            }
+            .buttonStyle(.plain)
+
+            if let payload = tracker.activeTrackingPayload, tracker.isTracking {
+                Button(action: onOpenTracked) {
+                    TrackingNowHubCard(
+                        payload: payload,
+                        motionLabel: tracker.motionLabel,
+                        isInMotion: tracker.isInMotion
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 private struct TripsHubPageCarousel: View {
     let line: GOLine?
     let alerts: [ServiceAlert]
-    var endOfDayMessage: String? = nil
-    var busesEnabled: Bool = false
-    var unionTrainCount: Int? = nil
     let onOpenUnion: () -> Void
-    var onEnableGOBuses: (() -> Void)? = nil
+    let onOpenTracked: () -> Void
 
     @State private var activePage: Int? = 0
     @State private var alertsExpanded = false
@@ -1319,13 +1329,11 @@ private struct TripsHubPageCarousel: View {
     private enum HubPage: Int, Hashable {
         case union = 0
         case alerts = 1
-        case endOfDay = 2
     }
 
     private var pages: [HubPage] {
         var result: [HubPage] = [.union]
         if !alerts.isEmpty { result.append(.alerts) }
-        if endOfDayMessage != nil { result.append(.endOfDay) }
         return result
     }
 
@@ -1334,10 +1342,10 @@ private struct TripsHubPageCarousel: View {
     var body: some View {
         VStack(spacing: 10) {
             if pageCount == 1 {
-                Button(action: onOpenUnion) {
-                    UnionNowHubCard(trainCount: unionTrainCount)
-                }
-                .buttonStyle(.plain)
+                TripsHubUnionStack(
+                    onOpenUnion: onOpenUnion,
+                    onOpenTracked: onOpenTracked
+                )
             } else {
                 pagingCards
                 HubPageIndicator(pageCount: pageCount, activePage: resolvedActiveIndex)
@@ -1379,10 +1387,10 @@ private struct TripsHubPageCarousel: View {
                     Group {
                         switch page {
                         case .union:
-                            Button(action: onOpenUnion) {
-                                UnionNowHubCard(trainCount: unionTrainCount)
-                            }
-                            .buttonStyle(.plain)
+                            TripsHubUnionStack(
+                                onOpenUnion: onOpenUnion,
+                                onOpenTracked: onOpenTracked
+                            )
                         case .alerts:
                             RouteLineAlertsCard(
                                 line: line,
@@ -1390,12 +1398,6 @@ private struct TripsHubPageCarousel: View {
                                 onExpandedChange: { expanded in
                                     alertsExpanded = expanded
                                 }
-                            )
-                        case .endOfDay:
-                            EndOfDayServiceHubCard(
-                                message: endOfDayMessage ?? "",
-                                busesEnabled: busesEnabled,
-                                onEnableGOBuses: onEnableGOBuses
                             )
                         }
                     }
@@ -1411,50 +1413,42 @@ private struct TripsHubPageCarousel: View {
     }
 }
 
-/// Dark hub card for end-of-rail / next-day service messaging (replaces the old white notice).
-private struct EndOfDayServiceHubCard: View {
+/// Inline end-of-day notice above an empty trip list.
+private struct EndOfDayServiceListBanner: View {
     let message: String
-    var busesEnabled: Bool = false
-    var onEnableGOBuses: (() -> Void)? = nil
+    var onShowTomorrow: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "moon.stars.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.lime)
-
                 Text("End of rail service")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.paper.opacity(0.55))
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
             }
 
             Text(message)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.paper)
-                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-            if !busesEnabled, let onEnableGOBuses {
-                Button(action: onEnableGOBuses) {
-                    Text("Show GO buses")
-                        .font(.system(size: 13, weight: .semibold))
+            if let onShowTomorrow {
+                Button(action: onShowTomorrow) {
+                    Text("Show tomorrow's trains")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
                         .background(Color.lime, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -1508,8 +1502,9 @@ private struct RouteLineAlertsCard: View {
                             .layoutPriority(1)
                     }
 
+                    // Match Live board’s white title (15pt) so carousel pages share one scale.
                     Text(headline?.alertTitle ?? "Service alert")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.paper)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1667,19 +1662,19 @@ struct GoTripCard: View {
     }
 
     private var cardPrimaryTextColor: Color {
-        .white.opacity(isDeparted ? 0.66 : 1)
+        Color.paper.opacity(isDeparted ? 0.66 : 1)
     }
 
     private var cardSecondaryTextColor: Color {
-        .white.opacity(isDeparted ? 0.48 : 0.82)
+        Color.paper.opacity(isDeparted ? 0.48 : 0.82)
     }
 
     private var cardMutedTextColor: Color {
-        .white.opacity(isDeparted ? 0.44 : 0.68)
+        Color.paper.opacity(isDeparted ? 0.44 : 0.68)
     }
 
     private var cardRailColor: Color {
-        .white.opacity(isDeparted ? 0.26 : 0.42)
+        Color.paper.opacity(isDeparted ? 0.26 : 0.42)
     }
 
     private var isDeparted: Bool {
@@ -1690,62 +1685,52 @@ struct GoTripCard: View {
         trip.status != .departed && trip.status != .cancelled && trip.departDate > Date()
     }
 
+    private var hasPlatformAccess: Bool {
+        ProFeatureGate.hasPlatformAccess(entitlementManager)
+    }
+
     private var hasConfirmedPlatform: Bool {
-        if let platform = trip.platform {
-            return !platform.isEmpty
-        }
-        return false
+        hasPlatformAccess && trip.platform.map { !$0.isEmpty } == true
     }
 
     private var hasLikelyPlatform: Bool {
-        if let platform = trip.likelyPlatform {
-            return !platform.isEmpty
-        }
-        return false
+        hasPlatformAccess && trip.likelyPlatform.map { !$0.isEmpty } == true
     }
 
     private var platformText: String {
-        if trip.mode == .bus {
-            // Prefer route number (e.g. 33); fall back to a clear BUS pill.
-            let route = trip.lineCode?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !route.isEmpty, GOLine.find(code: route) == nil {
-                return route
-            }
-            return "BUS"
-        }
-        if trip.status == .departed {
-            return "Departed"
-        }
-        if hasConfirmedPlatform, let platform = trip.platform {
-            return "Platform \(platform)"
-        }
-        if hasLikelyPlatform, let platform = trip.likelyPlatform {
-            return "Predicted platform: \(platform)"
-        }
-        return "Platform --"
+        ProFeatureGate.platformBadgeText(
+            for: trip,
+            hasPlatformAccess: hasPlatformAccess
+        )
     }
 
     private var platformBadgeColor: Color {
         if trip.status == .departed {
-            return .white.opacity(0.18)
+            return Color.paper.opacity(0.12)
+        }
+        if !hasPlatformAccess, trip.mode == .train, trip.lineCode != UPExpressBrand.routeID {
+            return Color.paper.opacity(0.12)
         }
         if hasConfirmedPlatform {
-            return .white
+            return Color.lime
         }
         if hasLikelyPlatform {
-            return .white.opacity(0.88)
+            return Color.lime.opacity(0.88)
         }
-        return .white.opacity(0.22)
+        return Color.paper.opacity(0.16)
     }
 
     private var platformBadgeTextColor: Color {
         if trip.status == .departed {
-            return .white.opacity(0.72)
+            return Color.paper.opacity(0.72)
+        }
+        if !hasPlatformAccess, trip.mode == .train, trip.lineCode != UPExpressBrand.routeID {
+            return Color.paper.opacity(0.82)
         }
         if hasConfirmedPlatform || hasLikelyPlatform {
-            return cardSurfaceColor
+            return Color.contrastTextOnLime
         }
-        return .white
+        return Color.paper
     }
 
     private var platformStatusText: String? {
@@ -1783,13 +1768,11 @@ struct GoTripCard: View {
     }
 
     private var reminderPlatformText: String? {
-        if hasConfirmedPlatform, let platform = trip.platform {
-            return "Platform \(platform)"
-        }
-        if hasLikelyPlatform, let platform = trip.likelyPlatform {
-            return "Predicted platform \(platform)"
-        }
-        return nil
+        ProFeatureGate.platformTextForPayload(
+            platform: trip.platform,
+            likelyPlatform: trip.likelyPlatform,
+            hasPlatformAccess: hasPlatformAccess
+        )
     }
 
     private var countdownText: String {
@@ -1894,7 +1877,10 @@ struct GoTripCard: View {
                     isExpanded.toggle()
                 }
             } label: {
+                // Full header bounds must be tappable — not only the text glyphs.
                 tripHeader
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .opacity(isDeparted ? 0.72 : 1)
@@ -2028,15 +2014,30 @@ struct GoTripCard: View {
                 VStack(spacing: 8) {
                     // UP Express has no platforms — omit the useless center chip.
                     if trip.lineCode != UPExpressBrand.routeID {
-                        Text(platformText)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(Color.ink)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.lime)
-                            .clipShape(Capsule())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                        Group {
+                            if hasPlatformAccess {
+                                Text(platformText)
+                            } else {
+                                Button {
+                                    entitlementManager.presentPaywall(source: .platformNumbers, bypassSessionLimit: true)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 8, weight: .bold))
+                                        Text(platformText)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(hasPlatformAccess ? Color.contrastTextOnLime : Color.paper.opacity(0.82))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(hasPlatformAccess ? Color.lime : Color.paper.opacity(0.12))
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                     }
 
                     Text(centerLabelText)
@@ -2054,16 +2055,17 @@ struct GoTripCard: View {
                     if let expressBadgeText {
                         Text(expressBadgeText)
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(Color.ink)
+                            .foregroundColor(Color.paper)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.paper)
+                            .background(Color.elevatedInk)
+                            .overlay(Capsule().stroke(Color.paper.opacity(0.12), lineWidth: 1))
                             .clipShape(Capsule())
                     }
                     if let bottomNoteText {
                         Text(bottomNoteText)
                             .font(.system(size: 9, weight: .semibold))
-                            .foregroundColor(Color.ink)
+                            .foregroundColor(Color.contrastTextOnLime)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(Color.lime.opacity(0.92))
@@ -2087,6 +2089,8 @@ struct GoTripCard: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 20)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// Extra height below the header — trip-details CTA, then stop spine.
@@ -2102,7 +2106,7 @@ struct GoTripCard: View {
                 } label: {
                     Text("Trip details")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.ink)
+                        .foregroundStyle(Color.contrastTextOnLime)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(Color.lime, in: Capsule())

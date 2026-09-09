@@ -152,11 +152,7 @@ struct UPBoardTrip: Identifiable, Hashable {
 
     var durationLabel: String {
         let totalMinutes = max(1, Int(round(predictedArrive.timeIntervalSince(predictedDepart) / 60)))
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours == 0 { return "\(minutes)m" }
-        if minutes == 0 { return "\(hours)h" }
-        return "\(hours)h \(minutes)m"
+        return FlightyTheme.durationLabel(minutes: totalMinutes)
     }
 
     /// Map into the shared trip card model (UP blue via lineCode).

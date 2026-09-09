@@ -1,0 +1,20 @@
+{
+  "name": "go-tracker-live-activity-server",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "ActivityKit push updater for Go Transit-Tracker Live Activities",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:fixture": "node scripts/validate-fixture.mjs"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.34.3",
+    "@vercel/functions": "^3.9.5",
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -54,27 +54,30 @@ struct AlertsView: View {
             .background(Color.ink)
         } else if let error = viewModel.error, viewModel.allAlerts.isEmpty {
             AlertsErrorView(message: error) {
-                Task { await viewModel.loadAlerts() }
+                Task { await viewModel.loadAlerts(forceRefresh: true) }
             }
         } else if viewModel.filteredAlerts(for: .all).isEmpty {
             NoAlertsView()
         } else {
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: []) {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ForEach(viewModel.groupedSections(for: .all)) { section in
-                        AlertsSectionHeader(title: section.title)
-                        ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
-                            Button {
-                                selectedAlert = alert
-                            } label: {
-                                ServiceAlertRow(
-                                    alert: alert,
-                                    isUnread: viewModel.isUnread(alert, since: lastOpenedAt),
-                                    style: .full,
-                                    showsDivider: index < section.alerts.count - 1
-                                )
+                        Section {
+                            ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
+                                Button {
+                                    selectedAlert = alert
+                                } label: {
+                                    ServiceAlertRow(
+                                        alert: alert,
+                                        isUnread: viewModel.isUnread(alert, since: lastOpenedAt),
+                                        style: .full,
+                                        showsDivider: index < section.alerts.count - 1
+                                    )
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        } header: {
+                            AlertsSectionHeader(title: section.title)
                         }
                     }
                 }
@@ -91,17 +94,16 @@ struct AlertsView: View {
                         .navigationTitle("Alerts")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbarBackground(Color.ink, for: .navigationBar)
-                        .toolbarColorScheme(.dark, for: .navigationBar)
                 }
             } else {
                 alertsContent
                     .navigationTitle("Alerts")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackground(Color.ink, for: .navigationBar)
-                    .toolbarColorScheme(.dark, for: .navigationBar)
             }
         }
         .task { await viewModel.loadAlerts() }
+        .refreshable { await viewModel.loadAlerts(forceRefresh: true) }
         .onAppear { viewModel.markAlertsOpened() }
         .sheet(item: $selectedAlert) { alert in
             ServiceAlertDetailSheet(alert: alert)

@@ -1,0 +1,333 @@
+import { cacheGet, cacheSet } from "./session-store.js";
+import {
+  decodeSwiftDate,
+  formatTorontoScheduleDay,
+  torontoCivilToSwift,
+  torontoParts,
+} from "./swift-date.js";
+
+/**
+ * Metrolinx Open Data fetch helpers for the ActivityKit push updater.
+ */
+
+const BASE_URL =
+  process.env.METROLINX_BASE_URL?.trim() ||
+  "https://api.openmetrolinx.com/OpenDataAPI/api/V1";
+const API_KEY = process.env.METROLINX_API_KEY?.trim() || "30027226";
+
+async function metrolinxFetch(path: string): Promise<unknown> {
+  const url = new URL(BASE_URL + path);
+  url.searchParams.set("key", API_KEY);
+  const response = await fetch(url.toString(), {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Metrolinx ${path} HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function fetchNextService(stopCode: string): Promise<unknown> {
+  return metrolinxFetch(`/Stop/NextService/${encodeURIComponent(stopCode)}`);
+}
+
+export async function fetchTripSchedule(date: string, tripNumber: string): Promise<unknown> {
+  return metrolinxFetch(
+    `/Schedule/Trip/${encodeURIComponent(date)}/${encodeURIComponent(tripNumber)}`
+  );
+}
+
+/** In-process timetable cache (covers +15s/+30s/+45s follow-ups in the same isolate). */
+const tripScheduleMemory = new Map<string, { at: number; data: unknown }>();
+const TRIP_SCHEDULE_TTL_MS = 2 * 60 * 1000;
+
+/**
+ * Schedule/Trip for a Live Activity session — memory first, then Redis, then Metrolinx.
+ * Glance / NextService stay uncached so motion stays live.
+ */
+export async function fetchTripScheduleCached(date: string, tripNumber: string): Promise<unknown> {
+  const key = `${date}:${tripNumber}`;
+  const mem = tripScheduleMemory.get(key);
+  if (mem && Date.now() - mem.at < TRIP_SCHEDULE_TTL_MS) {
+    return mem.data;
+  }
+
+  const redisKey = `live-activity:trip-schedule:${key}`;
+  const cached = await cacheGet(redisKey);
+  if (cached) {
+    tripScheduleMemory.set(key, { at: Date.now(), data: cached });
+    return cached;
+  }
+
+  const fresh = await fetchTripSchedule(date, tripNumber);
+  tripScheduleMemory.set(key, { at: Date.now(), data: fresh });
+  if (fresh) {
+    await cacheSet(redisKey, fresh, 120);
+  }
+  return fresh;
+}
+
+export async function fetchActiveTrains(): Promise<unknown> {
+  return metrolinxFetch("/ServiceataGlance/Trains/All");
+}
+
+export async function fetchUPTripUpdates(): Promise<unknown> {
+  return metrolinxFetch("/UP/Gtfs/Feed/TripUpdates");
+}
+
+export async function fetchUPVehiclePositions(): Promise<unknown> {
+  return metrolinxFetch("/UP/Gtfs/Feed/VehiclePosition");
+}
+
+export function stringValue(keys: string[], dict: Record<string, unknown>): string | null {
+  for (const key of keys) {
+    const value = dict[key];
+    if (typeof value === "string" && value.length > 0) return value;
+    if (typeof value === "number") return String(value);
+  }
+  return null;
+}
+
+export function findTripStopDictionaries(object: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(object)) {
+    return object.flatMap((item) => findTripStopDictionaries(item));
+  }
+  if (!object || typeof object !== "object") return [];
+  const dict = object as Record<string, unknown>;
+
+  if (Array.isArray(dict.Trips)) {
+    return dict.Trips.flatMap((trip) => findTripStopDictionaries(trip));
+  }
+  if (dict.Trips && typeof dict.Trips === "object" && !Array.isArray(dict.Trips)) {
+    return findTripStopDictionaries(dict.Trips);
+  }
+  if (Array.isArray(dict.Stops)) return dict.Stops as Array<Record<string, unknown>>;
+  if (dict.Stops && typeof dict.Stops === "object") {
+    const stops = dict.Stops as Record<string, unknown>;
+    if (Array.isArray(stops.Stop)) return stops.Stop as Array<Record<string, unknown>>;
+  }
+  if (Array.isArray(dict.Stop)) return dict.Stop as Array<Record<string, unknown>>;
+  return [];
+}
+
+export function normalizedPlatform(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function platformLabel(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith("platform") ||
+    lower.startsWith("scheduled") ||
+    lower.startsWith("predicted")
+  ) {
+    return trimmed;
+  }
+  return `Platform ${trimmed}`;
+}
+
+export function trackPlatformLabel(stop: Record<string, unknown>): string | null {
+  const track = (stop.Track as Record<string, unknown> | undefined) ?? {};
+  const actual = normalizedPlatform(stringValue(["Actual"], track));
+  const scheduled = normalizedPlatform(stringValue(["Scheduled"], track));
+  if (actual && scheduled && actual !== scheduled) {
+    return platformLabel(`${actual} · was ${scheduled}`);
+  }
+  return platformLabel(actual ?? scheduled);
+}
+
+export function normalizeTripNumber(value: string): string {
+  const trimmed = value.trim();
+  const stripped = trimmed.replace(/^0+/, "");
+  return stripped.length === 0 ? "0" : stripped;
+}
+
+export function tripNumbersMatch(lhs: string | null | undefined, rhs: string | null | undefined): boolean {
+  if (!lhs || !rhs) return false;
+  const a = lhs.trim();
+  const b = rhs.trim();
+  if (!a || !b) return false;
+  if (a.toLowerCase() === b.toLowerCase()) return true;
+  return normalizeTripNumber(a).toLowerCase() === normalizeTripNumber(b).toLowerCase();
+}
+
+/**
+ * Parses Metrolinx clock / datetime strings as America/Toronto local time
+ * into Swift AbsoluteTime seconds (same epoch iOS ContentState uses).
+ */
+export function dateFromTransitTime(raw: string | null | undefined, referenceSwift: number): number | null {
+  if (!raw) return null;
+
+  // Full Metrolinx timestamps from Schedule/Trip (e.g. "2026-08-27 10:19:00") — local, not UTC.
+  const fullMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (fullMatch) {
+    return torontoCivilToSwift({
+      year: Number(fullMatch[1]),
+      month: Number(fullMatch[2]),
+      day: Number(fullMatch[3]),
+      hour: Number(fullMatch[4]),
+      minute: Number(fullMatch[5]),
+      second: fullMatch[6] ? Number(fullMatch[6]) : 0,
+    });
+  }
+
+  const match = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!match) return null;
+
+  const refParts = torontoParts(decodeSwiftDate(referenceSwift));
+  return torontoCivilToSwift({
+    year: refParts.year,
+    month: refParts.month,
+    day: refParts.day,
+    hour: Number(match[1]),
+    minute: Number(match[2]),
+    second: match[3] ? Number(match[3]) : 0,
+  });
+}
+
+/** Origin row — departure clock only. */
+export function tripOriginDepartureTimes(
+  stop: Record<string, unknown>,
+  referenceSwift: number
+): { scheduled: number | null; computed: number | null } {
+  const departureContainer = (stop.DepartureTime as Record<string, unknown> | undefined) ?? {};
+  const scheduledRaw =
+    stringValue(["Scheduled"], departureContainer) ??
+    stringValue(["ScheduledTime", "sortingTime", "SortingTime", "Time"], stop);
+  const computedRaw =
+    stringValue(["Computed"], departureContainer) ??
+    stringValue(["ComputedTime", "EstimatedTime", "ActualTime"], stop);
+  return {
+    scheduled: dateFromTransitTime(scheduledRaw, referenceSwift),
+    computed: dateFromTransitTime(computedRaw, referenceSwift),
+  };
+}
+
+/** Destination row — arrival clock first; terminals may only publish DepartureTime. */
+export function tripDestinationArrivalTimes(
+  stop: Record<string, unknown>,
+  referenceSwift: number
+): { scheduled: number | null; computed: number | null } {
+  const departureContainer = (stop.DepartureTime as Record<string, unknown> | undefined) ?? {};
+  const arrivalContainer = (stop.ArrivalTime as Record<string, unknown> | undefined) ?? {};
+  const scheduledRaw =
+    stringValue(["Scheduled"], arrivalContainer) ??
+    stringValue(["Scheduled"], departureContainer) ??
+    stringValue(["ScheduledTime", "sortingTime", "SortingTime", "Time"], stop);
+  const computedRaw =
+    stringValue(["Computed"], arrivalContainer) ??
+    stringValue(["Computed"], departureContainer) ??
+    stringValue(["ComputedTime", "EstimatedTime", "ActualTime"], stop);
+  return {
+    scheduled: dateFromTransitTime(scheduledRaw, referenceSwift),
+    computed: dateFromTransitTime(computedRaw, referenceSwift),
+  };
+}
+
+/** @deprecated Prefer origin/destination-specific readers above. */
+export function tripStopTimes(
+  stop: Record<string, unknown>,
+  referenceSwift: number
+): { scheduled: number | null; computed: number | null } {
+  return tripOriginDepartureTimes(stop, referenceSwift);
+}
+
+/** yyyyMMdd for Schedule/Trip — Toronto service day of the payload clock. */
+export function formatScheduleDay(referenceSwift: number): string {
+  return formatTorontoScheduleDay(referenceSwift);
+}
+
+export function preferredPlatformText(existing: string | null, incoming: string | null): string | null {
+  const incomingTrimmed = incoming?.trim();
+  if (!incomingTrimmed) return existing;
+  const incomingLabel = platformLabel(incomingTrimmed) ?? incomingTrimmed;
+  if (!existing?.trim()) return incomingLabel;
+  return incomingLabel;
+}
+
+export function stopCodesMatch(lhs: string | null | undefined, rhs: string): boolean {
+  if (!lhs) return false;
+  const a = lhs.trim().toUpperCase();
+  const b = rhs.trim().toUpperCase();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+interface ActiveTrainRecord {
+  TripNumber?: string;
+  LineCode?: string;
+  OriginCode?: string;
+  DestinationCode?: string;
+  FirstStopCode?: string;
+  LastStopCode?: string;
+  IsInMotion?: boolean;
+  AtStationCode?: string;
+  PrevStopCode?: string;
+  NextStopCode?: string;
+  DelaySeconds?: number;
+  Status?: string;
+  Latitude?: number;
+  Longitude?: number;
+}
+
+export function extractActiveTrains(data: unknown): ActiveTrainRecord[] {
+  const root = data as Record<string, unknown>;
+  const glance = root.ServiceataGlance as Record<string, unknown> | undefined;
+  if (Array.isArray(glance?.Trains)) return glance!.Trains as ActiveTrainRecord[];
+  const trips = root.Trips as Record<string, unknown> | undefined;
+  if (Array.isArray(trips?.Trip)) return trips!.Trip as ActiveTrainRecord[];
+  return [];
+}
+
+export function matchActiveTrain(
+  trains: ActiveTrainRecord[],
+  payload: { tripNumber: string | null; lineCode: string | null; fromCode: string; toCode: string }
+): ActiveTrainRecord | null {
+  const tripNumber = payload.tripNumber?.trim();
+  if (tripNumber) {
+    return trains.find((train) => tripNumbersMatch(train.TripNumber, tripNumber)) ?? null;
+  }
+  const lineCode = (payload.lineCode ?? "").toUpperCase();
+  const from = payload.fromCode.toUpperCase();
+  const to = payload.toCode.toUpperCase();
+  return (
+    trains.find((train) => {
+      const lineOK = (train.LineCode ?? "").toUpperCase() === lineCode;
+      if (!lineOK) return false;
+      const origin = (train.OriginCode ?? train.FirstStopCode ?? "").toUpperCase();
+      const dest = (train.DestinationCode ?? train.LastStopCode ?? "").toUpperCase();
+      return origin.includes(from) || dest.includes(to) || origin === from || dest === to;
+    }) ?? null
+  );
+}
+
+export function extractNextServiceTrips(data: unknown): Array<Record<string, unknown>> {
+  const root = data as Record<string, unknown>;
+  const nextService = root.NextService as Record<string, unknown> | undefined;
+  const lines = (nextService?.Lines as Array<Record<string, unknown>> | undefined) ?? [];
+  const trips: Array<Record<string, unknown>> = [];
+  for (const line of lines) {
+    const lineTrips = line.Trips as Record<string, unknown> | undefined;
+    if (Array.isArray(lineTrips?.Trip)) {
+      trips.push(...(lineTrips!.Trip as Array<Record<string, unknown>>));
+    } else if (Array.isArray(line.Trip)) {
+      trips.push(...(line.Trip as Array<Record<string, unknown>>));
+    }
+  }
+  return trips;
+}
+
+export function resolvedPlatformFromTrip(trip: Record<string, unknown>): string | null {
+  const platform =
+    stringValue(["Platform", "Track", "ActualPlatform"], trip) ??
+    stringValue(["ScheduledPlatform"], trip);
+  return normalizedPlatform(platform);
+}

@@ -2,8 +2,8 @@
 //  AppShellNavigation.swift
 //  Go Transit-Tracker
 //
-//  Five-tab Flighty-style shell: Trips, Union, UP, Map, Settings.
-//  Service alerts live under Settings rather than a root tab.
+//  Root shell sections: Trips, Tracked, UP, Map, Settings.
+//  Union live board is not a tab — Trips hub opens it as a sheet via focusUnion().
 //
 
 import SwiftUI
@@ -11,7 +11,7 @@ import Combine
 
 enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     case trips
-    case union
+    case tracked
     case up
     case map
     case settings
@@ -21,7 +21,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     var title: String {
         switch self {
         case .trips:    return "Trips"
-        case .union:    return "Union"
+        case .tracked:  return "Tracked"
         case .up:       return "UP"
         case .map:      return "Map"
         case .settings: return "Settings"
@@ -31,11 +31,16 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     var systemImage: String {
         switch self {
         case .trips:    return "tram.fill"
-        case .union:    return "building.2.fill"
+        case .tracked:  return "star.fill"
         case .up:       return "airplane.departure"
         case .map:      return "map"
         case .settings: return "gearshape"
         }
+    }
+
+    /// Tabs shown in the bar / iPad sidebar.
+    static var visibleSections: [AppSection] {
+        allCases
     }
 }
 
@@ -44,6 +49,8 @@ final class AppShellNavigationModel: ObservableObject {
     @Published var selectedSection: AppSection? = .trips
     /// When set, Trips opens Trip Detail for this Live Activity / deep-link trip.
     @Published var pendingTripDeepLink: PendingTripDeepLink?
+    /// Union board presented as a sheet (no longer a root tab).
+    @Published var isPresentingUnionBoard = false
 
     func openRoute(fromCode: String, toCode: String, settings: AppSettings) {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
@@ -62,7 +69,7 @@ final class AppShellNavigationModel: ObservableObject {
         )
     }
 
-    func openTrip(_ pending: PendingTripDeepLink, settings: AppSettings) {
+    func openTrip(_ pending: PendingTripDeepLink) {
         let from = GOStation.canonicalStopCode(for: pending.fromCode) ?? pending.fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: pending.toCode) ?? pending.toCode.uppercased()
         let normalized = PendingTripDeepLink(
@@ -76,18 +83,8 @@ final class AppShellNavigationModel: ObservableObject {
             platformText: pending.platformText
         )
         selectedSection = .trips
-        settings.lastFromStopCode = from
-        settings.lastToStopCode = to
+        // Trip detail resolves from/to from the pending payload — do not rewrite the Trips home route.
         pendingTripDeepLink = normalized
-
-        NotificationCenter.default.post(
-            name: SharedDefaults.widgetRouteRequestedNotification,
-            object: nil,
-            userInfo: [
-                "fromCode": from,
-                "toCode": to,
-            ]
-        )
     }
 
     func consumePendingTripDeepLink() -> PendingTripDeepLink? {
@@ -100,8 +97,14 @@ final class AppShellNavigationModel: ObservableObject {
         selectedSection = .trips
     }
 
+    /// Opens the Union live board sheet (reachable from the Trips hub card).
     func focusUnion() {
-        selectedSection = .union
+        isPresentingUnionBoard = true
+    }
+
+    /// Switches to the Tracked tab (reachable from the Trips hub tracking card).
+    func focusTracked() {
+        selectedSection = .tracked
     }
 }
 

@@ -2,13 +2,23 @@
 //  TrainTrackingManager.swift
 //  Go Transit-Tracker
 //
-//  Starts a tracking Live Activity for a chosen trip, polls NextService +
-//  ServiceataGlance for live status/motion, and updates the activity until
-//  arrival or the user stops tracking.
+//  Owns two related concepts:
+//  1) Saved / starred trains — persist until the user untracks (Tracked tab).
+//  2) Active Live Activity session — polls NextService + ServiceataGlance and
+//     updates the Island until arrival (or the user stops).
+//
+//  Starring a train saves it permanently and starts (or resumes) Live Activity
+//  tracking when Activities are allowed. Auto-ending the LA after arrival does
+//  NOT remove the star — only an explicit untrack does.
+//
+//  Persistence + BGAppRefresh provide best-effort updates while the app is
+//  briefly backgrounded. For closed-app freshness, ActivityKit push tokens are
+//  registered with live-activity-server (see LiveActivityPushSessionClient).
 //
 
 import Foundation
 import ActivityKit
+import BackgroundTasks
 import Combine
 import UIKit
 
@@ -16,43 +26,275 @@ import UIKit
 final class TrainTrackingManager: ObservableObject {
     static let shared = TrainTrackingManager()
 
+    /// BGAppRefresh identifier — must match Info.plist BGTaskSchedulerPermittedIdentifiers.
+    static let backgroundRefreshTaskID = "com.harryuxd.gotransittracker.train-tracking-refresh"
+
+    private static let persistedPayloadKey = "trainTracking.persistedPayload.v1"
+    private static let persistedSessionKey = "trainTracking.persistedSession.v1"
+    /// Favourites-style list shown on the Tracked tab (survives LA end / arrival).
+    private static let savedTripsKey = "trainTracking.savedTrips.v1"
+
     @Published private(set) var activeSessionID: String?
     @Published private(set) var lastError: String?
     @Published private(set) var isInMotion: Bool?
     @Published private(set) var motionLabel: String?
+    /// Starred trains — order is most-recently-starred first.
+    @Published private(set) var savedTrips: [TripReminderPayload] = []
 
     private var pollTask: Task<Void, Never>?
-    private var trackedPayload: TripReminderPayload?
+    private var pushTokenTask: Task<Void, Never>?
+    /// Live Activity session payload — published so hub UI can show the active trip.
+    @Published private(set) var activeTrackingPayload: TripReminderPayload?
     /// Keep a strong handle — looking up `Activity.activities` alone can miss updates.
     private var trackedActivity: Activity<TripReminderActivityAttributes>?
+    /// Highest spine index seen this session — prevents glance misses from resetting progress.
+    private var lastKnownLastPassedIndex: Int = -1
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    #if DEBUG
+    /// When true, polling / push / persistence are skipped so forced phases stay put.
+    private var isDebugPhasePreview = false
+    #endif
 
-    private init() {}
+    private init() {
+        savedTrips = Self.loadSavedTrips()
+    }
 
     var isTracking: Bool { activeSessionID != nil }
+
+    #if DEBUG
+    /// True while a Settings → Developer forced-phase Live Activity is on screen.
+    var isPresentingDebugPhasePreview: Bool { isDebugPhasePreview }
+    #endif
 
     func isTracking(tripID: String) -> Bool {
         activeSessionID == trackingSessionID(for: tripID)
     }
 
-    func toggleTracking(for payload: TripReminderPayload) async {
-        if isTracking(tripID: payload.id) {
-            await stopTracking()
-        } else {
-            do {
-                try await startTracking(for: payload)
-            } catch {
-                lastError = error.localizedDescription
+    /// Star / Tracked-tab membership (independent of whether a Live Activity is live).
+    func isSaved(tripID: String) -> Bool {
+        savedTrips.contains { $0.id == tripID }
+    }
+
+    /// Call once from app launch — registers the BG refresh handler.
+    static func registerBackgroundTasks() {
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: backgroundRefreshTaskID,
+            using: nil
+        ) { task in
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            Task { @MainActor in
+                await TrainTrackingManager.shared.handleBackgroundRefresh(task: refreshTask)
             }
         }
     }
 
+    /// Re-attach to a persisted session / orphan Activity after cold launch.
+    func restoreIfNeeded() async {
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else {
+            await endOrphanActivitiesIfNeeded()
+            return
+        }
+        guard !isTracking else { return }
+        guard let payload = Self.loadPersistedPayload() else {
+            // No persisted session — still end any orphan tracking activities past arrival.
+            await endOrphanActivitiesIfNeeded()
+            return
+        }
+
+        let sessionID = trackingSessionID(for: payload.id)
+        let existing = Activity<TripReminderActivityAttributes>.activities.first {
+            $0.attributes.sessionID == sessionID && $0.attributes.kind == .tracking
+        }
+
+        // Scheduled arrival alone is too early for delayed trains — use a live snapshot first.
+        let liveSnapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        if Date() > liveSnapshot.arrivalDate.addingTimeInterval(10 * 60) {
+            if let existing {
+                await existing.end(nil, dismissalPolicy: .immediate)
+            }
+            // Drop active LA persistence only — keep the star on the Tracked tab.
+            Self.clearPersistedSession()
+            return
+        }
+
+        activeTrackingPayload = payload
+        trackedActivity = existing
+        activeSessionID = sessionID
+        lastKnownLastPassedIndex = existing?.content.state.lastPassedIndex ?? -1
+        upsertSaved(payload)
+
+        // Re-register push tokens after cold launch so the server can keep updating.
+        if let existing {
+            observePushTokenUpdates(
+                activity: existing,
+                sessionID: sessionID,
+                payload: payload,
+                attributes: existing.attributes,
+                contentState: existing.content.state
+            )
+        }
+
+        startPolling()
+        scheduleBackgroundRefresh()
+        await refreshActiveTracking()
+    }
+
+    /// Star toggle: save + start LA, or untrack (remove star + end LA if active).
+    func toggleTracking(for payload: TripReminderPayload) async throws {
+        if isSaved(tripID: payload.id) {
+            await untrack(tripID: payload.id)
+            return
+        }
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else {
+            throw TrackingError.premiumRequired
+        }
+        await track(payload)
+    }
+
+    /// Add to Tracked list and start / replace the Live Activity when possible.
+    func track(_ payload: TripReminderPayload) async {
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else {
+            lastError = TrackingError.premiumRequired.localizedDescription
+            return
+        }
+        upsertSaved(payload)
+        do {
+            try await startLiveActivity(for: payload)
+        } catch {
+            // Keep the star even if Activities are off — user can still manage from Tracked.
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Remove from Tracked permanently and end Live Activity if this trip is active.
+    func untrack(tripID: String) async {
+        removeSaved(tripID: tripID)
+        if isTracking(tripID: tripID) {
+            await endLiveActivity(clearError: true)
+        }
+    }
+
     func startTracking(for payload: TripReminderPayload) async throws {
+        upsertSaved(payload)
+        try await startLiveActivity(for: payload)
+    }
+
+    /// Ends the Live Activity only — keeps the trip starred on the Tracked tab.
+    func stopTracking(clearError: Bool = true) async {
+        await endLiveActivity(clearError: clearError)
+    }
+
+    #if DEBUG
+    /// Push a synthetic tracking Live Activity for the given strip/center phase.
+    /// Lock the phone (or glance Dynamic Island) to inspect — no Metrolinx polling.
+    func presentDebugPhasePreview(_ phase: LiveActivityDebugPhase) async throws {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             throw ReminderError.activitiesUnavailable
         }
 
-        await stopTracking(clearError: false)
+        await endLiveActivity(clearError: false)
+
+        let fixture = LiveActivityDebugFixture.make(phase)
+        let content = ActivityContent(
+            state: fixture.state,
+            staleDate: Date().addingTimeInterval(60 * 60)
+        )
+        // No pushType — this is a local-only mock; server updates would fight the fixture.
+        let activity = try Activity.request(
+            attributes: fixture.attributes,
+            content: content,
+            pushType: nil
+        )
+
+        trackedActivity = activity
+        activeTrackingPayload = nil
+        activeSessionID = fixture.attributes.sessionID
+        isDebugPhasePreview = true
+        isInMotion = fixture.state.isInMotion
+        motionLabel = nil
+        lastError = nil
+        objectWillChange.send()
+    }
+
+    /// Tear down a DEBUG phase preview without touching saved Tracked trips.
+    func endDebugPhasePreview() async {
+        guard isDebugPhasePreview else { return }
+        await endLiveActivity(clearError: true)
+    }
+    #endif
+
+    /// Call when the app returns to the foreground so polling resumes immediately.
+    func handleSceneBecameActive() {
+        Task { await restoreIfNeeded() }
+        guard isTracking else { return }
+        #if DEBUG
+        // Forced phase previews must not be overwritten by Metrolinx polling.
+        if isDebugPhasePreview { return }
+        #endif
+        if pollTask == nil {
+            startPolling()
+        } else {
+            Task { await refreshActiveTracking() }
+        }
+        scheduleBackgroundRefresh()
+    }
+
+    /// Schedule the next BG wake when entering background so updates continue off-screen.
+    func handleSceneEnteredBackground() {
+        guard isTracking else { return }
+        #if DEBUG
+        if isDebugPhasePreview { return }
+        #endif
+        beginBackgroundTaskIfNeeded()
+        scheduleBackgroundRefresh()
+        Task { await refreshActiveTracking() }
+    }
+
+    // MARK: - Saved trips (star / Tracked tab)
+
+    private func upsertSaved(_ payload: TripReminderPayload) {
+        var next = savedTrips.filter { $0.id != payload.id }
+        next.insert(payload, at: 0)
+        savedTrips = next
+        Self.persistSavedTrips(next)
+    }
+
+    private func removeSaved(tripID: String) {
+        let next = savedTrips.filter { $0.id != tripID }
+        guard next.count != savedTrips.count else { return }
+        savedTrips = next
+        Self.persistSavedTrips(next)
+    }
+
+    private static func persistSavedTrips(_ trips: [TripReminderPayload]) {
+        let defaults = SharedDefaults.userDefaults()
+        if let data = try? JSONEncoder().encode(trips) {
+            defaults.set(data, forKey: savedTripsKey)
+        }
+    }
+
+    private static func loadSavedTrips() -> [TripReminderPayload] {
+        let defaults = SharedDefaults.userDefaults()
+        guard let data = defaults.data(forKey: savedTripsKey) else { return [] }
+        return (try? JSONDecoder().decode([TripReminderPayload].self, from: data)) ?? []
+    }
+
+    // MARK: - Live Activity session
+
+    private func trackingSessionID(for tripID: String) -> String {
+        "track-\(tripID)"
+    }
+
+    private func startLiveActivity(for payload: TripReminderPayload) async throws {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            throw ReminderError.activitiesUnavailable
+        }
+
+        // Replace any other active LA without clearing the starred list.
+        await endLiveActivity(clearError: false)
 
         let sessionID = trackingSessionID(for: payload.id)
         let attributes = TripReminderActivityAttributes(
@@ -71,7 +313,12 @@ final class TrainTrackingManager: ObservableObject {
 
         // Seed with a live snapshot so the first frame isn't stuck on schedule-only data.
         let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
-        let state = contentState(from: snapshot, payload: payload)
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snapshot,
+            payload: payload,
+            previousLastPassedIndex: lastKnownLastPassedIndex
+        )
+        lastKnownLastPassedIndex = state.lastPassedIndex
         isInMotion = snapshot.isInMotion
         motionLabel = motionLabel(for: snapshot)
 
@@ -79,19 +326,93 @@ final class TrainTrackingManager: ObservableObject {
             state: state,
             staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)
         )
-        let activity = try Activity.request(attributes: attributes, content: content)
+        let activity = try Activity.request(
+            attributes: attributes,
+            content: content,
+            pushType: .token
+        )
 
         trackedActivity = activity
-        trackedPayload = payload
+        let seededStops = LiveActivityContentStateBuilder.preferredStopCodes(
+            payloadCodes: payload.resolvedStopCodes,
+            scheduleCodes: snapshot.corridorStopCodes
+        )
+        let seededPayload = TripReminderPayload(
+            id: payload.id,
+            routeLabel: payload.routeLabel,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            fromName: payload.fromName,
+            toName: payload.toName,
+            departureDate: payload.departureDate,
+            arrivalDate: payload.arrivalDate,
+            lineName: payload.lineName,
+            lineCode: payload.lineCode,
+            tripNumber: payload.tripNumber,
+            platformText: snapshot.fromPlatformText ?? payload.platformText,
+            statusLabel: snapshot.statusLabel,
+            statusDetail: snapshot.statusDetail,
+            mode: payload.mode,
+            stopCodes: seededStops
+        )
+        activeTrackingPayload = seededPayload
         activeSessionID = sessionID
+        lastKnownLastPassedIndex = state.lastPassedIndex
         lastError = nil
+        Self.persistSession(payload: seededPayload, sessionID: sessionID)
+        observePushTokenUpdates(
+            activity: activity,
+            sessionID: sessionID,
+            payload: seededPayload,
+            attributes: attributes,
+            contentState: state
+        )
         startPolling()
+        scheduleBackgroundRefresh()
     }
 
-    func stopTracking(clearError: Bool = true) async {
+    /// Upload ActivityKit push tokens as they arrive / rotate (required for server updates).
+    private func observePushTokenUpdates(
+        activity: Activity<TripReminderActivityAttributes>,
+        sessionID: String,
+        payload: TripReminderPayload,
+        attributes: TripReminderActivityAttributes,
+        contentState: TripReminderActivityAttributes.ContentState
+    ) {
+        pushTokenTask?.cancel()
+        pushTokenTask = Task { [weak self] in
+            for await tokenData in activity.pushTokenUpdates {
+                guard !Task.isCancelled else { return }
+                let hex = LiveActivityPushJSON.hexString(from: tokenData)
+                await LiveActivityPushSessionClient.register(
+                    sessionID: sessionID,
+                    pushToken: hex,
+                    kind: .tracking,
+                    payload: payload,
+                    attributes: attributes,
+                    contentState: contentState
+                )
+                #if DEBUG
+                print("[LiveActivityPush] token registered for \(sessionID.prefix(12))…")
+                #endif
+                _ = self
+            }
+        }
+    }
+
+    private func endLiveActivity(clearError: Bool) async {
+        let endingSessionID = activeSessionID
         pollTask?.cancel()
         pollTask = nil
+        pushTokenTask?.cancel()
+        pushTokenTask = nil
         endBackgroundTaskIfNeeded()
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.backgroundRefreshTaskID)
+
+        if let sessionID = endingSessionID {
+            await LiveActivityPushSessionClient.unregister(sessionID: sessionID)
+        }
+        LiveActivityTripUpdater.clearSessionCache(tripID: activeTrackingPayload?.id)
 
         if let activity = trackedActivity {
             await activity.end(nil, dismissalPolicy: .immediate)
@@ -104,24 +425,15 @@ final class TrainTrackingManager: ObservableObject {
 
         trackedActivity = nil
         activeSessionID = nil
-        trackedPayload = nil
+        activeTrackingPayload = nil
+        lastKnownLastPassedIndex = -1
         isInMotion = nil
         motionLabel = nil
+        #if DEBUG
+        isDebugPhasePreview = false
+        #endif
+        Self.clearPersistedSession()
         if clearError { lastError = nil }
-    }
-
-    /// Call when the app returns to the foreground so polling resumes immediately.
-    func handleSceneBecameActive() {
-        guard isTracking else { return }
-        if pollTask == nil {
-            startPolling()
-        } else {
-            Task { await refreshActiveTracking() }
-        }
-    }
-
-    private func trackingSessionID(for tripID: String) -> String {
-        "track-\(tripID)"
     }
 
     private func startPolling() {
@@ -131,7 +443,9 @@ final class TrainTrackingManager: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refreshActiveTracking()
-                let interval = TransitDataCache.liveRefreshInterval
+                // Renew the background assertion after each poll so iOS keeps us alive longer.
+                self.renewBackgroundTask()
+                let interval = TransitDataCache.liveActivityRefreshInterval
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
         }
@@ -139,10 +453,11 @@ final class TrainTrackingManager: ObservableObject {
     }
 
     private func refreshActiveTracking() async {
-        guard let payload = trackedPayload, let sessionID = activeSessionID else { return }
+        guard let payload = activeTrackingPayload, let sessionID = activeSessionID else { return }
 
         if Date() > payload.arrivalDate.addingTimeInterval(10 * 60) {
-            await stopTracking()
+            // Trip is long past — end LA but keep the star until the user untracks.
+            await endLiveActivity(clearError: true)
             return
         }
 
@@ -150,7 +465,7 @@ final class TrainTrackingManager: ObservableObject {
         isInMotion = snapshot.isInMotion
         motionLabel = motionLabel(for: snapshot)
 
-        // Keep payload times in sync so the end-of-trip cutoff uses live arrival.
+        // Keep payload on the starred schedule; live times live only in ContentState.
         let refreshedPayload = TripReminderPayload(
             id: payload.id,
             routeLabel: payload.routeLabel,
@@ -158,8 +473,8 @@ final class TrainTrackingManager: ObservableObject {
             toCode: payload.toCode,
             fromName: payload.fromName,
             toName: payload.toName,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
+            departureDate: payload.departureDate,
+            arrivalDate: payload.arrivalDate,
             lineName: payload.lineName,
             lineCode: payload.lineCode,
             tripNumber: payload.tripNumber,
@@ -167,11 +482,25 @@ final class TrainTrackingManager: ObservableObject {
             statusLabel: snapshot.statusLabel,
             statusDetail: snapshot.statusDetail,
             mode: payload.mode,
-            stopCodes: payload.stopCodes ?? payload.resolvedStopCodes
+            stopCodes: LiveActivityContentStateBuilder.preferredStopCodes(
+                payloadCodes: payload.resolvedStopCodes,
+                scheduleCodes: snapshot.corridorStopCodes
+            )
         )
-        trackedPayload = refreshedPayload
+        activeTrackingPayload = refreshedPayload
+        upsertSaved(refreshedPayload)
+        Self.persistSession(payload: refreshedPayload, sessionID: sessionID)
 
-        let state = contentState(from: snapshot, payload: refreshedPayload)
+        let previousLastPassed = max(
+            lastKnownLastPassedIndex,
+            trackedActivity?.content.state.lastPassedIndex ?? -1
+        )
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snapshot,
+            payload: refreshedPayload,
+            previousLastPassedIndex: previousLastPassed
+        )
+        lastKnownLastPassedIndex = state.lastPassedIndex
         let content = ActivityContent(
             state: state,
             staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)
@@ -186,45 +515,25 @@ final class TrainTrackingManager: ObservableObject {
                 await activity.update(content)
             }
         }
-    }
 
-    private func contentState(
-        from snapshot: LiveActivityTripUpdater.Snapshot,
-        payload: TripReminderPayload
-    ) -> TripReminderActivityAttributes.ContentState {
-        let stopCodes = payload.resolvedStopCodes
-        let lastPassed = LiveActivityStopProgress.lastPassedIndex(
-            stopCodes: stopCodes,
-            atStationCode: snapshot.atStationCode,
-            prevStopCode: snapshot.prevStopCode,
-            nextStopCode: snapshot.nextStopCode
-        )
-        return .tracking(
-            routeLabel: payload.routeLabel,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
-            lineName: payload.lineName,
-            lineCode: payload.lineCode,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            fromPlatformText: snapshot.fromPlatformText,
-            toPlatformText: snapshot.toPlatformText,
-            isInMotion: snapshot.isInMotion,
-            atStationCode: snapshot.atStationCode,
-            atStationName: snapshot.atStationName,
-            stopCodes: stopCodes,
-            lastPassedIndex: lastPassed
-        )
+        // Dismiss a couple minutes after live arrival so the final “Arrived” frame can show.
+        // Star remains on the Tracked tab until the user removes it.
+        if Date() >= snapshot.arrivalDate.addingTimeInterval(2 * 60) {
+            await endLiveActivity(clearError: true)
+        }
     }
 
     private func motionLabel(for snapshot: LiveActivityTripUpdater.Snapshot) -> String? {
+        if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived") {
+            return "Arrived"
+        }
         if let isInMotion = snapshot.isInMotion {
             if isInMotion { return "Moving" }
             if let name = snapshot.atStationName, !name.isEmpty {
-                return "At \(name)"
+                return "Arrived at \(name)"
             }
             if let code = snapshot.atStationCode, !code.isEmpty {
-                return "At \(code)"
+                return "Arrived at \(code)"
             }
             return "Stopped"
         }
@@ -238,13 +547,98 @@ final class TrainTrackingManager: ObservableObject {
     private func beginBackgroundTaskIfNeeded() {
         guard backgroundTaskID == .invalid else { return }
         backgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "TrainTrackingPoll") { [weak self] in
-            self?.endBackgroundTaskIfNeeded()
+            Task { @MainActor in
+                self?.scheduleBackgroundRefresh()
+                self?.endBackgroundTaskIfNeeded()
+            }
         }
+    }
+
+    /// End + re-begin so each poll cycle can request a fresh time slice.
+    private func renewBackgroundTask() {
+        endBackgroundTaskIfNeeded()
+        beginBackgroundTaskIfNeeded()
     }
 
     private func endBackgroundTaskIfNeeded() {
         guard backgroundTaskID != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTaskID)
         backgroundTaskID = .invalid
+    }
+
+    /// Ask iOS to wake us soon for another Live Activity refresh.
+    /// BGAppRefresh is opportunistic only — closed-app freshness relies on ActivityKit push.
+    func scheduleBackgroundRefresh() {
+        guard isTracking || Self.loadPersistedPayload() != nil else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.backgroundRefreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            #if DEBUG
+            print("[TrainTracking] BG refresh schedule failed: \(error.localizedDescription)")
+            #endif
+        }
+    }
+
+    private func handleBackgroundRefresh(task: BGAppRefreshTask) async {
+        scheduleBackgroundRefresh()
+
+        let refreshWork = Task { @MainActor in
+            await self.restoreIfNeeded()
+            if self.isTracking {
+                await self.refreshActiveTracking()
+            }
+        }
+
+        task.expirationHandler = {
+            refreshWork.cancel()
+        }
+
+        await refreshWork.value
+        task.setTaskCompleted(success: true)
+    }
+
+    private func endOrphanActivitiesIfNeeded() async {
+        let now = Date()
+        for activity in Activity<TripReminderActivityAttributes>.activities
+        where activity.attributes.kind == .tracking {
+            if now > activity.content.state.arrivalDate.addingTimeInterval(10 * 60) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    // MARK: - Persistence (active Live Activity only)
+
+    private static func persistSession(payload: TripReminderPayload, sessionID: String) {
+        let defaults = SharedDefaults.userDefaults()
+        if let data = try? JSONEncoder().encode(payload) {
+            defaults.set(data, forKey: persistedPayloadKey)
+        }
+        defaults.set(sessionID, forKey: persistedSessionKey)
+    }
+
+    private static func loadPersistedPayload() -> TripReminderPayload? {
+        let defaults = SharedDefaults.userDefaults()
+        guard let data = defaults.data(forKey: persistedPayloadKey) else { return nil }
+        return try? JSONDecoder().decode(TripReminderPayload.self, from: data)
+    }
+
+    private static func clearPersistedSession() {
+        let defaults = SharedDefaults.userDefaults()
+        defaults.removeObject(forKey: persistedPayloadKey)
+        defaults.removeObject(forKey: persistedSessionKey)
+    }
+}
+
+enum TrackingError: LocalizedError, Equatable {
+    case premiumRequired
+
+    var errorDescription: String? {
+        switch self {
+        case .premiumRequired:
+            return "GO Rider Pro is required to track trains."
+        }
     }
 }

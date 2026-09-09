@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UserNotifications
+import BackgroundTasks
 
 @main
 struct GoTransitTrackerApp: App {
@@ -17,6 +18,8 @@ struct GoTransitTrackerApp: App {
     init() {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderManager.registerNotificationCategories()
+        // Must register BG handlers before the app finishes launching.
+        TrainTrackingManager.registerBackgroundTasks()
     }
 
     var body: some Scene {
@@ -31,23 +34,33 @@ struct GoTransitTrackerApp: App {
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(StationCatalog.shared)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(settings.appearance.colorScheme)
                 .fontDesign(.default)
                 .onAppear {
                     entitlementManager.configure()
                     ReminderManager.shared.cleanupExpiredReminders()
                     Task {
                         await StationCatalog.shared.refreshIfNeeded()
+                        await TrainTrackingManager.shared.restoreIfNeeded()
+                        await CommuteRoutineManager.shared.rescheduleAll()
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
-                    guard newPhase == .active else { return }
-                    Task {
-                        await entitlementManager.refreshEntitlements()
-                        await StationCatalog.shared.refreshIfNeeded()
+                    switch newPhase {
+                    case .active:
+                        Task {
+                            await entitlementManager.refreshEntitlements()
+                            await StationCatalog.shared.refreshIfNeeded()
+                            await CommuteRoutineManager.shared.rescheduleAll()
+                            await CommuteRoutineManager.shared.processDueRoutines()
+                        }
+                        ReminderManager.shared.handleSceneBecameActive()
+                        TrainTrackingManager.shared.handleSceneBecameActive()
+                    case .background:
+                        TrainTrackingManager.shared.handleSceneEnteredBackground()
+                    default:
+                        break
                     }
-                    ReminderManager.shared.handleSceneBecameActive()
-                    TrainTrackingManager.shared.handleSceneBecameActive()
                 }
         }
     }

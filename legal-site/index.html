@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GO Train Watch — Real-Time GO Transit &amp; UP Express Companion</title>
+    <meta
+      name="description"
+      content="Award-winning real-time GO Transit companion for iPhone and Apple Watch. Live Union Station platform reveals, Dynamic Island Live Activities, corridor alerts, and schedule planning."
+    />
+
+    <!-- Google Fonts: Sora (Display & Headings) & Manrope (Body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/png" href="assets/app-logo.png" />
+
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Ambient Layers -->
+    <div class="ambient-glow" aria-hidden="true"></div>
+    <div class="noise-overlay" aria-hidden="true"></div>
+
+    <!-- Header Navigation -->
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="brand" href="/">
+          <div class="brand__mark">
+            <img src="assets/app-logo.png" alt="GO Train Watch App" class="brand__logo-img" />
+          </div>
+          <span class="brand__name">GO Train Watch</span>
+        </a>
+
+        <nav class="nav" aria-label="Main Navigation">
+          <a href="#live-board">Departures</a>
+          <a href="#simulator">Live Surfaces</a>
+          <a href="#features">Features</a>
+          <a href="#pro">Pro</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+        </nav>
+
+        <div class="nav__actions">
+          <button id="themeToggleBtn" class="theme-toggle-btn" aria-label="Toggle visual theme" title="Toggle Theme">
+            <svg id="themeIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </button>
+          <a href="#download" class="btn btn--primary nav__cta">
+            <span>Get the App</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero Section -->
+      <section class="hero-section">
+        <div class="container hero-grid">
+          <div class="hero-content reveal">
+            <h1 class="hero-title">
+              Never miss your GO Train platform again.
+            </h1>
+
+            <p class="hero-description">
+              Get Union Station platform numbers up to 10 minutes before the concourse rush, follow your train on iOS Dynamic Island, and travel with peace of mind.
+            </p>
+
+            <div class="hero-cta-group">
+              <a href="#download" class="btn btn--primary btn--large">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.85-.9.04-2.02.6-2.66 1.34-.56.64-.99 1.68-.87 2.7.99.08 1.99-.44 2.61-1.19z"/>
+                </svg>
+                <span>Download on iOS</span>
+              </a>
+
+              <a href="#live-board" class="btn btn--ghost btn--large">
+                <span>View Live Departures</span>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                  <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- 3D Interactive Device Mockup -->
+          <div class="device-showcase-wrap reveal stagger-2">
+            <div class="iphone-frame">
+              <div class="iphone-screen">
+                <!-- Real App Screenshot -->
+                <img
+                  src="assets/hero-app-screen.png?v=3"
+                  alt="GO Train Watch Live App Interface - Brampton to Union Station GO"
+                  class="iphone-screenshot-img"
+                  loading="eager"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Flight-Style Departure Board -->
+      <section id="live-board" class="section">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-tag">REAL-TIME DATA ENGINE</span>
+            <h2 class="section-title">Live Union Station Departures</h2>
+            <p class="section-subtitle">
+              Interactive departure matrix direct from Metrolinx servers. Filter by corridor, follow active train runs, and check platform statuses.
+            </p>
+          </div>
+
+          <!-- Corridor Filter Tabs -->
+          <div class="corridor-filter-row reveal stagger-1">
+            <button class="corridor-pill active" data-filter="ALL">All Lines</button>
+            <button class="corridor-pill" data-filter="LW" style="--corridor-c: var(--line-lw);">Lakeshore West</button>
+            <button class="corridor-pill" data-filter="LE" style="--corridor-c: var(--line-le);">Lakeshore East</button>
+            <button class="corridor-pill" data-filter="KI" style="--corridor-c: var(--line-ki);">Kitchener</button>
+            <button class="corridor-pill" data-filter="BR" style="--corridor-c: var(--line-br);">Barrie</button>
+            <button class="corridor-pill" data-filter="ST" style="--corridor-c: var(--line-st);">Stouffville</button>
+            <button class="corridor-pill" data-filter="MI" style="--corridor-c: var(--line-mi);">Milton</button>
+            <button class="corridor-pill" data-filter="RH" style="--corridor-c: var(--line-rh);">Richmond Hill</button>
+            <button class="corridor-pill" data-filter="UP" style="--corridor-c: var(--line-up);">UP Express</button>
+          </div>
+
+          <!-- Live Departures Grid -->
+          <div id="departuresContainer" class="departures-grid reveal stagger-2">
+            <!-- Populated via app.js -->
+            <div class="departure-card">
+              <div class="dep-card__header">
+                <span class="dep-card__line-badge" style="background: var(--line-lw);">LW &bull; Lakeshore West</span>
+                <span class="dep-card__platform">Platform 7</span>
+              </div>
+              <div class="dep-card__route">
+                <div>
+                  <div class="dep-card__station-code">UN</div>
+                  <div class="dep-card__station-name">Union Station</div>
+                </div>
+                <div class="dep-card__arrow">&rarr;</div>
+                <div style="text-align:right;">
+                  <div class="dep-card__station-code">AL</div>
+                  <div class="dep-card__station-name">Aldershot</div>
+                </div>
+              </div>
+              <div class="dep-card__footer">
+                <span class="dep-card__time">5:15 PM</span>
+                <span class="dep-card__status">On Time &bull; Departs in 4m</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Native Apple Displays Showcase (Lock Screen, Dynamic Island, CarPlay) -->
+      <section id="simulator" class="section">
+        <div class="container">
+          <div class="section-header reveal" style="text-align:center;max-width:760px;margin-inline:auto;margin-bottom:48px;">
+            <span class="section-tag">ALWAYS IN SYNC</span>
+            <h2 class="section-title">Lock Screen, Dynamic Island &amp; CarPlay</h2>
+            <p class="section-subtitle" style="margin-inline:auto;">
+              Real-time platform reveals, live stop spines, and travel countdowns — right where you need them.
+            </p>
+          </div>
+
+          <div class="surfaces-cards-grid reveal stagger-1">
+            <!-- Card 1: Lock Screen Live Activity -->
+            <div class="surface-showcase-card">
+              <div class="surface-card-text">
+                <h3 class="surface-card-title">Lock Screen Live Activity</h3>
+                <p class="surface-card-desc">
+                  Follow your train with verified platform assignments, departure countdowns, and upcoming transfer guidance directly from your Lock Screen.
+                </p>
+              </div>
+
+              <div class="surface-card-visual">
+                <div class="figma-la-card">
+                  <div class="la-corridor-bar"></div>
+                  <div class="la-card-body">
+                    <div class="la-header-row">
+                      <div class="la-brand-group">
+                        <span class="la-brand-text">GO Transit</span>
+                      </div>
+                      <div class="la-corridor-badge">
+                        <span class="corridor-code">KI</span>
+                        <span class="corridor-name">Union &ndash; Brampton</span>
+                      </div>
+                    </div>
+
+                    <div class="la-journey-grid">
+                      <div class="la-station-block la-origin">
+                        <div class="la-stn-code">UN</div>
+                        <div class="la-stn-time">3:05 PM</div>
+                        <div class="la-stn-sub">Departed</div>
+                      </div>
+
+                      <div class="la-spine-block">
+                        <div class="la-spine-dashes">
+                          <span class="la-dash active"></span>
+                          <span class="la-dash active"></span>
+                          <span class="la-dash"></span>
+                        </div>
+                        <div class="la-train-icon">
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h12v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-4-4-8-4zm0 2c3.5 0 6 .4 6 2H6c0-1.6 2.5-2 6-2zm-5 13c-.83 0-1.5-.67-1.5-1.5S6.17 14 7 14s1.5.67 1.5 1.5S7.83 17 7 17zm10 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM18 11H6V8h12v3z"/></svg>
+                        </div>
+                      </div>
+
+                      <div class="la-station-block la-dest">
+                        <div class="la-stn-code">BR</div>
+                        <div class="la-stn-time">3:52 PM</div>
+                        <div class="la-stn-sub text-lime">On Time</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="la-action-footer">
+                    <div class="la-footer-status">
+                      <span class="footer-primary-text">Next stop Bloor</span>
+                      <span class="footer-separator">&bull;</span>
+                      <span class="footer-secondary-text">Arrive Platform 3</span>
+                    </div>
+                    <div class="la-walk-pill">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+                      <span>P2</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Dynamic Island -->
+            <div class="surface-showcase-card">
+              <div class="surface-card-text">
+                <h3 class="surface-card-title">Dynamic Island</h3>
+                <p class="surface-card-desc">
+                  Expanded route spine on long-press, plus a glanceable compact capsule in the status bar while you browse other apps.
+                </p>
+              </div>
+
+              <div class="surface-card-visual" style="flex-direction:column;gap:16px;">
+                <!-- Expanded Dynamic Island -->
+                <div class="figma-di-expanded">
+                  <div class="di-top-row">
+                    <div class="di-badge-group">
+                      <span class="di-corridor-tag">KI</span>
+                      <span class="di-train-num">#9999</span>
+                    </div>
+                    <div class="di-go-mark">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14h-2v-2h2v2zm0-4h-2V7h2v5z"/></svg>
+                    </div>
+                  </div>
+
+                  <div class="di-mid-row">
+                    <div class="di-stn">
+                      <span class="di-code">UN</span>
+                      <span class="di-time">3:05</span>
+                      <span class="di-sub">Departed</span>
+                    </div>
+                    <div class="di-spine">
+                      <span class="di-spine-dash active"></span>
+                      <span class="di-spine-dash active"></span>
+                      <span class="di-spine-dash"></span>
+                      <div class="di-arrow">&rarr;</div>
+                    </div>
+                    <div class="di-stn text-right">
+                      <span class="di-time">3:52</span>
+                      <span class="di-code">BR</span>
+                      <span class="di-sub text-lime">On Time</span>
+                    </div>
+                  </div>
+
+                  <div class="di-bottom-row">
+                    <div class="di-next-stop">Next Stop Bloor</div>
+                    <div class="di-pill-tag">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+                      <span>P2</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Compact Dynamic Island Capsule -->
+                <div class="figma-di-compact">
+                  <div class="di-compact-leading">
+                    <span class="compact-mins">40m</span>
+                  </div>
+                  <div class="di-compact-trailing">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+                    <span>P2</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 3: Apple CarPlay -->
+            <div class="surface-showcase-card surface-showcase-card--wide">
+              <div class="surface-card-text">
+                <h3 class="surface-card-title">Apple CarPlay Display</h3>
+                <p class="surface-card-desc">
+                  High-contrast glanceable journey telemetry with smooth parabolic track curve, live ETA calculations, and platform notices designed for driving safety.
+                </p>
+              </div>
+
+              <div class="surface-card-visual">
+                <div class="carplay-dashboard-frame">
+                  <div class="carplay-bezel-header">
+                    <div class="cp-status-pill">
+                      <span class="cp-pulse-dot"></span>
+                      <span>KITCHENER LINE &bull; TRAIN 1403</span>
+                    </div>
+                    <span class="cp-clock">1:12 PM</span>
+                  </div>
+
+                  <div class="figma-carplay-card">
+                    <div class="cp-station-node left">
+                      <div class="cp-stn-code">BR</div>
+                      <div class="cp-stn-time">12:52 PM</div>
+                      <div class="cp-stn-sub">Departed</div>
+                    </div>
+
+                    <div class="cp-center-track">
+                      <div class="cp-track-svg-wrap">
+                        <svg viewBox="0 0 300 80" class="cp-arc-svg" preserveAspectRatio="none">
+                          <path d="M 15 65 Q 150 15 285 65" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4" stroke-linecap="round"/>
+                          <path d="M 15 65 Q 85 40 150 40" fill="none" stroke="var(--lime)" stroke-width="4" stroke-linecap="round"/>
+                        </svg>
+                        <div class="cp-train-marker" style="left:50%;top:36%;">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="var(--contrast-on-lime)"><circle cx="12" cy="12" r="10" fill="var(--lime)"/><path d="M12 6c-2.5 0-4.5.3-4.5 2.5v6c0 1.2.9 2.2 2 2.4V18h1v-1h3v1h1v-1.1c1.1-.2 2-1.2 2-2.4v-6c0-2.2-2-2.5-4.5-2.5zm-2.5 9c-.6 0-1-.4-1-1s.4-1 1-1 1 .4 1 1-.4 1-1 1zm5 0c-.6 0-1-.4-1-1s.4-1 1-1 1 .4 1 1-.4 1-1 1zm1.5-4.5H8V9.5h8V10.5z" fill="#0d0c0d"/></svg>
+                        </div>
+                      </div>
+
+                      <div class="cp-hero-banner">
+                        <div class="cp-hero-primary">NEXT STOP MALTON</div>
+                        <div class="cp-hero-secondary">ARRIVES IN 29m</div>
+                      </div>
+                    </div>
+
+                    <div class="cp-station-node right">
+                      <div class="cp-stn-code">UN</div>
+                      <div class="cp-stn-time">1:35 PM</div>
+                      <div class="cp-stn-sub text-lime">On time</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Asymmetric Bento Grid Features -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header reveal">
+            <span class="section-tag">ENGINEERED FOR COMMUTERS</span>
+            <h2 class="section-title">Built for the Daily Grind</h2>
+            <p class="section-subtitle">
+              Every detail is tailored to cut through the chaos of Toronto transit.
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <!-- Card 1: Platform Reveal (Large 8-col) -->
+            <div class="bento-card bento-card--span-8 reveal stagger-1">
+              <div>
+                <div class="bento-card__icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                </div>
+                <h3 class="bento-card__title">Instant Platform Announcements</h3>
+                <p class="bento-card__desc">
+                  Our low-latency ingestion connects directly to Metrolinx track assignment feeds. See your track number the second it is keyed in, beating the concourse display crowds.
+                </p>
+              </div>
+            </div>
+
+            <!-- Card 2: Apple Watch (4-col) -->
+            <div class="bento-card bento-card--span-4 reveal stagger-2">
+              <div>
+                <div class="bento-card__icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="4"/><circle cx="12" cy="12" r="3"/></svg>
+                </div>
+                <h3 class="bento-card__title">Wrist Complications</h3>
+                <p class="bento-card__desc">
+                  Glance at your wrist as you run down Bay Street to see your next train and track without unlocking your phone.
+                </p>
+              </div>
+            </div>
+
+            <!-- Card 3: Interactive Map (6-col) -->
+            <div class="bento-card bento-card--span-6 reveal stagger-3">
+              <div>
+                <div class="bento-card__icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                </div>
+                <h3 class="bento-card__title">Full Network Corridor Map</h3>
+                <p class="bento-card__desc">
+                  Explore station facilities, accessible elevators, parking occupancy, and VIA Rail / UP Express connections across the GTHA.
+                </p>
+              </div>
+            </div>
+
+            <!-- Card 4: Siri & Commute Automation (6-col) -->
+            <div class="bento-card bento-card--span-6 reveal stagger-4">
+              <div>
+                <div class="bento-card__icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                </div>
+                <h3 class="bento-card__title">Commute Routine Automation</h3>
+                <p class="bento-card__desc">
+                  Set morning and evening schedules. GO Train Watch automatically primes your departure widget for your home station.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pro Comparison Section -->
+      <section id="pro" class="section">
+        <div class="container">
+          <div class="pro-card-wrap reveal">
+            <span class="section-tag">UPGRADE YOUR COMMUTE</span>
+            <h2 class="section-title">GO Train Watch Pro</h2>
+            <p class="section-subtitle">
+              Take complete control with real-time tracking, live platform reveals, and home screen widgets.
+            </p>
+
+            <div class="pro-table-grid">
+              <!-- Standard Plan -->
+              <div class="tier-column">
+                <div class="tier-name">Standard</div>
+                <div class="tier-price">Free</div>
+                <ul class="tier-features">
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Live departure boards for all lines</li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Metrolinx service delay alerts</li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Interactive network station maps</li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Light &amp; Dark appearance modes</li>
+                </ul>
+                <a href="#download" class="btn btn--ghost" style="width:100%;">Current Free Tier</a>
+              </div>
+
+              <!-- Pro Plan -->
+              <div class="tier-column featured">
+                <div class="tier-name" style="color:var(--lime);">GO Train Watch Pro</div>
+                <div class="tier-price">$1.99 <span style="font-size:1rem;color:var(--paper-muted);font-weight:400;">/ month or $19.99 Lifetime</span></div>
+                <ul class="tier-features">
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <strong>Instant Union Station platform numbers</strong></li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <strong>Interactive Dynamic Island &amp; Live Activities</strong></li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <strong>Lock Screen &amp; Home Screen live widgets</strong></li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <strong>Unlimited saved train tracking</strong></li>
+                  <li><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <strong>Smart leave-now notifications</strong></li>
+                </ul>
+                <a href="#download" class="btn btn--primary" style="width:100%;">Upgrade in App</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- App Store Download CTA Section -->
+      <section id="download" class="section" style="text-align:center;">
+        <div class="container reveal">
+          <span class="section-tag">GET STARTED TODAY</span>
+          <h2 class="section-title" style="margin-inline:auto;max-width:700px;">
+            Your daily commute, finally stress-free.
+          </h2>
+          <p class="section-subtitle" style="margin-inline:auto;margin-bottom:32px;">
+            Available for iPhone and Apple Watch running iOS 18+.
+          </p>
+
+          <a href="https://apps.apple.com" target="_blank" rel="noopener" class="btn btn--primary btn--large">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.85-.9.04-2.02.6-2.66 1.34-.56.64-.99 1.68-.87 2.7.99.08 1.99-.44 2.61-1.19z"/>
+            </svg>
+            <span>Download on the App Store</span>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Studio Footer -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-top">
+          <div class="brand">
+            <div class="brand__mark">
+              <img src="assets/app-logo.png" alt="GO Train Watch App" class="brand__logo-img" />
+            </div>
+            <span class="brand__name">GO Train Watch</span>
+          </div>
+
+          <div class="footer-links">
+            <a href="#live-board">Departures</a>
+            <a href="#simulator">Live Surfaces</a>
+            <a href="#features">Features</a>
+            <a href="#pro">Pro</a>
+            <a href="privacy.html">Privacy Policy</a>
+            <a href="terms.html">Terms of Service</a>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>&copy; 2026 GO Train Watch. Independent transit companion. Not affiliated with Metrolinx or GO Transit.</span>
+          <span>Powered by Metrolinx Open Data</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Interactive Logic Script -->
+    <script src="app.js"></script>
+  </body>
+</html>
