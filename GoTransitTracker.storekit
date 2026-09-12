@@ -1,0 +1,93 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "80DAC12B",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "30.00",
+      "familyShareable" : true,
+      "internalID" : "6762024121",
+      "localizations" : [
+        {
+          "description" : "One-time unlock for widgets, platform numbers, trip reminders, and train tracking.",
+          "displayName" : "GO Rider Pro Lifetime",
+          "locale" : "en_CA"
+        }
+      ],
+      "productID" : "go_train_watch_pro_lifetime",
+      "referenceName" : "GO Rider Pro Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6761866826",
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : false,
+    "_billingIssuesEnabled" : false,
+    "_developerTeamID" : "JCYY9VGSY4",
+    "_disableDialogs" : false,
+    "_failTransactionsEnabled" : false,
+    "_lastSynchronizedDate" : 797806920.65800202,
+    "_locale" : "en_CA",
+    "_renewalBillingIssuesEnabled" : false,
+    "_storefront" : "CAN",
+    "_storeKitErrors" : [
+
+    ],
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "22026045",
+      "localizations" : [
+
+      ],
+      "name" : "Go Rider Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "10.00",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "6762023917",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
+              "displayName" : "GO Rider Pro Yearly",
+              "locale" : "en_CA"
+            }
+          ],
+          "productID" : "go_train_watch_pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "GO Rider Pro Yearly",
+          "subscriptionGroupID" : "22026045",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

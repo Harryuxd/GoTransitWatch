@@ -1,0 +1,392 @@
+import Foundation
+import CoreLocation
+
+//
+//  GOStations.swift
+//  Go Transit-Tracker
+//
+//  Rail stations keyed by Metrolinx Open Data `LocationCode` values.
+//  Legacy in-app codes (UV/LV/BP/…) map through `canonicalStopCode` so old
+//  saves and Live Activity payloads still resolve to the right stop.
+//
+
+// MARK: - GO Station
+
+/// A named GO Transit station with coordinates and the line(s) that serve it.
+struct GOStation: Identifiable, Hashable {
+    let id = UUID()
+    let stopCode: String
+    let name: String
+    let latitude: Double
+    let longitude: Double
+    /// GO line codes that stop here (KI / ST / … — not station codes).
+    let lines: [String]
+
+    var displayName: String { name }
+
+    /// Station name for picker menus — drops Metrolinx’s trailing “ GO” suffix.
+    var contextMenuName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasSuffix(" GO") {
+            return String(trimmed.dropLast(3))
+        }
+        return trimmed
+    }
+
+    func distance(from location: CLLocation) -> CLLocationDistance {
+        CLLocation(latitude: latitude, longitude: longitude)
+            .distance(from: location)
+    }
+
+    func distanceString(from location: CLLocation?) -> String? {
+        guard let location else { return nil }
+        let km = distance(from: location) / 1_000
+        return km < 1
+            ? String(format: "%.0f m", km * 1_000)
+            : String(format: "%.1f km", km)
+    }
+
+    static func == (lhs: GOStation, rhs: GOStation) -> Bool { lhs.stopCode == rhs.stopCode }
+    func hash(into hasher: inout Hasher) { hasher.combine(stopCode) }
+}
+
+// MARK: - Code normalization
+
+/// Pure stop-code aliases. Marked `nonisolated` so Live Activity / widget code
+/// (default isolation is MainActor in the app target) can canonicalize off-main.
+nonisolated enum GOStationStopCodes: Sendable {
+    /// Maps any known alias (legacy app code or schedule code) → Metrolinx LocationCode.
+    /// Official codes pass through unchanged.
+    static func canonical(for rawCode: String?) -> String? {
+        guard let rawCode else { return nil }
+        let code = rawCode
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        guard !code.isEmpty else { return nil }
+
+        switch code {
+        // Lakeshore West
+        case "MM": return "MI"   // Mimico (legacy)
+        case "LB": return "LO"   // Long Branch (legacy)
+        case "PC": return "PO"   // Port Credit (legacy)
+
+        // Lakeshore East
+        case "EL": return "EG"   // Eglinton (legacy)
+        case "PI": return "PIN"  // Pickering (legacy)
+
+        // Kitchener
+        case "WN", "WE": return "WE"  // Weston
+        case "BR2", "BE": return "BE" // Bramalea
+        case "BP", "BR": return "BR"  // Brampton Innovation District
+        case "MO": return "MO"   // Mount Pleasant
+        case "GT", "GE": return "GE" // Georgetown
+
+        // Barrie
+        case "DP", "DW": return "DW" // Downsview Park
+        case "EW", "EA": return "EA" // East Gwillimbury
+        case "BS": return "BA"   // Barrie South (legacy BS)
+
+        // Richmond Hill
+        case "OC", "OL": return "OL" // Old Cummer
+        case "GY", "GO": return "GO" // Gormley
+
+        // Stouffville — the Live Activity UV/LV bug lived here
+        case "KN", "KE": return "KE" // Kennedy
+        case "UV", "UI": return "UI" // Unionville (UV was never a Metrolinx code)
+        case "CN", "CE": return "CE" // Centennial
+        case "SV", "ST": return "ST" // Stouffville
+        case "LV", "LI": return "LI" // Old Elm (ex-Lincolnville); LV was never Metrolinx
+
+        // Milton
+        case "DX", "DI": return "DI" // Dixie
+        case "CV", "CO": return "CO" // Cooksville
+        case "SS", "SR": return "SR" // Streetsville
+        case "MW", "ME": return "ME" // Meadowvale
+        case "LG": return "LS"   // Lisgar (legacy LG; LS is official)
+
+        default:
+            return code
+        }
+    }
+}
+
+extension GOStation {
+    /// Maps any known alias (legacy app code or schedule code) → Metrolinx LocationCode.
+    /// Forwards to `GOStationStopCodes` so MainActor isolation on `GOStation` cannot leak.
+    nonisolated static func canonicalStopCode(for rawCode: String?) -> String? {
+        GOStationStopCodes.canonical(for: rawCode)
+    }
+
+    /// One-hop rewrite for codes persisted before Metrolinx alignment.
+    /// Run once on upgrade — needed where legacy and official codes collide (MP/ML/LS/BA).
+    static func migratePersistedStopCode(_ rawCode: String) -> String {
+        switch rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "MP": return "MO"  // was Mount Pleasant; MP is now Maple
+        case "ML": return "MP"  // was Maple; ML is now Milton
+        case "MT": return "ML"  // was Milton
+        case "LS": return "LA"  // was Langstaff; LS is now Lisgar
+        case "LG": return "LS"  // was Lisgar
+        case "BA": return "AD"  // was “Barrie” (Allandale); BA is now Barrie South
+        case "BS": return "BA"  // was Barrie South
+        default:
+            return canonicalStopCode(for: rawCode) ?? rawCode.uppercased()
+        }
+    }
+
+    /// App / UI code → Metrolinx Schedule API path segment (same after alignment).
+    static func scheduleStopCode(for rawCode: String) -> String {
+        canonicalStopCode(for: rawCode) ?? rawCode.uppercased()
+    }
+}
+
+// MARK: - Full Station List
+
+extension GOStation {
+    /// Bundled Metrolinx-aligned rail list — seed / offline fallback for `StationCatalog`.
+    static let bundled: [GOStation] = [
+
+        // ── Hub ──────────────────────────────────────────────────────────
+        GOStation(stopCode: "UN", name: "Union Station GO",
+                  latitude: 43.6452, longitude: -79.3806,
+                  lines: ["LW", "LE", "KI", "BR", "RH", "ST", "MI"]),
+
+        // ── Lakeshore West ───────────────────────────────────────────────
+        GOStation(stopCode: "EX", name: "Exhibition GO",
+                  latitude: 43.6357, longitude: -79.4193, lines: ["LW"]),
+        GOStation(stopCode: "MI", name: "Mimico GO",
+                  latitude: 43.6124, longitude: -79.5051, lines: ["LW"]),
+        GOStation(stopCode: "LO", name: "Long Branch GO",
+                  latitude: 43.5951, longitude: -79.5420, lines: ["LW"]),
+        GOStation(stopCode: "PO", name: "Port Credit GO",
+                  latitude: 43.5520, longitude: -79.5833, lines: ["LW"]),
+        GOStation(stopCode: "CL", name: "Clarkson GO",
+                  latitude: 43.5178, longitude: -79.6218, lines: ["LW"]),
+        GOStation(stopCode: "OA", name: "Oakville GO",
+                  latitude: 43.4499, longitude: -79.6789, lines: ["LW"]),
+        GOStation(stopCode: "BO", name: "Bronte GO",
+                  latitude: 43.4037, longitude: -79.7314, lines: ["LW"]),
+        GOStation(stopCode: "AP", name: "Appleby GO",
+                  latitude: 43.3889, longitude: -79.7618, lines: ["LW"]),
+        GOStation(stopCode: "BU", name: "Burlington GO",
+                  latitude: 43.3498, longitude: -79.7994, lines: ["LW"]),
+        GOStation(stopCode: "AL", name: "Aldershot GO",
+                  latitude: 43.3280, longitude: -79.8608, lines: ["LW"]),
+        GOStation(stopCode: "HA", name: "Hamilton GO Centre",
+                  latitude: 43.2528, longitude: -79.8672, lines: ["LW"]),
+        GOStation(stopCode: "WR", name: "West Harbour GO",
+                  latitude: 43.2669, longitude: -79.8663, lines: ["LW"]),
+        GOStation(stopCode: "CF", name: "Confederation GO",
+                  latitude: 43.2425, longitude: -79.7660, lines: ["LW"]),
+        GOStation(stopCode: "NI", name: "Niagara Falls GO",
+                  latitude: 43.1089, longitude: -79.0636, lines: ["LW"]),
+
+        // ── Lakeshore East ───────────────────────────────────────────────
+        GOStation(stopCode: "DA", name: "Danforth GO",
+                  latitude: 43.6859, longitude: -79.3235, lines: ["LE"]),
+        GOStation(stopCode: "SC", name: "Scarborough GO",
+                  latitude: 43.7230, longitude: -79.2489, lines: ["LE"]),
+        GOStation(stopCode: "EG", name: "Eglinton GO",
+                  latitude: 43.7361, longitude: -79.2142, lines: ["LE"]),
+        GOStation(stopCode: "GU", name: "Guildwood GO",
+                  latitude: 43.7456, longitude: -79.1892, lines: ["LE"]),
+        GOStation(stopCode: "RO", name: "Rouge Hill GO",
+                  latitude: 43.8028, longitude: -79.1353, lines: ["LE"]),
+        GOStation(stopCode: "PIN", name: "Pickering GO",
+                  latitude: 43.8337, longitude: -79.0793, lines: ["LE"]),
+        GOStation(stopCode: "AJ", name: "Ajax GO",
+                  latitude: 43.8418, longitude: -79.0159, lines: ["LE"]),
+        GOStation(stopCode: "WH", name: "Whitby GO",
+                  latitude: 43.8671, longitude: -78.9420, lines: ["LE"]),
+        GOStation(stopCode: "OS", name: "Durham College Oshawa GO",
+                  latitude: 43.8924, longitude: -78.8547, lines: ["LE"]),
+
+        // ── Kitchener ────────────────────────────────────────────────────
+        GOStation(stopCode: "BL", name: "Bloor GO",
+                  latitude: 43.6596, longitude: -79.4523, lines: ["KI"]),
+        GOStation(stopCode: "MD", name: "Mount Dennis GO",
+                  latitude: 43.6908, longitude: -79.4876, lines: ["KI"]),
+        GOStation(stopCode: "WE", name: "Weston GO",
+                  latitude: 43.7023, longitude: -79.5168, lines: ["KI"]),
+        GOStation(stopCode: "ET", name: "Etobicoke North GO",
+                  latitude: 43.7249, longitude: -79.5619, lines: ["KI"]),
+        GOStation(stopCode: "MA", name: "Malton GO",
+                  latitude: 43.7234, longitude: -79.6475, lines: ["KI"]),
+        GOStation(stopCode: "BE", name: "Bramalea GO",
+                  latitude: 43.7050, longitude: -79.7143, lines: ["KI"]),
+        GOStation(stopCode: "BR", name: "Brampton Innovation District GO",
+                  latitude: 43.6834, longitude: -79.7651, lines: ["KI"]),
+        GOStation(stopCode: "MO", name: "Mount Pleasant GO",
+                  latitude: 43.6607, longitude: -79.8403, lines: ["KI"]),
+        GOStation(stopCode: "GE", name: "Georgetown GO",
+                  latitude: 43.6524, longitude: -79.9235, lines: ["KI"]),
+        GOStation(stopCode: "AC", name: "Acton GO",
+                  latitude: 43.6308, longitude: -80.0457, lines: ["KI"]),
+        GOStation(stopCode: "GL", name: "Guelph Central GO",
+                  latitude: 43.5449, longitude: -80.2456, lines: ["KI"]),
+        GOStation(stopCode: "KI", name: "Kitchener GO",
+                  latitude: 43.4516, longitude: -80.4990, lines: ["KI"]),
+        GOStation(stopCode: "SF", name: "Stratford GO",
+                  latitude: 43.3700, longitude: -80.9820, lines: ["KI"]),
+
+        // ── Barrie ───────────────────────────────────────────────────────
+        GOStation(stopCode: "DW", name: "Downsview Park GO",
+                  latitude: 43.7497, longitude: -79.4742, lines: ["BR"]),
+        GOStation(stopCode: "RU", name: "Rutherford GO",
+                  latitude: 43.8097, longitude: -79.5305, lines: ["BR"]),
+        GOStation(stopCode: "MP", name: "Maple GO",
+                  latitude: 43.8468, longitude: -79.5305, lines: ["BR"]),
+        GOStation(stopCode: "KC", name: "King City GO",
+                  latitude: 43.9235, longitude: -79.5345, lines: ["BR"]),
+        GOStation(stopCode: "AU", name: "Aurora GO",
+                  latitude: 44.0105, longitude: -79.4564, lines: ["BR"]),
+        GOStation(stopCode: "NE", name: "Newmarket GO",
+                  latitude: 44.0540, longitude: -79.4567, lines: ["BR"]),
+        GOStation(stopCode: "EA", name: "East Gwillimbury GO",
+                  latitude: 44.1079, longitude: -79.4406, lines: ["BR"]),
+        GOStation(stopCode: "BA", name: "Barrie South GO",
+                  latitude: 44.3406, longitude: -79.7025, lines: ["BR"]),
+        GOStation(stopCode: "AD", name: "Allandale Waterfront GO",
+                  latitude: 44.3894, longitude: -79.6903, lines: ["BR"]),
+
+        // ── Richmond Hill ────────────────────────────────────────────────
+        GOStation(stopCode: "OL", name: "Old Cummer GO",
+                  latitude: 43.7681, longitude: -79.3824, lines: ["RH"]),
+        GOStation(stopCode: "LA", name: "Langstaff GO",
+                  latitude: 43.8181, longitude: -79.4037, lines: ["RH"]),
+        GOStation(stopCode: "RI", name: "Richmond Hill GO",
+                  latitude: 43.8709, longitude: -79.4434, lines: ["RH"]),
+        GOStation(stopCode: "GO", name: "Gormley GO",
+                  latitude: 43.9523, longitude: -79.3833, lines: ["RH"]),
+        GOStation(stopCode: "BM", name: "Bloomington GO",
+                  latitude: 43.9756, longitude: -79.3980, lines: ["RH"]),
+
+        // ── Stouffville ──────────────────────────────────────────────────
+        GOStation(stopCode: "KE", name: "Kennedy GO",
+                  latitude: 43.7381, longitude: -79.2629, lines: ["ST"]),
+        GOStation(stopCode: "AG", name: "Agincourt GO",
+                  latitude: 43.7827, longitude: -79.2679, lines: ["ST"]),
+        GOStation(stopCode: "MK", name: "Milliken GO",
+                  latitude: 43.8182, longitude: -79.2705, lines: ["ST"]),
+        GOStation(stopCode: "UI", name: "Unionville GO",
+                  latitude: 43.8567, longitude: -79.3156, lines: ["ST"]),
+        GOStation(stopCode: "CE", name: "Centennial GO",
+                  latitude: 43.8872, longitude: -79.2812, lines: ["ST"]),
+        GOStation(stopCode: "ST", name: "Stouffville GO",
+                  latitude: 43.9699, longitude: -79.2496, lines: ["ST"]),
+        GOStation(stopCode: "LI", name: "Old Elm GO",
+                  latitude: 44.0302, longitude: -79.2270, lines: ["ST"]),
+
+        // ── Milton ───────────────────────────────────────────────────────
+        GOStation(stopCode: "KP", name: "Kipling GO",
+                  latitude: 43.6364, longitude: -79.5366, lines: ["MI"]),
+        GOStation(stopCode: "DI", name: "Dixie GO",
+                  latitude: 43.6091, longitude: -79.5926, lines: ["MI"]),
+        GOStation(stopCode: "CO", name: "Cooksville GO",
+                  latitude: 43.5842, longitude: -79.6187, lines: ["MI"]),
+        GOStation(stopCode: "ER", name: "Erindale GO",
+                  latitude: 43.5556, longitude: -79.6633, lines: ["MI"]),
+        GOStation(stopCode: "SR", name: "Streetsville GO",
+                  latitude: 43.5839, longitude: -79.7156, lines: ["MI"]),
+        GOStation(stopCode: "ME", name: "Meadowvale GO",
+                  latitude: 43.5879, longitude: -79.7567, lines: ["MI"]),
+        GOStation(stopCode: "LS", name: "Lisgar GO",
+                  latitude: 43.5845, longitude: -79.7889, lines: ["MI"]),
+        GOStation(stopCode: "ML", name: "Milton GO",
+                  latitude: 43.5191, longitude: -79.8825, lines: ["MI"]),
+    ]
+
+    /// Live catalog (Metrolinx `Stop/All` + cache), falling back to `bundled`.
+    static var all: [GOStation] { StationCatalog.shared.stations }
+
+    /// Union Station (the default / hub)
+    static let union = bundled.first { $0.stopCode == "UN" }!
+
+    /// Stations that serve a particular GO line
+    static func stations(forLine code: String) -> [GOStation] {
+        all.filter { $0.lines.contains(code) }
+    }
+
+    static func station(forStopCode code: String?) -> GOStation? {
+        guard let canonical = canonicalStopCode(for: code) else { return nil }
+        return StationCatalog.shared.station(forCode: canonical)
+            ?? bundled.first { $0.stopCode == canonical }
+    }
+
+    static func displayName(forStopCode code: String?) -> String {
+        station(forStopCode: code)?.displayName ?? code ?? "Unknown Stop"
+    }
+
+    /// Find nearest station to a given CLLocation
+    static func nearest(to location: CLLocation) -> GOStation {
+        all.min { $0.distance(from: location) < $1.distance(from: location) } ?? union
+    }
+}
+
+// MARK: - Route / line alignment
+
+/// Keeps FROM → TO pickers and the line filter chip aligned on one corridor.
+/// Auto-nearest FROM must use the same rules as a manual FROM change so a
+/// leftover destination (e.g. Burlington) cannot sit on a Kitchener origin.
+enum GORouteLineAlignment {
+    /// Single-line stops (e.g. Brampton → Kitchener only).
+    static func primaryLine(for station: GOStation) -> String? {
+        station.lines.count == 1 ? station.lines.first : nil
+    }
+
+    static func sharedLines(between from: GOStation, and to: GOStation) -> Set<String> {
+        Set(from.lines).intersection(Set(to.lines))
+    }
+
+    /// Line that should constrain the TO picker and trip list for the current route.
+    static func effectiveLine(
+        from: GOStation,
+        to: GOStation,
+        selectedLineCode: String?
+    ) -> String? {
+        if let selectedLineCode,
+           from.lines.contains(selectedLineCode),
+           to.lines.contains(selectedLineCode) {
+            return selectedLineCode
+        }
+        if let primary = primaryLine(for: from) {
+            return primary
+        }
+        let shared = sharedLines(between: from, and: to)
+        if shared.count == 1 {
+            return shared.first
+        }
+        return nil
+    }
+
+    static func stationServesLine(_ station: GOStation, lineCode: String) -> Bool {
+        station.lines.contains(lineCode)
+    }
+
+    /// Default destination when FROM moves onto a line the current TO doesn't serve.
+    static func defaultToStation(
+        forFrom from: GOStation,
+        onLine lineCode: String,
+        excludingFrom: Bool = true
+    ) -> GOStation {
+        let candidates = GOStation.stations(forLine: lineCode)
+        if stationServesLine(.union, lineCode: lineCode),
+           from.stopCode != GOStation.union.stopCode {
+            return .union
+        }
+        return candidates.first { station in
+            !excludingFrom || station.stopCode != from.stopCode
+        } ?? .union
+    }
+
+    /// Ensures TO is valid for FROM on the given line; returns a replacement when not.
+    static func normalizedToStation(
+        _ to: GOStation,
+        from: GOStation,
+        lineCode: String
+    ) -> GOStation {
+        guard stationServesLine(to, lineCode: lineCode), to.stopCode != from.stopCode else {
+            return defaultToStation(forFrom: from, onLine: lineCode)
+        }
+        return to
+    }
+}

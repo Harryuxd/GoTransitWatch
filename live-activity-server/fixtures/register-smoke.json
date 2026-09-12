@@ -1,0 +1,59 @@
+{
+  "sessionID": "smoke-test",
+  "pushToken": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "kind": "tracking",
+  "environment": "sandbox",
+  "payload": {
+    "id": "smoke",
+    "routeLabel": "Union Station GO → Brampton GO",
+    "fromCode": "UN",
+    "toCode": "BR",
+    "fromName": "Union Station GO",
+    "toName": "Brampton GO",
+    "departureDate": 748492800,
+    "arrivalDate": 748495020,
+    "lineName": "Kitchener",
+    "lineCode": "KI",
+    "tripNumber": "7432",
+    "platformText": "Platform 13",
+    "statusLabel": "On Time",
+    "statusDetail": null,
+    "mode": "train",
+    "stopCodes": ["UN", "ET", "BR"]
+  },
+  "attributes": {
+    "sessionID": "smoke-test",
+    "kind": "tracking",
+    "routeLabel": "Union Station GO → Brampton GO",
+    "fromCode": "UN",
+    "toCode": "BR",
+    "fromName": "Union Station GO",
+    "toName": "Brampton GO",
+    "lineName": "Kitchener",
+    "lineCode": "KI",
+    "tripNumber": "7432",
+    "fireDate": 748492800
+  },
+  "contentState": {
+    "kind": "tracking",
+    "routeLabel": "Union Station GO → Brampton GO",
+    "departureDate": 748492800,
+    "arrivalDate": 748495020,
+    "lineName": "Kitchener",
+    "lineCode": "KI",
+    "statusLabel": "On Time",
+    "statusDetail": null,
+    "fromPlatformText": "Platform 13",
+    "toPlatformText": null,
+    "stopPlatforms": {
+      "UN": "Platform 13",
+      "ET": "Platform 4",
+      "BR": "Platform 2"
+    },
+    "isInMotion": false,
+    "atStationCode": "UN",
+    "atStationName": "Union Station GO",
+    "stopCodes": ["UN", "ET", "BR"],
+    "lastPassedIndex": -1
+  }
+}

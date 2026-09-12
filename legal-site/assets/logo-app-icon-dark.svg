@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Go train watch  mark on ink canvas (app / website dark theme)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="1200" height="1200">
+  <rect width="120" height="120" rx="28" fill="#231F20"/>
+  <g transform="translate(12 40)" fill="none">
+    <path
+      d="M0 28.8 L36.5 11.2 L96 28.8"
+      stroke="#B6DC79"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M0 15.2 L59.5 31.2 L96 12.8"
+      stroke="#FFFFFF"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

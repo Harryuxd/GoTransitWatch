@@ -1,0 +1,373 @@
+//
+//  EntitlementManager.swift
+//  Go train watch
+//
+//  GO Rider Pro: 30-day automatic full access from first launch, then paywall.
+//  Purchases: annual subscription ($10/yr) or lifetime ($30) via StoreKit.
+//
+
+import Foundation
+import Combine
+import StoreKit
+import WidgetKit
+
+@MainActor
+final class EntitlementManager: ObservableObject {
+    static let shared = EntitlementManager()
+
+    enum MonetizationConfig {
+        static let yearlyProductID = "go_train_watch_pro_yearly"
+        static let lifetimeProductID = "go_train_watch_pro_lifetime"
+        // Legacy ASC / StoreKit IDs kept so older builds and migrations still resolve.
+        static let yearlyFallbackProductIDs = [
+            "go_transit_rider_pro_yearly",
+            "go_transit_rider_pro_monthly",
+            "go_rider_pro_monthly",
+        ]
+        static let lifetimeFallbackProductIDs = [
+            "go_transit_rider_pro_lifetime",
+            "go_rider_pro_lifetime",
+        ]
+        static let weeklyUpsellInterval: TimeInterval = 7 * 24 * 60 * 60
+        /// First calendar month after install — full Pro with no StoreKit trial signup.
+        static let gracePeriod: TimeInterval = 30 * 24 * 60 * 60
+
+        static var yearlyProductIDs: [String] {
+            [yearlyProductID] + yearlyFallbackProductIDs
+        }
+
+        static var lifetimeProductIDs: [String] {
+            [lifetimeProductID] + lifetimeFallbackProductIDs
+        }
+
+        static var allProductIDs: [String] {
+            yearlyProductIDs + lifetimeProductIDs
+        }
+    }
+
+    @Published private(set) var subscriptionState: SubscriptionState = .free
+    @Published private(set) var trialState: TrialState = .inactive
+    @Published private(set) var isProActive = false
+    @Published private(set) var hasLifetimePurchase = false
+    @Published private(set) var isInGracePeriod = false
+    @Published private(set) var gracePeriodEndsAt: Date?
+    @Published private(set) var availableProducts: [Product] = []
+    @Published private(set) var isPurchasing = false
+    #if DEBUG
+    @Published private(set) var storeKitDebugMessage: String = "StoreKit debug: not loaded yet"
+    #endif
+    @Published var presentedPaywallSource: PurchaseSource?
+
+    private let defaults: UserDefaults
+    private var updatesTask: Task<Void, Never>?
+    private var hasPresentedPaywallThisSession = false
+    private var hasDismissedUpsellThisSession = false
+
+    private enum Keys {
+        static let hasSeenEntitlement = "monetization.hasSeenEntitlement"
+        static let firstLaunchDate = "monetization.firstLaunchDate"
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        recordFirstLaunchIfNeeded()
+    }
+
+    deinit {
+        updatesTask?.cancel()
+    }
+
+    func configure() {
+        recordFirstLaunchIfNeeded()
+        guard updatesTask == nil else { return }
+
+        updatesTask = Task { [weak self] in
+            guard let self else { return }
+            await self.loadProducts()
+            await self.refreshEntitlements()
+
+            for await _ in Transaction.updates {
+                await self.refreshEntitlements()
+            }
+        }
+    }
+
+    /// Persists the install anchor used for the automatic first-month Pro access window.
+    private func recordFirstLaunchIfNeeded() {
+        let store = SharedDefaults.userDefaults()
+        guard store.object(forKey: Keys.firstLaunchDate) == nil else { return }
+        store.set(Date(), forKey: Keys.firstLaunchDate)
+    }
+
+    var firstLaunchDate: Date {
+        SharedDefaults.userDefaults().object(forKey: Keys.firstLaunchDate) as? Date ?? Date()
+    }
+
+    var gracePeriodEndDate: Date {
+        firstLaunchDate.addingTimeInterval(MonetizationConfig.gracePeriod)
+    }
+
+    var isGracePeriodActive: Bool {
+        Date() < gracePeriodEndDate
+    }
+
+    var graceDaysRemaining: Int {
+        guard isGracePeriodActive else { return 0 }
+        let seconds = gracePeriodEndDate.timeIntervalSince(Date())
+        return max(1, Int(ceil(seconds / 86_400)))
+    }
+
+    func loadProducts() async {
+        do {
+            let fetchedProducts = try await Product.products(for: MonetizationConfig.allProductIDs)
+            let orderedIDs = MonetizationConfig.allProductIDs
+            availableProducts = fetchedProducts.sorted { lhs, rhs in
+                let lhsIndex = orderedIDs.firstIndex(of: lhs.id) ?? .max
+                let rhsIndex = orderedIDs.firstIndex(of: rhs.id) ?? .max
+                return lhsIndex < rhsIndex
+            }
+            #if DEBUG
+            let fetchedIDs = availableProducts.map(\.id)
+            storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: fetchedIDs, errorDescription: nil)
+            #endif
+        } catch {
+            availableProducts = []
+            #if DEBUG
+            storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: [], errorDescription: error.localizedDescription)
+            #endif
+        }
+    }
+
+    #if DEBUG
+    private func makeStoreKitDebugMessage(fetchedIDs: [String], errorDescription: String?) -> String {
+        let expected = MonetizationConfig.allProductIDs.joined(separator: ", ")
+        let fetched = fetchedIDs.isEmpty ? "none" : fetchedIDs.joined(separator: ", ")
+        var lines: [String] = [
+            "StoreKit debug:",
+            "expected=[\(expected)]",
+            "fetched=[\(fetched)]",
+            "graceEnds=[\(gracePeriodEndDate.formatted())]",
+        ]
+        if let errorDescription {
+            lines.append("error=[\(errorDescription)]")
+        }
+        return lines.joined(separator: "\n")
+    }
+    #endif
+
+    var yearlyProduct: Product? {
+        availableProducts.first(where: { MonetizationConfig.yearlyProductIDs.contains($0.id) })
+    }
+
+    var lifetimeProduct: Product? {
+        availableProducts.first(where: { MonetizationConfig.lifetimeProductIDs.contains($0.id) })
+    }
+
+    var yearlyPurchaseButtonTitle: String {
+        if let product = yearlyProduct {
+            return "Subscribe for \(product.displayPrice)/year"
+        }
+        return "Subscribe yearly"
+    }
+
+    var lifetimePurchaseButtonTitle: String {
+        if let product = lifetimeProduct {
+            return "Unlock lifetime for \(product.displayPrice)"
+        }
+        return "Unlock lifetime"
+    }
+
+    var manageSubscriptionsURL: URL? {
+        URL(string: "https://apps.apple.com/account/subscriptions")
+    }
+
+    var shouldShowManageSubscription: Bool {
+        subscriptionState == .subscribed && !isInGracePeriod
+    }
+
+    func hasAccess(to feature: EntitledFeature) -> Bool {
+        isProActive && snapshot.unlockedFeatures.contains(feature)
+    }
+
+    func presentPaywall(source: PurchaseSource, bypassSessionLimit: Bool = false) {
+        guard !isProActive else { return }
+        guard !isPurchasing else { return }
+        guard presentedPaywallSource == nil else { return }
+        if !bypassSessionLimit {
+            guard !hasPresentedPaywallThisSession else { return }
+        }
+        defaults.set(source.rawValue, forKey: SharedDefaults.purchaseSourceKey)
+        hasPresentedPaywallThisSession = true
+        presentedPaywallSource = source
+    }
+
+    func dismissPaywall() {
+        presentedPaywallSource = nil
+    }
+
+    func presentHomeUpsellIfNeeded() {
+        guard !isProActive else { return }
+        guard !isPurchasing else { return }
+        guard !hasDismissedUpsellThisSession else { return }
+        guard presentedPaywallSource == nil else { return }
+        guard !hasPresentedPaywallThisSession else { return }
+
+        defaults.set(Date(), forKey: SharedDefaults.lastUpsellPresentedAtKey)
+        defaults.set(PurchaseSource.homeUpsell.rawValue, forKey: SharedDefaults.purchaseSourceKey)
+        hasPresentedPaywallThisSession = true
+        presentedPaywallSource = .homeUpsell
+    }
+
+    func markUpsellDismissedForSession() {
+        hasDismissedUpsellThisSession = true
+    }
+
+    func purchaseYearlyPro() async -> Result<Void, Error> {
+        guard let product = yearlyProduct else {
+            await loadProducts()
+            guard let product = yearlyProduct else {
+                return .failure(StoreKitPurchaseError.productUnavailable)
+            }
+            return await purchase(product: product)
+        }
+        return await purchase(product: product)
+    }
+
+    func purchaseLifetimePro() async -> Result<Void, Error> {
+        guard let product = lifetimeProduct else {
+            await loadProducts()
+            guard let product = lifetimeProduct else {
+                return .failure(StoreKitPurchaseError.lifetimeProductUnavailable)
+            }
+            return await purchase(product: product)
+        }
+        return await purchase(product: product)
+    }
+
+    func restorePurchases() async -> Result<Void, Error> {
+        do {
+            try await AppStore.sync()
+            await refreshEntitlements()
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func refreshEntitlements() async {
+        recordFirstLaunchIfNeeded()
+
+        var hasActiveSubscription = false
+        var hasLifetimeEntitlement = false
+
+        for await result in Transaction.currentEntitlements {
+            guard case .verified(let transaction) = result else { continue }
+            guard transaction.revocationDate == nil else { continue }
+
+            if MonetizationConfig.yearlyProductIDs.contains(transaction.productID) {
+                if let expirationDate = transaction.expirationDate, expirationDate > Date() {
+                    hasActiveSubscription = true
+                } else if transaction.expirationDate == nil {
+                    hasActiveSubscription = true
+                }
+            } else if MonetizationConfig.lifetimeProductIDs.contains(transaction.productID) {
+                hasLifetimeEntitlement = true
+            }
+        }
+
+        let graceActive = isGracePeriodActive && !hasActiveSubscription && !hasLifetimeEntitlement
+        isInGracePeriod = graceActive
+        gracePeriodEndsAt = graceActive ? gracePeriodEndDate : nil
+
+        if hasActiveSubscription || hasLifetimeEntitlement {
+            defaults.set(true, forKey: Keys.hasSeenEntitlement)
+        }
+
+        hasLifetimePurchase = hasLifetimeEntitlement
+        isProActive = hasActiveSubscription || hasLifetimeEntitlement || graceActive
+
+        if hasLifetimeEntitlement {
+            subscriptionState = .lifetime
+            trialState = .inactive
+        } else if hasActiveSubscription {
+            subscriptionState = .subscribed
+            trialState = .inactive
+        } else if graceActive {
+            subscriptionState = .trial
+            trialState = .active
+        } else {
+            subscriptionState = defaults.bool(forKey: Keys.hasSeenEntitlement) ? .expired : .free
+            trialState = subscriptionState == .expired ? .expired : .inactive
+        }
+
+        SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private var snapshot: WidgetEntitlementSnapshot {
+        WidgetEntitlementSnapshot(
+            isProActive: isProActive,
+            subscriptionState: subscriptionState,
+            trialState: trialState,
+            unlockedFeatures: isProActive ? Set(EntitledFeature.allCases) : [],
+            updatedAt: Date()
+        )
+    }
+
+    private func purchase(product: Product) async -> Result<Void, Error> {
+        isPurchasing = true
+        defer { isPurchasing = false }
+
+        do {
+            let result = try await product.purchase()
+            switch result {
+            case .success(let verification):
+                let transaction = try verifiedTransaction(from: verification)
+                await transaction.finish()
+                await refreshEntitlements()
+                presentedPaywallSource = nil
+                return .success(())
+            case .userCancelled:
+                return .failure(StoreKitPurchaseError.cancelled)
+            case .pending:
+                return .failure(StoreKitPurchaseError.pending)
+            @unknown default:
+                return .failure(StoreKitPurchaseError.unknown)
+            }
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func verifiedTransaction(from result: VerificationResult<Transaction>) throws -> Transaction {
+        switch result {
+        case .verified(let transaction):
+            return transaction
+        case .unverified(_, let error):
+            throw error
+        }
+    }
+}
+
+enum StoreKitPurchaseError: LocalizedError {
+    case productUnavailable
+    case lifetimeProductUnavailable
+    case cancelled
+    case pending
+    case unknown
+
+    var errorDescription: String? {
+        switch self {
+        case .productUnavailable:
+            return "GO Rider Pro Yearly is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
+        case .lifetimeProductUnavailable:
+            return "GO Rider Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
+        case .cancelled:
+            return "Purchase cancelled."
+        case .pending:
+            return "Purchase pending approval."
+        case .unknown:
+            return "Purchase could not be completed."
+        }
+    }
+}

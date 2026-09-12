@@ -1,0 +1,593 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
+		5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
+		5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */; };
+		70A000102F80410000A1B001 /* Go Transit-Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		70A000112F80410000A1B001 /* GoTransitTrackerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */; };
+		70A000122F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */; };
+		70A000132F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000F2F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift */; };
+		70A000142F80410000A1B001 /* Go Transit-Tracker/Models/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000102F80410000A1B002 /* Go Transit-Tracker/Models/Models.swift */; };
+		70A000152F80410000A1B001 /* Go Transit-Tracker/Models/GOStations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000112F80410000A1B002 /* Go Transit-Tracker/Models/GOStations.swift */; };
+		70A000162F80410000A1B001 /* Go Transit-Tracker/Services/GOTransitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000122F80410000A1B002 /* Go Transit-Tracker/Services/GOTransitService.swift */; };
+		70A000172F80410000A1B001 /* Go Transit-Tracker/App/AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */; };
+		70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */; };
+		70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */; };
+		70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */; };
+		70A0002B2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */; };
+		70A0002D2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		70A000182F80410000A1B001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5E72A5782F7F477C0099BDBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 70A0001F2F80410000A1B001;
+			remoteInfo = "Go Transit-Tracker Widgets";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		70A000192F80410000A1B001 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				70A000102F80410000A1B001 /* Go Transit-Tracker Widgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5E4A4E5C2F841A20003D9C6F /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = GoTransitTracker.storekit; sourceTree = "<group>"; };
+		5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Go Transit-Tracker.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Go Transit-Tracker Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoTransitTrackerWidgets.swift; sourceTree = "<group>"; };
+		70A0000C2F80410000A1B001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		70A0000D2F80410000A1B001 /* GoTransitTrackerWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GoTransitTrackerWidgets.entitlements; sourceTree = "<group>"; };
+		70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/WidgetSupport.swift"; sourceTree = SOURCE_ROOT; };
+		70A0000F2F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/SharedDefaults.swift"; sourceTree = SOURCE_ROOT; };
+		70A000102F80410000A1B002 /* Go Transit-Tracker/Models/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Models/Models.swift"; sourceTree = SOURCE_ROOT; };
+		70A000112F80410000A1B002 /* Go Transit-Tracker/Models/GOStations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Models/GOStations.swift"; sourceTree = SOURCE_ROOT; };
+		70A000122F80410000A1B002 /* Go Transit-Tracker/Services/GOTransitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Services/GOTransitService.swift"; sourceTree = SOURCE_ROOT; };
+		70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/App/AppSettings.swift"; sourceTree = SOURCE_ROOT; };
+		70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Go Transit-Tracker/Go Transit-Tracker.entitlements"; sourceTree = SOURCE_ROOT; };
+		70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/TripReminderModels.swift"; sourceTree = SOURCE_ROOT; };
+		70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripReminderLiveActivity.swift; sourceTree = "<group>"; };
+		70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/StationCatalog.swift"; sourceTree = SOURCE_ROOT; };
+		70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/AppBranding.swift"; sourceTree = SOURCE_ROOT; };
+		70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/OriginBoardingState.swift"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5E72A5822F7F477C0099BDBA /* Go Transit-Tracker */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Go Transit-Tracker";
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5E72A57D2F7F477C0099BDBA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		70A0001B2F80410000A1B001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5E72A5772F7F477C0099BDBA = {
+			isa = PBXGroup;
+			children = (
+				5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */,
+				5E72A5822F7F477C0099BDBA /* Go Transit-Tracker */,
+				70A000092F80410000A1B001 /* GoTransitTrackerWidgets */,
+				5E72A5812F7F477C0099BDBA /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5E72A5812F7F477C0099BDBA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */,
+				70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		70A000092F80410000A1B001 /* GoTransitTrackerWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */,
+				70A0000C2F80410000A1B001 /* Info.plist */,
+				70A0000D2F80410000A1B001 /* GoTransitTrackerWidgets.entitlements */,
+				70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */,
+				70A0000F2F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift */,
+				70A000102F80410000A1B002 /* Go Transit-Tracker/Models/Models.swift */,
+				70A000112F80410000A1B002 /* Go Transit-Tracker/Models/GOStations.swift */,
+				70A000122F80410000A1B002 /* Go Transit-Tracker/Services/GOTransitService.swift */,
+				70A000132F80410000A1B002 /* Go Transit-Tracker/App/AppSettings.swift */,
+				70A000262F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift */,
+				70A000292F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift */,
+				70A0002C2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift */,
+				70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */,
+				70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */,
+				70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */,
+				5E4A4E5C2F841A20003D9C6F /* Media.xcassets */,
+			);
+			path = GoTransitTrackerWidgets;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5E72A57F2F7F477C0099BDBA /* Go Transit-Tracker */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E72A5902F7F477E0099BDBA /* Build configuration list for PBXNativeTarget "Go Transit-Tracker" */;
+			buildPhases = (
+				5E72A57C2F7F477C0099BDBA /* Sources */,
+				5E72A57D2F7F477C0099BDBA /* Frameworks */,
+				5E72A57E2F7F477C0099BDBA /* Resources */,
+				70A000192F80410000A1B001 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				70A0001D2F80410000A1B001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5E72A5822F7F477C0099BDBA /* Go Transit-Tracker */,
+			);
+			name = "Go Transit-Tracker";
+			packageProductDependencies = (
+			);
+			productName = "Go Transit-Tracker";
+			productReference = 5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */;
+			productType = "com.apple.product-type.application";
+		};
+		70A0001F2F80410000A1B001 /* Go Transit-Tracker Widgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 70A000242F80410000A1B001 /* Build configuration list for PBXNativeTarget "Go Transit-Tracker Widgets" */;
+			buildPhases = (
+				70A0001A2F80410000A1B001 /* Sources */,
+				70A0001B2F80410000A1B001 /* Frameworks */,
+				70A0001C2F80410000A1B001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Go Transit-Tracker Widgets";
+			packageProductDependencies = (
+			);
+			productName = "Go Transit-Tracker Widgets";
+			productReference = 70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5E72A5782F7F477C0099BDBA /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					5E72A57F2F7F477C0099BDBA = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					70A0001F2F80410000A1B001 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+				};
+			};
+			buildConfigurationList = 5E72A57B2F7F477C0099BDBA /* Build configuration list for PBXProject "Go Transit-Tracker" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5E72A5772F7F477C0099BDBA;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5E72A5812F7F477C0099BDBA /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5E72A57F2F7F477C0099BDBA /* Go Transit-Tracker */,
+				70A0001F2F80410000A1B001 /* Go Transit-Tracker Widgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5E72A57E2F7F477C0099BDBA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */,
+				5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		70A0001C2F80410000A1B001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5E72A57C2F7F477C0099BDBA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		70A0001A2F80410000A1B001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				70A000112F80410000A1B001 /* GoTransitTrackerWidgets.swift in Sources */,
+				70A000122F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift in Sources */,
+				70A000132F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift in Sources */,
+				70A000142F80410000A1B001 /* Go Transit-Tracker/Models/Models.swift in Sources */,
+				70A000152F80410000A1B001 /* Go Transit-Tracker/Models/GOStations.swift in Sources */,
+				70A000162F80410000A1B001 /* Go Transit-Tracker/Services/GOTransitService.swift in Sources */,
+				70A000172F80410000A1B001 /* Go Transit-Tracker/App/AppSettings.swift in Sources */,
+				70A000252F80410000A1B001 /* Go Transit-Tracker/Shared/TripReminderModels.swift in Sources */,
+				70A0002A2F80410000A1B001 /* Go Transit-Tracker/Shared/StationCatalog.swift in Sources */,
+				70A0002B2F80410000A1B001 /* Go Transit-Tracker/Shared/AppBranding.swift in Sources */,
+				70A0002D2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift in Sources */,
+				70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		70A0001D2F80410000A1B001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 70A0001F2F80410000A1B001 /* Go Transit-Tracker Widgets */;
+			targetProxy = 70A000182F80410000A1B001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5E72A58E2F7F477E0099BDBA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5E72A58F2F7F477E0099BDBA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		5E72A5912F7F477E0099BDBA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Go Transit-Tracker-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Go train watch adds departures you save to your calendar so you can leave for the station on time.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go train watch uses your location to suggest nearby stations and optionally auto-select your departure station.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 1.0;
+			};
+			name = Debug;
+		};
+		5E72A5922F7F477E0099BDBA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Go Transit-Tracker-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Go train watch adds departures you save to your calendar so you can leave for the station on time.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Go train watch uses your location to suggest nearby stations and optionally auto-select your departure station.";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 1.0;
+			};
+			name = Release;
+		};
+		70A000222F80410000A1B001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		70A000232F80410000A1B001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = JCYY9VGSY4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Go train watch";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5E72A57B2F7F477C0099BDBA /* Build configuration list for PBXProject "Go Transit-Tracker" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E72A58E2F7F477E0099BDBA /* Debug */,
+				5E72A58F2F7F477E0099BDBA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E72A5902F7F477E0099BDBA /* Build configuration list for PBXNativeTarget "Go Transit-Tracker" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E72A5912F7F477E0099BDBA /* Debug */,
+				5E72A5922F7F477E0099BDBA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		70A000242F80410000A1B001 /* Build configuration list for PBXNativeTarget "Go Transit-Tracker Widgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				70A000222F80410000A1B001 /* Debug */,
+				70A000232F80410000A1B001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5E72A5782F7F477C0099BDBA /* Project object */;
+}

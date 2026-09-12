@@ -1,0 +1,957 @@
+import Foundation
+import ActivityKit
+import CoreGraphics
+
+//
+//  TripReminderModels.swift
+//  Shared reminder + Live Activity contracts for leave reminders and in-trip tracking.
+//  ContentState carries ordered stopCodes + lastPassedIndex for the horizontal stop spine.
+//
+
+struct TripReminderPayload: Codable, Hashable, Identifiable {
+    let id: String
+    let routeLabel: String
+    let fromCode: String
+    let toCode: String
+    let fromName: String
+    let toName: String
+    let departureDate: Date
+    let arrivalDate: Date
+    let lineName: String
+    let lineCode: String?
+    let tripNumber: String?
+    let platformText: String?
+    let statusLabel: String
+    let statusDetail: String?
+    let mode: String
+    /// Ordered stop codes from origin → destination when known (Live Activity spine).
+    let stopCodes: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, routeLabel, fromCode, toCode, fromName, toName
+        case departureDate, arrivalDate, lineName, lineCode, tripNumber
+        case platformText, statusLabel, statusDetail, mode, stopCodes
+    }
+
+    init(
+        id: String,
+        routeLabel: String,
+        fromCode: String,
+        toCode: String,
+        fromName: String,
+        toName: String,
+        departureDate: Date,
+        arrivalDate: Date,
+        lineName: String,
+        lineCode: String?,
+        tripNumber: String?,
+        platformText: String?,
+        statusLabel: String,
+        statusDetail: String?,
+        mode: String,
+        stopCodes: [String]? = nil
+    ) {
+        self.id = id
+        self.routeLabel = routeLabel
+        self.fromCode = fromCode
+        self.toCode = toCode
+        self.fromName = fromName
+        self.toName = toName
+        self.departureDate = departureDate
+        self.arrivalDate = arrivalDate
+        self.lineName = lineName
+        self.lineCode = lineCode
+        self.tripNumber = tripNumber
+        self.platformText = platformText
+        self.statusLabel = statusLabel
+        self.statusDetail = statusDetail
+        self.mode = mode
+        self.stopCodes = stopCodes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        routeLabel = try container.decode(String.self, forKey: .routeLabel)
+        fromCode = try container.decode(String.self, forKey: .fromCode)
+        toCode = try container.decode(String.self, forKey: .toCode)
+        fromName = try container.decode(String.self, forKey: .fromName)
+        toName = try container.decode(String.self, forKey: .toName)
+        departureDate = try container.decode(Date.self, forKey: .departureDate)
+        arrivalDate = try container.decodeIfPresent(Date.self, forKey: .arrivalDate)
+            ?? departureDate.addingTimeInterval(45 * 60)
+        lineName = try container.decode(String.self, forKey: .lineName)
+        lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
+        tripNumber = try container.decodeIfPresent(String.self, forKey: .tripNumber)
+        platformText = try container.decodeIfPresent(String.self, forKey: .platformText)
+        statusLabel = try container.decode(String.self, forKey: .statusLabel)
+        statusDetail = try container.decodeIfPresent(String.self, forKey: .statusDetail)
+        mode = try container.decode(String.self, forKey: .mode)
+        stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
+    }
+
+    /// Stop list for Live Activity seeding — timeline codes, or from/to fallback.
+    var resolvedStopCodes: [String] {
+        if let stopCodes, stopCodes.count >= 2 {
+            return stopCodes
+        }
+        return [fromCode, toCode]
+    }
+
+    var departureSummary: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: departureDate)
+    }
+
+    var notesText: String {
+        var lines: [String] = [
+            routeLabel,
+            "Departure: \(departureSummary)",
+            "Line: \(lineName)"
+        ]
+
+        if let tripNumber, !tripNumber.isEmpty {
+            lines.append("Trip: \(tripNumber)")
+        }
+        if let platformText, !platformText.isEmpty {
+            lines.append(platformText)
+        }
+
+        let statusText: String
+        if let statusDetail, !statusDetail.isEmpty {
+            statusText = "\(statusLabel) \(statusDetail)"
+        } else {
+            statusText = statusLabel
+        }
+        lines.append("Status: \(statusText)")
+
+        return lines.joined(separator: "\n")
+    }
+}
+
+enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
+    case fiveMinutes
+    case tenMinutes
+    case fifteenMinutes
+    case thirtyMinutes
+    case custom(Int)
+
+    var id: String {
+        switch self {
+        case .fiveMinutes: return "5"
+        case .tenMinutes: return "10"
+        case .fifteenMinutes: return "15"
+        case .thirtyMinutes: return "30"
+        case .custom(let minutes): return "custom-\(minutes)"
+        }
+    }
+
+    static var allCases: [ReminderLeadTime] {
+        [.fiveMinutes, .tenMinutes, .fifteenMinutes, .thirtyMinutes]
+    }
+
+    var minutes: Int {
+        switch self {
+        case .fiveMinutes: return 5
+        case .tenMinutes: return 10
+        case .fifteenMinutes: return 15
+        case .thirtyMinutes: return 30
+        case .custom(let minutes): return minutes
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .fiveMinutes: return "5 minutes"
+        case .tenMinutes: return "10 minutes"
+        case .fifteenMinutes: return "15 minutes"
+        case .thirtyMinutes: return "30 minutes"
+        case .custom(let minutes): return "\(minutes) min"
+        }
+    }
+}
+
+struct PendingTripReminder: Codable, Hashable, Identifiable {
+    let id: String
+    let payload: TripReminderPayload
+    let fireDate: Date
+    let leadMinutes: Int
+    let createdAt: Date
+    var ownsLiveActivity: Bool
+}
+
+struct ReminderToast: Identifiable, Equatable {
+    enum Style {
+        case success
+        case error
+    }
+
+    let id = UUID()
+    let message: String
+    let style: Style
+}
+
+/// Leave-soon reminder vs in-progress train tracking Live Activity.
+enum TripLiveActivityKind: String, Codable, Hashable {
+    case reminder
+    case tracking
+}
+
+struct TripReminderActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        let kind: TripLiveActivityKind
+        let routeLabel: String
+        let departureDate: Date
+        let arrivalDate: Date
+        let lineName: String
+        let lineCode: String?
+        let statusLabel: String
+        let statusDetail: String?
+        /// Departure platform at the from station.
+        let fromPlatformText: String?
+        /// Arrival platform at the to station when known.
+        let toPlatformText: String?
+        /// Track/platform label per passenger stop code (canonical). Empty when unknown.
+        let stopPlatforms: [String: String]
+        /// From ServiceataGlance — nil when unknown.
+        let isInMotion: Bool?
+        let atStationCode: String?
+        let atStationName: String?
+        /// Glance corridor hints — kept when the feed drops so platform chips stay stable.
+        let prevStopCode: String?
+        let nextStopCode: String?
+        /// Ordered stop codes for the horizontal Live Activity spine.
+        let stopCodes: [String]
+        /// Largest index in `stopCodes` that has been passed; `-1` when none.
+        let lastPassedIndex: Int
+        /// ServiceataGlance GPS — nil when unknown.
+        let trainLatitude: Double?
+        let trainLongitude: Double?
+        /// Precomputed haversine distance (km) from train GPS to the boarding station.
+        let trainDistanceToOriginKm: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
+            case statusLabel, statusDetail, fromPlatformText, toPlatformText, stopPlatforms
+            case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
+            case trainLatitude, trainLongitude, trainDistanceToOriginKm
+        }
+
+        init(
+            kind: TripLiveActivityKind,
+            routeLabel: String,
+            departureDate: Date,
+            arrivalDate: Date,
+            lineName: String,
+            lineCode: String?,
+            statusLabel: String,
+            statusDetail: String?,
+            fromPlatformText: String?,
+            toPlatformText: String?,
+            stopPlatforms: [String: String] = [:],
+            isInMotion: Bool?,
+            atStationCode: String?,
+            atStationName: String?,
+            prevStopCode: String? = nil,
+            nextStopCode: String? = nil,
+            stopCodes: [String] = [],
+            lastPassedIndex: Int = -1,
+            trainLatitude: Double? = nil,
+            trainLongitude: Double? = nil,
+            trainDistanceToOriginKm: Double? = nil
+        ) {
+            self.kind = kind
+            self.routeLabel = routeLabel
+            self.departureDate = departureDate
+            self.arrivalDate = arrivalDate
+            self.lineName = lineName
+            self.lineCode = lineCode
+            self.statusLabel = statusLabel
+            self.statusDetail = statusDetail
+            self.fromPlatformText = fromPlatformText
+            self.toPlatformText = toPlatformText
+            self.stopPlatforms = stopPlatforms
+            self.isInMotion = isInMotion
+            self.atStationCode = atStationCode
+            self.atStationName = atStationName
+            self.prevStopCode = prevStopCode
+            self.nextStopCode = nextStopCode
+            self.stopCodes = stopCodes
+            self.lastPassedIndex = lastPassedIndex
+            self.trainLatitude = trainLatitude
+            self.trainLongitude = trainLongitude
+            self.trainDistanceToOriginKm = trainDistanceToOriginKm
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            kind = try container.decode(TripLiveActivityKind.self, forKey: .kind)
+            routeLabel = try container.decode(String.self, forKey: .routeLabel)
+            departureDate = try container.decode(Date.self, forKey: .departureDate)
+            arrivalDate = try container.decode(Date.self, forKey: .arrivalDate)
+            lineName = try container.decode(String.self, forKey: .lineName)
+            lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
+            statusLabel = try container.decode(String.self, forKey: .statusLabel)
+            statusDetail = try container.decodeIfPresent(String.self, forKey: .statusDetail)
+            fromPlatformText = try container.decodeIfPresent(String.self, forKey: .fromPlatformText)
+            toPlatformText = try container.decodeIfPresent(String.self, forKey: .toPlatformText)
+            stopPlatforms = try container.decodeIfPresent([String: String].self, forKey: .stopPlatforms) ?? [:]
+            isInMotion = try container.decodeIfPresent(Bool.self, forKey: .isInMotion)
+            atStationCode = try container.decodeIfPresent(String.self, forKey: .atStationCode)
+            atStationName = try container.decodeIfPresent(String.self, forKey: .atStationName)
+            prevStopCode = try container.decodeIfPresent(String.self, forKey: .prevStopCode)
+            nextStopCode = try container.decodeIfPresent(String.self, forKey: .nextStopCode)
+            stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes) ?? []
+            lastPassedIndex = try container.decodeIfPresent(Int.self, forKey: .lastPassedIndex) ?? -1
+            trainLatitude = try container.decodeIfPresent(Double.self, forKey: .trainLatitude)
+            trainLongitude = try container.decodeIfPresent(Double.self, forKey: .trainLongitude)
+            trainDistanceToOriginKm = try container.decodeIfPresent(Double.self, forKey: .trainDistanceToOriginKm)
+        }
+
+        static func reminder(
+            routeLabel: String,
+            departureDate: Date,
+            arrivalDate: Date,
+            lineName: String,
+            lineCode: String?,
+            statusLabel: String,
+            statusDetail: String?,
+            fromPlatformText: String?,
+            toPlatformText: String? = nil,
+            stopPlatforms: [String: String] = [:],
+            stopCodes: [String] = [],
+            lastPassedIndex: Int = -1
+        ) -> ContentState {
+            ContentState(
+                kind: .reminder,
+                routeLabel: routeLabel,
+                departureDate: departureDate,
+                arrivalDate: arrivalDate,
+                lineName: lineName,
+                lineCode: lineCode,
+                statusLabel: statusLabel,
+                statusDetail: statusDetail,
+                fromPlatformText: fromPlatformText,
+                toPlatformText: toPlatformText,
+                stopPlatforms: stopPlatforms,
+                isInMotion: nil,
+                atStationCode: nil,
+                atStationName: nil,
+                stopCodes: stopCodes,
+                lastPassedIndex: lastPassedIndex
+            )
+        }
+
+        static func tracking(
+            routeLabel: String,
+            departureDate: Date,
+            arrivalDate: Date,
+            lineName: String,
+            lineCode: String?,
+            statusLabel: String,
+            statusDetail: String?,
+            fromPlatformText: String?,
+            toPlatformText: String? = nil,
+            isInMotion: Bool?,
+            atStationCode: String?,
+            atStationName: String?,
+            prevStopCode: String? = nil,
+            nextStopCode: String? = nil,
+            stopCodes: [String] = [],
+            lastPassedIndex: Int = -1,
+            stopPlatforms: [String: String] = [:],
+            trainLatitude: Double? = nil,
+            trainLongitude: Double? = nil,
+            trainDistanceToOriginKm: Double? = nil
+        ) -> ContentState {
+            ContentState(
+                kind: .tracking,
+                routeLabel: routeLabel,
+                departureDate: departureDate,
+                arrivalDate: arrivalDate,
+                lineName: lineName,
+                lineCode: lineCode,
+                statusLabel: statusLabel,
+                statusDetail: statusDetail,
+                fromPlatformText: fromPlatformText,
+                toPlatformText: toPlatformText,
+                stopPlatforms: stopPlatforms,
+                isInMotion: isInMotion,
+                atStationCode: atStationCode,
+                atStationName: atStationName,
+                prevStopCode: prevStopCode,
+                nextStopCode: nextStopCode,
+                stopCodes: stopCodes,
+                lastPassedIndex: lastPassedIndex,
+                trainLatitude: trainLatitude,
+                trainLongitude: trainLongitude,
+                trainDistanceToOriginKm: trainDistanceToOriginKm
+            )
+        }
+    }
+
+    let sessionID: String
+    let kind: TripLiveActivityKind
+    let routeLabel: String
+    let fromCode: String
+    let toCode: String
+    let fromName: String
+    let toName: String
+    let lineName: String
+    let lineCode: String?
+    let tripNumber: String?
+    /// Reminder: lead fire time. Tracking: when tracking started.
+    let fireDate: Date
+}
+
+enum ReminderNotificationCategory {
+    static let leaveSoon = "GO_LEAVE_SOON"
+}
+
+/// Maps ServiceataGlance station codes onto an ordered stop list for spine fill.
+/// Opt out of default MainActor isolation so widgets/Live Activities can call this off-main.
+nonisolated enum LiveActivityStopProgress {
+    /// Glance At/Prev/Next either mapped onto a passenger stop, or did not (track codes).
+    enum SpineProgress: Equatable {
+        /// `SCOT` / `KING` / `HBCH` etc. — not a rider stop on this trip.
+        case unknown
+        /// Mapped onto the corridor. `-1` means at / before origin (nothing passed yet).
+        case matched(lastPassedIndex: Int)
+    }
+
+    /// Returns the largest index that should render as **passed** (left behind), or `-1` if none.
+    ///
+    /// Important: `At` means the train is **currently at** that stop — that stop is not passed yet.
+    /// Otherwise a pre-departure train sitting at Union (`At=UN`) would look “Departed”.
+    static func lastPassedIndex(
+        stopCodes: [String],
+        atStationCode: String?,
+        prevStopCode: String?,
+        nextStopCode: String?
+    ) -> Int {
+        switch spineProgress(
+            stopCodes: stopCodes,
+            atStationCode: atStationCode,
+            prevStopCode: prevStopCode,
+            nextStopCode: nextStopCode
+        ) {
+        case .unknown:
+            return -1
+        case .matched(let index):
+            return index
+        }
+    }
+
+    static func spineProgress(
+        stopCodes: [String],
+        atStationCode: String?,
+        prevStopCode: String?,
+        nextStopCode: String?
+    ) -> SpineProgress {
+        guard !stopCodes.isEmpty else { return .unknown }
+        let normalized = stopCodes.map { canonicalPassengerCode($0) }
+
+        if let index = index(of: atStationCode, in: normalized) {
+            return .matched(lastPassedIndex: index - 1)
+        }
+        if let index = index(of: prevStopCode, in: normalized) {
+            return .matched(lastPassedIndex: index)
+        }
+        if let next = index(of: nextStopCode, in: normalized), next > 0 {
+            // Glance `Next` alone is noisy mid-trip (3519: Next=MD while still before Bloor)
+            // and at the terminator (1017: Next=Aldershot). Only trust Next when Prev is
+            // the passenger stop immediately before it.
+            if let prev = index(of: prevStopCode, in: normalized), prev == next - 1 {
+                return .matched(lastPassedIndex: prev)
+            }
+            return .unknown
+        }
+        // Glance published codes, but none are passenger stops on this trip
+        // (e.g. SCOT, KING, HBCH, CNDA, STWE, PAWE).
+        return .unknown
+    }
+
+    /// Exact / canonical passenger-stop match. Never prefix-match (`SCOT` ↛ `SC`).
+    static func passengerCodesMatch(_ lhs: String?, _ rhs: String) -> Bool {
+        guard let lhs else { return false }
+        let a = canonicalPassengerCode(lhs)
+        let b = canonicalPassengerCode(rhs)
+        return !a.isEmpty && a == b
+    }
+
+    /// Platform label for a passenger stop from the per-stop map.
+    static func platformText(in platforms: [String: String], forStopCode raw: String?) -> String? {
+        guard let raw else { return nil }
+        let key = canonicalPassengerCode(raw)
+        if let text = platforms[key], !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return text
+        }
+        let upper = normalize(raw)
+        if let text = platforms[upper], !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return text
+        }
+        for (stored, text) in platforms where passengerCodesMatch(stored, raw) {
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
+    private static func normalize(_ code: String) -> String {
+        code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    }
+
+    private static func index(of raw: String?, in normalized: [String]) -> Int? {
+        guard let raw else { return nil }
+        let code = canonicalPassengerCode(raw)
+        guard !code.isEmpty else { return nil }
+        return normalized.firstIndex { $0 == code }
+    }
+
+    /// Passenger stop identity: GO canonical codes plus a few glance aliases.
+    /// Track segments (`SCOT`, `KING`, `HBCH`, `CNDA`, `BATH`) stay unmatched.
+    /// Uses `GOStationStopCodes` (nonisolated) — not `GOStation.canonicalStopCode`,
+    /// which stays MainActor because the app target defaults types to MainActor.
+    private static func canonicalPassengerCode(_ raw: String) -> String {
+        let code = normalize(raw)
+        guard !code.isEmpty else { return "" }
+        switch code {
+        case "DANF": return "DA"
+        default:
+            return GOStationStopCodes.canonical(for: code) ?? code
+        }
+    }
+}
+
+extension TripReminderActivityAttributes.ContentState {
+    /// Stop the rider is heading to (origin before leave, next station en route, destination on arrival).
+    func headingStopCode(fromCode: String, toCode: String, now: Date = Date()) -> String {
+        let codes: [String] = {
+            if stopCodes.count >= 2 { return stopCodes }
+            return [fromCode, toCode].filter { !$0.isEmpty }
+        }()
+
+        if now >= arrivalDate { return toCode }
+
+        // Still at origin per glance — keep the origin platform chip even after the clock.
+        if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode), isInMotion != true {
+            return fromCode
+        }
+
+        let leftOrigin = hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode, now: now)
+        if !leftOrigin { return fromCode }
+
+        // Prefer glance Next for the platform chip while moving — spine index can
+        // jump ahead when the feed drops (Kennedy P2 → `--` until app reopen).
+        if isInMotion != false,
+           let glanceNext = trustedGlanceNextPassengerStop(in: codes, fromCode: fromCode, toCode: toCode) {
+            return glanceNext
+        }
+
+        if LiveActivityStopProgress.passengerCodesMatch(atStationCode, toCode) {
+            return toCode
+        }
+
+        // Stopped at an intermediate station — heading to the following stop.
+        if isInMotion == false, let at = atStationCode,
+           let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }),
+           atIndex + 1 < codes.count {
+            return codes[atIndex + 1]
+        }
+
+        let nextIndex = lastPassedIndex >= 0 ? lastPassedIndex + 1 : min(1, max(codes.count - 1, 0))
+        if nextIndex >= 0, nextIndex < codes.count {
+            return codes[nextIndex]
+        }
+        return toCode
+    }
+
+    /// Platform for a corridor stop, falling back to origin/destination fields.
+    func platformText(forStopCode code: String?, fromCode: String, toCode: String) -> String? {
+        if let mapped = LiveActivityStopProgress.platformText(in: stopPlatforms, forStopCode: code) {
+            return mapped
+        }
+        if LiveActivityStopProgress.passengerCodesMatch(code, fromCode),
+           let from = fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !from.isEmpty {
+            return fromPlatformText
+        }
+        if LiveActivityStopProgress.passengerCodesMatch(code, toCode),
+           let to = toPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !to.isEmpty {
+            return toPlatformText
+        }
+        return nil
+    }
+
+    func headingPlatformText(fromCode: String, toCode: String, now: Date = Date()) -> String? {
+        let heading = headingStopCode(fromCode: fromCode, toCode: toCode, now: now)
+        return platformText(forStopCode: heading, fromCode: fromCode, toCode: toCode)
+    }
+
+    /// Destination arrival platform from Schedule/Trip (`toPlatformText` or `stopPlatforms`).
+    func destinationPlatformText(fromCode: String, toCode: String) -> String? {
+        platformText(forStopCode: toCode, fromCode: fromCode, toCode: toCode)
+    }
+
+    /// Glance `Next` when Prev is the passenger stop immediately before it.
+    /// Lone Next flaps (3519: MD before Bloor; 1017: trip terminator).
+    private func trustedGlanceNextPassengerStop(
+        in codes: [String],
+        fromCode: String,
+        toCode: String
+    ) -> String? {
+        guard let raw = nextStopCode?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        guard let nextIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, raw) }) else {
+            return nil
+        }
+        guard let prev = prevStopCode,
+              let prevIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, prev) }),
+              prevIndex == nextIndex - 1 else {
+            return nil
+        }
+        _ = (fromCode, toCode)
+        return codes[nextIndex]
+    }
+
+    /// Index of the rider's boarding stop on the trip corridor (when known).
+    func boardingOriginIndex(fromCode: String, toCode: String) -> Int? {
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        return codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) })
+    }
+
+    /// True once the train has physically passed the rider's boarding stop — not merely
+    /// in motion upstream (e.g. Kitchener train rolling toward Brampton from Bramalea),
+    /// and not a glance `Next=` flap (e.g. Appleby while still at Union).
+    func hasPassedBoardingOrigin(fromCode: String, toCode: String, now: Date = Date()) -> Bool {
+        if DepartureStatus(fromString: statusLabel) == .departed {
+            return true
+        }
+
+        if OriginBoardingState.isStoppedAtOrigin(
+            fromCode: fromCode,
+            atStationCode: atStationCode,
+            isInMotion: isInMotion
+        ) {
+            return false
+        }
+
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        guard let originIndex = boardingOriginIndex(fromCode: fromCode, toCode: toCode) else {
+            return false
+        }
+
+        // Still approaching boarding station by GPS — not left yet.
+        if let km = trainDistanceToOriginKm,
+           km > Self.trainAtOriginDistanceThresholdKm {
+            return false
+        }
+
+        if let at = atStationCode,
+           let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }) {
+            if atIndex > originIndex { return true }
+            if atIndex < originIndex { return false }
+        }
+
+        // Left the boarding platform: Prev/At = origin while rolling.
+        if isInMotion == true,
+           LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode) {
+            return true
+        }
+        if isInMotion == true,
+           LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+            return true
+        }
+
+        // Spine index is clamped upstream until leave evidence — safe to trust here.
+        if lastPassedIndex >= originIndex {
+            return true
+        }
+
+        return false
+    }
+
+    /// Stop code for the next passenger stop ahead (same index as the “Next stop” UI).
+    func nextPassengerStopCode(fromCode: String, toCode: String, now: Date = Date()) -> String? {
+        let codes: [String] = {
+            if stopCodes.count >= 2 { return stopCodes }
+            return [fromCode, toCode].filter { !$0.isEmpty }
+        }()
+        guard !codes.isEmpty else { return nil }
+
+        if !hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode, now: now) {
+            return fromCode
+        }
+
+        let nextIndex: Int
+        if lastPassedIndex >= 0 {
+            nextIndex = lastPassedIndex + 1
+        } else if let originIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }) {
+            nextIndex = originIndex + 1
+        } else {
+            nextIndex = min(1, codes.count - 1)
+        }
+        guard nextIndex < codes.count else { return codes.last }
+        return codes[nextIndex]
+    }
+
+    /// Estimated corridor arrival for a stop — linear between origin departure and destination arrival.
+    /// Destination uses `arrivalDate`; intermediates interpolate by spine position.
+    func estimatedArrivalDate(forStopCode stopCode: String, fromCode: String, toCode: String) -> Date {
+        if LiveActivityStopProgress.passengerCodesMatch(stopCode, toCode) {
+            return arrivalDate
+        }
+
+        let codes: [String] = {
+            if stopCodes.count >= 2 { return stopCodes }
+            return [fromCode, toCode].filter { !$0.isEmpty }
+        }()
+        guard codes.count >= 2,
+              let fromIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }),
+              let toIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, toCode) }),
+              let stopIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, stopCode) }),
+              toIndex > fromIndex,
+              stopIndex >= fromIndex,
+              stopIndex <= toIndex else {
+            return arrivalDate
+        }
+
+        let span = toIndex - fromIndex
+        let offset = stopIndex - fromIndex
+        let fraction = Double(offset) / Double(span)
+        let duration = max(arrivalDate.timeIntervalSince(departureDate), 60)
+        return departureDate.addingTimeInterval(duration * fraction)
+    }
+}
+
+// MARK: - Train approach (commute pre-board)
+
+extension TripReminderActivityAttributes.ContentState {
+    /// Within ~300 m of the boarding station — treat as at-platform, not upstream.
+    static let trainAtOriginDistanceThresholdKm = 0.3
+
+    /// Max corridor distance used to place the CarPlay approach arc dot.
+    static let trainApproachArcMaxDistanceKm = 25.0
+
+    /// Ordered passenger stop codes for approach heuristics (live spine or from→to).
+    func approachCorridorCodes(fromCode: String, toCode: String) -> [String] {
+        if stopCodes.count >= 2 { return stopCodes }
+        return [fromCode, toCode].filter { !$0.isEmpty }
+    }
+
+    /// Formatted train → boarding-station distance for CarPlay / status strip.
+    func trainDistanceToOriginLabel() -> String? {
+        guard let km = trainDistanceToOriginKm, km > Self.trainAtOriginDistanceThresholdKm else {
+            return nil
+        }
+        if km < 1 {
+            return "< 1 km"
+        }
+        if km < 10 {
+            return String(format: "%.1f km", km)
+        }
+        return String(format: "%.0f km", km.rounded())
+    }
+
+    /// Stops between the train’s last known position and the boarding stop (when glance provides prev/next).
+    func trainApproachingOriginStopsAway(fromCode: String, toCode: String) -> Int? {
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        guard let fromIndex = codes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
+        }) else {
+            return nil
+        }
+
+        if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+            return nil
+        }
+
+        if let at = atStationCode,
+           let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }),
+           atIndex < fromIndex {
+            return fromIndex - atIndex
+        }
+
+        if let next = nextStopCode,
+           let nextIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, next) }),
+           nextIndex < fromIndex {
+            return fromIndex - nextIndex
+        }
+
+        if let next = nextStopCode,
+           LiveActivityStopProgress.passengerCodesMatch(next, fromCode),
+           let prev = prevStopCode,
+           let prevIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, prev) }),
+           prevIndex < fromIndex {
+            return fromIndex - prevIndex
+        }
+
+        return nil
+    }
+
+    /// 0…1 arc position for the tram dot while the train is still upstream of the boarding stop.
+    func trainApproachArcProgress(fromCode: String, toCode: String) -> CGFloat? {
+        if let km = trainDistanceToOriginKm, km > Self.trainAtOriginDistanceThresholdKm {
+            let ratio = min(km / Self.trainApproachArcMaxDistanceKm, 1)
+            return CGFloat(max(0.05, 0.45 * (1 - ratio)))
+        }
+
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        guard let fromIndex = codes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
+        }) else {
+            return isInMotion == true ? 0.18 : 0.1
+        }
+
+        if let at = atStationCode,
+           let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }),
+           atIndex < fromIndex {
+            let corridorSpan = max(codes.count - 1, 1)
+            let upstream = Double(atIndex) / Double(corridorSpan)
+            return CGFloat(max(0.05, min(0.42, upstream * 0.4 + 0.05)))
+        }
+
+        if let stopsAway = trainApproachingOriginStopsAway(fromCode: fromCode, toCode: toCode) {
+            let ratio = min(Double(stopsAway) / 4.0, 1.0)
+            return CGFloat(max(0.05, 0.45 * (1 - ratio)))
+        }
+
+        if isInMotion == true {
+            return 0.18
+        }
+        return 0.1
+    }
+
+    /// Stop-based fallback when GPS is missing — e.g. "AT MALTON" or "2 STOPS AWAY".
+    func trainApproachingOriginFallbackLabel(fromCode: String, toCode: String) -> String? {
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        guard let fromIndex = codes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
+        }) else {
+            return nil
+        }
+
+        if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+            return nil
+        }
+
+        if let at = atStationCode,
+           let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }),
+           atIndex < fromIndex {
+            let label = atStationName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let label, !label.isEmpty {
+                return "AT \(label.uppercased())"
+            }
+            return "AT \(at.uppercased())"
+        }
+
+        if let next = nextStopCode,
+           let nextIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, next) }),
+           nextIndex < fromIndex {
+            let stopsAway = fromIndex - nextIndex
+            if stopsAway == 1 { return "1 STOP AWAY" }
+            if stopsAway > 1 { return "\(stopsAway) STOPS AWAY" }
+        }
+
+        if let next = nextStopCode,
+           LiveActivityStopProgress.passengerCodesMatch(next, fromCode),
+           let prev = prevStopCode,
+           let prevIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, prev) }),
+           prevIndex < fromIndex {
+            let stopsAway = fromIndex - prevIndex
+            if stopsAway == 1 { return "1 STOP AWAY" }
+            if stopsAway > 1 { return "\(stopsAway) STOPS AWAY" }
+        }
+
+        return nil
+    }
+
+    /// Lock Screen approach bar — only when we have GPS or glance upstream position, not at platform.
+    func shouldShowTrainApproachProgressLine(
+        fromCode: String,
+        toCode: String,
+        hasLeftOrigin: Bool
+    ) -> Bool {
+        guard !hasLeftOrigin else { return false }
+
+        if OriginBoardingState.isStoppedAtOrigin(
+            fromCode: fromCode,
+            atStationCode: atStationCode,
+            isInMotion: isInMotion
+        ) {
+            return false
+        }
+
+        if let km = trainDistanceToOriginKm,
+           km > Self.trainAtOriginDistanceThresholdKm,
+           trainLatitude != nil,
+           trainLongitude != nil {
+            return true
+        }
+
+        if trainApproachingOriginStopsAway(fromCode: fromCode, toCode: toCode) != nil {
+            return true
+        }
+
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        guard let fromIndex = codes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
+        }),
+              let at = atStationCode,
+              let atIndex = codes.firstIndex(where: {
+                  LiveActivityStopProgress.passengerCodesMatch($0, at)
+              }),
+              atIndex < fromIndex else {
+            return false
+        }
+        return true
+    }
+
+    /// 0…1 fill — higher when the train is closer to the boarding stop (GPS or glance only).
+    func trainApproachProgressLineFill(fromCode: String, toCode: String) -> CGFloat {
+        if let km = trainDistanceToOriginKm,
+           km > Self.trainAtOriginDistanceThresholdKm {
+            let ratio = min(km / Self.trainApproachArcMaxDistanceKm, 1)
+            return CGFloat(max(0.08, min(0.95, 1 - ratio)))
+        }
+
+        if let stopsAway = trainApproachingOriginStopsAway(fromCode: fromCode, toCode: toCode),
+           stopsAway > 0 {
+            let ratio = min(Double(stopsAway) / 5.0, 1.0)
+            return CGFloat(max(0.08, min(0.95, 1 - ratio * 0.9)))
+        }
+
+        let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
+        if let fromIndex = codes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
+        }),
+           let at = atStationCode,
+           let atIndex = codes.firstIndex(where: {
+               LiveActivityStopProgress.passengerCodesMatch($0, at)
+           }),
+           atIndex < fromIndex {
+            let stopsRemaining = fromIndex - atIndex
+            let corridorSpan = max(codes.count - 1, 1)
+            let ratio = Double(stopsRemaining) / Double(corridorSpan)
+            return CGFloat(max(0.08, min(0.92, 1 - ratio * 0.85)))
+        }
+
+        return 0.08
+    }
+
+    /// CarPlay / compact approach line — GPS km toward boarding, or glance upstream stop.
+    /// Prefer pairing with boarding station name at the call site (“8.5 km to Brampton”).
+    func carPlayTrainLocationLine(fromCode: String, toCode: String) -> String? {
+        if let km = trainDistanceToOriginLabel() {
+            return km
+        }
+        return trainApproachingOriginFallbackLabel(fromCode: fromCode, toCode: toCode)
+    }
+}

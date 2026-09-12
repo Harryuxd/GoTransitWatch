@@ -1,0 +1,101 @@
+/**
+ * Shared TypeScript types mirroring Swift Codable contracts for ActivityKit push.
+ */
+
+export type TripLiveActivityKind = "tracking" | "reminder";
+
+export interface TripReminderPayload {
+  id: string;
+  routeLabel: string;
+  fromCode: string;
+  toCode: string;
+  fromName: string;
+  toName: string;
+  /** Swift JSONEncoder default Date — seconds since 2001-01-01 UTC */
+  departureDate: number;
+  arrivalDate: number;
+  lineName: string;
+  lineCode: string | null;
+  tripNumber: string | null;
+  platformText: string | null;
+  statusLabel: string;
+  statusDetail: string | null;
+  mode: string;
+  stopCodes: string[] | null;
+}
+
+export interface ActivityAttributesPayload {
+  sessionID: string;
+  kind: TripLiveActivityKind;
+  routeLabel: string;
+  fromCode: string;
+  toCode: string;
+  fromName: string;
+  toName: string;
+  lineName: string;
+  lineCode: string | null;
+  tripNumber: string | null;
+  fireDate: number;
+}
+
+/** APNs `aps.content-state` — must match TripReminderActivityAttributes.ContentState */
+export interface ContentState {
+  kind: TripLiveActivityKind;
+  routeLabel: string;
+  departureDate: number;
+  arrivalDate: number;
+  lineName: string;
+  lineCode: string | null;
+  statusLabel: string;
+  statusDetail: string | null;
+  fromPlatformText: string | null;
+  toPlatformText: string | null;
+  stopPlatforms: Record<string, string>;
+  isInMotion: boolean | null;
+  atStationCode: string | null;
+  atStationName: string | null;
+  prevStopCode: string | null;
+  nextStopCode: string | null;
+  stopCodes: string[];
+  lastPassedIndex: number;
+  trainLatitude: number | null;
+  trainLongitude: number | null;
+  trainDistanceToOriginKm: number | null;
+}
+
+export interface RegisterSessionBody {
+  sessionID: string;
+  pushToken: string;
+  kind: TripLiveActivityKind;
+  payload: TripReminderPayload;
+  attributes: ActivityAttributesPayload;
+  contentState: ContentState;
+  environment: "sandbox" | "production";
+}
+
+export interface LiveActivitySession extends RegisterSessionBody {
+  createdAt: number;
+  updatedAt: number;
+  lastPushedAt: number | null;
+  lastContentState: ContentState;
+}
+
+export interface TripSnapshot {
+  departureDate: number;
+  arrivalDate: number;
+  statusLabel: string;
+  statusDetail: string | null;
+  fromPlatformText: string | null;
+  toPlatformText: string | null;
+  stopPlatforms: Record<string, string>;
+  isInMotion: boolean | null;
+  atStationCode: string | null;
+  atStationName: string | null;
+  prevStopCode: string | null;
+  nextStopCode: string | null;
+  /** From→to stops from Schedule/Trip when richer than the payload fallback. */
+  corridorStopCodes?: string[];
+  trainLatitude?: number | null;
+  trainLongitude?: number | null;
+  trainDistanceToOriginKm?: number | null;
+}

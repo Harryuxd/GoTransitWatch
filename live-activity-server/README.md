@@ -1,0 +1,81 @@
+# Go Transit-Tracker — Live Activity push server
+
+ActivityKit push updater for closed-app Live Activity freshness. The iOS app registers per-activity push tokens; this service polls Metrolinx APIs and sends `apns-push-type: liveactivity` updates.
+
+## Architecture
+
+1. **App** — `Activity.request(..., pushType: .token)` + `pushTokenUpdates` → `POST /api/sessions`
+2. **Cron** — `GET/POST /api/cron/poll` every minute; each hit also schedules **+15s / +30s / +45s** follow-ups via `waitUntil` so closed-app updates land ~every 15 seconds
+3. **APNs** — JWT-signed pushes with `aps.content-state` matching `TripReminderActivityAttributes.ContentState`
+
+Local in-app polling remains the primary path while the app is awake. **BGAppRefresh is best-effort only** (opportunistic, often minutes apart). Closed-app freshness requires this server.
+
+## Deploy (Vercel)
+
+```bash
+cd live-activity-server
+npm install
+npx vercel link
+npx vercel deploy --prod
+```
+
+**Hobby plan:** Vercel cron is limited to once/day. This project uses an **external cron** (cron-job.org) to hit `/api/cron/poll` every minute; the handler then runs follow-ups at +15s / +30s / +45s. See `docs/go-live-live-activity-push.md`.
+
+Set environment variables (see `.env.example`):
+
+| Variable | Purpose |
+|----------|---------|
+| `LIVE_ACTIVITY_PUSH_SECRET` | Must match `LiveActivityPushSecret` in the iOS app Info.plist |
+| `UPSTASH_REDIS_REST_URL` / `TOKEN` | Session store |
+| `METROLINX_API_KEY` | Same Open Data key as the app |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` | APNs Auth Key (.p8 contents) |
+| `APNS_BUNDLE_ID` | `com.harryuxd.gotransittracker` |
+| `APNS_ENV` | `sandbox` for debug builds, `production` for TestFlight/App Store |
+
+Deploy:
+
+```bash
+vercel deploy --prod
+```
+
+Update the app Info.plist:
+
+- `LiveActivityPushBaseURL` → your Vercel URL
+- `LiveActivityPushSecret` → same as `LIVE_ACTIVITY_PUSH_SECRET`
+
+## ContentState contract
+
+Golden fixture: `fixtures/content-state-tracking.json`
+
+- Keys match Swift `CodingKeys` (camelCase)
+- Dates are **seconds since 2001-01-01 UTC** (Swift `JSONEncoder` default)
+- Combined static + dynamic payload must stay **under 4 KB**
+
+Validate:
+
+```bash
+npm run test:fixture
+```
+
+## Push policy
+
+- Skip identical content-state (no spam)
+- Priority **10** — delay/platform/arrived/spine/status changes
+- Priority **5** — minor clock tweaks
+- Minimum ~12s between pushes per session
+- Cron follow-ups at +15s / +30s / +45s (effective ~15s cadence when closed)
+
+## API
+
+### `POST /api/sessions`
+
+Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `LiveActivityPushSessionClient.RegisterBody`.
+
+### `DELETE /api/sessions?sessionId=…`
+
+Stops polling for a session (called on untrack / end).
+
+### `GET /api/cron/poll`
+
+External cron every minute (cron-job.org). Requires `Authorization: Bearer $CRON_SECRET`.
+Each authorized call polls immediately, then schedules follow-ups at +15s / +30s / +45s while sessions are active.
