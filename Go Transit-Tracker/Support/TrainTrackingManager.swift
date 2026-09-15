@@ -455,13 +455,6 @@ final class TrainTrackingManager: ObservableObject {
     private func refreshActiveTracking() async {
         guard let payload = activeTrackingPayload, let sessionID = activeSessionID else { return }
 
-        if Date() > payload.arrivalDate.addingTimeInterval(10 * 60) {
-            // Trip is long past — end LA but keep the star until the user untracks.
-            TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: Date())
-            await endLiveActivity(clearError: true)
-            return
-        }
-
         let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
         isInMotion = snapshot.isInMotion
         motionLabel = motionLabel(for: snapshot)
