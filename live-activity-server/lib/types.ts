@@ -78,6 +78,12 @@ export interface LiveActivitySession extends RegisterSessionBody {
   updatedAt: number;
   lastPushedAt: number | null;
   lastContentState: ContentState;
+  attentionHistory?: {
+    platform?: string;
+    delay?: number;
+    boarded?: boolean;
+    approaching?: boolean;
+  };
 }
 
 export interface TripSnapshot {

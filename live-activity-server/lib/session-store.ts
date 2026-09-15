@@ -69,7 +69,8 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number):
 
 export async function updateSessionAfterPush(
   sessionID: string,
-  contentState: ContentState
+  contentState: ContentState,
+  attentionHistory?: LiveActivitySession["attentionHistory"]
 ): Promise<void> {
   const session = await getSession(sessionID);
   if (!session) return;
@@ -78,6 +79,7 @@ export async function updateSessionAfterPush(
     lastContentState: contentState,
     lastPushedAt: Date.now(),
     updatedAt: Date.now(),
+    attentionHistory: attentionHistory ?? session.attentionHistory,
   };
   const client = redis();
   await client.set(`${SESSION_PREFIX}${sessionID}`, updated);

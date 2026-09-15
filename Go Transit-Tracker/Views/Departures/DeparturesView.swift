@@ -21,6 +21,7 @@ struct GoView: View {
     @StateObject private var alertsViewModel = AlertsViewModel()
     @State private var showFavoritesSheet = false
     @State private var showDatePickerSheet = false
+    @State private var showUPExpress = false
     @State private var selectedScheduleLineCode: String? = nil
 
     private var currentRouteKey: String {
@@ -135,6 +136,14 @@ struct GoView: View {
                 if !isPadLayout {
                     tripsDateToolbarItem
                     tripsLineToolbarItem
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showUPExpress = true
+                        } label: {
+                            Image(systemName: "airplane.departure")
+                        }
+                        .accessibilityLabel("UP Express")
+                    }
                 }
             }
             .sheet(isPresented: $showFavoritesSheet) {
@@ -146,6 +155,11 @@ struct GoView: View {
                 }
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showUPExpress) {
+                UPExpressView()
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
             }
             .sheet(item: $entitlementManager.presentedPaywallSource) { source in
                 ProPaywallView(source: source)
@@ -1048,8 +1062,10 @@ struct GoTripList: View {
         .refreshable {
             await onRefresh?()
         }
-        .navigationDestination(item: $tripDetailSelection) { selection in
+        .sheet(item: $tripDetailSelection) { selection in
             TripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .frame(maxHeight: .infinity)
         .background(Color.ink)
