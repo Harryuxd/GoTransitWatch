@@ -457,6 +457,7 @@ final class TrainTrackingManager: ObservableObject {
 
         if Date() > payload.arrivalDate.addingTimeInterval(10 * 60) {
             // Trip is long past — end LA but keep the star until the user untracks.
+            TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: Date())
             await endLiveActivity(clearError: true)
             return
         }
@@ -519,6 +520,13 @@ final class TrainTrackingManager: ObservableObject {
         // Dismiss a couple minutes after live arrival so the final “Arrived” frame can show.
         // Star remains on the Tracked tab until the user removes it.
         if Date() >= snapshot.arrivalDate.addingTimeInterval(2 * 60) {
+            if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived") ||
+                Date() >= snapshot.arrivalDate.addingTimeInterval(10 * 60) {
+                TransitHistoryStore.shared.recordCompleted(
+                    payload: refreshedPayload,
+                    completedAt: max(Date(), snapshot.arrivalDate)
+                )
+            }
             await endLiveActivity(clearError: true)
         }
     }

@@ -57,6 +57,7 @@ export async function sendLiveActivityUpdate(params: {
   contentState: ContentState;
   event: "update" | "end";
   priority: 5 | 10;
+  alert?: { title: string; body: string; sound: string };
 }): Promise<void> {
   const auth = await apnsAuthToken();
   const topic = `${bundleId()}.push-type.liveactivity`;
@@ -68,6 +69,7 @@ export async function sendLiveActivityUpdate(params: {
       timestamp: Math.floor(Date.now() / 1000),
       event: params.event,
       "content-state": params.contentState,
+      ...(params.alert ? { alert: params.alert } : {}),
     },
   });
 

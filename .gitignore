@@ -1,3 +1,6 @@
 .clang-module-cache/
 .swift-module-cache/
 tmp/
+.cursor/
+*.xcuserstate
+xcuserdata/

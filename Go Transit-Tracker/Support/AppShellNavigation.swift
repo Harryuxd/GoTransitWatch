@@ -2,7 +2,7 @@
 //  AppShellNavigation.swift
 //  Go Transit-Tracker
 //
-//  Root shell sections: Trips, Tracked, UP, Map, Settings.
+//  Root shell sections: My Trains, Trips, Tracking, Map, Settings.
 //  Union live board is not a tab — Trips hub opens it as a sheet via focusUnion().
 //
 
@@ -10,9 +10,9 @@ import SwiftUI
 import Combine
 
 enum AppSection: Int, CaseIterable, Hashable, Identifiable {
+    case myTrains
     case trips
     case tracked
-    case up
     case map
     case settings
 
@@ -20,9 +20,9 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
+        case .myTrains: return "My Trains"
         case .trips:    return "Trips"
-        case .tracked:  return "Tracked"
-        case .up:       return "UP"
+        case .tracked:  return "Tracking"
         case .map:      return "Map"
         case .settings: return "Settings"
         }
@@ -30,9 +30,9 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .myTrains: return "train.side.front.car"
         case .trips:    return "tram.fill"
         case .tracked:  return "star.fill"
-        case .up:       return "airplane.departure"
         case .map:      return "map"
         case .settings: return "gearshape"
         }
@@ -46,7 +46,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
 @MainActor
 final class AppShellNavigationModel: ObservableObject {
-    @Published var selectedSection: AppSection? = .trips
+    @Published var selectedSection: AppSection? = .myTrains
     /// When set, Trips opens Trip Detail for this Live Activity / deep-link trip.
     @Published var pendingTripDeepLink: PendingTripDeepLink?
     /// Union board presented as a sheet (no longer a root tab).
@@ -95,6 +95,10 @@ final class AppShellNavigationModel: ObservableObject {
 
     func focusSchedule() {
         selectedSection = .trips
+    }
+
+    func focusMyTrains() {
+        selectedSection = .myTrains
     }
 
     /// Opens the Union live board sheet (reachable from the Trips hub card).

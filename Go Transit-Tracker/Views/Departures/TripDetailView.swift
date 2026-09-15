@@ -27,6 +27,7 @@ import Combine
 struct TripDetailView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: TripDetailViewModel
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
@@ -168,6 +169,23 @@ struct TripDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
+                HStack(spacing: 12) {
+                    GOTransitLogoImage(height: 20)
+                    Text(trip.tripNumber.map { "Trip \($0)" } ?? FlightyTheme.lineChipTitle(trip.lineName))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.paper.opacity(0.72))
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(width: 44, height: 44)
+                            .background(Color.elevatedInk, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.paper)
+                    .accessibilityLabel("Close trip details")
+                }
+
                 VStack(spacing: 16) {
                     HStack(alignment: .top) {
                         Text(FlightyTheme.lineChipTitle(trip.lineName ?? GOLine.find(code: trip.lineCode)?.name ?? trip.lineCode))
