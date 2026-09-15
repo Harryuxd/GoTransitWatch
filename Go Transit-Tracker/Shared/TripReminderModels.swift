@@ -409,6 +409,7 @@ struct TripReminderActivityAttributes: ActivityAttributes {
 
 enum ReminderNotificationCategory {
     static let leaveSoon = "GO_LEAVE_SOON"
+    static let trackedTrip = "GO_TRACKED_TRIP"
 }
 
 /// Maps ServiceataGlance station codes onto an ordered stop list for spine fill.
