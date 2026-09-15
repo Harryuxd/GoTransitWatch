@@ -2,15 +2,18 @@
 //  TransitV2RootView.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style V2 shell (iPhone) built on the native SwiftUI `TabView`. A
-//  single persistent GO map sits behind the tab view; each section is a native
-//  `Tab` whose content is a light draggable sheet over the (transparent) map,
-//  and search is a native `Tab(role: .search)` — which renders as the separated
-//  search button (Liquid Glass on iOS 26). Trip detail / Wrapped open as
-//  full-screen overlays above the tab bar.
+//  Flighty-style V2 shell (iPhone) built on native SwiftUI components:
+//  • a native `TabView` (five section `Tab`s + `Tab(role: .search)`) for the
+//    floating tab bar / separated search button (Liquid Glass on iOS 26),
+//  • one persistent `ShellMapLayer` behind the tab view, and
+//  • a native `.sheet` with `presentationDetents` for the draggable home sheet
+//    whose body swaps per section. Background interaction stays enabled so the
+//    map (and tab bar) remain live behind the sheet, and the sheet is
+//    non-dismissable (it's the home surface, not a modal).
 //
-//  Presented from `RootTabView` (which owns the environment objects, deep links,
-//  Union sheet and commute handling), so this view stays focused on layout.
+//  Trip detail / Wrapped open as native `.fullScreenCover` overlays above the
+//  tab bar. Presented from `RootTabView`, which owns the environment objects,
+//  deep links, Union sheet and commute handling.
 //
 
 import SwiftUI
@@ -29,19 +32,28 @@ struct TransitV2RootView: View {
     @Binding var selection: AppSection
 
     @StateObject private var mapController = ShellMapController()
-    @State private var detent: ShellDetent = .medium
+    @State private var selectedDetent: PresentationDetent = Self.mediumDetent
+
+    private static let smallDetent: PresentationDetent = .height(120)
+    private static let mediumDetent: PresentationDetent = .fraction(0.5)
+    private static let detents: Set<PresentationDetent> = [smallDetent, mediumDetent, .large]
 
     var body: some View {
         ZStack {
-            // One persistent map behind the whole tab view. Tab content is
-            // transparent above the sheet, so the map shows through and stays
-            // interactive where the sheet isn't covering it.
+            // One persistent map behind the whole tab view. The sheet's
+            // background interaction keeps it (and the tab bar) live.
             ShellMapLayer(controller: mapController) { station in
                 handleStationTap(station)
             }
             .ignoresSafeArea()
 
             tabView
+                .sheet(isPresented: sheetPresentedBinding) {
+                    homeSheet
+                }
+                .fullScreenCover(item: topOverlayBinding) { overlay in
+                    overlayView(for: overlay)
+                }
         }
         .environment(\.colorScheme, .light)
         .onChange(of: selection) { _, newValue in
@@ -49,9 +61,6 @@ struct TransitV2RootView: View {
         }
         .onAppear {
             applyDetent(for: selection)
-        }
-        .fullScreenCover(item: topOverlayBinding) { overlay in
-            overlayView(for: overlay)
         }
     }
 
@@ -61,7 +70,7 @@ struct TransitV2RootView: View {
         TabView(selection: tabSelection) {
             ForEach(AppSection.visibleSections) { section in
                 Tab(section.title, systemImage: section.systemImage, value: ShellTab.section(section)) {
-                    sectionContent(for: section)
+                    tabBackdrop(for: section)
                 }
             }
 
@@ -91,29 +100,42 @@ struct TransitV2RootView: View {
         )
     }
 
-    // MARK: - Per-section sheet content
-
+    /// Behind the sheet each section shows the live map; the Map tab adds
+    /// recenter / fit controls in the corner. Transparent so the map shows through.
     @ViewBuilder
-    private func sectionContent(for section: AppSection) -> some View {
-        GeometryReader { proxy in
-            let availableHeight = proxy.size.height + proxy.safeAreaInsets.bottom
-
-            ZStack(alignment: .bottom) {
-                // Transparent backdrop lets the map show through and stay
-                // interactive; map controls surface on the Map tab.
-                if section == .map {
-                    mapControls
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.trailing, 16)
-                        .padding(.top, 12)
-                }
-
-                ShellSheetContainer(detent: $detent, availableHeight: availableHeight) {
-                    sheetBody(for: section)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private func tabBackdrop(for section: AppSection) -> some View {
+        if section == .map {
+            mapControls
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.trailing, 16)
+                .padding(.top, 12)
+        } else {
+            Color.clear
         }
+    }
+
+    // MARK: - Native home sheet
+
+    private var sheetPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { !appShellNavigation.isPresentingSearchTab },
+            set: { _ in }
+        )
+    }
+
+    private var homeSheet: some View {
+        sheetBody(for: selection)
+            .presentationDetents(Self.detents, selection: $selectedDetent)
+            .presentationDragIndicator(.visible)
+            .presentationBackgroundInteraction(.enabled)
+            .presentationBackground(ShellTheme.sheetBackground)
+            .presentationContentInteraction(.scrolls)
+            .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+            .interactiveDismissDisabled()
+            .environment(\.colorScheme, .light)
+            .environmentObject(settings)
+            .environmentObject(entitlementManager)
+            .environmentObject(appShellNavigation)
     }
 
     @ViewBuilder
@@ -148,7 +170,7 @@ struct TransitV2RootView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, 6)
+        .padding(.top, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -212,13 +234,13 @@ struct TransitV2RootView: View {
     // MARK: - Helpers
 
     private func applyDetent(for section: AppSection) {
-        withAnimation(.interactiveSpring(response: 0.34, dampingFraction: 0.86)) {
+        withAnimation(.easeInOut(duration: 0.3)) {
             switch section {
             case .map:
-                detent = .minimized
+                selectedDetent = Self.smallDetent
                 mapController.isMapForward = true
             default:
-                detent = .medium
+                selectedDetent = Self.mediumDetent
                 mapController.isMapForward = false
             }
         }
@@ -239,8 +261,8 @@ private struct ShellBottomInsetKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Extra bottom padding sheet content should reserve so the floating chrome
-    /// never covers the last row.
+    /// Extra bottom padding sheet content should reserve so the tab bar / home
+    /// indicator never covers the last row.
     var shellBottomInset: CGFloat {
         get { self[ShellBottomInsetKey.self] }
         set { self[ShellBottomInsetKey.self] = newValue }
