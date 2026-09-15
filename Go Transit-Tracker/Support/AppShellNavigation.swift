@@ -44,6 +44,23 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     }
 }
 
+/// Full-screen surfaces the V2 shell can stack ABOVE the floating tab bar.
+/// The trip-detail case reuses `TripDetailSelection` so it can drive the
+/// existing `TripDetailView` / new `FlightyTripDetailSheet` without a new model.
+enum ShellOverlay: Identifiable, Hashable {
+    case search
+    case tripDetail(TripDetailSelection)
+    case wrapped(year: Int)
+
+    var id: String {
+        switch self {
+        case .search: return "search"
+        case .tripDetail(let selection): return "trip-\(selection.id)"
+        case .wrapped(let year): return "wrapped-\(year)"
+        }
+    }
+}
+
 @MainActor
 final class AppShellNavigationModel: ObservableObject {
     @Published var selectedSection: AppSection? = .myTrains
@@ -51,6 +68,42 @@ final class AppShellNavigationModel: ObservableObject {
     @Published var pendingTripDeepLink: PendingTripDeepLink?
     /// Union board presented as a sheet (no longer a root tab).
     @Published var isPresentingUnionBoard = false
+
+    /// V2 shell overlay stack (search / trip detail / wrapped). Rendered above the
+    /// floating tab bar; the last element is the visible surface.
+    @Published var shellOverlays: [ShellOverlay] = []
+
+    /// Section the shell should return to when the top overlay closes.
+    @Published var overlayReturnSection: AppSection = .myTrains
+
+    func presentSearch() {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.search)
+    }
+
+    func presentTripDetail(_ selection: TripDetailSelection) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.tripDetail(selection))
+    }
+
+    func presentWrapped(year: Int) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.wrapped(year: year))
+    }
+
+    func pushOverlay(_ overlay: ShellOverlay) {
+        if shellOverlays.last == overlay { return }
+        shellOverlays.append(overlay)
+    }
+
+    func popOverlay() {
+        guard !shellOverlays.isEmpty else { return }
+        shellOverlays.removeLast()
+    }
+
+    func clearOverlays() {
+        shellOverlays.removeAll()
+    }
 
     func openRoute(fromCode: String, toCode: String, settings: AppSettings) {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()

@@ -33,6 +33,8 @@ final class TrainTrackingManager: ObservableObject {
     private static let persistedSessionKey = "trainTracking.persistedSession.v1"
     /// Favourites-style list shown on the Tracked tab (survives LA end / arrival).
     private static let savedTripsKey = "trainTracking.savedTrips.v1"
+    /// Parallel map of tripID → when the user last starred / saved that trip.
+    private static let savedTrackedAtKey = "trainTracking.savedTrackedAt.v1"
 
     @Published private(set) var activeSessionID: String?
     @Published private(set) var lastError: String?
@@ -40,6 +42,8 @@ final class TrainTrackingManager: ObservableObject {
     @Published private(set) var motionLabel: String?
     /// Starred trains — order is most-recently-starred first.
     @Published private(set) var savedTrips: [TripReminderPayload] = []
+    /// Star timestamps for My Trains “Tracked …” copy (not part of the payload).
+    private var savedTrackedAt: [String: Date] = [:]
 
     private var pollTask: Task<Void, Never>?
     private var pushTokenTask: Task<Void, Never>?
@@ -57,6 +61,10 @@ final class TrainTrackingManager: ObservableObject {
 
     private init() {
         savedTrips = Self.loadSavedTrips()
+        savedTrackedAt = Self.loadSavedTrackedAt()
+        // Drop orphan timestamps if a trip was untracked while this map lagged.
+        let ids = Set(savedTrips.map(\.id))
+        savedTrackedAt = savedTrackedAt.filter { ids.contains($0.key) }
     }
 
     var isTracking: Bool { activeSessionID != nil }
@@ -73,6 +81,11 @@ final class TrainTrackingManager: ObservableObject {
     /// Star / Tracked-tab membership (independent of whether a Live Activity is live).
     func isSaved(tripID: String) -> Bool {
         savedTrips.contains { $0.id == tripID }
+    }
+
+    /// When the user last starred this trip, if known (used by My Trains subtitle).
+    func trackedDate(for tripID: String) -> Date? {
+        savedTrackedAt[tripID]
     }
 
     /// Call once from app launch — registers the BG refresh handler.
@@ -259,14 +272,19 @@ final class TrainTrackingManager: ObservableObject {
         var next = savedTrips.filter { $0.id != payload.id }
         next.insert(payload, at: 0)
         savedTrips = next
+        // Refresh star time on every upsert so “most recently starred” matches copy.
+        savedTrackedAt[payload.id] = Date()
         Self.persistSavedTrips(next)
+        Self.persistSavedTrackedAt(savedTrackedAt)
     }
 
     private func removeSaved(tripID: String) {
         let next = savedTrips.filter { $0.id != tripID }
         guard next.count != savedTrips.count else { return }
         savedTrips = next
+        savedTrackedAt.removeValue(forKey: tripID)
         Self.persistSavedTrips(next)
+        Self.persistSavedTrackedAt(savedTrackedAt)
     }
 
     private static func persistSavedTrips(_ trips: [TripReminderPayload]) {
@@ -280,6 +298,19 @@ final class TrainTrackingManager: ObservableObject {
         let defaults = SharedDefaults.userDefaults()
         guard let data = defaults.data(forKey: savedTripsKey) else { return [] }
         return (try? JSONDecoder().decode([TripReminderPayload].self, from: data)) ?? []
+    }
+
+    private static func persistSavedTrackedAt(_ map: [String: Date]) {
+        let defaults = SharedDefaults.userDefaults()
+        if let data = try? JSONEncoder().encode(map) {
+            defaults.set(data, forKey: savedTrackedAtKey)
+        }
+    }
+
+    private static func loadSavedTrackedAt() -> [String: Date] {
+        let defaults = SharedDefaults.userDefaults()
+        guard let data = defaults.data(forKey: savedTrackedAtKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: Date].self, from: data)) ?? [:]
     }
 
     // MARK: - Live Activity session

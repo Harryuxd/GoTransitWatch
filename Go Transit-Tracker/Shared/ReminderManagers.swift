@@ -67,10 +67,16 @@ final class ReminderManager: ObservableObject {
     }
 
     static func registerNotificationCategories() {
-        // Category marks leave-soon reminders; no custom actions — the delivered
+        // Categories mark reminder kinds; no custom actions — the delivered
         // banner stays in Notification Center until the user clears it.
         let leaveCategory = UNNotificationCategory(
             identifier: ReminderNotificationCategory.leaveSoon,
+            actions: [],
+            intentIdentifiers: [],
+            options: []
+        )
+        let trackedTripCategory = UNNotificationCategory(
+            identifier: ReminderNotificationCategory.trackedTrip,
             actions: [],
             intentIdentifiers: [],
             options: []
@@ -81,7 +87,11 @@ final class ReminderManager: ObservableObject {
             intentIdentifiers: [],
             options: []
         )
-        UNUserNotificationCenter.current().setNotificationCategories([leaveCategory, commuteCategory])
+        UNUserNotificationCenter.current().setNotificationCategories([
+            leaveCategory,
+            trackedTripCategory,
+            commuteCategory,
+        ])
     }
 
     func scheduleReminder(for payload: TripReminderPayload, leadTime: ReminderLeadTime) async throws -> String {

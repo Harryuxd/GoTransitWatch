@@ -5,7 +5,8 @@ Lightweight index of consequential UX/product decisions. Sources: App Store docs
 | Date | Decision | Status | Notes |
 |------|----------|--------|-------|
 | 2026 | Flighty-inspired **dark** charcoal + lime UI; GO line colors retained on badges/map | **KNOWN** | `FlightyTheme.swift` |
-| 2026 | Primary IA is **tab shell**: Trips, Tracked, UP, Map, Settings | **KNOWN** | `AppShellNavigation.swift` |
+| 2026 | Primary IA sections: **My Trains, Trips, Tracking, Map, Settings**; UP Express folded into Trips (GO/UP switch), not a root tab | **KNOWN** | `AppShellNavigation.swift` |
+| 2026-09-14 | **Transit V2 shell** (Flighty): persistent map + **light** draggable sheet + floating chrome + full-screen overlays on iPhone, behind `useTransitV2Shell` (default ON) | **KNOWN** | `Views/Shell/`; light `ShellTheme` only in V2, global dark tokens untouched; iPad unchanged |
 | 2026 | **No account**; core schedule/map/alerts free | **KNOWN** | `docs/app-store/review-notes.md` |
 | 2026 | **GO Rider Pro** gates widgets, platform numbers, reminders/Live Activities, train tracking | **KNOWN** | Store copy + entitlements |
 | 2026 | **Ads removed** from shipping build | **KNOWN** | AdService / AdsLab deleted |

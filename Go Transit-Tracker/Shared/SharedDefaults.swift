@@ -5,6 +5,8 @@ enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case reminders
     case tracking
     case platformNumbers
+    /// Cloud Ask GO (Gemini) when on-device Apple Intelligence isn’t available.
+    case assistantCloud
 }
 
 enum SubscriptionState: String, Codable {
@@ -31,6 +33,8 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case lockedWidget
     case managePro
     case commuteRoutine
+    /// Paywall opened from Ask GO when cloud fallback requires Pro.
+    case assistantCloud
 
     var id: String { rawValue }
 

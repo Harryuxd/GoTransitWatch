@@ -146,10 +146,13 @@ struct SettingsView: View {
                 } label: {
                     Label("Replay onboarding", systemImage: "arrow.counterclockwise")
                 }
+                Toggle(isOn: $settings.useTransitV2Shell) {
+                    Label("Transit V2 shell", systemImage: "map")
+                }
             } header: {
                 Text("Developer")
             } footer: {
-                Text("DEBUG builds only. Live Activity phases force Lock Screen strip states. Replay onboarding returns to the first-launch flow without deleting the app.")
+                Text("DEBUG builds only. Transit V2 shell swaps the classic tabs for the map + light sheet + floating chrome experience on iPhone. Live Activity phases force Lock Screen strip states. Replay onboarding returns to the first-launch flow without deleting the app.")
             }
             #endif
 

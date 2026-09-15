@@ -116,6 +116,9 @@ struct GoView: View {
             .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.paywallRequestedNotification)) { notification in
                 handlePaywallNotification(notification)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .shellOpenUPExpress)) { _ in
+                showUPExpress = true
+            }
     }
 
     private var tripsNavigationStack: some View {
@@ -136,14 +139,6 @@ struct GoView: View {
                 if !isPadLayout {
                     tripsDateToolbarItem
                     tripsLineToolbarItem
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            showUPExpress = true
-                        } label: {
-                            Image(systemName: "airplane.departure")
-                        }
-                        .accessibilityLabel("UP Express")
-                    }
                 }
             }
             .sheet(isPresented: $showFavoritesSheet) {
@@ -320,8 +315,44 @@ struct GoView: View {
         .padding(.horizontal, FlightyTheme.horizontalPadding)
     }
 
+    /// GO | UP Express service switch. UP now lives inside Trips (it is no longer a
+    /// root tab), so this is the primary way to reach UP Express departures.
+    private var tripsServiceSwitch: some View {
+        HStack(spacing: 6) {
+            serviceSwitchButton(title: "GO", isActive: true, color: Color.lime) { }
+            serviceSwitchButton(title: "UP Express", isActive: false, color: Color.upBlue) {
+                showUPExpress = true
+            }
+        }
+        .padding(4)
+        .background(Color.elevatedInk, in: Capsule())
+        .overlay { Capsule().stroke(Color.paper.opacity(0.08), lineWidth: 1) }
+        .padding(.horizontal, FlightyTheme.horizontalPadding)
+        .padding(.top, 10)
+    }
+
+    private func serviceSwitchButton(
+        title: String,
+        isActive: Bool,
+        color: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isActive ? Color.contrastTextOnLime : Color.paper.opacity(0.7))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(isActive ? color : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
     private var phoneScheduleLayout: some View {
         VStack(spacing: 0) {
+            tripsServiceSwitch
+
             GoRouteHeader(
                 viewModel: viewModel,
                 location: location,

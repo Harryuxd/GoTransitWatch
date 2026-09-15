@@ -33,6 +33,8 @@ struct RootTabView: View {
                     sectionView(for: appShellNavigation.selectedSection ?? .myTrains)
                 }
                 .navigationSplitViewStyle(.balanced)
+            } else if settings.useTransitV2Shell {
+                TransitV2RootView(selection: selectedSectionBinding)
             } else {
                 ZStack(alignment: .bottom) {
                     sectionView(for: selectedSectionBinding.wrappedValue)

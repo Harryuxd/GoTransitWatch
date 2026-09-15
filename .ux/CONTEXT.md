@@ -12,7 +12,7 @@
 - Union departures via Trips hub sheet
 - Onboarding (welcome → location → notifications → commute route → commute schedule; permanent dark)
 
-**Tabs:** Trips · Tracked · UP · Map · Settings
+**Tabs:** My Trains · Trips · Tracking · Map · Settings (UP Express folded into Trips as a GO/UP switch). iPhone runs one of two shells behind `AppSettings.useTransitV2Shell` (default ON): **V2** = persistent map + light draggable sheet (per-tab body) + floating icon tab bar/search FAB + full-screen overlays (search/trip detail/Wrapped); **V1** = classic full-screen roots + `FloatingRootTabBar`. iPad keeps `NavigationSplitView`.
 
 **Free:** schedules, live departures, map, alerts/Union board, favorite routes.  
 **Pro:** widgets, platform numbers, trip reminders + Live Activities, train tracking.

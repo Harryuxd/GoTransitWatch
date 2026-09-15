@@ -153,7 +153,11 @@ struct MyTrainsView: View {
     }
 
     private func savedTripCard(_ payload: TripReminderPayload) -> some View {
-        Button { navigation.focusTracked() } label: {
+        // Resolve off the Text interpolation so SwiftUI doesn’t treat `trackedDate`
+        // as an ObservedObject Binding key-path.
+        let trackedWhen = tracker.trackedDate(for: payload.id)?
+            .formatted(date: .abbreviated, time: .shortened) ?? "recently"
+        return Button { navigation.focusTracked() } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Saved train", systemImage: "star.fill")
                     .font(.subheadline.weight(.semibold))
@@ -161,7 +165,7 @@ struct MyTrainsView: View {
                 Text(payload.routeLabel)
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.primary)
-                Text("Tracked \(tracker.trackedDate(for: payload.id)?.formatted(date: .abbreviated, time: .shortened) ?? "recently")")
+                Text("Tracked \(trackedWhen)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

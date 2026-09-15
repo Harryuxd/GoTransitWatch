@@ -125,6 +125,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(recentRouteKeys, forKey: Keys.recentRouteKeys) }
     }
 
+    /// Experiment flag: use the Transit V2 Flighty-style shell (persistent map +
+    /// light sheet + floating chrome) on iPhone. Defaults on so the new shell is
+    /// the experience while we iterate; flip off in Settings → Developer to fall
+    /// back to the classic tab shell.
+    @Published var useTransitV2Shell: Bool {
+        didSet { defaults.set(useTransitV2Shell, forKey: Keys.useTransitV2Shell) }
+    }
+
     private let defaults: UserDefaults
 
     private enum Keys {
@@ -139,6 +147,7 @@ final class AppSettings: ObservableObject {
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
         static let recentRouteKeys = "settings.recentRouteKeys"
         static let stationCodeMigrationVersion = "settings.stationCodeMigrationVersion"
+        static let useTransitV2Shell = "settings.useTransitV2Shell"
     }
 
     static let sharedKeys = [
@@ -170,6 +179,7 @@ final class AppSettings: ObservableObject {
         lastToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
+        useTransitV2Shell = self.defaults.object(forKey: Keys.useTransitV2Shell) as? Bool ?? true
 
         migrateStationCodesIfNeeded()
 

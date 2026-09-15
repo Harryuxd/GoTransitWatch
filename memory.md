@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-08  
-**Branch focus:** `codex-app-store-readiness`  
+**Last updated:** 2026-09-14  
+**Branch focus:** `go-transit-v2` (Flighty shell experiment; forked from `codex/flighty-ui-inspo`)  
 **App Store name:** Go train watch
 
 ## Product summary
@@ -13,21 +13,27 @@ Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspir
 
 ## Tabs / shell
 
+Root sections (`AppSection`): **My Trains · Trips · Tracking · Map · Settings**. UP Express is **not** a root tab — it lives inside Trips as a `GO | UP Express` service switch.
+
 | Tab | Role |
 |-----|------|
-| Trips | From→To route, live + full-day schedule, line filters, station pickers |
-| Tracked | Active train tracking / Live Activity sessions (Pro) |
-| UP | UP Express schedules & trip detail |
+| My Trains | Home base: tracked/saved trains as light Flighty cards, plan-a-trip, Year in Transit entry |
+| Trips | From→To route, live + full-day schedule, line filters, station pickers; GO/UP switch |
+| Tracking | Active train tracking / Live Activity sessions (Pro) |
 | Map | Full-screen GO network map; station detail sheet (Facilities default) |
 | Settings | Preferences, Pro paywall, legal |
+
+**Two iPhone shells (feature-flagged by `AppSettings.useTransitV2Shell`, default ON):**
+- **V2 (Transit V2 / Flighty shell):** one persistent `ShellMapLayer` map behind a light draggable `ShellSheetContainer` whose body swaps per tab; icon-only floating `ShellTabBar` + separate search FAB render in front of the sheet; search / trip detail / Wrapped open as full-screen overlays above the chrome (`AppShellNavigationModel.shellOverlays`). iPhone-only; iPad keeps `NavigationSplitView`.
+- **V1 (classic):** full-screen section roots + `FloatingRootTabBar`. Toggle in Settings → Developer (DEBUG).
 
 Onboarding: welcome → location → notifications → commute route → commute schedule (always dark).
 
 ## Free vs Pro
 
-**Free:** schedules, live departures, map, Union-style boards / alerts, favorite routes.
+**Free:** schedules, live departures, map, Union-style boards / alerts, favorite routes; **on-device Ask GO** when Apple Intelligence is available.
 
-**GO Rider Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab).
+**GO Rider Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine, **cloud Ask GO** (`EntitledFeature.assistantCloud`).
 
 ## Key features (current)
 
@@ -68,6 +74,8 @@ Onboarding: welcome → location → notifications → commute route → commute
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-14:** `go-transit-v2` — shipped Flighty shell Phase 1–6 on iPhone behind `AppSettings.useTransitV2Shell` (default ON, Settings→Developer toggle). New `Views/Shell/`: `ShellMapLayer`+`ShellMapController` (persistent map extracted from `MapView`), custom `ShellSheetContainer` (minimized/medium/large detents, drag on grabber only), light `ShellTheme`/`ShellCard`, icon-only `ShellTabBar` + search FAB, `TransitV2RootView` composer, `MyTrainsV2View` (light trip cards → trip detail overlay), `FlightyTripDetailSheet` (wraps `TripDetailView` forced light = Image 11 look; delivers train-path via existing stop spine/route map), `ShellSearchView` (train-centric suggestions/More), `TrainWrappedView` (Year in Transit from `TransitHistoryStore.summary`). Overlays stack via `AppShellNavigationModel.shellOverlays`. Trips gains `GO | UP Express` segment (`.shellOpenUPExpress` opens UP sheet); removed redundant UP toolbar button on phone.
+- **2026-09-14:** Restored `EntitledFeature.assistantCloud` + `PurchaseSource.assistantCloud` so Ask GO cloud paywall gating compiles on this branch
 - **2026-09-08:** LA spine — never trust glance `Next` alone (3519 flapped Next=Mount Dennis before Bloor); require adjacent `Prev` passenger stop (iOS + push server)
 - **2026-09-08:** LA post-boarding — never “Arrived at {origin}” when glance still At=boarding stop after Departed; strip shows **Train departed {origin}**, then **Next stop** once rolling
 - **2026-09-04:** Onboarding welcome hero — 3D GO cab (`AppGOtrain3dLarge`) instead of the flat `GoWatchLogo` silhouette
