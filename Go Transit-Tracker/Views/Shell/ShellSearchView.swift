@@ -63,7 +63,7 @@ struct ShellSearchView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { navigation.clearOverlays() }
+                    Button("Done") { dismissSearch() }
                         .fontWeight(.semibold)
                 }
             }
@@ -76,13 +76,13 @@ struct ShellSearchView: View {
     private var quickAccessSection: some View {
         Section("QUICK ACCESS") {
             Button {
-                navigation.clearOverlays()
+                dismissSearch()
                 navigation.focusUnion()
             } label: {
                 Label("Union departures", systemImage: "building.columns")
             }
             Button {
-                navigation.clearOverlays()
+                dismissSearch()
                 navigation.selectedSection = .trips
                 NotificationCenter.default.post(name: .shellOpenUPExpress, object: nil)
             } label: {
@@ -133,7 +133,7 @@ struct ShellSearchView: View {
     private var moreSection: some View {
         Section("MORE") {
             Button {
-                navigation.clearOverlays()
+                dismissSearch()
                 navigation.selectedSection = .trips
             } label: {
                 Label("Find by route", systemImage: "arrow.triangle.swap")
@@ -145,7 +145,7 @@ struct ShellSearchView: View {
                 Label("Browse all stations", systemImage: "building.2")
             }
             Button {
-                navigation.clearOverlays()
+                dismissSearch()
                 navigation.selectedSection = .settings
             } label: {
                 Label("Commute routines", systemImage: "calendar")
@@ -158,7 +158,7 @@ struct ShellSearchView: View {
             ForEach(matchingStations, id: \.stopCode) { station in
                 Button {
                     settings.lastFromStopCode = station.stopCode
-                    navigation.clearOverlays()
+                    dismissSearch()
                     navigation.selectedSection = .trips
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -175,9 +175,13 @@ struct ShellSearchView: View {
 
     // MARK: - Helpers
 
+    private func dismissSearch() {
+        navigation.isPresentingSearchTab = false
+    }
+
     private func openRoute(_ from: GOStation, _ to: GOStation) {
         navigation.openRoute(fromCode: from.stopCode, toCode: to.stopCode, settings: settings)
-        navigation.clearOverlays()
+        dismissSearch()
     }
 
     private func route(_ key: String) -> (GOStation, GOStation)? {

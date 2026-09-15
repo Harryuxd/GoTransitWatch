@@ -2,16 +2,24 @@
 //  TransitV2RootView.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style V2 shell (iPhone). A single persistent GO map sits behind a
-//  light draggable sheet whose body swaps per tab. The floating tab bar + search
-//  button render in front of the sheet; search / trip-detail / wrapped open as
-//  full-screen overlays above the chrome.
+//  Flighty-style V2 shell (iPhone) built on the native SwiftUI `TabView`. A
+//  single persistent GO map sits behind the tab view; each section is a native
+//  `Tab` whose content is a light draggable sheet over the (transparent) map,
+//  and search is a native `Tab(role: .search)` — which renders as the separated
+//  search button (Liquid Glass on iOS 26). Trip detail / Wrapped open as
+//  full-screen overlays above the tab bar.
 //
 //  Presented from `RootTabView` (which owns the environment objects, deep links,
 //  Union sheet and commute handling), so this view stays focused on layout.
 //
 
 import SwiftUI
+
+/// Selection value for the native `TabView`: the five sections plus search.
+enum ShellTab: Hashable {
+    case section(AppSection)
+    case search
+}
 
 struct TransitV2RootView: View {
     @EnvironmentObject private var settings: AppSettings
@@ -24,36 +32,16 @@ struct TransitV2RootView: View {
     @State private var detent: ShellDetent = .medium
 
     var body: some View {
-        GeometryReader { proxy in
-            let availableHeight = proxy.size.height + proxy.safeAreaInsets.bottom
-
-            ZStack(alignment: .bottom) {
-                ShellMapLayer(controller: mapController) { station in
-                    handleStationTap(station)
-                }
-                .ignoresSafeArea()
-
-                // Map controls float above the map but behind the sheet, top-right.
-                if selection == .map {
-                    mapControls
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.trailing, 16)
-                        .padding(.top, 12)
-                        .transition(.opacity)
-                }
-
-                ShellSheetContainer(detent: $detent, availableHeight: availableHeight) {
-                    sheetBody
-                }
-                .ignoresSafeArea(edges: .bottom)
-
-                ShellTabBar(selection: $selection) {
-                    appShellNavigation.presentSearch()
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, max(proxy.safeAreaInsets.bottom, 10))
+        ZStack {
+            // One persistent map behind the whole tab view. Tab content is
+            // transparent above the sheet, so the map shows through and stays
+            // interactive where the sheet isn't covering it.
+            ShellMapLayer(controller: mapController) { station in
+                handleStationTap(station)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+
+            tabView
         }
         .environment(\.colorScheme, .light)
         .onChange(of: selection) { _, newValue in
@@ -67,11 +55,70 @@ struct TransitV2RootView: View {
         }
     }
 
-    // MARK: - Sheet body per tab
+    // MARK: - Native TabView
+
+    private var tabView: some View {
+        TabView(selection: tabSelection) {
+            ForEach(AppSection.visibleSections) { section in
+                Tab(section.title, systemImage: section.systemImage, value: ShellTab.section(section)) {
+                    sectionContent(for: section)
+                }
+            }
+
+            Tab("Search", systemImage: "magnifyingglass", value: ShellTab.search, role: .search) {
+                ShellSearchView()
+                    .environmentObject(settings)
+                    .environmentObject(entitlementManager)
+                    .environmentObject(appShellNavigation)
+            }
+        }
+    }
+
+    private var tabSelection: Binding<ShellTab> {
+        Binding(
+            get: {
+                appShellNavigation.isPresentingSearchTab ? .search : .section(selection)
+            },
+            set: { newValue in
+                switch newValue {
+                case .section(let section):
+                    appShellNavigation.isPresentingSearchTab = false
+                    selection = section
+                case .search:
+                    appShellNavigation.isPresentingSearchTab = true
+                }
+            }
+        )
+    }
+
+    // MARK: - Per-section sheet content
 
     @ViewBuilder
-    private var sheetBody: some View {
-        switch selection {
+    private func sectionContent(for section: AppSection) -> some View {
+        GeometryReader { proxy in
+            let availableHeight = proxy.size.height + proxy.safeAreaInsets.bottom
+
+            ZStack(alignment: .bottom) {
+                // Transparent backdrop lets the map show through and stay
+                // interactive; map controls surface on the Map tab.
+                if section == .map {
+                    mapControls
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.trailing, 16)
+                        .padding(.top, 12)
+                }
+
+                ShellSheetContainer(detent: $detent, availableHeight: availableHeight) {
+                    sheetBody(for: section)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func sheetBody(for section: AppSection) -> some View {
+        switch section {
         case .myTrains:
             MyTrainsV2View()
                 .environment(\.shellBottomInset, ShellTheme.chromeInset)
@@ -95,35 +142,26 @@ struct TransitV2RootView: View {
                 .font(.subheadline)
                 .foregroundStyle(ShellTheme.secondaryText)
             HStack(spacing: 12) {
-                Button {
-                    mapController.recenterOnUser()
-                } label: {
-                    Label("My location", systemImage: "location.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .background(ShellTheme.sheetSecondaryBackground, in: Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    mapController.fitNetwork()
-                } label: {
-                    Label("Fit network", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .background(ShellTheme.sheetSecondaryBackground, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                pillButton("My location", systemImage: "location.fill") { mapController.recenterOnUser() }
+                pillButton("Fit network", systemImage: "arrow.up.left.and.arrow.down.right") { mapController.fitNetwork() }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
         .padding(.top, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func pillButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(ShellTheme.sheetSecondaryBackground, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var mapControls: some View {
@@ -159,11 +197,6 @@ struct TransitV2RootView: View {
     @ViewBuilder
     private func overlayView(for overlay: ShellOverlay) -> some View {
         switch overlay {
-        case .search:
-            ShellSearchView()
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
         case .tripDetail(let selection):
             FlightyTripDetailSheet(selection: selection)
                 .environmentObject(settings)
@@ -172,6 +205,7 @@ struct TransitV2RootView: View {
         case .wrapped(let year):
             TrainWrappedView(year: year)
                 .environmentObject(settings)
+                .environmentObject(appShellNavigation)
         }
     }
 
@@ -191,8 +225,9 @@ struct TransitV2RootView: View {
     }
 
     private func handleStationTap(_ station: MapStationPoint) {
-        // Phase 1: focus the map on the tapped stop; station detail lands in a
+        // Phase 1: focus the Map tab on the tapped stop; station detail lands in a
         // later Map-tab polish phase.
+        appShellNavigation.isPresentingSearchTab = false
         selection = .map
     }
 }

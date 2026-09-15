@@ -44,17 +44,16 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     }
 }
 
-/// Full-screen surfaces the V2 shell can stack ABOVE the floating tab bar.
+/// Full-screen surfaces the V2 shell can stack ABOVE the native tab bar.
 /// The trip-detail case reuses `TripDetailSelection` so it can drive the
 /// existing `TripDetailView` / new `FlightyTripDetailSheet` without a new model.
+/// Search is a native `Tab(role: .search)`, so it is not an overlay here.
 enum ShellOverlay: Identifiable, Hashable {
-    case search
     case tripDetail(TripDetailSelection)
     case wrapped(year: Int)
 
     var id: String {
         switch self {
-        case .search: return "search"
         case .tripDetail(let selection): return "trip-\(selection.id)"
         case .wrapped(let year): return "wrapped-\(year)"
         }
@@ -69,16 +68,19 @@ final class AppShellNavigationModel: ObservableObject {
     /// Union board presented as a sheet (no longer a root tab).
     @Published var isPresentingUnionBoard = false
 
-    /// V2 shell overlay stack (search / trip detail / wrapped). Rendered above the
-    /// floating tab bar; the last element is the visible surface.
+    /// V2 shell overlay stack (trip detail / wrapped). Rendered above the native
+    /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
+
+    /// True while the native search `Tab(role: .search)` is the active tab.
+    @Published var isPresentingSearchTab = false
 
     /// Section the shell should return to when the top overlay closes.
     @Published var overlayReturnSection: AppSection = .myTrains
 
+    /// Selects the native search tab.
     func presentSearch() {
-        overlayReturnSection = selectedSection ?? .myTrains
-        pushOverlay(.search)
+        isPresentingSearchTab = true
     }
 
     func presentTripDetail(_ selection: TripDetailSelection) {
