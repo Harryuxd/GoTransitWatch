@@ -9,6 +9,7 @@
 
 import Foundation
 import CoreLocation
+import Combine
 
 struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     let id: String
