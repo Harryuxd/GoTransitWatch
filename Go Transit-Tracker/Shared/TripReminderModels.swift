@@ -573,9 +573,6 @@ extension TripReminderActivityAttributes.ContentState {
 
     /// Platform for a corridor stop, falling back to origin/destination fields.
     func platformText(forStopCode code: String?, fromCode: String, toCode: String) -> String? {
-        if let mapped = LiveActivityStopProgress.platformText(in: stopPlatforms, forStopCode: code) {
-            return mapped
-        }
         if LiveActivityStopProgress.passengerCodesMatch(code, fromCode),
            let from = fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !from.isEmpty {
@@ -585,6 +582,9 @@ extension TripReminderActivityAttributes.ContentState {
            let to = toPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !to.isEmpty {
             return toPlatformText
+        }
+        if let mapped = LiveActivityStopProgress.platformText(in: stopPlatforms, forStopCode: code) {
+            return mapped
         }
         return nil
     }
@@ -636,12 +636,24 @@ extension TripReminderActivityAttributes.ContentState {
             return true
         }
 
-        if OriginBoardingState.isStoppedAtOrigin(
-            fromCode: fromCode,
-            atStationCode: atStationCode,
-            isInMotion: isInMotion
-        ) {
-            return false
+        let isPreDeparture = now < departureDate.addingTimeInterval(-60)
+
+        // Pre-departure: if train is at or approaching origin, it has NOT left yet.
+        if isPreDeparture {
+            if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+                return false
+            }
+            if OriginBoardingState.isStoppedAtOrigin(
+                fromCode: fromCode,
+                atStationCode: atStationCode,
+                isInMotion: isInMotion
+            ) {
+                return false
+            }
+            if let km = trainDistanceToOriginKm,
+               km > Self.trainAtOriginDistanceThresholdKm {
+                return false
+            }
         }
 
         let codes = approachCorridorCodes(fromCode: fromCode, toCode: toCode)
@@ -649,25 +661,21 @@ extension TripReminderActivityAttributes.ContentState {
             return false
         }
 
-        // Still approaching boarding station by GPS — not left yet.
-        if let km = trainDistanceToOriginKm,
-           km > Self.trainAtOriginDistanceThresholdKm {
-            return false
-        }
-
         if let at = atStationCode,
            let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }) {
             if atIndex > originIndex { return true }
             if atIndex < originIndex { return false }
+            if isPreDeparture { return false }
         }
 
-        // Left the boarding platform: Prev/At = origin while rolling.
-        if isInMotion == true,
-           LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode) {
-            return true
+        if isPreDeparture {
+            return false
         }
+
+        // Past departure: left the boarding platform when rolling away from origin.
         if isInMotion == true,
-           LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+           LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode),
+           !LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
             return true
         }
 

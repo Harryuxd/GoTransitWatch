@@ -133,6 +133,12 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(useTransitV2Shell, forKey: Keys.useTransitV2Shell) }
     }
 
+    /// Shell Home: user picked From/To (menus, line chips, popular stations, or swap).
+    /// Hides the popular-stations suggestion row once true.
+    @Published var hasChosenShellHomeRoute: Bool {
+        didSet { defaults.set(hasChosenShellHomeRoute, forKey: Keys.hasChosenShellHomeRoute) }
+    }
+
     private let defaults: UserDefaults
 
     private enum Keys {
@@ -148,6 +154,7 @@ final class AppSettings: ObservableObject {
         static let recentRouteKeys = "settings.recentRouteKeys"
         static let stationCodeMigrationVersion = "settings.stationCodeMigrationVersion"
         static let useTransitV2Shell = "settings.useTransitV2Shell"
+        static let hasChosenShellHomeRoute = "settings.hasChosenShellHomeRoute"
     }
 
     static let sharedKeys = [
@@ -175,11 +182,23 @@ final class AppSettings: ObservableObject {
         preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
         hasCompletedOnboarding = self.defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false
-        lastFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
-        lastToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
+        let storedFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
+        let storedToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
+        lastFromStopCode = storedFromStopCode
+        lastToStopCode = storedToStopCode
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
         useTransitV2Shell = self.defaults.object(forKey: Keys.useTransitV2Shell) as? Bool ?? true
+
+        if self.defaults.object(forKey: Keys.hasChosenShellHomeRoute) != nil {
+            hasChosenShellHomeRoute = self.defaults.bool(forKey: Keys.hasChosenShellHomeRoute)
+        } else {
+            hasChosenShellHomeRoute = Self.inferPriorShellHomeRouteChoice(
+                from: storedFromStopCode,
+                to: storedToStopCode
+            )
+            self.defaults.set(hasChosenShellHomeRoute, forKey: Keys.hasChosenShellHomeRoute)
+        }
 
         migrateStationCodesIfNeeded()
 
@@ -247,5 +266,17 @@ final class AppSettings: ObservableObject {
         lastFromStopCode = GOStation.union.stopCode
         lastToStopCode = "BR"
         SharedDefaults.seedWidgetRouteIfNeeded(from: lastFromStopCode, to: lastToStopCode)
+    }
+
+    func recordShellHomeRouteChoice() {
+        guard !hasChosenShellHomeRoute else { return }
+        hasChosenShellHomeRoute = true
+    }
+
+    /// Onboarding seeds Union → Brampton once; treat any other persisted corridor as an existing user choice.
+    private static func inferPriorShellHomeRouteChoice(from: String?, to: String?) -> Bool {
+        guard let from, let to else { return false }
+        let isOnboardingFallback = from == GOStation.union.stopCode && to == "BR"
+        return !isOnboardingFallback
     }
 }

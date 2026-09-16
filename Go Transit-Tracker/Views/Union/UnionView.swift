@@ -90,7 +90,7 @@ struct UnionView: View {
                 isShowingCachedData: viewModel.isShowingCachedData,
                 isPadLayout: isPadLayout,
                 destinationStation: { viewModel.destinationStation(for: $0) },
-                onRefresh: { await viewModel.loadDepartures() }
+                onRefresh: { await viewModel.loadDepartures(forceRefresh: true) }
             )
         }
     }

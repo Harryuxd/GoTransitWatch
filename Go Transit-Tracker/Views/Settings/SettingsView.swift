@@ -9,6 +9,10 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
+    /// When true, render inside the V2 shell with a `ShellSheetHeader` + white
+    /// background instead of the standard large navigation title.
+    var embedded: Bool = false
+
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.openURL) private var openURL
@@ -29,25 +33,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if isPadLayout {
-                    HStack {
-                        Spacer(minLength: 0)
-                        settingsForm
-                            .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 24)
-                } else {
-                    settingsForm
-                }
-            }
-            .navigationTitle("Settings")
-            .navigationDestination(isPresented: $showAlertsDestination) {
-                AlertsView(showsNavigationContainer: false)
-            }
-        }
+        content
         .sheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
@@ -59,15 +45,396 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showAlertsSheet) {
-            AlertsView()
-                .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
-                .presentationDragIndicator(.visible)
+            if embedded {
+                ShellAlertsView()
+                    .presentationDragIndicator(.hidden)
+                    .presentationBackground(ShellTheme.sheetBackground)
+                    .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+            } else {
+                AlertsView()
+                    .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
+                    .presentationDragIndicator(.visible)
+            }
         }
         .task { await alertsViewModel.loadAlerts() }
     }
 
+    @ViewBuilder
+    private var content: some View {
+        if embedded {
+            NavigationStack {
+                ScrollView {
+                    embeddedSettings
+                        .padding(.bottom, ShellTheme.chromeInset)
+                }
+                .scrollIndicators(.hidden)
+                .background(ShellTheme.sheetBackground)
+                .shellPinnedHeader {
+                    ShellSheetHeader(title: "Settings")
+                }
+                .navigationDestination(isPresented: $showAlertsDestination) {
+                    AlertsView(showsNavigationContainer: false)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+                .background(ShellTheme.sheetBackground)
+            }
+            .tint(ShellTheme.accent)
+        } else {
+            NavigationStack {
+                formContainer
+                    .navigationTitle("Settings")
+                    .navigationDestination(isPresented: $showAlertsDestination) {
+                        AlertsView(showsNavigationContainer: false)
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var formContainer: some View {
+        if isPadLayout {
+            HStack {
+                Spacer(minLength: 0)
+                settingsForm
+                    .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 24)
+        } else {
+            settingsForm
+        }
+    }
+
+    /// Flighty-style Pro entry pinned to the top of the embedded settings list.
+    private var proHeaderRow: some View {
+        Button {
+            if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
+                openURL(url)
+            } else {
+                entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Text("PRO")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(ShellTheme.accent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(ShellTheme.accentSoft, in: Capsule())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("GO Rider Pro")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(ShellTheme.accent)
+                    Text(entitlementManager.isProActive ? "Manage your subscription" : "Plans for every rider")
+                        .font(.system(size: 13))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Embedded (V2, Flighty-style) settings
+
+    private var embeddedSettings: some View {
+        VStack(spacing: 0) {
+            // Pro promo pinned to the top, framed by hairlines.
+            fullDivider
+            proHeaderRow
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.vertical, 16)
+            fullDivider
+
+            // Appearance — bare cards, black ring on selection.
+            settingsSectionHeader("Appearance")
+            appearancePickerLight
+
+            settingsGroup("Alerts") {
+                alertsRow
+            }
+
+            settingsGroup("Departures") {
+                toggleRow(icon: "location.fill", title: "Set FROM to nearest station", isOn: autoSwitchBinding)
+                insetDivider
+                toggleRow(icon: "arrow.clockwise", title: "Keep live departures updating", isOn: $settings.autoRefreshDepartures)
+            }
+
+            settingsGroup("Stations") {
+                toggleRow(icon: "mappin.and.ellipse", title: "Show nearby stations first", isOn: nearbyStationsBinding)
+            }
+
+            settingsGroup("Time") {
+                timeFormatRow
+            }
+
+            settingsGroup("Reminders") {
+                navRow(icon: "bell.badge", title: "Trip Reminders") {
+                    SavedRemindersView(reminderManager: ReminderManager.shared)
+                }
+                insetDivider
+                navRow(icon: "calendar.badge.clock", title: "Commute routine") {
+                    CommuteRoutineSettingsView()
+                }
+            }
+
+            settingsGroup("Privacy & Legal") {
+                actionRow(icon: "hand.raised", title: "Privacy Policy") {
+                    presentedLegalDocument = .privacyPolicy
+                }
+                insetDivider
+                actionRow(icon: "doc.text", title: "Terms & Support") {
+                    presentedLegalDocument = .termsAndSupport
+                }
+                insetDivider
+                actionRow(icon: "envelope", title: "Contact Us") {
+                    openContactEmail()
+                }
+            }
+
+            #if DEBUG
+            settingsGroup("Developer") {
+                navRow(icon: "rectangle.bottomthird.inset.filled", title: "Live Activity phases") {
+                    LiveActivityDebugPhasesView()
+                }
+                insetDivider
+                actionRow(icon: "arrow.counterclockwise", title: "Replay onboarding") {
+                    settings.resetOnboardingForDebug()
+                }
+                insetDivider
+                toggleRow(icon: "map", title: "Transit V2 shell", isOn: $settings.useTransitV2Shell)
+            }
+            #endif
+
+            metrolinxFooter
+        }
+    }
+
+    // MARK: Embedded building blocks
+
+    private var fullDivider: some View {
+        Rectangle()
+            .fill(ShellTheme.cardBorder)
+            .frame(height: 0.5)
+            .frame(maxWidth: .infinity)
+    }
+
+    /// Divider inset so it starts after the icon column, aligning with the title.
+    private var insetDivider: some View {
+        Rectangle()
+            .fill(ShellTheme.cardBorder)
+            .frame(height: 0.5)
+            .frame(maxWidth: .infinity)
+            .padding(.leading, ShellTheme.horizontalPadding + 40)
+    }
+
+    private func settingsSectionHeader(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 13, weight: .semibold))
+            .tracking(0.4)
+            .foregroundStyle(ShellTheme.tertiaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, 26)
+            .padding(.bottom, 8)
+    }
+
+    /// A titled group: uppercase header + full-width hairlines top and bottom.
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder _ rows: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            settingsSectionHeader(title)
+            fullDivider
+            rows()
+            fullDivider
+        }
+    }
+
+    private func rowContent<Trailing: View>(
+        icon: String,
+        title: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 26, height: 26, alignment: .center)
+            Text(title)
+                .font(.system(size: 17))
+                .foregroundStyle(ShellTheme.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(ShellTheme.tertiaryText)
+    }
+
+    private func actionRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            rowContent(icon: icon, title: title) { chevron }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func navRow<Destination: View>(
+        icon: String,
+        title: String,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            rowContent(icon: icon, title: title) { chevron }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {
+        rowContent(icon: icon, title: title) {
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(ShellTheme.accent)
+        }
+    }
+
+    private var alertsRow: some View {
+        Button {
+            // Embedded (V2) always presents the white ShellAlertsView sheet.
+            showAlertsSheet = true
+        } label: {
+            rowContent(icon: "bell.badge", title: "Service Alerts") {
+                HStack(spacing: 8) {
+                    if alertsUnread {
+                        Circle()
+                            .fill(ShellTheme.late)
+                            .frame(width: 8, height: 8)
+                    }
+                    chevron
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var timeFormatRow: some View {
+        Menu {
+            Picker("", selection: $settings.timeFormat) {
+                ForEach(AppSettings.TimeFormat.allCases) { format in
+                    Text("\(format.title) (\(format.sample))").tag(format)
+                }
+            }
+        } label: {
+            rowContent(icon: "clock", title: "Time Format") {
+                HStack(spacing: 6) {
+                    Text(settings.timeFormat.title)
+                        .font(.system(size: 16))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var appearancePickerLight: some View {
+        HStack(spacing: 12) {
+            ForEach(AppSettings.AppAppearance.allCases) { option in
+                let isSelected = settings.appearance == option
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        settings.appearance = option
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Image(systemName: option.iconName)
+                            .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? ShellTheme.primaryText : ShellTheme.tertiaryText)
+                            .frame(width: 24, height: 24, alignment: .leading)
+
+                        Spacer(minLength: 22)
+
+                        Text(option.title)
+                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? ShellTheme.primaryText : ShellTheme.tertiaryText)
+                            .lineLimit(1)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 92)
+                    // No fill, no border — only the selected card gets a black ring.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? ShellTheme.primaryText : Color.clear,
+                                lineWidth: 2
+                            )
+                    }
+                }
+                .buttonStyle(AppearanceCardButtonStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityLabel("\(option.title) appearance")
+            }
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 4)
+    }
+
+    private var metrolinxFooter: some View {
+        VStack(alignment: .center, spacing: 14) {
+            HStack(spacing: 20) {
+                GOTransitLogoImage(height: 28)
+                Image("Metrolinx_black")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 140, maxHeight: 32)
+            }
+            .frame(maxWidth: .infinity)
+
+            Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")
+                .font(.footnote)
+                .foregroundStyle(ShellTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, 28)
+    }
+
+    private var alertsUnread: Bool {
+        guard let top = alertsViewModel.sortedAlerts.first else { return false }
+        return alertsViewModel.isUnread(top, since: SharedDefaults.lastAlertsOpenedAt)
+    }
+
     private var settingsForm: some View {
         Form {
+            if embedded {
+                Section {
+                    proHeaderRow
+                }
+            }
+
             Section {
                 appearanceCardPicker
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))

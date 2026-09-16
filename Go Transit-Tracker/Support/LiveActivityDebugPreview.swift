@@ -12,59 +12,145 @@
 import Foundation
 import ActivityKit
 
+/// Category for grouping debug phases in the Settings picker.
+enum LiveActivityDebugCategory: String, CaseIterable, Identifiable {
+    case milestones = "Journey Milestones"
+    case delays = "Delays & Disruptions"
+    case routesAndSpines = "Routes & Spines (Dots)"
+    case statusVariations = "Status Variations"
+
+    var id: String { rawValue }
+}
+
 /// Phases you can push onto the Lock Screen / Dynamic Island for visual QA.
 enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
+    // MARK: - Journey Milestones
     case preDeparture
-    case preDepartureDelayed
     case boardingAtOrigin
+    case boardingDualPlatform
     case justDepartedOrigin
     case nextStop
     case atStation
     case arriving
     case arrived
+
+    // MARK: - Delays & Disruptions
+    case preDepartureDelayed
+    case enRouteDelayed
+    case holdingSevereDelay
     case cancelled
+
+    // MARK: - Routes & Spines (Dots)
+    case trip9130LakeshoreEast
+    case trip9130Delayed
+    case threeStopTrip
+    case expressTrip
+    case longCorridorKitchener
+    case upExpressAirport
+
+    // MARK: - Status Variations
+    case earlyEnRoute
 
     var id: String { rawValue }
 
+    var category: LiveActivityDebugCategory {
+        switch self {
+        case .preDeparture, .boardingAtOrigin, .boardingDualPlatform, .justDepartedOrigin,
+             .nextStop, .atStation, .arriving, .arrived:
+            return .milestones
+        case .preDepartureDelayed, .enRouteDelayed, .holdingSevereDelay, .cancelled:
+            return .delays
+        case .trip9130LakeshoreEast, .trip9130Delayed, .threeStopTrip, .expressTrip,
+             .longCorridorKitchener, .upExpressAirport:
+            return .routesAndSpines
+        case .earlyEnRoute:
+            return .statusVariations
+        }
+    }
+
     var title: String {
         switch self {
-        case .preDeparture: return "Pre-departure"
-        case .preDepartureDelayed: return "Pre-departure (delayed)"
-        case .boardingAtOrigin: return "Boarding at origin (early)"
+        // Milestones
+        case .preDeparture: return "Pre-departure (on time)"
+        case .boardingAtOrigin: return "Boarding at origin"
+        case .boardingDualPlatform: return "Boarding · Shared platform (P9 & 10)"
         case .justDepartedOrigin: return "Train departed origin"
-        case .nextStop: return "Next stop"
-        case .atStation: return "Arrived at station"
-        case .arriving: return "Arriving"
-        case .arrived: return "Arrived"
-        case .cancelled: return "Cancelled"
+        case .nextStop: return "Next stop en route"
+        case .atStation: return "Arrived at station (stopped)"
+        case .arriving: return "Arriving at destination"
+        case .arrived: return "Arrived at destination"
+
+        // Delays
+        case .preDepartureDelayed: return "Pre-departure · Delayed 12m"
+        case .enRouteDelayed: return "En route · Delayed 18m"
+        case .holdingSevereDelay: return "Holding mid-corridor · 35m delay"
+        case .cancelled: return "Train cancelled"
+
+        // Routes & Spines
+        case .trip9130LakeshoreEast: return "Trip 9130 · Lakeshore East (8 dots)"
+        case .trip9130Delayed: return "Trip 9130 · Lakeshore East (Delayed 12m)"
+        case .threeStopTrip: return "3-station route (Center alignment)"
+        case .expressTrip: return "2-station Express (Minimum dots)"
+        case .longCorridorKitchener: return "12-station Corridor (Capped dots)"
+        case .upExpressAirport: return "UP Express · Airport link"
+
+        // Variations
+        case .earlyEnRoute: return "En route · Early (−2m)"
         }
     }
 
     var detail: String {
         switch self {
+        // Milestones
         case .preDeparture:
-            return "Lime strip · platform departure countdown · origin platform chip"
-        case .preDepartureDelayed:
-            return "Orange strip · delay secondary · lime platform chip"
+            return "Lime strip · platform departure countdown · origin platform chip P5 & 6"
         case .boardingAtOrigin:
-            return "Lime · Boarding at Union · Departs in 5 min · origin platform"
+            return "Lime · Boarding at Union · Departs in 5 min · Platform 5 & 6"
+        case .boardingDualPlatform:
+            return "Lime · Boarding Platform 9 & 10 · tests wide dual platform badge"
         case .justDepartedOrigin:
-            return "Lime · Train departed Union (Departed + At=UN lag) — not Arrived at"
+            return "Lime · Train departed Union · transitional next-stop spine"
         case .nextStop:
-            return "Lime · Next stop + heading-stop platform"
+            return "Lime · Next stop Bloor · 3 stops left · next platform chip"
         case .atStation:
-            return "Lime · Arrived at {station} · next-stop platform"
+            return "Lime · Arrived at Weston · train stopped at platform"
         case .arriving:
-            return "Lime · Arriving at destination"
+            return "Lime · Arriving at destination · 1 stop left · destination platform P2"
         case .arrived:
-            return "Lime · Arrived + dest name · dashes"
+            return "Lime · Arrived at Brampton · trip completed"
+
+        // Delays
+        case .preDepartureDelayed:
+            return "Dark ink strip · red delay secondary · yellow departure chip P5"
+        case .enRouteDelayed:
+            return "Flighty red banner · red clock times · yellow P9 & 10 chip · dark ink strip"
+        case .holdingSevereDelay:
+            return "Stopped at Bloor · 35 min severe delay · Flighty red styling"
         case .cancelled:
-            return "Coral strip · Train has been cancelled · warning icon · plain --"
+            return "Coral/red strip · Train cancelled · warning icon · plain --"
+
+        // Routes & Spines
+        case .trip9130LakeshoreEast:
+            return "10 stations (UN→OS) · 4 passed, 4 ahead · Rouge Hill next · 8-dot spine"
+        case .trip9130Delayed:
+            return "8 dots · Flighty red delayed theme · Yellow P9 & 10 chip · Rouge Hill next"
+        case .threeStopTrip:
+            return "Union → Mimico (3 stations) · verifies centered train icon"
+        case .expressTrip:
+            return "Union → Oshawa non-stop · verifies 2+2 fallback spine"
+        case .longCorridorKitchener:
+            return "12 stations · tests capped 10-dot spine (5 left, 5 right)"
+        case .upExpressAirport:
+            return "Union → Pearson Airport · UP Express branding & airport terminal format"
+
+        // Variations
+        case .earlyEnRoute:
+            return "Lime strip · Running 2 minutes early · −2m chip"
         }
     }
 }
 
-/// Synthetic UN→BR tracking session used only by the DEBUG phase picker.
+/// Synthetic tracking session fixtures used by the DEBUG phase picker.
 enum LiveActivityDebugFixture {
     static let sessionPrefix = "debug-la-phase-"
 
@@ -72,14 +158,535 @@ enum LiveActivityDebugFixture {
         attributes: TripReminderActivityAttributes,
         state: TripReminderActivityAttributes.ContentState
     ) {
-        let stopCodes = ["UN", "BL", "WR", "BR"]
-        let stopPlatforms = [
-            "UN": "Platform 5",
-            "BL": "Platform 2",
-            "WR": "Platform 4",
-            "BR": "Platform 3"
-        ]
-        let attributes = TripReminderActivityAttributes(
+        switch phase {
+        // MARK: - Journey Milestones
+        case .preDeparture:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(8 * 60),
+                arrivalDate: now.addingTimeInterval(55 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "5 & 6",
+                toPlatformText: "3",
+                isInMotion: nil,
+                atStationCode: nil,
+                atStationName: nil,
+                stopCodes: standardStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .boardingAtOrigin:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(5 * 60),
+                arrivalDate: now.addingTimeInterval(52 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Boarding",
+                statusDetail: nil,
+                fromPlatformText: "5 & 6",
+                toPlatformText: "3",
+                isInMotion: false,
+                atStationCode: "UN",
+                atStationName: "Union Station",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .boardingDualPlatform:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Oshawa",
+                fromCode: "UN",
+                toCode: "OS",
+                fromName: "Union Station",
+                toName: "Oshawa GO",
+                lineName: "Lakeshore East",
+                lineCode: "LE",
+                tripNumber: "9130",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(6 * 60),
+                arrivalDate: now.addingTimeInterval(68 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Boarding",
+                statusDetail: nil,
+                fromPlatformText: "9 & 10",
+                toPlatformText: "1",
+                isInMotion: false,
+                atStationCode: "UN",
+                atStationName: "Union Station",
+                stopCodes: lakeshoreEastStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: ["UN": "Platform 9 & 10", "OS": "Platform 1"]
+            )
+            return (attrs, state)
+
+        case .justDepartedOrigin:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-90),
+                arrivalDate: now.addingTimeInterval(50 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Departed",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: false,
+                atStationCode: "UN",
+                atStationName: "Union Station",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .nextStop:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-10 * 60),
+                arrivalDate: now.addingTimeInterval(40 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "BL",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: 0,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .atStation:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-25 * 60),
+                arrivalDate: now.addingTimeInterval(20 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: false,
+                atStationCode: "WR",
+                atStationName: "Weston",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: 1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .arriving:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-45 * 60),
+                arrivalDate: now.addingTimeInterval(4 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: "2",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                stopCodes: standardStopCodes,
+                lastPassedIndex: standardStopCodes.count - 2,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .arrived:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-55 * 60),
+                arrivalDate: now.addingTimeInterval(-2 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: "2",
+                isInMotion: false,
+                atStationCode: "BR",
+                atStationName: "Brampton",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: standardStopCodes.count - 1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        // MARK: - Delays & Disruptions
+        case .preDepartureDelayed:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(12 * 60),
+                arrivalDate: now.addingTimeInterval(60 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Delayed",
+                statusDetail: "+12m delay",
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: nil,
+                atStationCode: nil,
+                atStationName: nil,
+                stopCodes: standardStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .enRouteDelayed:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-20 * 60),
+                arrivalDate: now.addingTimeInterval(45 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Delayed",
+                statusDetail: "18 min delay",
+                fromPlatformText: "9 & 10",
+                toPlatformText: "3",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "WR",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: 1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .holdingSevereDelay:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-40 * 60),
+                arrivalDate: now.addingTimeInterval(60 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Delayed",
+                statusDetail: "35 min delay",
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: false,
+                atStationCode: "BL",
+                atStationName: "Bloor",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: 0,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        case .cancelled:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(15 * 60),
+                arrivalDate: now.addingTimeInterval(70 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Cancelled",
+                statusDetail: nil,
+                fromPlatformText: "5",
+                toPlatformText: nil,
+                isInMotion: false,
+                atStationCode: "UN",
+                atStationName: "Union Station",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: -1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+
+        // MARK: - Routes & Spines (Dots)
+        case .trip9130LakeshoreEast:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Oshawa",
+                fromCode: "UN",
+                toCode: "OS",
+                fromName: "Union Station",
+                toName: "Oshawa GO",
+                lineName: "Lakeshore East",
+                lineCode: "LE",
+                tripNumber: "9130",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-35 * 60),
+                arrivalDate: now.addingTimeInterval(28 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "9 & 10",
+                toPlatformText: "1",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "RO",
+                stopCodes: lakeshoreEastStopCodes,
+                lastPassedIndex: 4, // Guildwood passed -> Rouge Hill is next (5 stops left)
+                stopPlatforms: [
+                    "UN": "Platform 9 & 10",
+                    "RO": "Platform 1",
+                    "OS": "Platform 1"
+                ]
+            )
+            return (attrs, state)
+
+        case .trip9130Delayed:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Oshawa",
+                fromCode: "UN",
+                toCode: "OS",
+                fromName: "Union Station",
+                toName: "Oshawa GO",
+                lineName: "Lakeshore East",
+                lineCode: "LE",
+                tripNumber: "9130",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-35 * 60),
+                arrivalDate: now.addingTimeInterval(40 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Delayed",
+                statusDetail: "12 min delay",
+                fromPlatformText: "9 & 10",
+                toPlatformText: "1",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "RO",
+                stopCodes: lakeshoreEastStopCodes,
+                lastPassedIndex: 4, // Guildwood passed
+                stopPlatforms: [
+                    "UN": "Platform 9 & 10",
+                    "RO": "Platform 1",
+                    "OS": "Platform 1"
+                ]
+            )
+            return (attrs, state)
+
+        case .threeStopTrip:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Mimico",
+                fromCode: "UN",
+                toCode: "MI",
+                fromName: "Union Station",
+                toName: "Mimico",
+                lineName: "Lakeshore West",
+                lineCode: "LW",
+                tripNumber: "1017",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-8 * 60),
+                arrivalDate: now.addingTimeInterval(12 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "4",
+                toPlatformText: "2",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "EX",
+                stopCodes: ["UN", "EX", "MI"],
+                lastPassedIndex: 0,
+                stopPlatforms: ["UN": "Platform 4", "EX": "Platform 1", "MI": "Platform 2"]
+            )
+            return (attrs, state)
+
+        case .expressTrip:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Oshawa Express",
+                fromCode: "UN",
+                toCode: "OS",
+                fromName: "Union Station",
+                toName: "Oshawa GO",
+                lineName: "Lakeshore East",
+                lineCode: "LE",
+                tripNumber: "9102",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-20 * 60),
+                arrivalDate: now.addingTimeInterval(25 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "11",
+                toPlatformText: "1",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "OS",
+                stopCodes: ["UN", "OS"],
+                lastPassedIndex: 0,
+                stopPlatforms: ["UN": "Platform 11", "OS": "Platform 1"]
+            )
+            return (attrs, state)
+
+        case .longCorridorKitchener:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Kitchener",
+                fromCode: "UN",
+                toCode: "KT",
+                fromName: "Union Station",
+                toName: "Kitchener GO",
+                lineName: "Kitchener",
+                lineCode: "KT",
+                tripNumber: "3901",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-45 * 60),
+                arrivalDate: now.addingTimeInterval(65 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "6",
+                toPlatformText: "2",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "BR",
+                stopCodes: kitchenerFullStopCodes,
+                lastPassedIndex: 4, // Passed Malton, heading to Brampton
+                stopPlatforms: ["UN": "Platform 6", "BR": "Platform 3", "KT": "Platform 2"]
+            )
+            return (attrs, state)
+
+        case .upExpressAirport:
+            let attrs = TripReminderActivityAttributes(
+                sessionID: "\(sessionPrefix)\(phase.rawValue)",
+                kind: .tracking,
+                routeLabel: "Union → Pearson Airport",
+                fromCode: "UN",
+                toCode: "PA",
+                fromName: "Union Station",
+                toName: "Pearson Airport",
+                lineName: "UP Express",
+                lineCode: "UP",
+                tripNumber: "UP01",
+                fireDate: now
+            )
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-12 * 60),
+                arrivalDate: now.addingTimeInterval(13 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "On Time",
+                statusDetail: nil,
+                fromPlatformText: "UP Track",
+                toPlatformText: "T1",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "WE",
+                stopCodes: ["UN", "BL", "WE", "PA"],
+                lastPassedIndex: 1, // Passed Bloor, heading to Weston
+                stopPlatforms: ["UN": "UP Track", "PA": "Terminal 1"]
+            )
+            return (attrs, state)
+
+        // MARK: - Status Variations
+        case .earlyEnRoute:
+            let (attrs, _) = standardKitchener(phase: phase, now: now)
+            let state = TripReminderActivityAttributes.ContentState.tracking(
+                routeLabel: attrs.routeLabel,
+                departureDate: now.addingTimeInterval(-18 * 60),
+                arrivalDate: now.addingTimeInterval(25 * 60),
+                lineName: attrs.lineName,
+                lineCode: attrs.lineCode,
+                statusLabel: "Early",
+                statusDetail: "−2m",
+                fromPlatformText: "5",
+                toPlatformText: "3",
+                isInMotion: true,
+                atStationCode: nil,
+                atStationName: nil,
+                nextStopCode: "WR",
+                stopCodes: standardStopCodes,
+                lastPassedIndex: 1,
+                stopPlatforms: standardStopPlatforms
+            )
+            return (attrs, state)
+        }
+    }
+
+    // MARK: - Fixture Shared Constants
+    private static let standardStopCodes = ["UN", "BL", "WR", "BR"]
+    private static let standardStopPlatforms = [
+        "UN": "Platform 5",
+        "BL": "Platform 2",
+        "WR": "Platform 4",
+        "BR": "Platform 3"
+    ]
+
+    private static let lakeshoreEastStopCodes = [
+        "UN", "DA", "SC", "EG", "GU", "RO", "PI", "AJ", "WH", "OS"
+    ]
+
+    private static let kitchenerFullStopCodes = [
+        "UN", "BL", "WR", "ET", "MA", "BR", "MO", "GE", "AC", "GL", "RO", "KT"
+    ]
+
+    private static func standardKitchener(
+        phase: LiveActivityDebugPhase,
+        now: Date
+    ) -> (TripReminderActivityAttributes, [String]) {
+        let attrs = TripReminderActivityAttributes(
             sessionID: "\(sessionPrefix)\(phase.rawValue)",
             kind: .tracking,
             routeLabel: "Union → Brampton",
@@ -92,189 +699,7 @@ enum LiveActivityDebugFixture {
             tripNumber: "9999",
             fireDate: now
         )
-
-        // `.tracking` requires lastPassedIndex before stopPlatforms (factory label order).
-        let state: TripReminderActivityAttributes.ContentState
-        switch phase {
-        case .preDeparture:
-            // Train not at platform yet — countdown only (no At=UN).
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(8 * 60),
-                arrivalDate: now.addingTimeInterval(55 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "On Time",
-                statusDetail: nil,
-                fromPlatformText: "5 & 6",
-                toPlatformText: "3",
-                isInMotion: nil,
-                atStationCode: nil,
-                atStationName: nil,
-                stopCodes: stopCodes,
-                lastPassedIndex: -1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .preDepartureDelayed:
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(12 * 60),
-                arrivalDate: now.addingTimeInterval(60 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "Delayed",
-                statusDetail: "+2m",
-                fromPlatformText: "5",
-                toPlatformText: "3",
-                isInMotion: nil,
-                atStationCode: nil,
-                atStationName: nil,
-                stopCodes: stopCodes,
-                lastPassedIndex: -1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .boardingAtOrigin:
-            // Early at Union — boarding copy, not “Platform departure…”.
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(5 * 60),
-                arrivalDate: now.addingTimeInterval(52 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "Boarding",
-                statusDetail: nil,
-                fromPlatformText: "5 & 6",
-                toPlatformText: "3",
-                isInMotion: false,
-                atStationCode: "UN",
-                atStationName: "Union Station",
-                stopCodes: stopCodes,
-                lastPassedIndex: -1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .justDepartedOrigin:
-            // Reproduces the post-boarding flap: Departed + glance still At=UN stopped.
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(-90),
-                arrivalDate: now.addingTimeInterval(50 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "Departed",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: "3",
-                isInMotion: false,
-                atStationCode: "UN",
-                atStationName: "Union Station",
-                stopCodes: stopCodes,
-                lastPassedIndex: -1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .nextStop:
-            // Left origin; next is Bloor; still several stops to Brampton.
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(-10 * 60),
-                arrivalDate: now.addingTimeInterval(40 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "On Time",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: "3",
-                isInMotion: true,
-                atStationCode: nil,
-                atStationName: nil,
-                stopCodes: stopCodes,
-                lastPassedIndex: 0,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .atStation:
-            // Stopped at Weston (index 2) — lastPassed = 1 so “Arrived at Weston”.
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(-25 * 60),
-                arrivalDate: now.addingTimeInterval(20 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "On Time",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: "3",
-                isInMotion: false,
-                atStationCode: "WR",
-                atStationName: "Weston",
-                stopCodes: stopCodes,
-                lastPassedIndex: 1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .arriving:
-            // Next spine stop is destination (lastPassed = count - 2).
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(-45 * 60),
-                arrivalDate: now.addingTimeInterval(4 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "On Time",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: "2",
-                isInMotion: true,
-                atStationCode: nil,
-                atStationName: nil,
-                stopCodes: stopCodes,
-                lastPassedIndex: stopCodes.count - 2,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .arrived:
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(-55 * 60),
-                arrivalDate: now.addingTimeInterval(-2 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "On Time",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: "2",
-                isInMotion: false,
-                atStationCode: "BR",
-                atStationName: "Brampton",
-                stopCodes: stopCodes,
-                lastPassedIndex: stopCodes.count - 1,
-                stopPlatforms: stopPlatforms
-            )
-
-        case .cancelled:
-            state = .tracking(
-                routeLabel: attributes.routeLabel,
-                departureDate: now.addingTimeInterval(15 * 60),
-                arrivalDate: now.addingTimeInterval(70 * 60),
-                lineName: attributes.lineName,
-                lineCode: attributes.lineCode,
-                statusLabel: "Cancelled",
-                statusDetail: nil,
-                fromPlatformText: "5",
-                toPlatformText: nil,
-                isInMotion: false,
-                atStationCode: "UN",
-                atStationName: "Union Station",
-                stopCodes: stopCodes,
-                lastPassedIndex: -1,
-                stopPlatforms: stopPlatforms
-            )
-        }
-
-        return (attributes, state)
+        return (attrs, standardStopCodes)
     }
 }
 #endif

@@ -236,19 +236,21 @@ struct CommuteRoutineEditorFields: View {
     }
 
     private var allStations: [GOStation] {
-        sortedStations(stationCatalog.stations)
+        GOStation.sortedAlphabetically(stationCatalog.stations)
     }
 
     private var toStations: [GOStation] {
-        sortedStations(
-            stationCatalog.stations.filter { station in
-                guard station.stopCode != draft.fromStation.stopCode else { return false }
-                if let primaryLine = GORouteLineAlignment.primaryLine(for: draft.fromStation) {
-                    return GORouteLineAlignment.stationServesLine(station, lineCode: primaryLine)
-                }
-                return !GORouteLineAlignment.sharedLines(between: draft.fromStation, and: station).isEmpty
+        let filtered = stationCatalog.stations.filter { station in
+            guard station.stopCode != draft.fromStation.stopCode else { return false }
+            if let primaryLine = GORouteLineAlignment.primaryLine(for: draft.fromStation) {
+                return GORouteLineAlignment.stationServesLine(station, lineCode: primaryLine)
             }
-        )
+            return !GORouteLineAlignment.sharedLines(between: draft.fromStation, and: station).isEmpty
+        }
+        if let primaryLine = GORouteLineAlignment.primaryLine(for: draft.fromStation) {
+            return GOStation.sortedAlongLine(filtered, lineCode: primaryLine)
+        }
+        return GOStation.sortedAlphabetically(filtered)
     }
 
     private var fromSelection: Binding<String> {
@@ -275,14 +277,6 @@ struct CommuteRoutineEditorFields: View {
     private func station(for code: String) -> GOStation? {
         stationCatalog.stations.first { $0.stopCode == code }
             ?? GOStation.station(forStopCode: code)
-    }
-
-    private func sortedStations(_ stations: [GOStation]) -> [GOStation] {
-        stations.sorted { lhs, rhs in
-            if lhs.stopCode == "UN" { return true }
-            if rhs.stopCode == "UN" { return false }
-            return lhs.contextMenuName.localizedCaseInsensitiveCompare(rhs.contextMenuName) == .orderedAscending
-        }
     }
 
     private func alignToStationAfterFromChange() {

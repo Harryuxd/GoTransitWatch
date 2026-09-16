@@ -57,12 +57,18 @@ extension BrandLogoAsset {
     enum Carrier {
         case goTransit
         case viaRail
+        case miWay, ttc, yrt, durham, oakville
     }
 
     /// Maps free-text connection / amenity names onto a carrier when obvious.
     static func carrier(matching raw: String) -> Carrier? {
         let text = raw.lowercased()
-        if text.contains("via") {
+        if text.contains("miway") || text.contains("mississauga transit") { return .miWay }
+        if text.contains("ttc") || text.contains("toronto transit") { return .ttc }
+        if text.contains("yrt") || text.contains("york region transit") || text.contains("viva") { return .yrt }
+        if text.contains("durham") || text == "drt" { return .durham }
+        if text.contains("oakville") { return .oakville }
+        if text.contains("via rail") || text == "via" {
             return .viaRail
         }
         if text.contains("go transit") || text == "go" || text.hasPrefix("go ") {
@@ -76,6 +82,11 @@ extension BrandLogoAsset {
         switch carrier(matching: raw) {
         case .goTransit: return goTransitLight
         case .viaRail: return viaRail
+        case .miWay: return "MiWay"
+        case .ttc: return "TTC"
+        case .yrt: return "YRT"
+        case .durham: return "DurhamTransit"
+        case .oakville: return "OakvilleTransit"
         case .none: return nil
         }
     }
@@ -93,6 +104,16 @@ struct CarrierLogoView: View {
         case .viaRail:
             BrandLogoImage(assetName: BrandLogoAsset.viaRail, height: height)
                 .accessibilityLabel("VIA Rail")
+        case .miWay:
+            BrandLogoImage(assetName: "MiWay", height: height)
+        case .ttc:
+            BrandLogoImage(assetName: "TTC", height: height)
+        case .yrt:
+            BrandLogoImage(assetName: "YRT", height: height)
+        case .durham:
+            BrandLogoImage(assetName: "DurhamTransit", height: height)
+        case .oakville:
+            BrandLogoImage(assetName: "OakvilleTransit", height: height)
         }
     }
 }

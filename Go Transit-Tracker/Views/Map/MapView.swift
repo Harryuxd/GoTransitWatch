@@ -118,6 +118,7 @@ struct MapView: View {
                     userLocation: location.userLocation
                 )
                 .environmentObject(settings)
+                .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)
             }
             .task {

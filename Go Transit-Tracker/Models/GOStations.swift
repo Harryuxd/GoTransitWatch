@@ -33,6 +33,11 @@ struct GOStation: Identifiable, Hashable {
         return trimmed
     }
 
+    /// Tight route titles (e.g. “Union” not “Union Station”).
+    var routeHeadlineName: String {
+        GOStation.compactGlanceStationName(contextMenuName)
+    }
+
     func distance(from location: CLLocation) -> CLLocationDistance {
         CLLocation(latitude: latitude, longitude: longitude)
             .distance(from: location)
@@ -316,9 +321,131 @@ extension GOStation {
         station(forStopCode: code)?.displayName ?? code ?? "Unknown Stop"
     }
 
+    /// Human label for ServiceataGlance stop codes (often 4-letter schedule IDs like `WATE`).
+    /// Prefers Stop/All cache, then catalog station names / 2-letter codes.
+    static func glanceStopLabel(for rawCode: String?, apiName: String? = nil) -> String {
+        if let apiName {
+            let trimmed = apiName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !looksLikeInternalStopCode(trimmed) {
+                return compactGlanceStationName(trimmed)
+            }
+        }
+
+        guard let rawCode else { return "Unknown stop" }
+        let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !code.isEmpty else { return "Unknown stop" }
+
+        if let cached = cachedStopName(for: code) {
+            return compactGlanceStationName(cached)
+        }
+
+        if let station = station(forStopCode: code) {
+            return compactGlanceStationName(station.contextMenuName)
+        }
+
+        if code.count > 2 {
+            let prefix = String(code.prefix(2))
+            if let station = station(forStopCode: prefix) {
+                return compactGlanceStationName(station.contextMenuName)
+            }
+        }
+
+        if code.count == 2 {
+            return code
+        }
+        if let cachedPrefix = cachedStopName(for: String(code.prefix(2))) {
+            return compactGlanceStationName(cachedPrefix)
+        }
+        return String(code.prefix(2))
+    }
+
+    static func compactGlanceStationName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasSuffix(" GO") {
+            return String(trimmed.dropLast(3))
+        }
+        return trimmed
+            .replacingOccurrences(of: " Station", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func looksLikeInternalGlanceCode(_ value: String) -> Bool {
+        looksLikeInternalStopCode(value)
+    }
+
+    private static func looksLikeInternalStopCode(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 3, trimmed.count <= 6 else { return false }
+        return trimmed.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+            && trimmed == trimmed.uppercased()
+            && !trimmed.contains(" ")
+    }
+
+    static func glanceStopCodesMatch(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard let lhs, let rhs else { return false }
+        let a = lhs.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let b = rhs.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        if a == b { return true }
+        if let ca = canonicalStopCode(for: a), let cb = canonicalStopCode(for: b), ca == cb {
+            return true
+        }
+        return a.hasPrefix(b) || b.hasPrefix(a)
+    }
+
+    private static func cachedStopName(for code: String) -> String? {
+        struct CacheSnapshot: Codable {
+            let lookup: [String: String]
+            let updatedAt: Date
+        }
+        guard let data = SharedDefaults.userDefaults().data(forKey: SharedDefaults.stopNameDirectoryCacheKey),
+              let snapshot = try? JSONDecoder().decode(CacheSnapshot.self, from: data),
+              !snapshot.lookup.isEmpty else {
+            return nil
+        }
+        return snapshot.lookup[code] ?? snapshot.lookup[code.uppercased()]
+    }
+
     /// Find nearest station to a given CLLocation
     static func nearest(to location: CLLocation) -> GOStation {
         all.min { $0.distance(from: location) < $1.distance(from: location) } ?? union
+    }
+
+    // MARK: - Picker ordering (A–Z vs corridor)
+
+    /// Stop codes in corridor order for a line (sequence from bundled network data).
+    static func corridorStopCodes(forLine lineCode: String) -> [String] {
+        var codes: [String] = []
+        var seen = Set<String>()
+        for station in bundled where station.lines.contains(lineCode) {
+            if seen.insert(station.stopCode).inserted {
+                codes.append(station.stopCode)
+            }
+        }
+        return codes
+    }
+
+    /// Full-network station menus (From, or To when many lines apply).
+    static func sortedAlphabetically(_ stations: [GOStation]) -> [GOStation] {
+        stations.sorted {
+            $0.contextMenuName.localizedCaseInsensitiveCompare($1.contextMenuName) == .orderedAscending
+        }
+    }
+
+    /// Line-scoped menus follow corridor order; unknown stops fall back to A–Z at the end.
+    static func sortedAlongLine(_ stations: [GOStation], lineCode: String) -> [GOStation] {
+        let rank = Dictionary(uniqueKeysWithValues: corridorStopCodes(forLine: lineCode).enumerated().map { ($1, $0) })
+        return stations.sorted { lhs, rhs in
+            let li = rank[lhs.stopCode] ?? Int.max
+            let ri = rank[rhs.stopCode] ?? Int.max
+            if li != ri { return li < ri }
+            return lhs.contextMenuName.localizedCaseInsensitiveCompare(rhs.contextMenuName) == .orderedAscending
+        }
+    }
+
+    /// All catalog stations on a line, in corridor order.
+    static func stationsAlongLine(_ lineCode: String) -> [GOStation] {
+        sortedAlongLine(all.filter { $0.lines.contains(lineCode) }, lineCode: lineCode)
     }
 }
 

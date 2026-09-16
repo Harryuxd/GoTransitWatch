@@ -4,7 +4,7 @@
 //
 //  Flighty-styled map station bottom sheet with GO Transit–style sections:
 //  Details · Facilities · Departures · Alerts. Section chrome uses Riot Mobile–
-//  style left-aligned text tabs + lime underline (not UIKit segmented control).
+//  style rounded section pills and a destination menu for the train board.
 //  Amenities prefer Metrolinx GTFS `stop_amenities.txt`, then enrich with
 //  gotransit.com page data plus Metrolinx NextService / fares / alerts.
 //  Carrier marks: bundled GO Transit + VIA Rail logos via BrandLogos.
@@ -13,24 +13,75 @@
 import SwiftUI
 import CoreLocation
 import Combine
+import MapKit
+
+// MARK: - Appearance (map dark vs V2 shell light)
+
+enum StationDetailAppearance {
+    case mapDark
+    case shellLight
+}
+
+private struct StationDetailPalette {
+    let background: Color
+    let elevated: Color
+    let primary: Color
+    let accent: Color
+    let onAccent: Color
+    let chipInset: Color
+    let divider: Color
+    let cardBorder: Color?
+
+    static let mapDark = StationDetailPalette(
+        background: Color.ink,
+        elevated: Color.elevatedInk,
+        primary: Color.paper,
+        accent: Color.lime,
+        onAccent: Color.ink,
+        chipInset: Color.ink.opacity(0.45),
+        divider: Color.paper.opacity(0.08),
+        cardBorder: nil
+    )
+
+    static let shellLight = StationDetailPalette(
+        background: ShellTheme.sheetBackground,
+        elevated: ShellTheme.cardBackground,
+        primary: ShellTheme.primaryText,
+        accent: ShellTheme.accent,
+        onAccent: ShellTheme.onAccent,
+        chipInset: ShellTheme.accentSoft,
+        divider: ShellTheme.cardBorder,
+        cardBorder: ShellTheme.cardBorder
+    )
+}
 
 // MARK: - Sheet
 
 struct StationDetailSheet: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    @Environment(\.dismiss) private var dismiss
     let station: MapStationPoint
     var userLocation: CLLocation? = nil
+    var appearance: StationDetailAppearance = .mapDark
 
+    @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var viewModel: StationDetailViewModel
-    /// Drives the sliding lime underline under the active section tab.
-    @Namespace private var stationTabUnderline
+    @State private var now = Date()
+    @State private var selectedDestinationCode: String?
+    @ScaledMetric(relativeTo: .footnote) private var amenityRowHeight: CGFloat = 64
+    /// Drives the selected section pill.
+    @Namespace private var stationTabSelection
 
     init(
         station: MapStationPoint,
-        userLocation: CLLocation? = nil
+        userLocation: CLLocation? = nil,
+        appearance: StationDetailAppearance = .mapDark
     ) {
         self.station = station
         self.userLocation = userLocation
+        self.appearance = appearance
         _viewModel = StateObject(
             wrappedValue: StationDetailViewModel(
                 stopCode: station.stopCode,
@@ -48,108 +99,271 @@ struct StationDetailSheet: View {
         goStation?.distanceString(from: userLocation)
     }
 
+    private var p: StationDetailPalette {
+        appearance == .shellLight ? .shellLight : .mapDark
+    }
+
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    if viewModel.isShowingCachedData {
-                        cachedBanner
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-
-                // Lime underline sits on the horizontal divider (ZStack), not above it.
-                tabPicker
-
-                if viewModel.selectedTab == .alerts {
-                    alertsScrollContent
-                } else {
-                    ScrollView {
-                        tabContent
-                            .padding(.horizontal, 20)
-                            .padding(.top, 16)
-                            .padding(.bottom, 32)
-                    }
-                }
-            }
-            .background(Color.ink.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Station")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.paper.opacity(0.55))
-                }
+        Group {
+            if appearance == .mapDark {
+                coreSheet
+                    .preferredColorScheme(settings.appearance.colorScheme)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(p.background)
+            } else {
+                coreSheet
+                    .preferredColorScheme(settings.appearance.colorScheme)
             }
         }
-        .preferredColorScheme(settings.appearance.colorScheme)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Color.ink)
         .task {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             await viewModel.load()
+        }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
+            now = tick
+            if viewModel.selectedTab == .departures || viewModel.selectedTab == .details {
+                Task { await viewModel.refreshDepartures() }
+            }
+        }
+    }
+
+    private var coreSheet: some View {
+        NavigationStack {
+            Group {
+                if appearance == .shellLight {
+                    shellLightScrollHost
+                } else {
+                    mapDarkSheetBody
+                }
+            }
+            .background(p.background.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if appearance == .mapDark {
+                    ToolbarItem(placement: .principal) {
+                        Text("Station")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(p.primary.opacity(0.55))
+                    }
+                }
+            }
+            .toolbar(appearance == .shellLight ? .hidden : .automatic, for: .navigationBar)
+        }
+    }
+
+    private var mapDarkSheetBody: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                if viewModel.isShowingCachedData {
+                    cachedBanner
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+
+            tabPicker
+
+            if viewModel.selectedTab == .alerts {
+                alertsScrollContent
+            } else if viewModel.selectedTab == .departures {
+                stationDeparturesList
+            } else {
+                ScrollView {
+                    tabContent
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                        .padding(.bottom, 32)
+                }
+                .refreshable { await viewModel.load() }
+            }
+        }
+    }
+
+    private var shellLightScrollHost: some View {
+        Group {
+            if viewModel.selectedTab == .alerts {
+                alertsScrollContent
+            } else if viewModel.selectedTab == .departures {
+                stationDeparturesList
+            } else {
+                ScrollView {
+                    tabContent
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 32)
+                }
+                .refreshable { await viewModel.load() }
+            }
+        }
+        .shellPinnedHeader {
+            shellLightPinnedChrome
+        }
+    }
+
+    private var shellLightPinnedChrome: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                if viewModel.isShowingCachedData {
+                    cachedBanner
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+
+            tabPicker
+
+            Color.clear.frame(height: ShellTheme.stationSheetHeaderFadeHeight)
+        }
+        .background {
+            ShellSheetChromeFadeBackground(fadeHeight: ShellTheme.stationSheetHeaderFadeHeight)
+                .ignoresSafeArea(edges: .top)
         }
     }
 
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Stop code + distance share one baseline row (km next to BR).
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(station.stopCode)
-                    .font(FlightyTheme.stationCodeFont(hero: true))
-                    .foregroundStyle(Color.paper)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-
-                if let distanceText {
-                    Text(distanceText)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.lime)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            Text(station.title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !station.servedLines.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(station.servedLines, id: \.self) { code in
-                            if let line = GOLine.find(code: code) {
-                                stationLineChip(
-                                    code: code,
-                                    name: line.name,
-                                    color: Color(hex: line.color)
-                                )
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                if appearance == .shellLight {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(station.servedLines, id: \.self) { code in
+                                headerLineIdentityChip(lineCode: code)
                             }
                         }
                     }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            headerMetaChip(station.stopCode)
+                            ForEach(station.servedLines.prefix(2), id: \.self) { code in
+                                headerMetaChip(code)
+                            }
+                            if let distanceText {
+                                headerMetaChip(distanceText)
+                            }
+                            headerMetaChip(headerLocalTime)
+                        }
+                    }
                 }
+
+                Text(station.title)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(p.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let address = formattedStationAddress {
+                    Button(action: openStationInMaps) {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "mappin.and.ellipse")
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.top, 1)
+                            Text(address)
+                                .font(.system(size: 13, weight: .medium))
+                                .multilineTextAlignment(.leading)
+                                .underline(appearance == .shellLight, color: ShellTheme.accent.opacity(0.35))
+                        }
+                        .foregroundStyle(appearance == .shellLight ? ShellTheme.accent : p.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open \(address) in Maps")
+                } else {
+                    Button(action: openStationInMaps) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "map")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("Open in Maps")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(appearance == .shellLight ? ShellTheme.accent : p.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open station in Maps")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if appearance == .shellLight {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .frame(width: 46, height: 46)
+                        .shellDetailGlassCircle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close station details")
             }
         }
     }
 
-    private func stationLineChip(code: String, name: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(code)
-                .font(.system(size: 10, weight: .black, design: .monospaced))
-            Text(name)
-                .font(.system(size: 11, weight: .semibold))
+    private func headerMetaChip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(p.primary.opacity(0.55))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(p.divider, lineWidth: 1)
+            )
+    }
+
+    /// V2 shell header: GO line badge + full line name in one bordered chip (no clock).
+    private func headerLineIdentityChip(lineCode: String) -> some View {
+        let line = GOLine.find(code: lineCode)
+        return HStack(spacing: 8) {
+            GOLineBadge(lineCode: lineCode, logoHeight: 14, fontSize: 13)
+            Text(line?.name ?? lineCode)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
                 .lineLimit(1)
         }
-        .foregroundStyle(.white)
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(color, in: Capsule())
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+        )
+        .accessibilityLabel(line.map { "\($0.name) line" } ?? "\(lineCode) line")
+    }
+
+    private var headerLocalTime: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA")
+        formatter.dateFormat = settings.timeFormat.dateFormat
+        formatter.timeZone = .current
+        let time = formatter.string(from: Date())
+        let zone = TimeZone.current.abbreviation(for: Date()) ?? "EST"
+        return "\(time) \(zone)"
+    }
+
+    private var formattedStationAddress: String? {
+        guard let raw = viewModel.stationPage?.info?.address?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        return raw
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    private func openStationInMaps() {
+        let placemark = MKPlacemark(coordinate: station.coordinate)
+        let item = MKMapItem(placemark: placemark)
+        item.name = station.title
+        if let address = formattedStationAddress {
+            item.name = "\(station.title), \(address)"
+        }
+        item.openInMaps(launchOptions: nil)
     }
 
     private var cachedBanner: some View {
@@ -160,59 +374,42 @@ struct StationDetailSheet: View {
                 .font(.system(size: 12, weight: .medium))
             Spacer(minLength: 0)
         }
-        .foregroundStyle(Color.paper.opacity(0.55))
+        .foregroundStyle(p.primary.opacity(0.55))
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(p.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// Riot Mobile–style section tabs. Lime underline shares the divider edge
-    /// (ZStack) so the accent rides the rule instead of floating above it.
+    /// Quiet, rounded selection pills, matching the station sheet's typography.
     private var tabPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .bottom, spacing: 24) {
+            HStack(spacing: 8) {
                 ForEach(StationDetailViewModel.Tab.allCases) { tab in
                     let isSelected = viewModel.selectedTab == tab
                     Button {
-                        withAnimation(.easeInOut(duration: 0.22)) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
                             viewModel.selectedTab = tab
                         }
                     } label: {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(tab.title)
-                                .font(.system(size: 15, weight: isSelected ? .bold : .medium))
-                                .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.45))
-                                .padding(.bottom, 10)
-
-                            // 3pt band: divider paints behind; selected lime bar on top.
-                            ZStack {
+                        Text(tab.title)
+                            .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? p.primary : p.primary.opacity(0.5))
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background {
                                 if isSelected {
                                     Capsule()
-                                        .fill(Color.lime)
-                                        .frame(height: 3)
-                                        .frame(maxWidth: .infinity)
-                                        .matchedGeometryEffect(
-                                            id: "stationTabUnderline",
-                                            in: stationTabUnderline
-                                        )
-                                } else {
-                                    Color.clear.frame(height: 3)
+                                        .fill(p.primary.opacity(0.05))
+                                        .matchedGeometryEffect(id: "stationTabSelection", in: stationTabSelection)
                                 }
                             }
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.trailing, 8)
-            .background(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color.paper.opacity(0.08))
-                    .frame(height: 1)
-            }
+            .padding(.vertical, 8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Station sections")
@@ -226,7 +423,7 @@ struct StationDetailSheet: View {
         case .facilities:
             facilitiesTab
         case .departures:
-            departuresTab
+            EmptyView()
         case .alerts:
             EmptyView()
         }
@@ -235,7 +432,7 @@ struct StationDetailSheet: View {
     /// Dedicated scroll host so Recent / Earlier headers can pin like AlertsView.
     private var alertsScrollContent: some View {
         Group {
-            if viewModel.isLoading && viewModel.alerts.isEmpty {
+            if viewModel.isLoadingAlerts && viewModel.alerts.isEmpty {
                 ScrollView {
                     tabShimmer
                         .padding(.horizontal, 20)
@@ -284,7 +481,10 @@ struct StationDetailSheet: View {
         let page = viewModel.stationPage
         let info = page?.info
 
-        if viewModel.isLoading && page == nil {
+        busConnectionsSection
+            .padding(.bottom, 20)
+
+        if viewModel.isLoadingPage && page == nil {
             tabShimmer
         } else if page == nil, viewModel.stationPageError != nil {
             emptyState(
@@ -293,56 +493,59 @@ struct StationDetailSheet: View {
                 message: viewModel.stationPageError ?? "Try again when you're online."
             )
         } else {
-            VStack(alignment: .leading, spacing: 16) {
-                detailCard(title: "ABOUT") {
-                    if let type = info?.transportType ?? info?.locationType {
-                        detailRow(label: "Type", value: type)
-                    }
-                    if let address = info?.address, !address.isEmpty {
-                        detailRow(label: "Address", value: address)
-                    }
-                    accessibilityRows(info: info)
-                    if let hours = page?.ticketSaleHours, !hours.isEmpty {
-                        detailRow(label: "Staffed hours", value: hours.joined(separator: "\n"))
+            VStack(alignment: .leading, spacing: 20) {
+                stationSection("About") {
+                    sectionCard {
+                        if let type = info?.transportType ?? info?.locationType {
+                            detailRow(label: "Type", value: type)
+                        }
+                        accessibilityRows(info: info)
+                        if let hours = page?.ticketSaleHours, !hours.isEmpty {
+                            detailRow(label: "Staffed hours", value: hours.joined(separator: "\n"))
+                        }
                     }
                 }
 
                 if let connections = sortedTransitConnections, !connections.isEmpty {
-                    detailCard(title: "TRANSIT CONNECTIONS") {
-                        ForEach(connections, id: \.self) { name in
-                            HStack(spacing: 10) {
-                                if let carrier = BrandLogoAsset.carrier(matching: name) {
-                                    CarrierLogoView(carrier: carrier, height: 16)
-                                } else {
-                                    Image(systemName: "arrow.triangle.branch")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Color.lime)
-                                        .frame(width: 20)
+                    stationSection("Transit connections") {
+                        sectionCard {
+                            ForEach(connections, id: \.self) { name in
+                                HStack(spacing: 10) {
+                                    if let carrier = BrandLogoAsset.carrier(matching: name) {
+                                        CarrierLogoView(carrier: carrier, height: 16)
+                                    } else {
+                                        Image(systemName: "arrow.triangle.branch")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(p.accent)
+                                            .frame(width: 20)
+                                    }
+                                    Text(name)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(p.primary.opacity(0.85))
+                                    Spacer(minLength: 0)
                                 }
-                                Text(name)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Color.paper.opacity(0.85))
-                                Spacer(minLength: 0)
+                                .padding(.vertical, 4)
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 }
 
                 if let contacts = page?.contacts, !contacts.isEmpty {
-                    detailCard(title: "CONTACT") {
-                        ForEach(contacts) { contact in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(contact.displayName)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(Color.paper)
-                                if let phone = contact.servicePhone, !phone.isEmpty {
-                                    Text(phone)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color.lime)
+                    stationSection("Contact") {
+                        sectionCard {
+                            ForEach(contacts) { contact in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(contact.displayName)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(p.primary)
+                                    if let phone = contact.servicePhone, !phone.isEmpty {
+                                        Text(phone)
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(p.accent)
+                                    }
                                 }
+                                .padding(.vertical, 4)
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 }
@@ -355,16 +558,77 @@ struct StationDetailSheet: View {
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 13, weight: .bold))
                         }
-                        .foregroundStyle(Color.ink)
+                        .foregroundStyle(p.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
-                        .background(Color.lime, in: Capsule())
+                        .background(p.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open station page on gotransit.com")
                 }
             }
         }
+    }
+
+    private var busConnectionsSection: some View {
+        stationSection("Bus connections") {
+            sectionCard {
+                if station.stopCode == "BR" {
+                    Text("Board at Brampton Bus Terminal · Nearby")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(p.primary.opacity(0.65))
+                }
+                if viewModel.isLoadingBuses && viewModel.busConnections.isEmpty {
+                    TripDetailLoadingSkeleton(label: "Loading bus connections")
+                } else if viewModel.busConnections.isEmpty {
+                    Text((viewModel.busError != nil || viewModel.errorMessage != nil)
+                         ? "Bus connections are temporarily unavailable. Pull down to retry."
+                         : "No upcoming buses returned for this station. Nearby bus stops may have additional service.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.primary.opacity(0.65))
+                } else {
+                    ForEach(viewModel.busConnections) { bus in
+                        busConnectionRow(bus)
+                    }
+                    if viewModel.busesAreCached || viewModel.busError != nil {
+                        Text("Saved departures · Pull down to refresh")
+                            .font(.system(size: 12))
+                            .foregroundStyle(p.primary.opacity(0.65))
+                    }
+                }
+            }
+        }
+    }
+
+    private func busConnectionRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text(bus.route)
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(p.primary)
+                .frame(minWidth: 52, alignment: .leading)
+                .accessibilityLabel("Route \(bus.route)")
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Towards \(bus.destination)")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(p.primary)
+                if let platform = bus.platform {
+                    Text("Platform \(platform)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(p.primary.opacity(0.55))
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Text(bus.departure.formattedTransitTime(using: settings.timeFormat))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(p.primary)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 
     /// GO Transit connections first (logo above VIA), then VIA, then everything else.
@@ -381,7 +645,7 @@ struct StationDetailSheet: View {
         switch BrandLogoAsset.carrier(matching: name) {
         case .goTransit: return 0
         case .viaRail: return 1
-        case .none: return 2
+        default: return 2
         }
     }
 
@@ -414,177 +678,356 @@ struct StationDetailSheet: View {
                 message: "Station amenities will appear here when available."
             )
         } else {
-            VStack(alignment: .leading, spacing: 16) {
-                // GTFS flags first, then GO website enrichment (Wi‑Fi, elevators, …).
+            VStack(alignment: .leading, spacing: 20) {
                 if !amenityChips.isEmpty {
-                    detailCard(title: "AMENITIES") {
-                        LazyVGrid(
-                            columns: [GridItem(.flexible()), GridItem(.flexible())],
-                            spacing: 8
-                        ) {
-                            ForEach(amenityChips) { chip in
-                                HStack(spacing: 8) {
-                                    amenityChipIcon(chip)
-                                    Text(chip.label)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(Color.paper.opacity(0.85))
-                                        .lineLimit(2)
-                                        .minimumScaleFactor(0.85)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(10)
-                                .background(Color.ink.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                        }
+                    stationSection("Amenities") {
+                        amenitiesListCard(chips: amenityChips)
                     }
                 }
 
                 if !parkingLots.isEmpty {
-                    detailCard(title: "PARKING") {
-                        ForEach(parkingLots) { lot in
-                            HStack {
-                                Text(lot.name)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Color.paper)
-                                Spacer()
-                                if let spots = lot.spotCount {
-                                    Text("\(spots) spots")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color.paper.opacity(0.55))
-                                        .monospacedDigit()
+                    stationSection("Parking") {
+                        sectionCard {
+                            VStack(spacing: 0) {
+                                ForEach(parkingLots) { lot in
+                                    HStack {
+                                        Text(lot.name)
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(p.primary)
+                                        Spacer()
+                                        if let spots = lot.spotCount {
+                                            Text("\(spots) spots")
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(p.primary.opacity(0.55))
+                                                .monospacedDigit()
+                                        }
+                                    }
+                                    .padding(.vertical, 12)
                                 }
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 }
 
                 if let fare = viewModel.fareToUnion {
-                    detailCard(title: "FARES") {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("To Union Station")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Color.paper)
-                                Text(fare.label)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Color.paper.opacity(0.5))
+                    stationSection("Fares") {
+                        sectionCard {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("To Union Station")
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(p.primary)
+                                    Text(fare.label)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(p.primary.opacity(0.5))
+                                }
+                                Spacer()
+                                Text(fare.formattedAmount ?? fare.amountText ?? "—")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(p.accent)
+                                    .monospacedDigit()
                             }
-                            Spacer()
-                            Text(fare.formattedAmount ?? fare.amountText ?? "—")
-                                .font(.system(size: 18, weight: .light))
-                                .foregroundStyle(Color.lime)
                         }
                     }
                 } else if station.stopCode.uppercased() == "UN" {
-                    detailCard(title: "FARES") {
-                        Text("You're at Union — open Trips to price a journey.")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Color.paper.opacity(0.55))
+                    stationSection("Fares") {
+                        sectionCard {
+                            Text("You're at Union — open Trips to price a journey.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(p.primary.opacity(0.55))
+                        }
                     }
                 }
             }
         }
     }
 
-    // MARK: - Departures tab
+    // MARK: - Departures tab (List — same rows as Union / Home)
+
+    private func directionAxis(_ stop: GOStation, line: String) -> Double {
+        ["BR", "RH", "ST"].contains(line) ? stop.latitude : stop.longitude
+    }
+
+    private var boardDestinations: [GOStation] {
+        guard let origin = goStation else { return [] }
+        var seen = Set<String>()
+        return origin.lines.flatMap { line -> [GOStation] in
+            let corridor = GOStation.stations(forLine: line)
+                .sorted { directionAxis($0, line: line) < directionAxis($1, line: line) }
+            return [corridor.first, corridor.last].compactMap { $0 }
+        }
+        .filter { $0.stopCode != origin.stopCode && seen.insert($0.stopCode).inserted }
+        .sorted { directionLabel($0) < directionLabel($1) }
+    }
+
+    private func directionLabel(_ destination: GOStation) -> String {
+        guard let origin = goStation,
+              let line = origin.lines.first(where: { destination.lines.contains($0) }) else {
+            return "Towards \(destination.displayName)"
+        }
+        let increasing = directionAxis(destination, line: line) > directionAxis(origin, line: line)
+        let direction = ["BR", "RH", "ST"].contains(line)
+            ? (increasing ? "Northbound" : "Southbound")
+            : (increasing ? "Eastbound" : "Westbound")
+        return "\(direction) towards \(destination.displayName)"
+    }
+
+    private var filteredDepartureItems: [StationDetailViewModel.DepartureItem] {
+        guard let selectedDestinationCode,
+              let endpoint = boardDestinations.first(where: { $0.stopCode == selectedDestinationCode }),
+              let origin = goStation else { return viewModel.departureItems }
+        return viewModel.departureItems.filter { item in
+            guard let line = item.trip.lineCode else { return false }
+            guard endpoint.lines.contains(line) else { return false }
+            let originAxis = directionAxis(origin, line: line)
+            let endpointDelta = directionAxis(endpoint, line: line) - originAxis
+            let tripDelta = directionAxis(item.destination, line: line) - originAxis
+            return endpointDelta * tripDelta > 0
+        }
+    }
+
+    private var directionMenu: some View {
+        Menu {
+            Picker("Direction", selection: $selectedDestinationCode) {
+                Text("All directions").tag(String?.none)
+                ForEach(boardDestinations, id: \.stopCode) { destination in
+                    Text(directionLabel(destination))
+                        .tag(Optional(destination.stopCode))
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(boardDestinations.first { $0.stopCode == selectedDestinationCode }
+                    .map { directionLabel($0) } ?? "All directions")
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(p.primary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(p.primary.opacity(0.05), in: Capsule())
+        }
+        .accessibilityLabel("Train direction")
+        .onChange(of: boardDestinations.map(\.stopCode)) { _, codes in
+            if let selectedDestinationCode, !codes.contains(selectedDestinationCode) {
+                self.selectedDestinationCode = nil
+            }
+        }
+    }
+
+    private var departuresSectionHeader: some View {
+        HStack(spacing: 8) {
+            Text("UPCOMING TRAINS")
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(ShellTheme.sectionLabelTracking)
+                .foregroundStyle(sectionHeaderForeground)
+            if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
+                ProgressView()
+                    .tint(p.accent)
+                    .scaleEffect(0.7)
+            } else if !viewModel.isShowingCachedData, !viewModel.departureItems.isEmpty {
+                Circle()
+                    .fill(p.accent)
+                    .frame(width: 6, height: 6)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
 
     @ViewBuilder
-    private var departuresTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text("NEXT DEPARTURES")
-                    .font(FlightyTheme.trackedLabelFont)
-                    .tracking(1.2)
-                    .foregroundStyle(Color.paper.opacity(0.5))
-                if viewModel.isLoading && viewModel.departureItems.isEmpty {
-                    ProgressView()
-                        .tint(Color.lime)
-                        .scaleEffect(0.7)
-                } else if !viewModel.isShowingCachedData, !viewModel.departureItems.isEmpty {
-                    Circle()
-                        .fill(Color.lime)
-                        .frame(width: 6, height: 6)
-                }
-                Spacer(minLength: 0)
-            }
+    private var stationDeparturesList: some View {
+        VStack(spacing: 0) {
+            directionMenu
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            departuresSectionHeader
 
-            if viewModel.isLoading && viewModel.departureItems.isEmpty {
+            if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
                 tabShimmer
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 32)
             } else if let error = viewModel.errorMessage, viewModel.departureItems.isEmpty {
                 emptyState(
                     icon: "exclamationmark.triangle",
-                    title: "Couldn't load departures",
+                    title: "Couldn't load trains",
                     message: error
                 )
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             } else if viewModel.departureItems.isEmpty {
                 emptyState(
                     icon: "clock.badge.questionmark",
                     title: "No upcoming service",
                     message: "Nothing scheduled from this stop right now."
                 )
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+            } else if filteredDepartureItems.isEmpty {
+                emptyState(
+                    icon: "clock.badge.questionmark",
+                    title: "No upcoming trains in this direction",
+                    message: "Choose All directions to see other trains from this station."
+                )
+                .padding(.horizontal, 20)
             } else if let fromStation = goStation {
-                ForEach(Array(viewModel.departureItems.enumerated()), id: \.element.id) { index, item in
-                    GoTripCard(
-                        trip: item.trip,
-                        from: fromStation,
-                        to: item.destination,
-                        routeFare: nil,
-                        allowsExpansion: true,
-                        isHero: index == 0,
-                        onOpenTripDetail: nil
-                    )
+                List {
+                    ForEach(filteredDepartureItems) { item in
+                        ShellTripScheduleRow(
+                            trip: item.trip,
+                            from: fromStation,
+                            to: item.destination,
+                            titleStyle: .destinationOnly,
+                            now: now,
+                            onTap: { openDepartureDetail(item, from: fromStation) }
+                        )
+                        .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: item.trip.id)) {
+                            addDepartureToMyTrains(item, from: fromStation)
+                        }
+                        .shellScheduleListRowChrome()
+                        .stationDepartureRowSurface(appearance: appearance)
+                    }
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
+                .background(departuresListBackground)
+                .refreshable { await viewModel.load() }
             } else {
                 emptyState(
                     icon: "mappin.and.ellipse",
                     title: "Station unavailable",
                     message: "Couldn't match this stop to the GO station catalog."
                 )
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
             }
         }
+    }
+
+    private var departuresListBackground: Color {
+        appearance == .shellLight ? ShellTheme.sheetBackground : p.background
+    }
+
+    private func openDepartureDetail(_ item: StationDetailViewModel.DepartureItem, from: GOStation) {
+        navigation.presentTripDetail(
+            TripDetailSelection(
+                id: item.trip.id,
+                trip: item.trip,
+                from: from,
+                to: item.destination
+            )
+        )
+    }
+
+    private func addDepartureToMyTrains(_ item: StationDetailViewModel.DepartureItem, from: GOStation) {
+        let payload = CommuteTripMatcher.makePayload(
+            trip: item.trip,
+            from: from,
+            to: item.destination,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        )
+        tracker.saveToMyTrains(payload)
     }
 
     // MARK: - Shared chrome
 
     @ViewBuilder
-    private func amenityChipIcon(_ chip: StationAmenityChip) -> some View {
-        if let assetName = chip.assetName {
-            BrandLogoImage(assetName: assetName, height: 14)
-                .frame(width: 28, alignment: .leading)
-        } else if let systemImage = chip.systemImage {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.lime)
-                .frame(width: 20)
+    private var sectionHeaderForeground: Color {
+        appearance == .shellLight ? ShellTheme.tertiaryText : p.primary.opacity(0.5)
+    }
+
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(appearance == .shellLight ? ShellTheme.cardBorder : p.divider)
+            .frame(height: 1)
+    }
+
+    private func stationSection<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(ShellTheme.sectionLabelTracking)
+                .foregroundStyle(sectionHeaderForeground)
+                .textCase(nil)
+            content()
         }
     }
 
-    private func detailCard<Content: View>(
-        title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(FlightyTheme.trackedLabelFont)
-                .tracking(1.2)
-                .foregroundStyle(Color.paper.opacity(0.5))
-            content()
+    private func sectionCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(p.elevated, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+            .overlay {
+                if let cardBorder = p.cardBorder {
+                    RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                        .stroke(cardBorder, lineWidth: 1)
+                }
+            }
+    }
+
+    private func amenitiesListCard(chips: [StationAmenityChip]) -> some View {
+        sectionCard {
+            VStack(spacing: 0) {
+                ForEach(Array(chips.enumerated()), id: \.element.id) { index, chip in
+                    VStack(spacing: 0) {
+                        amenityListRow(chip)
+                        if index < chips.count - 1 {
+                            sectionDivider
+                        }
+                    }
+                }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func amenityListRow(_ chip: StationAmenityChip) -> some View {
+        HStack(spacing: 12) {
+            amenityRowIcon(chip)
+                .frame(width: 44, alignment: .center)
+
+            Text(chip.label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(p.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: amenityRowHeight)
+    }
+
+    @ViewBuilder
+    private func amenityRowIcon(_ chip: StationAmenityChip) -> some View {
+        if let assetName = chip.assetName {
+            BrandLogoImage(
+                assetName: assetName,
+                height: assetName == BrandLogoAsset.viaRail ? 22 : 18
+            )
+        } else if let systemImage = chip.systemImage {
+            Image(systemName: systemImage)
+                .symbolVariant(.fill)
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(appearance == .shellLight ? ShellTheme.primaryText : p.primary)
+        }
     }
 
     private func detailRow(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Color.paper.opacity(0.4))
+                .foregroundStyle(p.primary.opacity(0.4))
                 .tracking(0.8)
             Text(value)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.paper.opacity(0.9))
+                .foregroundStyle(p.primary.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
@@ -594,7 +1037,7 @@ struct StationDetailSheet: View {
         VStack(spacing: 10) {
             ForEach(0..<3, id: \.self) { _ in
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.elevatedInk)
+                    .fill(p.elevated)
                     .frame(height: 72)
                     .shimmering()
             }
@@ -605,19 +1048,25 @@ struct StationDetailSheet: View {
         VStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.35))
+                .foregroundStyle(p.primary.opacity(0.35))
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.7))
+                .foregroundStyle(p.primary.opacity(0.7))
             Text(message)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.paper.opacity(0.45))
+                .foregroundStyle(p.primary.opacity(0.45))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
         .padding(.horizontal, 16)
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(p.elevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            if let cardBorder = p.cardBorder {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(cardBorder, lineWidth: 1)
+            }
+        }
     }
 }
 
@@ -626,8 +1075,8 @@ struct StationDetailSheet: View {
 @MainActor
 final class StationDetailViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
-        case details
         case facilities
+        case details
         case departures
         case alerts
 
@@ -637,7 +1086,7 @@ final class StationDetailViewModel: ObservableObject {
             switch self {
             case .details: return "Details"
             case .facilities: return "Facilities"
-            case .departures: return "Departures"
+            case .departures: return "Trains"
             case .alerts: return "Alerts"
             }
         }
@@ -658,6 +1107,18 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
+    struct BusConnection: Identifiable {
+        let id: String
+        let route: String
+        let destination: String
+        let departure: Date
+        let platform: String?
+    }
+
+    @Published private(set) var busesAreCached = false
+    @Published private(set) var busError: String?
+    @Published private(set) var busConnections: [BusConnection] = []
+    @Published private(set) var isLoadingBuses = true
     @Published var selectedTab: Tab = .facilities
     @Published private(set) var departureItems: [DepartureItem] = []
     @Published private(set) var stopDetails: StopDetails?
@@ -666,7 +1127,10 @@ final class StationDetailViewModel: ObservableObject {
     @Published private(set) var amenityChips: [StationAmenityChip] = []
     @Published private(set) var alerts: [ServiceAlert] = []
     @Published private(set) var fareToUnion: FareQuote?
-    @Published private(set) var isLoading = false
+    @Published private(set) var isLoading = true
+    @Published private(set) var isLoadingBoard = true
+    @Published private(set) var isLoadingPage = true
+    @Published private(set) var isLoadingAlerts = true
     @Published private(set) var isShowingCachedData = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var stationPageError: String?
@@ -687,6 +1151,12 @@ final class StationDetailViewModel: ObservableObject {
         self.servedLines = servedLines
     }
 
+    func refreshDepartures() async {
+        async let board: Void = refreshNextService()
+        async let buses: Void = refreshConnectingBuses()
+        _ = await (board, buses)
+    }
+
     func load() async {
         paintFromCache()
         rebuildAmenityChips()
@@ -694,12 +1164,13 @@ final class StationDetailViewModel: ObservableObject {
         errorMessage = nil
         stationPageError = nil
 
+        async let busTask: Void = refreshConnectingBuses()
         async let nextTask: Void = refreshNextService()
         async let detailsTask: Void = refreshStopDetails()
         async let pageTask: Void = refreshStationPage()
         async let alertsTask: Void = refreshAlerts()
         async let fareTask: Void = refreshFareToUnion()
-        _ = await (nextTask, detailsTask, pageTask, alertsTask, fareTask)
+        _ = await (nextTask, detailsTask, pageTask, alertsTask, fareTask, busTask)
 
         rebuildAmenityChips()
         isLoading = false
@@ -707,6 +1178,8 @@ final class StationDetailViewModel: ObservableObject {
 
     private func paintFromCache() {
         if let cached = TransitDataCache.loadNextService(stopCode: stopCode) {
+            busConnections = Self.makeBusConnections(from: cached.nextService)
+            busesAreCached = true
             departureItems = Self.makeDepartureItems(from: cached.nextService, originStopCode: stopCode)
             isShowingCachedData = true
         }
@@ -735,9 +1208,18 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     private func refreshNextService() async {
+        isLoadingBoard = true
+        defer {
+            isLoadingBoard = false
+            if stopCode != "BR" { isLoadingBuses = false }
+        }
         do {
             let response = try await service.getNextService(stopCode: stopCode)
             let next = response.nextService
+            if stopCode != "BR" {
+                busConnections = Self.makeBusConnections(from: next)
+                busesAreCached = false
+            }
             departureItems = Self.makeDepartureItems(from: next, originStopCode: stopCode)
             errorMessage = nil
             TransitDataCache.saveNextService(
@@ -745,11 +1227,32 @@ final class StationDetailViewModel: ObservableObject {
             )
             isShowingCachedData = false
         } catch {
-            if departureItems.isEmpty {
+            if departureItems.isEmpty && busConnections.isEmpty {
                 errorMessage = error.localizedDescription
             } else {
                 isShowingCachedData = true
             }
+        }
+    }
+
+    /// Verified GO terminal paired with Brampton's rail stop; other stations
+    /// continue to use their station board until their bus stops are mapped.
+    private func refreshConnectingBuses() async {
+        guard stopCode == "BR" else { return }
+        isLoadingBuses = true
+        defer { isLoadingBuses = false }
+        if let cached = TransitDataCache.loadNextService(stopCode: "00221") {
+            busConnections = Self.makeBusConnections(from: cached.nextService)
+            busesAreCached = true
+        }
+        do {
+            let response = try await service.getNextService(stopCode: "00221")
+            busConnections = Self.makeBusConnections(from: response.nextService)
+            TransitDataCache.saveNextService(.init(stopCode: "00221", nextService: response.nextService, savedAt: Date()))
+            busesAreCached = false
+            busError = nil
+        } catch {
+            busError = "Bus connections are temporarily unavailable. Pull down to retry."
         }
     }
 
@@ -766,6 +1269,8 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     private func refreshStationPage() async {
+        isLoadingPage = true
+        defer { isLoadingPage = false }
         do {
             let snapshot = try await GOStationPageService.shared.fetchStationPage(stopCode: stopCode)
             stationPage = snapshot
@@ -784,6 +1289,8 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     private func refreshAlerts() async {
+        isLoadingAlerts = true
+        defer { isLoadingAlerts = false }
         do {
             // Reuses device cache + coalesced network refresh (10 min freshness).
             let payload = try await ServiceAlertsStore.load(forceRefresh: false)
@@ -895,6 +1402,49 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
+    private static func makeBusConnections(from data: NextServiceData?) -> [BusConnection] {
+        let now = Date()
+        var seen = Set<String>()
+        return (data?.lines ?? []).flatMap { line -> [BusConnection] in
+            guard let route = busRouteLabel(from: line) else { return [] }
+            return line.extractedTrips.compactMap { trip in
+                guard let departure = dateFromTransitTime(trip.departureTimeRaw, reference: now),
+                      departure >= now.addingTimeInterval(-60) else { return nil }
+                let destination = busConnectionDestination(trip: trip, line: line)
+                let id = "\(route)|\(trip.tripNumber ?? destination)|\(departure.timeIntervalSince1970)"
+                guard seen.insert(id).inserted else { return nil }
+                return BusConnection(id: id, route: route, destination: destination,
+                                     departure: departure, platform: trip.resolvedPlatform == "*" ? nil : trip.resolvedPlatform)
+            }
+        }.sorted { $0.departure < $1.departure }
+    }
+
+    /// Route number for the left column (numeric `LineCode`, optionally with a branch letter).
+    private static func busRouteLabel(from line: LineService) -> String? {
+        guard let code = line.lineCode?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !code.isEmpty,
+              code.first?.isNumber == true else { return nil }
+        return code
+    }
+
+    private static func busConnectionDestination(trip: TripService, line: LineService) -> String {
+        let candidates = [trip.destinationName, line.directionName, trip.destinationCode]
+        for raw in candidates {
+            guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+            if isGenericBusServiceLabel(text) { continue }
+            return text
+        }
+        return "Destination unavailable"
+    }
+
+    private static func isGenericBusServiceLabel(_ text: String) -> Bool {
+        let normalized = text.lowercased()
+        return normalized == "go bus"
+            || normalized == "go buses"
+            || normalized == "bus"
+            || normalized.hasPrefix("go bus ")
+    }
+
     private static func makeDepartureItems(from data: NextServiceData?, originStopCode: String) -> [DepartureItem] {
         guard let lines = data?.lines, !lines.isEmpty else { return [] }
         let now = Date()
@@ -902,7 +1452,8 @@ final class StationDetailViewModel: ObservableObject {
 
         for line in lines {
             let code = (line.lineCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let displayCode = code.isEmpty ? "GO" : code
+            let displayCode = code.uppercased() == "GT" ? "KI" : code.uppercased()
+            guard GOLine.find(code: displayCode) != nil else { continue }
             let resolvedLineName = line.lineName
                 ?? GOLine.find(code: displayCode)?.name
                 ?? line.directionName
@@ -1041,7 +1592,7 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     private static func compactDestination(_ name: String) -> String {
-        name
+        name.components(separatedBy: " - ").last!
             .replacingOccurrences(of: " Station", with: "")
             .replacingOccurrences(of: " Innovation District", with: "")
             .replacingOccurrences(of: " GO", with: "")

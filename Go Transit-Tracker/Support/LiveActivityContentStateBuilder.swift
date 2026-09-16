@@ -147,23 +147,28 @@ enum LiveActivityContentStateBuilder {
         statusLabel: String? = nil,
         now: Date = Date()
     ) -> Bool {
-        _ = (departureDate, now)
         if DepartureStatus(fromString: statusLabel) == .departed {
             return true
         }
 
-        if OriginBoardingState.isStoppedAtOrigin(
-            fromCode: fromCode,
-            atStationCode: atStationCode,
-            isInMotion: isInMotion
-        ) {
-            return false
-        }
+        let isPreDeparture = now < departureDate.addingTimeInterval(-60)
 
-        // Still approaching boarding station by GPS — not left yet.
-        if let km = trainDistanceToOriginKm,
-           km > TripReminderActivityAttributes.ContentState.trainAtOriginDistanceThresholdKm {
-            return false
+        // Pre-departure: if train is at or approaching origin, it has NOT left yet.
+        if isPreDeparture {
+            if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+                return false
+            }
+            if OriginBoardingState.isStoppedAtOrigin(
+                fromCode: fromCode,
+                atStationCode: atStationCode,
+                isInMotion: isInMotion
+            ) {
+                return false
+            }
+            if let km = trainDistanceToOriginKm,
+               km > TripReminderActivityAttributes.ContentState.trainAtOriginDistanceThresholdKm {
+                return false
+            }
         }
 
         if let at = atStationCode,
@@ -172,15 +177,18 @@ enum LiveActivityContentStateBuilder {
            }) {
             if atIndex > fromIndex { return true }
             if atIndex < fromIndex { return false }
+            if isPreDeparture { return false }
         }
 
-        // Left the boarding platform: Prev = origin while rolling, or At = origin in motion.
-        if isInMotion == true,
-           LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode) {
-            return true
+        // Before departure time, motion at origin is arriving/positioning for boarding, not departure.
+        if isPreDeparture {
+            return false
         }
+
+        // Past departure time: Left the boarding platform when in motion and rolling away from origin.
         if isInMotion == true,
-           LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+           LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode),
+           !LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
             return true
         }
 

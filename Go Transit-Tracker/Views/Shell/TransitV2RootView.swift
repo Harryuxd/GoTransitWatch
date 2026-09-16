@@ -2,21 +2,20 @@
 //  TransitV2RootView.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style V2 shell (iPhone) built on native SwiftUI components:
-//  • a native `TabView` (five section `Tab`s + `Tab(role: .search)`) for the
-//    floating tab bar / separated search button (Liquid Glass on iOS 26),
-//  • one persistent `ShellMapLayer` behind the tab view, and
-//  • a native `.sheet` with `presentationDetents` for the draggable home sheet
-//    whose body swaps per section. Background interaction stays enabled so the
-//    map (and tab bar) remain live behind the sheet, and the sheet is
-//    non-dismissable (it's the home surface, not a modal).
+//  Find My / Flighty shell (iPhone):
+//  • Root = persistent map only (no tab bar at this level).
+//  • Root presents one always-on native `.sheet` whose content is
+//    `ShellMainTabChrome` — a native `TabView` (My Trains, Trips, Settings +
+//    a `Tab(role: .search)`). Tracking is merged into My Trains; Map is hidden.
+//  • Trip detail / Wrapped are native `.sheet`s presented from that chrome,
+//    stacked above the tab bar (Image 11).
 //
-//  Trip detail / Wrapped open as native `.fullScreenCover` overlays above the
-//  tab bar. Presented from `RootTabView`, which owns the environment objects,
-//  deep links, Union sheet and commute handling.
+//  All presentation uses system sheet + tab APIs (`presentationDetents`,
+//  `presentationBackgroundInteraction`, `Tab(role: .search)`, etc.).
 //
 
 import SwiftUI
+import CoreLocation
 
 /// Selection value for the native `TabView`: the five sections plus search.
 enum ShellTab: Hashable {
@@ -31,165 +30,213 @@ struct TransitV2RootView: View {
 
     @Binding var selection: AppSection
 
+    @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var mapController = ShellMapController()
-    @State private var selectedDetent: PresentationDetent = Self.mediumDetent
+    @State private var selectedDetent: PresentationDetent = .large
+    /// Home chrome sheet is always presented (Find My pattern); never dismissed.
+    @State private var isHomeChromePresented = true
+    /// Line-picker sheet (choose My Trains lines vs all lines).
+    @State private var showLineSheet = false
+    /// Remembers the line mode before the Union tab forced the whole network, so
+    /// it can be restored when the rider leaves Union.
+    @State private var lineModeBeforeUnion: ShellMapLineMode?
 
-    private static let smallDetent: PresentationDetent = .height(120)
-    private static let mediumDetent: PresentationDetent = .fraction(0.5)
+    // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
+    private static let smallDetent: PresentationDetent = .height(250)
+    private static let mediumDetent: PresentationDetent = .fraction(0.52)
     private static let detents: Set<PresentationDetent> = [smallDetent, mediumDetent, .large]
 
-    var body: some View {
-        ZStack {
-            // One persistent map behind the whole tab view. The sheet's
-            // background interaction keeps it (and the tab bar) live.
-            ShellMapLayer(controller: mapController) { station in
-                handleStationTap(station)
-            }
-            .ignoresSafeArea()
+    /// Plan-trip tab: no peek detent — medium is the floor, large is the default.
+    private var homeSheetDetents: Set<PresentationDetent> {
+        appShellNavigation.isPresentingSearchTab
+            ? [Self.mediumDetent, .large]
+            : Self.detents
+    }
 
-            tabView
-                .sheet(isPresented: sheetPresentedBinding) {
-                    homeSheet
-                }
-                .fullScreenCover(item: topOverlayBinding) { overlay in
-                    overlayView(for: overlay)
-                }
+    var body: some View {
+        ShellMapLayer(controller: mapController) { station in
+            handleStationTap(station)
         }
-        .environment(\.colorScheme, .light)
+        .ignoresSafeArea()
+        .overlay {
+            GeometryReader { geo in
+                mapFloatingControls
+                    .padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
+                    .padding(mapControlsEdgeInsets(in: geo))
+            }
+        }
+        .sheet(isPresented: $isHomeChromePresented) {
+            ShellMainTabChrome(
+                selection: $selection,
+                showLineSheet: $showLineSheet,
+                mapController: mapController
+            )
+                .presentationDetents(homeSheetDetents, selection: $selectedDetent)
+                .presentationDragIndicator(.hidden)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationContentInteraction(.resizes)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .interactiveDismissDisabled()
+                .preferredColorScheme(settings.appearance.colorScheme)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+        }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
+            applyMapContext(for: newValue)
+        }
+        .onChange(of: appShellNavigation.isPresentingSearchTab) { _, presenting in
+            withAnimation(.easeInOut(duration: 0.3)) {
+                selectedDetent = presenting ? .large : defaultDetent(for: selection)
+            }
         }
         .onAppear {
+            if appShellNavigation.isPresentingSearchTab {
+                selectedDetent = .large
+            }
             applyDetent(for: selection)
+            applyMapContext(for: selection)
+        }
+        .onChange(of: focusSignature) { _, _ in
+            // Union shows the whole network; don't override it with a trip path.
+            guard selection != .union else { return }
+            applyMapContext(for: selection)
         }
     }
 
-    // MARK: - Native TabView
+    // MARK: - My Trains path on the persistent map
 
-    private var tabView: some View {
-        TabView(selection: tabSelection) {
-            ForEach(AppSection.visibleSections) { section in
-                Tab(section.title, systemImage: section.systemImage, value: ShellTab.section(section)) {
-                    tabBackdrop(for: section)
-                }
-            }
+    /// The trip whose path the background map highlights: the actively tracked
+    /// train, else the most recently saved My Trains entry.
+    private var focusedPayload: TripReminderPayload? {
+        tracker.activeTrackingPayload ?? tracker.savedTrips.first
+    }
 
-            Tab("Search", systemImage: "magnifyingglass", value: ShellTab.search, role: .search) {
-                ShellSearchView()
-                    .environmentObject(settings)
-                    .environmentObject(entitlementManager)
-                    .environmentObject(appShellNavigation)
-            }
+    private var focusSignature: String { focusedPayload?.id ?? "" }
+
+    /// Drives the persistent map from the selected tab:
+    /// • Union → show the whole GO network (every corridor radiates from Union)
+    ///   with no single trip highlighted, and fit it in view.
+    /// • Everything else → follow the rider's My Trains lines and highlight the
+    ///   focused trip path.
+    private func applyMapContext(for section: AppSection) {
+        // Keep the rider's line set current (used by the line picker + .myTrains mode).
+        let payloads = (tracker.activeTrackingPayload.map { [$0] } ?? []) + tracker.savedTrips
+        mapController.myTrainsLineCodes = Set(payloads.compactMap { $0.lineCode })
+
+        if section == .union {
+            if lineModeBeforeUnion == nil { lineModeBeforeUnion = mapController.lineMode }
+            mapController.lineMode = .all
+            mapController.setFocusPath([], lineCode: nil)
+            mapController.fitNetwork()
+            return
         }
-    }
 
-    private var tabSelection: Binding<ShellTab> {
-        Binding(
-            get: {
-                appShellNavigation.isPresentingSearchTab ? .search : .section(selection)
-            },
-            set: { newValue in
-                switch newValue {
-                case .section(let section):
-                    appShellNavigation.isPresentingSearchTab = false
-                    selection = section
-                case .search:
-                    appShellNavigation.isPresentingSearchTab = true
-                }
-            }
-        )
-    }
+        // Leaving Union — restore whatever line mode was active before.
+        if let previous = lineModeBeforeUnion {
+            mapController.lineMode = previous
+            lineModeBeforeUnion = nil
+        }
 
-    /// Behind the sheet each section shows the live map; the Map tab adds
-    /// recenter / fit controls in the corner. Transparent so the map shows through.
-    @ViewBuilder
-    private func tabBackdrop(for section: AppSection) -> some View {
-        if section == .map {
-            mapControls
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.trailing, 16)
-                .padding(.top, 12)
+        if let payload = focusedPayload {
+            mapController.setFocusPath(
+                focusCoordinates(for: payload),
+                lineCode: payload.lineCode
+            )
         } else {
-            Color.clear
+            mapController.setFocusPath([], lineCode: nil)
         }
     }
 
-    // MARK: - Native home sheet
+    private func focusCoordinates(for payload: TripReminderPayload) -> [CLLocationCoordinate2D] {
+        let stopCodes: [String] = {
+            if let stops = payload.stopCodes, stops.count >= 2 { return stops }
+            if let corridor = corridorStopCodes(
+                from: payload.fromCode,
+                to: payload.toCode,
+                lineCode: payload.lineCode
+            ), corridor.count >= 2 {
+                return corridor
+            }
+            return [payload.fromCode, payload.toCode]
+        }()
+        return stopCodes
+            .compactMap { GOStation.station(forStopCode: $0) }
+            .map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+    }
 
-    private var sheetPresentedBinding: Binding<Bool> {
-        Binding(
-            get: { !appShellNavigation.isPresentingSearchTab },
-            set: { _ in }
+    /// Stations along the GO line between endpoints (avoids a straight chord over water).
+    private func corridorStopCodes(from: String, to: String, lineCode: String?) -> [String]? {
+        let fromCode = GOStation.canonicalStopCode(for: from) ?? from.uppercased()
+        let toCode = GOStation.canonicalStopCode(for: to) ?? to.uppercased()
+        let codesToTry: [String] = {
+            if let lineCode, !lineCode.isEmpty { return [lineCode.uppercased()] }
+            if let fromStation = GOStation.station(forStopCode: fromCode) {
+                return fromStation.lines
+            }
+            return []
+        }()
+        for code in codesToTry {
+            let normalized = code.uppercased() == "GT" ? "KI" : code.uppercased()
+            let stations = GOStation.stations(forLine: normalized)
+            guard stations.count > 1,
+                  let fromIndex = stations.firstIndex(where: { $0.stopCode.uppercased() == fromCode }),
+                  let toIndex = stations.firstIndex(where: { $0.stopCode.uppercased() == toCode }),
+                  fromIndex != toIndex else { continue }
+            let range = fromIndex < toIndex ? fromIndex...toIndex : toIndex...fromIndex
+            return stations[range].map(\.stopCode)
+        }
+        return nil
+    }
+
+    private static let mapControlsGapAboveSheet: CGFloat = 14
+
+    /// Stack sits just above the sheet for medium/small detents; top-right when the sheet is large.
+    private var mapControlsAlignment: Alignment {
+        selectedDetent == .large ? .topTrailing : .bottomTrailing
+    }
+
+    private func mapControlsEdgeInsets(in geo: GeometryProxy) -> EdgeInsets {
+        if selectedDetent == .large {
+            return EdgeInsets(top: geo.safeAreaInsets.top + 8, leading: 0, bottom: 0, trailing: 0)
+        }
+        return EdgeInsets(
+            top: 0,
+            leading: 0,
+            bottom: sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet,
+            trailing: 0
         )
     }
 
-    private var homeSheet: some View {
-        sheetBody(for: selection)
-            .presentationDetents(Self.detents, selection: $selectedDetent)
-            .presentationDragIndicator(.visible)
-            .presentationBackgroundInteraction(.enabled)
-            .presentationBackground(ShellTheme.sheetBackground)
-            .presentationContentInteraction(.scrolls)
-            .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-            .interactiveDismissDisabled()
-            .environment(\.colorScheme, .light)
-            .environmentObject(settings)
-            .environmentObject(entitlementManager)
-            .environmentObject(appShellNavigation)
-    }
-
-    @ViewBuilder
-    private func sheetBody(for section: AppSection) -> some View {
-        switch section {
-        case .myTrains:
-            MyTrainsV2View()
-                .environment(\.shellBottomInset, ShellTheme.chromeInset)
-        case .trips:
-            GoView()
-        case .tracked:
-            TrackedTripsView()
-        case .map:
-            mapSheetContent
-        case .settings:
-            SettingsView()
+    /// Approximate height covered by the home chrome sheet (matches presentation detents).
+    private func sheetCoverHeight(in geo: GeometryProxy) -> CGFloat {
+        let h = geo.size.height
+        if selectedDetent == Self.smallDetent {
+            return 250
         }
-    }
-
-    private var mapSheetContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Map")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(ShellTheme.primaryText)
-            Text("Explore the GO network. Pull this sheet up for stations, or tap a stop on the map.")
-                .font(.subheadline)
-                .foregroundStyle(ShellTheme.secondaryText)
-            HStack(spacing: 12) {
-                pillButton("My location", systemImage: "location.fill") { mapController.recenterOnUser() }
-                pillButton("Fit network", systemImage: "arrow.up.left.and.arrow.down.right") { mapController.fitNetwork() }
-            }
-            Spacer(minLength: 0)
+        if selectedDetent == Self.mediumDetent {
+            return h * 0.52
         }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func pillButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(ShellTheme.sheetSecondaryBackground, in: Capsule())
+        if selectedDetent == .large {
+            return h * 0.92
         }
-        .buttonStyle(.plain)
+        return h * 0.52
     }
 
-    private var mapControls: some View {
+    private var mapFloatingControls: some View {
         VStack(spacing: 10) {
+            circleControl("line.3.horizontal.decrease") { showLineSheet = true }
+                .accessibilityLabel("Choose map lines")
+            mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
-            circleControl("arrow.up.left.and.arrow.down.right") { mapController.fitNetwork() }
+                .accessibilityLabel("Center on your location")
+            if mapController.isMapForward && selectedDetent == Self.smallDetent {
+                circleControl("arrow.up.left.and.arrow.down.right") { mapController.fitNetwork() }
+                    .accessibilityLabel("Fit the network")
+            }
         }
     }
 
@@ -199,70 +246,79 @@ struct TransitV2RootView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ShellTheme.primaryText)
                 .frame(width: 44, height: 44)
-                .background(.regularMaterial, in: Circle())
-                .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+                .shellGlassCircle()
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Overlays
-
-    private var topOverlayBinding: Binding<ShellOverlay?> {
-        Binding(
-            get: { appShellNavigation.shellOverlays.last },
-            set: { newValue in
-                if newValue == nil { appShellNavigation.popOverlay() }
+    /// Floating menu to switch the base map layer (standard / hybrid / satellite).
+    private var mapLayerControl: some View {
+        Menu {
+            Picker("Map layer", selection: $mapController.mapStyleMode) {
+                ForEach(ShellMapStyleMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.symbolName).tag(mode)
+                }
             }
-        )
-    }
-
-    @ViewBuilder
-    private func overlayView(for overlay: ShellOverlay) -> some View {
-        switch overlay {
-        case .tripDetail(let selection):
-            FlightyTripDetailSheet(selection: selection)
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
-        case .wrapped(let year):
-            TrainWrappedView(year: year)
-                .environmentObject(settings)
-                .environmentObject(appShellNavigation)
+        } label: {
+            Image(systemName: "square.stack.3d.up.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Change map layer")
     }
 
-    // MARK: - Helpers
+    private func defaultDetent(for section: AppSection) -> PresentationDetent {
+        section == .map ? Self.smallDetent : Self.mediumDetent
+    }
 
     private func applyDetent(for section: AppSection) {
         withAnimation(.easeInOut(duration: 0.3)) {
-            switch section {
-            case .map:
-                selectedDetent = Self.smallDetent
-                mapController.isMapForward = true
-            default:
-                selectedDetent = Self.mediumDetent
+            if appShellNavigation.isPresentingSearchTab {
+                selectedDetent = .large
                 mapController.isMapForward = false
+                return
             }
+            selectedDetent = defaultDetent(for: section)
+            mapController.isMapForward = section == .map
         }
     }
 
     private func handleStationTap(_ station: MapStationPoint) {
-        // Phase 1: focus the Map tab on the tapped stop; station detail lands in a
-        // later Map-tab polish phase.
+        // Map tab is hidden for now; tapping a station collapses the sheet so the
+        // map (and its recenter/fit controls) is revealed instead of switching tab.
         appShellNavigation.isPresentingSearchTab = false
-        selection = .map
+        withAnimation(.easeInOut(duration: 0.3)) {
+            selectedDetent = Self.smallDetent
+            mapController.isMapForward = true
+        }
     }
 }
 
-// MARK: - Bottom inset environment
+private extension View {
+    /// Liquid Glass pill for the floating map controls (iOS 26+), falling back
+    /// to a material circle with a hairline on earlier systems.
+    @ViewBuilder
+    func shellGlassCircle() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            self
+                .background(.regularMaterial, in: Circle())
+                .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        }
+    }
+}
+
+// MARK: - Bottom inset environment (legacy; native tab bar lives inside home sheet)
 
 private struct ShellBottomInsetKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
 extension EnvironmentValues {
-    /// Extra bottom padding sheet content should reserve so the tab bar / home
-    /// indicator never covers the last row.
     var shellBottomInset: CGFloat {
         get { self[ShellBottomInsetKey.self] }
         set { self[ShellBottomInsetKey.self] = newValue }

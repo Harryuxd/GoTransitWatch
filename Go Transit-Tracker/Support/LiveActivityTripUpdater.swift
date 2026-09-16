@@ -152,6 +152,9 @@ enum LiveActivityTripUpdater {
             }
             if !tracks.stopPlatforms.isEmpty {
                 mergeStopPlatforms(&snapshot.stopPlatforms, with: tracks.stopPlatforms)
+                if let from = snapshot.fromPlatformText {
+                    snapshot.stopPlatforms[payload.fromCode.uppercased()] = from
+                }
             }
             if tracks.corridorStopCodes.count >= 2 {
                 if tracks.corridorStopCodes.count >= snapshot.corridorStopCodes.count {
@@ -245,10 +248,15 @@ enum LiveActivityTripUpdater {
                     }
                 } else {
                     if preDeparture {
-                        snapshot.departureDate = scheduledDeparture.addingTimeInterval(TimeInterval(delaySeconds))
+                        // Origin trains do not depart earlier than scheduled departure time;
+                        // early arrival at the platform is for boarding, not early departure.
+                        snapshot.departureDate = scheduledDeparture
+                        snapshot.statusLabel = DepartureStatus.onTime.label
+                        snapshot.statusDetail = nil
+                    } else {
+                        snapshot.statusLabel = DepartureStatus.early.label
+                        snapshot.statusDetail = "−\(minutes)m"
                     }
-                    snapshot.statusLabel = DepartureStatus.early.label
-                    snapshot.statusDetail = "−\(minutes)m"
                 }
             } else if let delaySeconds = glance.delaySeconds, abs(delaySeconds) < 60 {
                 // Sub-minute noise — clear a stale Delayed from NextService "M"/rounding.

@@ -20,31 +20,66 @@ struct LiveActivityDebugPhasesView: View {
     var body: some View {
         List {
             Section {
-                ForEach(LiveActivityDebugPhase.allCases) { phase in
-                    Button {
-                        Task { await present(phase) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(phase.title)
-                                    .foregroundStyle(Color.paper)
-                                Spacer()
-                                if lastPresented == phase, tracker.isPresentingDebugPhasePreview {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Color.lime)
-                                }
-                            }
-                            Text(phase.detail)
+                Button {
+                    Task {
+                        isWorking = true
+                        await TrackedTripNotificationManager.shared.sendTestArrivalNotification()
+                        statusMessage = "Dispatched 'Welcome to Union Station!' tap-off banner with live weather. Check your notifications!"
+                        isWorking = false
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "bell.badge.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.lime)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Test Arrival & Tap-Off Banner")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color.paper)
+                            Text("Welcome to Union Station! · Tap-off reminder")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(isWorking)
                 }
+                .disabled(isWorking)
             } header: {
-                Text("Force phase")
+                Text("Arrival Notification Preview")
             } footer: {
-                Text("Requires Live Activities enabled (Settings → Face ID & Passcode / Screen Time may also restrict them). After tapping, lock the phone — the mock stays until you end it or pick another phase.")
+                Text("Immediately dispatches the Flighty-style arrival notification with live station weather and PRESTO tap-off reminder directly to your lock screen.")
+            }
+
+            ForEach(LiveActivityDebugCategory.allCases) { category in
+                let phases = LiveActivityDebugPhase.allCases.filter { $0.category == category }
+                Section {
+                    ForEach(phases) { phase in
+                        Button {
+                            Task { await present(phase) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(phase.title)
+                                        .foregroundStyle(Color.paper)
+                                    Spacer()
+                                    if lastPresented == phase, tracker.isPresentingDebugPhasePreview {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.lime)
+                                    }
+                                }
+                                Text(phase.detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(isWorking)
+                    }
+                } header: {
+                    Text(category.rawValue)
+                } footer: {
+                    if category == LiveActivityDebugCategory.allCases.last {
+                        Text("Requires Live Activities enabled. Tap any phase, then lock your phone to inspect the Lock Screen card + bottom status strip.")
+                    }
+                }
             }
 
             if tracker.isPresentingDebugPhasePreview {

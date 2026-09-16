@@ -63,7 +63,7 @@ struct TrainWrappedView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("YOUR YEAR IN TRANSIT")
                     .font(.system(size: 13, weight: .semibold))
-                    .tracking(1.5)
+                    .tracking(ShellTheme.sectionLabelTracking)
                     .foregroundStyle(.white.opacity(0.75))
                 Text("\(year)")
                     .font(.system(size: 48, weight: .black, design: .rounded))

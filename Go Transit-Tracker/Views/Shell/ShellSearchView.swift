@@ -2,198 +2,512 @@
 //  ShellSearchView.swift
 //  Go Transit-Tracker
 //
-//  Full-screen light search overlay for the V2 shell (opens above the tab bar).
-//  Suggestions are train-centric: recent routes, favorites, Union departures,
-//  UP Express, and line pills; the More section links commute routines, browse
-//  by line, and train-number search. Selecting a route opens Trips and closes.
+//  V2 search: Flighty-style from/to station menus (valid corridors only),
+//  line filter menu, from/to station menus, route schedule, popular stations.
 //
 
 import SwiftUI
+import Combine
 
 struct ShellSearchView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
-    @State private var query = ""
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+    @StateObject private var routeViewModel = GoViewModel()
 
-    private struct RouteSuggestion: Identifiable {
-        let from: GOStation
-        let to: GOStation
-        var id: String { "\(from.stopCode)|\(to.stopCode)" }
+    @State private var fromStation: GOStation = .union
+    @State private var toStation: GOStation = GOStation.station(forStopCode: "KI") ?? .union
+    @State private var selectedLineCode: String?
+    @State private var showDatePickerSheet = false
+
+    private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
+
+    private var viewingToday: Bool {
+        Calendar.current.isDateInToday(routeViewModel.selectedServiceDate)
     }
 
-    private var matchingStations: [GOStation] {
-        let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return [] }
-        return GOStation.all.filter {
-            $0.displayName.localizedCaseInsensitiveContains(normalized) ||
-                $0.stopCode.localizedCaseInsensitiveContains(normalized)
-        }.prefix(14).map { $0 }
-    }
-
-    private var recentRoutes: [RouteSuggestion] {
-        settings.recentRouteKeys.compactMap(route).prefix(5).map {
-            RouteSuggestion(from: $0.0, to: $0.1)
+    private var serviceDateLabel: String {
+        if Calendar.current.isDateInToday(routeViewModel.selectedServiceDate) {
+            return "Today"
         }
-    }
-
-    private var favoriteRoutes: [RouteSuggestion] {
-        settings.favoriteRouteKeys.compactMap(route).prefix(4).map {
-            RouteSuggestion(from: $0.0, to: $0.1)
-        }
+        return routeViewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if query.isEmpty {
-                    quickAccessSection
-                    if !recentRoutes.isEmpty { recentSection }
-                    if !favoriteRoutes.isEmpty { favoritesSection }
-                    linesSection
-                    moreSection
-                } else {
-                    stationResultsSection
-                }
-            }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(ShellTheme.sheetSecondaryBackground.ignoresSafeArea())
-            .searchable(text: $query, prompt: "Station, route, or train number")
-            .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismissSearch() }
-                        .fontWeight(.semibold)
-                }
+        List {
+            if !sameStation {
+                ShellHomeUpcomingTrainsSection(
+                    routeViewModel: routeViewModel,
+                    fromStation: fromStation,
+                    toStation: toStation,
+                    lineFilterCode: selectedLineCode,
+                    onTripTap: { openTripDetail($0, from: fromStation, to: toStation) },
+                    onAddTrain: { addTrain($0, from: fromStation, to: toStation) }
+                )
             }
         }
-        .environment(\.colorScheme, .light)
-    }
-
-    // MARK: - Sections
-
-    private var quickAccessSection: some View {
-        Section("QUICK ACCESS") {
-            Button {
-                dismissSearch()
-                navigation.focusUnion()
-            } label: {
-                Label("Union departures", systemImage: "building.columns")
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.hidden)
+        .shellPinnedHeader {
+            homePinnedChrome
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: ShellTheme.chromeInset)
+        }
+        .refreshable {
+            await routeViewModel.loadTrips(forceScheduleRefresh: true)
+        }
+        .background(ShellTheme.sheetBackground)
+        .navigationTitle("")
+        .navigationBarHidden(true)
+        .sheet(isPresented: $showDatePickerSheet) {
+            ServiceDatePickerSheet(selectedDate: routeViewModel.selectedServiceDate) { date in
+                routeViewModel.setSelectedServiceDate(date)
             }
-            Button {
-                dismissSearch()
-                navigation.selectedSection = .trips
-                NotificationCenter.default.post(name: .shellOpenUPExpress, object: nil)
-            } label: {
-                Label("UP Express", systemImage: "airplane.departure")
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .onAppear {
+            hydrateFromSettings()
+            syncRouteViewModel()
+            if settings.autoRefreshDepartures, viewingToday {
+                routeViewModel.startAutoRefresh()
             }
         }
-    }
-
-    private var recentSection: some View {
-        Section("RECENT") {
-            ForEach(recentRoutes) { suggestion in
-                Button { openRoute(suggestion.from, suggestion.to) } label: {
-                    Label("\(suggestion.from.displayName) to \(suggestion.to.displayName)", systemImage: "clock.arrow.circlepath")
-                }
+        .onDisappear {
+            routeViewModel.stopAutoRefresh()
+        }
+        .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
+            if isEnabled, viewingToday {
+                routeViewModel.startAutoRefresh()
+            } else {
+                routeViewModel.stopAutoRefresh()
             }
         }
-    }
-
-    private var favoritesSection: some View {
-        Section("FAVORITES") {
-            ForEach(favoriteRoutes) { suggestion in
-                Button { openRoute(suggestion.from, suggestion.to) } label: {
-                    Label("\(suggestion.from.displayName) to \(suggestion.to.displayName)", systemImage: "star.fill")
+        .onChange(of: navigation.isPresentingSearchTab) { _, presenting in
+            if presenting {
+                hydrateFromSettings()
+                syncRouteViewModel()
+                if settings.autoRefreshDepartures, viewingToday {
+                    routeViewModel.startAutoRefresh()
                 }
             }
         }
     }
 
-    private var linesSection: some View {
-        Section("LINES") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(GOLine.all, id: \.code) { line in
-                        Text(line.shortName)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color(hex: line.color), in: Capsule())
-                    }
+    private var homePinnedChrome: some View {
+        VStack(spacing: 0) {
+            HStack {
+                ShellHomeLineFilterMenu(
+                    selectedLineCode: selectedLineCode,
+                    onSelectAll: clearLineFilter,
+                    onSelectLine: selectLineFilter
+                )
+                .equatable()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            .padding(.bottom, 8)
+
+            ShellSheetHeader(title: "Home", topPadding: 4, showsBottomFade: false) {
+                serviceDateHeaderButton
+            }
+
+            ShellHomeRouteSelectors(
+                fromStation: fromStation,
+                toStation: toStation,
+                lineScopeCode: selectedLineCode,
+                onPickFrom: { picked in
+                    fromStation = picked
+                    toStation = ShellRouteSearch.alignedDestination(
+                        from: picked,
+                        currentTo: toStation,
+                        lineScopeCode: selectedLineCode
+                    )
+                    settings.recordShellHomeRouteChoice()
+                    syncRouteViewModel()
+                },
+                onPickTo: { picked in
+                    toStation = picked
+                    settings.recordShellHomeRouteChoice()
+                    syncRouteViewModel()
+                },
+                onSwap: swapRoute
+            )
+            .equatable()
+
+            if !settings.hasChosenShellHomeRoute {
+                ShellPopularStationsStrip(currentFromStopCode: fromStation.stopCode) {
+                    selectFromPopularStation($0)
                 }
-                .padding(.vertical, 4)
+                .padding(.bottom, 4)
             }
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+
+            Color.clear.frame(height: ShellTheme.sheetHeaderFadeHeight)
+        }
+        .background {
+            ShellSheetChromeFadeBackground()
+                .ignoresSafeArea(edges: .top)
         }
     }
 
-    private var moreSection: some View {
-        Section("MORE") {
-            Button {
-                dismissSearch()
-                navigation.selectedSection = .trips
-            } label: {
-                Label("Find by route", systemImage: "arrow.triangle.swap")
+    private var serviceDateHeaderButton: some View {
+        Button {
+            showDatePickerSheet = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 12, weight: .semibold))
+                Text(serviceDateLabel)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
             }
-            Button { query = "Trip " } label: {
-                Label("Find by train number", systemImage: "number")
-            }
-            Button { query = " " } label: {
-                Label("Browse all stations", systemImage: "building.2")
-            }
-            Button {
-                dismissSearch()
-                navigation.selectedSection = .settings
-            } label: {
-                Label("Commute routines", systemImage: "calendar")
-            }
+            .foregroundStyle(ShellTheme.primaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Service date")
+        .accessibilityValue(serviceDateLabel)
+    }
+
+    private var canSwap: Bool {
+        let swappedFrom = toStation
+        let swappedTo = fromStation
+        return swappedFrom.stopCode != swappedTo.stopCode
+            && !GORouteLineAlignment.sharedLines(between: swappedFrom, and: swappedTo).isEmpty
+    }
+
+    // MARK: - Actions
+
+    private func hydrateFromSettings() {
+        if let from = GOStation.station(forStopCode: settings.lastFromStopCode) {
+            fromStation = from
+        }
+        if let to = GOStation.station(forStopCode: settings.lastToStopCode) {
+            toStation = ShellRouteSearch.alignedDestination(
+                from: fromStation,
+                currentTo: to,
+                lineScopeCode: selectedLineCode
+            )
         }
     }
 
-    private var stationResultsSection: some View {
-        Section("STATIONS") {
-            ForEach(matchingStations, id: \.stopCode) { station in
-                Button {
-                    settings.lastFromStopCode = station.stopCode
-                    dismissSearch()
-                    navigation.selectedSection = .trips
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(station.displayName)
-                            .foregroundStyle(ShellTheme.primaryText)
-                        Text(station.stopCode)
-                            .font(.caption)
-                            .foregroundStyle(ShellTheme.secondaryText)
-                    }
-                }
-            }
-        }
+    private func clearLineFilter() {
+        selectedLineCode = nil
     }
 
-    // MARK: - Helpers
+    private func selectLineFilter(_ line: GOLine) {
+        selectedLineCode = line.code
+        let pair = ShellRouteSearch.routeAfterApplyingLineScope(
+            lineCode: line.code,
+            from: fromStation,
+            to: toStation
+        )
+        fromStation = pair.from
+        toStation = pair.to
+        syncRouteViewModel()
+    }
 
-    private func dismissSearch() {
+    private func selectFromPopularStation(_ station: GOStation) {
+        guard station.stopCode != fromStation.stopCode else { return }
+        fromStation = station
+        toStation = ShellRouteSearch.alignedDestination(
+            from: station,
+            currentTo: toStation,
+            lineScopeCode: selectedLineCode
+        )
+        settings.recordShellHomeRouteChoice()
+        syncRouteViewModel()
+    }
+
+    private func swapRoute() {
+        guard canSwap else { return }
+        let newFrom = toStation
+        let newTo = fromStation
+        fromStation = newFrom
+        toStation = newTo
+        settings.recordShellHomeRouteChoice()
+        syncRouteViewModel()
+    }
+
+    private func syncRouteViewModel() {
+        routeViewModel.selectFrom(fromStation)
+        routeViewModel.selectTo(toStation)
+    }
+
+    private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        let payload = CommuteTripMatcher.makePayload(
+            trip: trip,
+            from: from,
+            to: to,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        )
+        guard let selection = ShellTripFactory.selection(from: payload) else { return }
+        navigation.presentTripDetail(selection)
+    }
+
+    private func addTrain(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        let payload = CommuteTripMatcher.makePayload(
+            trip: trip,
+            from: from,
+            to: to,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        )
+        if tracker.isSaved(tripID: trip.id) {
+            if let selection = ShellTripFactory.selection(from: payload) {
+                navigation.presentTripDetail(selection)
+            }
+            return
+        }
+        tracker.saveToMyTrains(payload)
+        settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
         navigation.isPresentingSearchTab = false
+        if let selection = ShellTripFactory.selection(from: payload) {
+            navigation.presentTripDetail(selection)
+        } else {
+            navigation.selectedSection = .myTrains
+        }
     }
 
-    private func openRoute(_ from: GOStation, _ to: GOStation) {
-        navigation.openRoute(fromCode: from.stopCode, toCode: to.stopCode, settings: settings)
-        dismissSearch()
+}
+
+// MARK: - Route selectors (isolated from live clock / trip polls)
+
+/// From/To station menus stay stable while the parent re-renders every second for countdowns.
+private struct ShellHomeRouteSelectors: View, Equatable {
+    let fromStation: GOStation
+    let toStation: GOStation
+    let lineScopeCode: String?
+    let onPickFrom: (GOStation) -> Void
+    let onPickTo: (GOStation) -> Void
+    let onSwap: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.fromStation.stopCode == rhs.fromStation.stopCode
+            && lhs.toStation.stopCode == rhs.toStation.stopCode
+            && lhs.lineScopeCode == rhs.lineScopeCode
+            && lhs.canSwap == rhs.canSwap
     }
 
-    private func route(_ key: String) -> (GOStation, GOStation)? {
-        let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2,
-              let from = GOStation.station(forStopCode: parts[0]),
-              let to = GOStation.station(forStopCode: parts[1]) else { return nil }
-        return (from, to)
+    private var canSwap: Bool {
+        let swappedFrom = toStation
+        let swappedTo = fromStation
+        return swappedFrom.stopCode != swappedTo.stopCode
+            && !GORouteLineAlignment.sharedLines(between: swappedFrom, and: swappedTo).isEmpty
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            stationMenu(
+                label: "From",
+                station: fromStation,
+                stations: ShellRouteSearch.sortedFromStations(lineScopeCode: lineScopeCode),
+                onPick: onPickFrom
+            )
+
+            Button(action: onSwap) {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(canSwap ? ShellTheme.primaryText : ShellTheme.tertiaryText)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSwap)
+            .accessibilityLabel("Swap stations")
+
+            stationMenu(
+                label: "To",
+                station: toStation,
+                stations: ShellRouteSearch.validDestinations(from: fromStation, lineScopeCode: lineScopeCode),
+                onPick: onPickTo
+            )
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.bottom, 12)
+    }
+
+    private func stationMenu(
+        label: String,
+        station: GOStation,
+        stations: [GOStation],
+        onPick: @escaping (GOStation) -> Void
+    ) -> some View {
+        Menu {
+            ForEach(stations, id: \.stopCode) { item in
+                Button(item.contextMenuName) { onPick(item) }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                HStack(spacing: 6) {
+                    Text(station.contextMenuName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ShellTheme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
+// MARK: - Upcoming trains (owns the 1s live clock)
+
+private struct ShellHomeUpcomingTrainsSection: View {
+    @ObservedObject var routeViewModel: GoViewModel
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+
+    let fromStation: GOStation
+    let toStation: GOStation
+    var lineFilterCode: String?
+    let onTripTap: (GoViewModel.GoTrip) -> Void
+    let onAddTrain: (GoViewModel.GoTrip) -> Void
+
+    @State private var now = Date()
+
+    private var viewingToday: Bool {
+        Calendar.current.isDateInToday(routeViewModel.selectedServiceDate)
+    }
+
+    private var displayedTrips: [GoViewModel.GoTrip] {
+        routeViewModel.trips.filter { trip in
+            if viewingToday {
+                guard GoTripList.isActiveTrip(trip, now: now) else { return false }
+                return trip.departDate > now
+            }
+            return Calendar.current.isDate(trip.departDate, inSameDayAs: routeViewModel.selectedServiceDate)
+        }
+        .filter { trip in
+            guard let lineFilterCode else { return true }
+            let code = trip.lineCode?.uppercased()
+            let filter = lineFilterCode.uppercased()
+            if filter == "KI" { return code == "KI" || code == "GT" }
+            return code == filter
+        }
+        .sorted { $0.departDate < $1.departDate }
+    }
+
+    var body: some View {
+        Section {
+            routeResultsRows
+        } header: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("UPCOMING TRAINS")
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(ShellTheme.sectionLabelTracking)
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                Spacer(minLength: 8)
+                if let updated = routeViewModel.lastUpdated {
+                    ShellRelativeUpdatedLabel(updated: updated)
+                }
+            }
+            .textCase(nil)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+            now = tick
+        }
+    }
+
+    @ViewBuilder
+    private var routeResultsRows: some View {
+        if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Loading schedule…")
+                    .font(.system(size: 14))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 16)
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
+        } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
+            Text(notice)
+                .font(.system(size: 13))
+                .foregroundStyle(ShellTheme.secondaryText)
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.vertical, 12)
+                .shellScheduleListRowChrome()
+                .listRowSeparator(.hidden)
+        } else if displayedTrips.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No upcoming trains on this corridor.")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                Text("Try another destination or check again later.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 12)
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
+        } else {
+            ForEach(displayedTrips, id: \.id) { trip in
+                ShellTripScheduleRow(
+                    trip: trip,
+                    from: fromStation,
+                    to: toStation,
+                    now: now,
+                    onTap: { onTripTap(trip) }
+                )
+                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                    onAddTrain(trip)
+                }
+                .shellScheduleListRowChrome()
+            }
+        }
+    }
+}
+
+private struct ShellRelativeUpdatedLabel: View {
+    let updated: Date
+    @State private var now = Date()
+
+    var body: some View {
+        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(ShellTheme.tertiaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+                now = tick
+            }
+    }
+
+    private func relativeUpdatedText(from updated: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(updated)))
+        if seconds < 60 { return "\(seconds)s ago" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        let rem = minutes % 60
+        if rem == 0 { return "\(hours)h ago" }
+        return "\(hours)h \(rem)m ago"
     }
 }
 
 extension Notification.Name {
-    /// Posted from search to ask the Trips tab to open the UP Express sheet.
-    static let shellOpenUPExpress = Notification.Name("shell.openUPExpress")
+    static let shellOpenUPExpress = Notification.Name("shellOpenUPExpress")
 }

@@ -98,6 +98,7 @@ enum SharedDefaults {
     nonisolated static let appGroupID = "group.com.harryuxd.gotransittracker"
     static let widgetRouteRequestedNotification = Notification.Name("go.widgetRouteRequested")
     static let paywallRequestedNotification = Notification.Name("go.paywallRequested")
+    static let trackedTripDeepLinkNotification = Notification.Name("go.trackedTripDeepLinkRequested")
     static let widgetRouteURLScheme = "gotransittracker"
     static let widgetRouteURLHost = "route"
     static let tripDetailURLHost = "trip"

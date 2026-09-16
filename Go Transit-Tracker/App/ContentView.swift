@@ -56,8 +56,14 @@ struct RootTabView: View {
         }
         .onAppear {
             applyTabBarChrome()
-            if let selected = appShellNavigation.selectedSection,
-               visibleSections.contains(selected) {
+            if settings.useTransitV2Shell {
+                appShellNavigation.isPresentingSearchTab = true
+                if appShellNavigation.selectedSection == nil
+                    || !AppSection.transitV2Sections.contains(appShellNavigation.selectedSection!) {
+                    appShellNavigation.selectedSection = .myTrains
+                }
+            } else if let selected = appShellNavigation.selectedSection,
+                      visibleSections.contains(selected) {
                 // Keep current tab.
             } else {
                 appShellNavigation.selectedSection = .myTrains
@@ -69,6 +75,11 @@ struct RootTabView: View {
         }
         .onChange(of: commuteManager.navigationTick) { _, _ in
             consumeCommuteNavigationIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.trackedTripDeepLinkNotification)) { notification in
+            guard let pending = notification.userInfo?["deepLink"] as? PendingTripDeepLink else { return }
+            let focus: AppSection = settings.useTransitV2Shell ? .myTrains : .trips
+            appShellNavigation.openTrip(pending, focusSection: focus)
         }
         .alert("No matching train today", isPresented: $commuteManager.showNoMatchAlert) {
             Button("OK", role: .cancel) {}
@@ -123,6 +134,10 @@ struct RootTabView: View {
             MapView()
         case .settings:
             SettingsView()
+        case .union:
+            UnionView()
+        case .passport:
+            PassportV2View()
         }
     }
 

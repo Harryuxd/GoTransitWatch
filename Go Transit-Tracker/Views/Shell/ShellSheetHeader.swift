@@ -1,0 +1,142 @@
+//
+//  ShellSheetHeader.swift
+//  Go Transit-Tracker
+//
+//  Fixed header for V2 sheet tabs (Flighty style): a large bold title on the
+//  left and an optional trailing control on the right (alerts button, filter
+//  menu, …). Use with `.shellPinnedHeader { ShellSheetHeader(...) }` so scroll
+//  content passes under the bottom fade scrim.
+//
+
+import SwiftUI
+
+struct ShellSheetHeader<Trailing: View>: View {
+    let title: String
+    let topPadding: CGFloat
+    let showsBottomFade: Bool
+    private let trailing: Trailing
+
+    init(
+        title: String,
+        topPadding: CGFloat = ShellTheme.sheetHeaderTopPadding,
+        showsBottomFade: Bool = true,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.title = title
+        self.topPadding = topPadding
+        self.showsBottomFade = showsBottomFade
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(title)
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                trailing
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, topPadding)
+            .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
+
+            if showsBottomFade {
+                Color.clear
+                    .frame(height: ShellTheme.sheetHeaderFadeHeight)
+            }
+        }
+        .background {
+            if showsBottomFade {
+                ShellSheetChromeFadeBackground()
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
+    }
+}
+
+// MARK: - Convenience initializers
+
+extension ShellSheetHeader where Trailing == EmptyView {
+    /// Title-only header (Settings, Alerts, …).
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+extension ShellSheetHeader where Trailing == ShellHeaderAlertsButton {
+    /// Header with the yellow warning (⚠︎) alerts button.
+    init(
+        title: String,
+        onAlerts: (() -> Void)?,
+        alertsUnread: Bool = false,
+        showsBottomFade: Bool = true
+    ) {
+        self.init(title: title, showsBottomFade: showsBottomFade) {
+            ShellHeaderAlertsButton(onAlerts: onAlerts, alertsUnread: alertsUnread)
+        }
+    }
+}
+
+/// Circular yellow warning-triangle alerts button used in most V2 headers.
+struct ShellHeaderAlertsButton: View {
+    var onAlerts: (() -> Void)?
+    var alertsUnread: Bool = false
+
+    private static let warningYellow = Color(hex: "#FFB020")
+
+    var body: some View {
+        if let onAlerts {
+            Button(action: onAlerts) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Self.warningYellow)
+                    .frame(width: 38, height: 38)
+                    .background(ShellTheme.cardBackground, in: Circle())
+                    .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+                    .overlay(alignment: .topTrailing) {
+                        if alertsUnread {
+                            Circle()
+                                .fill(ShellTheme.late)
+                                .frame(width: 9, height: 9)
+                                .overlay { Circle().stroke(ShellTheme.sheetBackground, lineWidth: 1.5) }
+                                .offset(x: 1, y: -1)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(alertsUnread ? "Alerts, unread" : "Alerts")
+        }
+    }
+}
+
+/// Circular header control (icon in a bordered circle) for custom trailing
+/// actions like the Union sort/filter menu. When `isActive`, it inverts to a
+/// solid dark fill (no green outline) so the on-state reads clearly.
+struct ShellHeaderCircleButton: View {
+    let systemName: String
+    var isActive: Bool = false
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(isActive ? ShellTheme.sheetBackground : ShellTheme.primaryText)
+            .frame(width: 38, height: 38)
+            .background(isActive ? ShellTheme.primaryText : ShellTheme.cardBackground, in: Circle())
+            .overlay {
+                if !isActive {
+                    Circle().stroke(ShellTheme.cardBorder, lineWidth: 1)
+                }
+            }
+    }
+}
+
+/// Bottom fade for a multi-row pinned chrome block (e.g. Home search controls).
+struct ShellPinnedChromeFadeFooter: View {
+    var body: some View {
+        ShellSheetChromeFadeBackground()
+            .frame(height: ShellTheme.sheetHeaderFadeHeight)
+    }
+}

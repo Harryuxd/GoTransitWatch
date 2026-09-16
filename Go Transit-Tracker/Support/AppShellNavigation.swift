@@ -15,6 +15,8 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     case tracked
     case map
     case settings
+    case union
+    case passport
 
     var id: Int { rawValue }
 
@@ -25,6 +27,8 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         case .tracked:  return "Tracking"
         case .map:      return "Map"
         case .settings: return "Settings"
+        case .union:    return "Union"
+        case .passport: return "Passport"
         }
     }
 
@@ -35,12 +39,31 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         case .tracked:  return "star.fill"
         case .map:      return "map"
         case .settings: return "gearshape"
+        case .union:    return "building.columns.fill"
+        case .passport: return "wallet.pass.fill"
         }
     }
 
-    /// Tabs shown in the bar / iPad sidebar.
+    /// Name of a custom (asset-catalog) template image to use for the tab icon
+    /// instead of `systemImage`. Union uses the CN Tower glyph.
+    var customTabImageName: String? {
+        switch self {
+        case .union: return "UnionTower"
+        default:     return nil
+        }
+    }
+
+    /// Tabs shown in the bar / iPad sidebar (classic V1 shell + iPad). Union and
+    /// Passport are V2-only, so they are excluded here.
     static var visibleSections: [AppSection] {
-        allCases
+        [.myTrains, .trips, .tracked, .map, .settings]
+    }
+
+    /// Tabs shown in the Transit V2 (Flighty) tab bar. Trips is replaced by the
+    /// Union departures board; Passport hosts Year in Transit + lifetime stats.
+    /// Order matches the native tab bar left→right.
+    static var transitV2Sections: [AppSection] {
+        [.myTrains, .union, .passport, .settings]
     }
 }
 
@@ -124,7 +147,7 @@ final class AppShellNavigationModel: ObservableObject {
         )
     }
 
-    func openTrip(_ pending: PendingTripDeepLink) {
+    func openTrip(_ pending: PendingTripDeepLink, focusSection: AppSection = .trips) {
         let from = GOStation.canonicalStopCode(for: pending.fromCode) ?? pending.fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: pending.toCode) ?? pending.toCode.uppercased()
         let normalized = PendingTripDeepLink(
@@ -137,7 +160,7 @@ final class AppShellNavigationModel: ObservableObject {
             lineName: pending.lineName,
             platformText: pending.platformText
         )
-        selectedSection = .trips
+        selectedSection = focusSection
         // Trip detail resolves from/to from the pending payload — do not rewrite the Trips home route.
         pendingTripDeepLink = normalized
     }

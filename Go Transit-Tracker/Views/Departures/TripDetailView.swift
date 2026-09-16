@@ -34,6 +34,8 @@ struct TripDetailView: View {
     @State private var mapPosition: MapCameraPosition = .automatic
     /// Gates Map creation until the ROUTE card has laid out with a real size.
     @State private var isTripMapMounted = false
+    @State private var tripContextRefresh = UUID()
+    @State private var alternateTripSelection: TripDetailSelection?
 
     let trip: GoViewModel.GoTrip
     let from: GOStation
@@ -387,6 +389,29 @@ struct TripDetailView: View {
                         }
                     }
                 }
+
+                TripContextAlertsSection(
+                    trip: trip,
+                    from: from,
+                    to: to,
+                    refreshTrigger: tripContextRefresh,
+                    appearance: .classicDark
+                )
+
+                ShellCorridorAlternatesSection(
+                    from: from,
+                    to: to,
+                    currentTrip: trip,
+                    refreshTrigger: tripContextRefresh,
+                    onTripTap: { alternate in
+                        alternateTripSelection = TripDetailSelection(
+                            id: alternate.id,
+                            trip: alternate,
+                            from: from,
+                            to: to
+                        )
+                    }
+                )
             }
             .padding(20)
         }
@@ -394,9 +419,13 @@ struct TripDetailView: View {
         .navigationTitle("Trip \(trip.tripNumber ?? "")")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.ink, for: .navigationBar)
+        .navigationDestination(item: $alternateTripSelection) { selection in
+            TripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+        }
         .refreshable {
             await viewModel.refreshAll()
             updateMapCamera()
+            tripContextRefresh = UUID()
         }
         .task {
             await viewModel.refreshAll()
@@ -773,7 +802,14 @@ private struct TripDetailLiveTrainMarker: View {
     }
 }
 
-// MARK: - Stop timeline row (shared with trip cards)
+// MARK: - Stop timeline row (shared with trip cards + V2 shell)
+
+enum StopTimelineAppearance {
+    /// Dark trip detail / expandable cards on ink.
+    case darkInk
+    /// V2 white sheet — line-colored connected spine.
+    case shellLight
+}
 
 struct StopTimelineRow: View {
     let name: String
@@ -787,6 +823,7 @@ struct StopTimelineRow: View {
     let lineColor: Color
     let isFirst: Bool
     let isLast: Bool
+    var appearance: StopTimelineAppearance = .darkInk
     @State private var isPulsing = false
 
     private var isEndpoint: Bool { isFirst || isLast }
@@ -795,57 +832,167 @@ struct StopTimelineRow: View {
         return scheduledTime != actualTime
     }
 
+    private func spineSegmentColor(active: Bool) -> Color {
+        switch appearance {
+        case .darkInk:
+            return Color.paper.opacity(active ? 1 : 0.25)
+        case .shellLight:
+            return lineColor.opacity(active ? 1 : 0.28)
+        }
+    }
+
+    private var dotFill: Color {
+        switch appearance {
+        case .darkInk:
+            return passed ? Color.paper : Color.clear
+        case .shellLight:
+            return passed ? lineColor : ShellTheme.sheetBackground
+        }
+    }
+
+    private var dotDiameter: CGFloat {
+        if isApproaching { return 12 }
+        return isEndpoint ? 14 : 10
+    }
+
+    private var dotStroke: Color {
+        switch appearance {
+        case .darkInk: return Color.paper
+        case .shellLight: return lineColor
+        }
+    }
+
+    private var nameColor: Color {
+        switch appearance {
+        case .darkInk:
+            return Color.paper.opacity(isApproaching ? 1 : (passed ? 0.85 : 0.55))
+        case .shellLight:
+            if isApproaching { return ShellTheme.primaryText }
+            return passed ? ShellTheme.primaryText.opacity(0.9) : ShellTheme.secondaryText
+        }
+    }
+
+    private var timeColor: Color {
+        switch appearance {
+        case .darkInk:
+            return Color.paper.opacity(passed ? 0.85 : (isApproaching ? 0.95 : 0.55))
+        case .shellLight:
+            if isApproaching { return ShellTheme.primaryText }
+            return passed ? ShellTheme.primaryText.opacity(0.8) : ShellTheme.secondaryText
+        }
+    }
+
+    private var nameWeight: Font.Weight {
+        if isApproaching || isEndpoint { return .semibold }
+        return passed ? .medium : .regular
+    }
+
+    private var liveTimeColor: Color {
+        switch appearance {
+        case .darkInk: return Color.orange
+        case .shellLight: return ShellTheme.late
+        }
+    }
+
+    /// Fixed rail column height for the dot — pulse overlays must not stretch the spine.
+    private let dotSlotHeight: CGFloat = 20
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(isFirst ? Color.clear : Color.paper.opacity(topSegmentActive ? 1 : 0.25))
+                    .fill(isFirst ? Color.clear : spineSegmentColor(active: topSegmentActive))
                     .frame(width: 2, height: 16)
 
-                // Stop dots and spine stay white for contrast on the ink canvas.
-                Circle()
-                    .fill(passed || isFirst ? Color.paper : Color.clear)
-                    .frame(width: isEndpoint ? 14 : 10, height: isEndpoint ? 14 : 10)
-                    .overlay(Circle().stroke(Color.paper, lineWidth: 2))
-                    .scaleEffect(isApproaching ? (isPulsing ? 1.18 : 1) : 1)
+                Color.clear
+                    .frame(width: 44, height: dotSlotHeight)
+                    .overlay {
+                        VStack(spacing: 0) {
+                            if !isFirst {
+                                Rectangle()
+                                    .fill(spineSegmentColor(active: topSegmentActive))
+                                    .frame(width: 2, height: dotSlotHeight / 2)
+                            }
+                            if !isLast {
+                                Rectangle()
+                                    .fill(spineSegmentColor(active: bottomSegmentActive))
+                                    .frame(width: 2, height: dotSlotHeight / 2)
+                            }
+                        }
+                    }
+                    .overlay {
+                        Circle()
+                            .fill(dotFill)
+                            .frame(width: dotDiameter, height: dotDiameter)
+                            .overlay(Circle().stroke(dotStroke, lineWidth: 2))
+                            .overlay {
+                                if isApproaching {
+                                    Circle()
+                                        .stroke(lineColor.opacity(isPulsing ? 0.5 : 0.22), lineWidth: 2)
+                                        .frame(width: 24, height: 24)
+                                        .scaleEffect(isPulsing ? 1.14 : 0.94)
+                                }
+                            }
+                    }
 
                 Rectangle()
-                    .fill(isLast ? Color.clear : Color.paper.opacity(bottomSegmentActive ? 1 : 0.25))
+                    .fill(isLast ? Color.clear : spineSegmentColor(active: bottomSegmentActive))
                     .frame(width: 2)
                     .frame(minHeight: 24)
             }
             .frame(width: 44)
 
             HStack(alignment: .top) {
-                // White names for readability; approaching keeps a soft emphasis without line-color body text.
                 Text(name)
-                    .font(.system(size: isEndpoint ? 15 : 14, weight: isEndpoint ? .semibold : .regular))
-                    .foregroundStyle(Color.paper.opacity(isApproaching ? 1 : (passed ? 0.85 : 0.55)))
+                    .font(.system(size: isEndpoint ? 15 : 14, weight: nameWeight))
+                    .foregroundStyle(nameColor)
                 Spacer(minLength: 8)
                 if showsDualTimes, let scheduledTime, let actualTime {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(scheduledTime)
                             .font(.system(size: 12, weight: .medium, design: .default))
-                            .foregroundStyle(Color.paper.opacity(0.4))
-                            .strikethrough(true, color: Color.paper.opacity(0.35))
+                            .foregroundStyle(
+                                appearance == .darkInk
+                                    ? Color.paper.opacity(0.4)
+                                    : ShellTheme.tertiaryText
+                            )
+                            .strikethrough(
+                                true,
+                                color: appearance == .darkInk
+                                    ? Color.paper.opacity(0.35)
+                                    : ShellTheme.tertiaryText.opacity(0.7)
+                            )
                         Text(actualTime)
                             .font(.system(size: 13, weight: .semibold, design: .default))
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(liveTimeColor)
                     }
                 } else {
                     Text(time)
                         .font(.system(size: 13, weight: .medium, design: .default))
-                        .foregroundStyle(Color.paper.opacity(passed ? 0.85 : 0.55))
+                        .foregroundStyle(timeColor)
                 }
             }
             .padding(.top, 8)
             .padding(.bottom, 8)
-            .padding(.trailing, 16)
+            .padding(.trailing, appearance == .darkInk ? 16 : 0)
         }
-        .onAppear {
-            guard isApproaching else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+        .onAppear { updateApproachingPulse(active: isApproaching) }
+        .onChange(of: isApproaching) { _, active in
+            updateApproachingPulse(active: active)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(isApproaching ? "\(name), next stop" : name)
+    }
+
+    private func updateApproachingPulse(active: Bool) {
+        if active {
+            isPulsing = false
+            withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
                 isPulsing = true
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                isPulsing = false
             }
         }
     }

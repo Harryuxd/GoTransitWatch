@@ -132,6 +132,49 @@ private func timelineStop(
     )
 }
 
+/// Preserve the API's route order. Clock-only times after midnight belong to
+/// the following day; sorting them first would swap the corridor endpoints.
+private func normalizeTripScheduleDays(
+    _ stops: [GoViewModel.TimelineStop]
+) -> [GoViewModel.TimelineStop] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+    var previousScheduled: Date?
+
+    return stops.map { stop in
+        let originalScheduled = stop.scheduledTime ?? stop.time
+        var scheduled = originalScheduled
+        if let previousScheduled {
+            while scheduled.timeIntervalSince(previousScheduled) < -12 * 60 * 60 {
+                scheduled = calendar.date(byAdding: .day, value: 1, to: scheduled)!
+            }
+        }
+        previousScheduled = scheduled
+
+        // A computed clock can cross midnight independently of its scheduled
+        // clock. Match its calendar day to the nearest scheduled occurrence.
+        func aligned(_ date: Date) -> Date {
+            let shifted = date.addingTimeInterval(scheduled.timeIntervalSince(originalScheduled))
+            let candidates = [-1, 0, 1].compactMap {
+                calendar.date(byAdding: .day, value: $0, to: shifted)
+            }
+            return candidates.min {
+                abs($0.timeIntervalSince(scheduled)) < abs($1.timeIntervalSince(scheduled))
+            } ?? shifted
+        }
+
+        return GoViewModel.TimelineStop(
+            code: stop.code,
+            name: stop.name,
+            time: aligned(stop.time),
+            scheduledTime: scheduled,
+            actualTime: stop.actualTime.map(aligned),
+            isMajor: stop.isMajor,
+            isPassed: stop.isPassed
+        )
+    }
+}
+
 /// Walks Metrolinx trip JSON and collects stop dictionaries.
 /// Handles both shapes: `"Stops": [ {...} ]` and `"Stops": { "Stop": [ {...} ] }`.
 private func findTripScheduleStopDictionaries(in object: Any) -> [[String: Any]] {
@@ -1293,7 +1336,7 @@ class GoViewModel: ObservableObject {
         let startOfDay = serviceDay
         let endOfDay = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: startOfDay) ?? serviceDate
 
-        var result: [GoTrip] = []
+        var scheduledCandidates: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
         var seenKeys = Set<String>()
 
         // Fetch all day windows concurrently — sequential awaits were ~5–8s on route change.
@@ -1378,32 +1421,36 @@ class GoViewModel: ObservableObject {
                     guard seenKeys.insert(key).inserted else { continue }
 
                     let travelMinutes = max(1, Int(boardArriveDate.timeIntervalSince(boardDepartDate) / 60))
-                    result.append(GoTrip(
-                        tripNumber: preferredTrip.number,
-                        lineCode: lineCode,
-                        lineName: GOLine.find(code: lineCode)?.name ?? preferredTrip.display ?? lineCode,
-                        departDate: boardDepartDate,
-                        arrivalDate: boardArriveDate,
-                        duration: formattedDuration(minutes: travelMinutes),
-                        platform: nil,
-                        likelyPlatform: nil,
-                        likelyPlatformConfidence: nil,
-                        likelyPlatformSampleSize: nil,
-                        status: boardDepartDate < now ? .departed : .scheduled,
-                        statusDetail: nil,
-                        mode: mode,
-                        timelineStops: buildTimelineStops(
-                            for: resolved,
-                            referenceDate: boardDepartDate,
-                            fromCode: fromCode,
-                            toCode: toCode
+                    scheduledCandidates.append((
+                        GoTrip(
+                            tripNumber: preferredTrip.number,
+                            lineCode: lineCode,
+                            lineName: GOLine.find(code: lineCode)?.name ?? preferredTrip.display ?? lineCode,
+                            departDate: boardDepartDate,
+                            arrivalDate: boardArriveDate,
+                            duration: formattedDuration(minutes: travelMinutes),
+                            platform: nil,
+                            likelyPlatform: nil,
+                            likelyPlatformConfidence: nil,
+                            likelyPlatformSampleSize: nil,
+                            status: boardDepartDate < now ? .departed : .scheduled,
+                            statusDetail: nil,
+                            mode: mode,
+                            timelineStops: buildTimelineStops(
+                                for: resolved,
+                                referenceDate: boardDepartDate,
+                                fromCode: fromCode,
+                                toCode: toCode
+                            ),
+                            isExpress: express
                         ),
-                        isExpress: express
+                        resolved
                     ))
                 }
             }
         }
 
+        let result = dropTransferItinerariesWhenDirectTrainExists(scheduledCandidates)
         let finalized = result
             .sorted { $0.departDate < $1.departDate }
             .map { trip -> GoTrip in
@@ -1451,7 +1498,7 @@ class GoViewModel: ObservableObject {
         let calendar = Calendar.current
 
         do {
-            var results: [GoTrip] = []
+            var nextCandidates: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
             var seenKeys = Set<String>()
 
             for hourOffset in stride(from: 0, through: maxHoursAhead, by: 2) {
@@ -1537,12 +1584,12 @@ class GoViewModel: ObservableObject {
                             isExpress: express
                         )
 
-                        results.append(candidate)
+                        nextCandidates.append((candidate, resolved))
                     }
                 }
             }
 
-            return results
+            return dropTransferItinerariesWhenDirectTrainExists(nextCandidates)
                 .sorted { $0.departDate < $1.departDate }
                 .prefix(limit)
                 .map { $0 }
@@ -1568,6 +1615,34 @@ class GoViewModel: ObservableObject {
             (boardingTrip.number ?? "") != (alightingTrip.number ?? "")
                 || chain.count > 1
         }
+    }
+
+    /// Journey can return a transfer (e.g. Hamilton leg + Niagara leg) and a direct train
+    /// that includes the same trip number — keep the through train only.
+    private func dropTransferItinerariesWhenDirectTrainExists(
+        _ candidates: [(trip: GoTrip, resolved: ResolvedRailJourney)]
+    ) -> [GoTrip] {
+        let throughNumbers = Set(
+            candidates
+                .filter { !$0.resolved.isMultiLeg }
+                .compactMap { normalizedJourneyTripNumber($0.trip.tripNumber) }
+        )
+
+        return candidates.compactMap { pair -> GoTrip? in
+            guard pair.resolved.isMultiLeg else { return pair.trip }
+            let chainNumbers = Set(pair.resolved.chain.compactMap { normalizedJourneyTripNumber($0.number) })
+            if !chainNumbers.isDisjoint(with: throughNumbers) {
+                return nil
+            }
+            return pair.trip
+        }
+    }
+
+    private func normalizedJourneyTripNumber(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return LiveActivityTripUpdater.normalizeTripNumber(trimmed).uppercased()
     }
 
     /// Resolves either a through train or a rail-only transfer chain (Niagara pattern).
@@ -2370,7 +2445,7 @@ final class GoTripTimelineLoader: ObservableObject {
             })
         }
 
-        return mapped.sorted { $0.time < $1.time }
+        return normalizeTripScheduleDays(mapped)
     }
 
     private func parseTimelineDate(_ raw: String?, reference: Date) -> Date? {
@@ -2622,6 +2697,8 @@ final class TripDetailViewModel: ObservableObject {
     @Published var liveTrainCoordinate: CLLocationCoordinate2D?
     /// Optional heading degrees from glance `Course` (0–360) for map rotation.
     @Published var liveTrainCourse: Double?
+    /// Full ServiceataGlance row when this trip is in service (Where's My Train card).
+    @Published var liveActiveTrain: ActiveTrain?
     /// Primary adult/route fare for from → to (Metrolinx `/Fares`).
     @Published var routeFare: FareQuote?
 
@@ -2715,9 +2792,11 @@ final class TripDetailViewModel: ObservableObject {
                 liveIsInMotion = nil
                 liveTrainCoordinate = nil
                 liveTrainCourse = nil
+                liveActiveTrain = nil
                 return
             }
 
+            liveActiveTrain = match
             liveAtStationCode = match.atStationCode
             liveIsInMotion = match.isInMotion
             if let lat = match.latitude, let lon = match.longitude,
@@ -2751,6 +2830,7 @@ final class TripDetailViewModel: ObservableObject {
             liveIsInMotion = nil
             liveTrainCoordinate = nil
             liveTrainCourse = nil
+            liveActiveTrain = nil
         }
     }
 
@@ -2890,7 +2970,7 @@ final class TripDetailViewModel: ObservableObject {
             })
         }
 
-        return mapped.sorted { $0.time < $1.time }
+        return normalizeTripScheduleDays(mapped)
     }
 
     private func parseTimelineDate(_ raw: String?, reference: Date) -> Date? {
@@ -2991,11 +3071,11 @@ final class UnionViewModel: ObservableObject {
             .filter { $0.mode == .train }
     }
 
-    func loadDepartures() async {
-        let cachedPayload = TransitDataCache.loadUnion()
+    func loadDepartures(forceRefresh: Bool = false) async {
+        let cachedPayload = forceRefresh ? nil : TransitDataCache.loadUnion()
         var paintedFromCache = false
         // First paint only — avoid resetting lastUpdated on every live poll.
-        if trips.isEmpty, departures.isEmpty, let cached = cachedPayload {
+        if !forceRefresh, trips.isEmpty, departures.isEmpty, let cached = cachedPayload {
             applyUnionCache(cached)
             paintedFromCache = true
         }

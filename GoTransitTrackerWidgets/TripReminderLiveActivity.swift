@@ -9,7 +9,8 @@
 //  Dynamic Island: white tram + countdown (leading), platform pill (trailing —
 //  yellow = departure, white = heading-stop after leave), expanded board + spine.
 //  CarPlay / Watch (iOS 18+ small family): flight-style journey card — origin/dest
-//  columns, center countdown, progress arc, departing platform under origin time.
+//  columns clear of arc endpoint circles, center countdown with next-stop under time,
+//  sub-minute second tick + glance hold before “Arriving”, progress arc + platform pill.
 //
 
 import ActivityKit
@@ -25,7 +26,7 @@ private enum LiveActivityTheme {
     static let paper = Color.white
     static let muted = Color.white.opacity(0.58)
     static let platformBadge = Color(hex: "#F5C518")
-    static let delayed = Color(hex: "#FF6B4A")
+    static let delayed = Color(hex: "#FE3C30")
 }
 
 // MARK: - Widget
@@ -43,7 +44,8 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
     ActivityConfiguration(for: TripReminderActivityAttributes.self) { context in
         TripLiveActivityPresentationView(
             attributes: context.attributes,
-            state: context.state
+            state: context.state,
+            isStale: context.isStale
         )
         .activityBackgroundTint(LiveActivityTheme.ink)
         .activitySystemActionForegroundColor(LiveActivityTheme.lime)
@@ -64,31 +66,13 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                 return context.state.departureDate
             }()
             return DynamicIsland {
-                // Slim headers only — origin/dest columns are too wide for these regions
-                // and were clipping (orange fragments at the pill edges).
-                DynamicIslandExpandedRegion(.leading) {
-                    islandLink(tripURL) {
-                        LiveActivityExpandedLeadingHeader(
-                            attributes: context.attributes,
-                            state: context.state
-                        )
-                        // Keep the first glyph inside the pill’s rounded corner.
-                        .padding(.leading, 6)
-                    }
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    islandLink(tripURL) {
-                        // Same crisscross mark as Trips “Switch” — replaces brand “GO” text.
-                        LiveActivityInterwovenPathMark()
-                            .frame(width: 40, height: 12)
-                            .padding(.trailing, 4)
-                    }
-                }
+                // Share the Lock Screen composition below the camera cutout.
                 DynamicIslandExpandedRegion(.bottom) {
                     islandLink(tripURL) {
                         LiveActivityExpandedBoard(
                             attributes: context.attributes,
-                            state: context.state
+                            state: context.state,
+            isStale: context.isStale
                         )
                     }
                 }
@@ -124,12 +108,13 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
 private struct TripLiveActivityPresentationView: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
 
     var body: some View {
         if #available(iOS 18.0, *) {
-            TripLiveActivityFamilyRouter(attributes: attributes, state: state)
+            TripLiveActivityFamilyRouter(attributes: attributes, state: state, isStale: isStale)
         } else {
-            TripLiveActivityLockScreenView(attributes: attributes, state: state)
+            TripLiveActivityFullView(attributes: attributes, state: state, isStale: isStale)
         }
     }
 }
@@ -140,6 +125,7 @@ private struct TripLiveActivityFamilyRouter: View {
 
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
 
     var body: some View {
         switch activityFamily {
@@ -147,7 +133,7 @@ private struct TripLiveActivityFamilyRouter: View {
             // CarPlay Dashboard + Watch Smart Stack — designed card, not Island stitch.
             TripLiveActivitySmallFamilyView(attributes: attributes, state: state)
         default:
-            TripLiveActivityLockScreenView(attributes: attributes, state: state)
+            TripLiveActivityFullView(attributes: attributes, state: state, isStale: isStale)
         }
     }
 }
@@ -182,12 +168,18 @@ private func islandLink<Content: View>(_ url: URL?, @ViewBuilder content: () -> 
 
 // MARK: - Lock Screen
 
-private struct TripLiveActivityLockScreenView: View {
+private struct TripLiveActivityFullView: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
+    var expandedIsland = false
 
     private var lineAccent: Color {
         Color(hex: GOLine.find(code: state.lineCode)?.color ?? "#00853F")
+    }
+
+    private var isDelayed: Bool {
+        liveActivityIsDelayed(state)
     }
 
     var body: some View {
@@ -195,12 +187,15 @@ private struct TripLiveActivityLockScreenView: View {
             if state.kind == .tracking {
                 // Flighty-style split: dark trip card on top, colored status band flush below.
                 // Clip card+strip+background together so lime fills the bottom rounded corners.
-                VStack(spacing: 0) {
+                VStack(spacing: expandedIsland ? 4 : 0) {
                     LiveActivityTripCardView(
                         attributes: attributes,
                         state: state,
-                        lineAccent: lineAccent
+                        isStale: isStale,
+                        lineAccent: lineAccent,
+                        expandedIsland: expandedIsland
                     )
+                    .frame(maxHeight: expandedIsland ? nil : .infinity)
                     if liveActivityShouldShowTrainApproachProgressLine(
                         state: state,
                         fromCode: attributes.fromCode,
@@ -215,25 +210,32 @@ private struct TripLiveActivityLockScreenView: View {
                     }
                     LiveActivityStatusStrip(
                         state: state,
+                        isStale: isStale,
                         fromCode: attributes.fromCode,
                         toCode: attributes.toCode,
                         fromName: attributes.fromName,
-                        toName: attributes.toName
+                        toName: attributes.toName,
+                        expandedIsland: expandedIsland
                     )
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, maxHeight: expandedIsland ? nil : .infinity)
                 .background {
+                    if !expandedIsland {
                     ZStack {
                         LiveActivityTheme.ink
                         RadialGradient(
-                            colors: [lineAccent.opacity(0.34), .clear],
+                            colors: [
+                                (isDelayed ? LiveActivityTheme.delayed : lineAccent).opacity(isDelayed ? 0.28 : 0.34),
+                                .clear
+                            ],
                             center: .center,
                             startRadius: 8,
                             endRadius: 180
                         )
                     }
+                    }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 0 : 24, style: .continuous))
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     LiveActivityBrandHeader(compact: false, centered: true)
@@ -260,8 +262,9 @@ private struct TripLiveActivityLockScreenView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: expandedIsland ? nil : .infinity, alignment: .leading)
                 .background {
+                    if !expandedIsland {
                     ZStack {
                         LiveActivityTheme.ink
                         RadialGradient(
@@ -270,6 +273,7 @@ private struct TripLiveActivityLockScreenView: View {
                             startRadius: 8,
                             endRadius: 180
                         )
+                    }
                     }
                 }
             }
@@ -280,15 +284,19 @@ private struct TripLiveActivityLockScreenView: View {
 // MARK: - CarPlay / Watch small family
 
 /// Layout metrics for the CarPlay / Watch small-family card (~168×72 pt Dashboard slot).
-/// Sourced from Figma `CarPlay · On-board` (node 19:158) — shared across all commute phases.
+/// Tuned so arc endpoint circles sit *above* UN/AL (not on top of them), and so
+/// next-stop + countdown stay readable at Dashboard distance.
 private enum LiveActivitySmallFamilyMetrics {
     /// Endpoint circle diameter on the journey arc.
-    static let endpointCircleSize: CGFloat = 14
+    static let endpointCircleSize: CGFloat = 12
     /// SF Symbol inside the endpoint circle — ~55% of `endpointCircleSize`.
     static var endpointIconSize: CGFloat { endpointCircleSize * 0.55 }
     static let arcStrokeWidth: CGFloat = 3.5
     static let arcTrackOpacity: Double = 0.35
-    static let arcHeight: CGFloat = 16
+    /// Tall enough that endpoint circles stay inside the arc frame (no bleed onto codes).
+    static let arcHeight: CGFloat = 18
+    /// Gap under the arc so UN/AL clear the endpoint circles.
+    static let arcBottomClearance: CGFloat = 5
 
     /// Card chrome — matches Figma padding on 19:158.
     static let cardPaddingH: CGFloat = 8
@@ -297,18 +305,19 @@ private enum LiveActivitySmallFamilyMetrics {
     static let columnSpacing: CGFloat = 4
 
     /// Brand row — GO mark + “Go train watch”.
-    static let brandLogoHeight: CGFloat = 5
-    static let brandTextSize: CGFloat = 5
+    static let brandLogoHeight: CGFloat = 6
+    static let brandTextSize: CGFloat = 6
 
-    /// Three-column trip row.
-    static let stationCodeSize: CGFloat = 10
-    static let timeSize: CGFloat = 8
+    /// Three-column trip row — codes + times sized for CarPlay glanceability.
+    static let stationCodeSize: CGFloat = 13
+    static let timeSize: CGFloat = 9
     static let statusSize: CGFloat = 5
     static let centerLabelSize: CGFloat = 6
-    static let nextStopSize: CGFloat = 7
-    static let countdownValueSize: CGFloat = 8
+    /// Sentence-case “Next stop Exhibition” under the countdown (not all-caps shout).
+    static let nextStopSize: CGFloat = 9
+    static let countdownValueSize: CGFloat = 11
     static let platformPillTextSize: CGFloat = 7
-    /// Thin bar under next-stop name — progress on the current leg only.
+    /// Thin bar above the countdown — progress on the current leg only.
     static let nextStopProgressHeight: CGFloat = 3
 
     static var stationCodeFont: Font {
@@ -318,13 +327,13 @@ private enum LiveActivitySmallFamilyMetrics {
     static var statusFont: Font { .system(size: statusSize, weight: .semibold) }
     static var centerLabelFont: Font { .system(size: centerLabelSize, weight: .medium) }
     static var nextStopFont: Font {
-        .system(size: nextStopSize, weight: .heavy, design: .rounded)
+        .system(size: nextStopSize, weight: .semibold, design: .rounded)
     }
     static var countdownValueFont: Font {
-        .system(size: countdownValueSize, weight: .medium)
+        .system(size: countdownValueSize, weight: .semibold)
     }
     static var trainDistanceFont: Font {
-        .system(size: nextStopSize, weight: .heavy, design: .rounded)
+        .system(size: nextStopSize, weight: .semibold, design: .rounded)
     }
 }
 
@@ -427,8 +436,9 @@ private func liveActivitySmallFamilyCommuteMode(
 /// Flight-style journey card for CarPlay Dashboard and the Watch Smart Stack.
 ///
 /// Origin / dest columns show code + time only (no Departed / On Time under times).
-/// On board, the center is Next stop + leg progress bar + `4min` / `60sec`.
-/// The top arc remains whole-journey progress (UN → destination).
+/// On board, the center is station name → leg progress bar → countdown.
+/// The top arc remains whole-journey progress (UN → destination); endpoint circles
+/// clear the station codes below.
 ///
 /// Without this view / `.supplementalActivityFamilies([.small])`, CarPlay stitches
 /// compact Island leading + trailing instead.
@@ -461,21 +471,27 @@ private struct TripLiveActivitySmallFamilyView: View {
                 commuteMode: mode
             )
 
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 LiveActivityBrandHeader(compact: true, centered: true)
                     .padding(.bottom, 1)
 
+                // Keep arc endpoints clear of UN / AL in the columns below.
                 smallFamilyTopRow(mode: mode, now: now)
+                    .padding(.bottom, LiveActivitySmallFamilyMetrics.arcBottomClearance)
 
-                switch mode {
-                case .onBoard:
-                    smallOnBoardColumns(center: center, now: now)
-                case .approachingOrigin:
-                    smallApproachingOriginColumns(center: center, now: now)
-                case .atOriginPreDeparture:
-                    smallBoardingColumns(center: center, now: now)
-                default:
-                    smallFlightColumns(center: center, now: now)
+                if center.label == "Arrived" {
+                    smallArrivedColumns()
+                } else {
+                    switch mode {
+                    case .onBoard:
+                        smallOnBoardColumns(center: center, now: now)
+                    case .approachingOrigin:
+                        smallApproachingOriginColumns(center: center, now: now)
+                    case .atOriginPreDeparture:
+                        smallBoardingColumns(center: center, now: now)
+                    default:
+                        smallFlightColumns(center: center, now: now)
+                    }
                 }
             }
             .padding(.horizontal, LiveActivitySmallFamilyMetrics.cardPaddingH)
@@ -594,6 +610,19 @@ private struct TripLiveActivitySmallFamilyView: View {
         }
     }
 
+    private func smallArrivedColumns() -> some View {
+        HStack(alignment: .bottom, spacing: LiveActivitySmallFamilyMetrics.columnSpacing) {
+            smallOriginColumn(departed: false)
+            Text("Arrived")
+                .font(LiveActivitySmallFamilyMetrics.countdownValueFont)
+                .foregroundStyle(LiveActivityTheme.paper)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+            smallDestinationColumn(showPlatform: true)
+        }
+    }
+
     /// Standard flight columns — leave reminder or generic pre-departure.
     private func smallFlightColumns(
         center: LiveActivitySmallFamilyCenterPhase,
@@ -660,7 +689,7 @@ private struct TripLiveActivitySmallFamilyView: View {
         )
     }
 
-    /// Next stop name + current-leg progress + `4min` / `45sec` (arc above is whole trip).
+    /// Station name → leg progress → countdown (arc above is whole trip).
     private func smallOnBoardCenterColumn(
         center: LiveActivitySmallFamilyCenterPhase,
         now: Date
@@ -681,31 +710,32 @@ private struct TripLiveActivitySmallFamilyView: View {
             toCode: attributes.toCode,
             now: now
         )
+        let countdown = liveActivityNextStopCountdownLabel(
+            until: nextETA,
+            now: now,
+            state: state,
+            fromCode: attributes.fromCode,
+            toCode: attributes.toCode
+        )
 
         return VStack(spacing: 2) {
-            if let nextLabel {
-                Text("Next stop \(nextLabel)")
-                    .font(LiveActivitySmallFamilyMetrics.nextStopFont)
-                    .foregroundStyle(LiveActivityTheme.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .multilineTextAlignment(.center)
-            } else {
-                Text("Next stop")
-                    .font(LiveActivitySmallFamilyMetrics.nextStopFont)
-                    .foregroundStyle(LiveActivityTheme.paper)
-                    .lineLimit(1)
-            }
+            Text(nextLabel.map(liveActivityReadableStationName) ?? "Station")
+                .font(LiveActivitySmallFamilyMetrics.nextStopFont)
+                .foregroundStyle(LiveActivityTheme.paper.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
 
             LiveActivitySmallFamilyNextStopProgressBar(progress: legProgress)
                 .frame(height: LiveActivitySmallFamilyMetrics.nextStopProgressHeight)
                 .padding(.horizontal, 2)
 
             if center.showCountdown {
-                Text(liveActivityNextStopCountdownLabel(until: nextETA, now: now))
-                    .font(LiveActivitySmallFamilyMetrics.countdownValueFont)
+                Text(countdown)
+                    .font(.system(size: LiveActivitySmallFamilyMetrics.countdownValueSize - 1, weight: .semibold))
                     .foregroundStyle(LiveActivityTheme.paper)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -715,19 +745,15 @@ private struct TripLiveActivitySmallFamilyView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(onBoardCenterAccessibilityLabel(
             nextLabel: nextLabel,
-            eta: nextETA,
-            now: now
+            countdown: countdown
         ))
     }
 
     private func onBoardCenterAccessibilityLabel(
         nextLabel: String?,
-        eta: Date,
-        now: Date
+        countdown: String
     ) -> String {
-        let stop = nextLabel ?? "next stop"
-        let etaPhrase = liveActivityNextStopCountdownLabel(until: eta, now: now)
-        return "Next stop \(stop), \(etaPhrase)"
+        "\(countdown), \(liveActivityCarPlayNextStopPhrase(nextLabel))"
     }
 
     /// Phase-aware countdown — DEPARTS IN / ARRIVES IN / ARRIVED / LEAVE IN.
@@ -743,13 +769,16 @@ private struct TripLiveActivitySmallFamilyView: View {
     }
 
     /// Destination stop code + arrival time only (no On Time / status under the time).
-    private func smallDestinationColumn() -> some View {
+    private func smallDestinationColumn(showPlatform: Bool = false) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(attributes.toCode.uppercased())
-                .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
-                .foregroundStyle(LiveActivityTheme.paper)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            HStack(spacing: 4) {
+                smallFamilyDeparturePlatformPill(show: showPlatform)
+                Text(attributes.toCode.uppercased())
+                    .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
+                    .foregroundStyle(LiveActivityTheme.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
 
             Text(state.arrivalDate, format: liveActivitySmallFamilyTimeFormat)
                 .font(LiveActivitySmallFamilyMetrics.timeFont)
@@ -810,7 +839,7 @@ private func liveActivitySmallFamilyCenterPhase(
 
     if now >= state.arrivalDate {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "ARRIVED",
+            label: "Arrived",
             targetDate: state.arrivalDate,
             showCountdown: false
         )
@@ -847,7 +876,7 @@ private var liveActivitySmallFamilyTimeFormat: Date.FormatStyle {
 }
 
 /// Semicircle journey arc — departure (arrow) and destination (tram) endpoints,
-/// solid white progress fill, and an optional yellow location marker for the train.
+/// solid white progress fill, and an optional white location marker for the train.
 private struct LiveActivitySmallFamilyJourneyArc: View {
     let start: Date
     let end: Date
@@ -889,9 +918,11 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
             let height = geo.size.height
             let dotSize = LiveActivitySmallFamilyMetrics.endpointCircleSize
             let inset: CGFloat = 2
-            let leftPoint = CGPoint(x: inset + dotSize / 2, y: height - 1)
-            let rightPoint = CGPoint(x: width - inset - dotSize / 2, y: height - 1)
-            let controlPoint = CGPoint(x: width / 2, y: 1)
+            // Center endpoints inside the frame so circles don’t bleed onto UN/AL below.
+            let endpointY = height - (dotSize / 2)
+            let leftPoint = CGPoint(x: inset + dotSize / 2, y: endpointY)
+            let rightPoint = CGPoint(x: width - inset - dotSize / 2, y: endpointY)
+            let controlPoint = CGPoint(x: width / 2, y: -6)
             let arc = LiveActivitySmallFamilyArcShape(
                 from: leftPoint,
                 to: rightPoint,
@@ -938,7 +969,7 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
                 if let trainAlongArc {
                     let trainPoint = arc.point(at: trainAlongArc)
                     Circle()
-                        .fill(LiveActivityTheme.platformBadge)
+                        .fill(LiveActivityTheme.paper)
                         .frame(width: 8, height: 8)
                         .overlay {
                             Image(systemName: "location.fill")
@@ -1002,32 +1033,44 @@ private struct LiveActivitySmallFamilyArcShape: Shape {
 private struct LiveActivityTripCardView: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
     let lineAccent: Color
+    var expandedIsland = false
 
     var body: some View {
         HStack(spacing: 0) {
-            Rectangle()
-                .fill(lineAccent)
-                .frame(width: 6)
+            if !expandedIsland {
+                Rectangle()
+                    .fill(isDelayedStatus ? LiveActivityTheme.delayed : lineAccent)
+                    .frame(width: 6)
+            }
 
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: expandedIsland ? 4 : 11) {
+                if !expandedIsland {
+                    LiveActivityBrandHeader(compact: false, centered: true)
+                }
+            HStack(alignment: .top, spacing: expandedIsland ? 6 : 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(attributes.fromCode.uppercased())
-                        .font(.system(size: 26, weight: .light))
+                        .font(.system(size: stationAndClockFontSize, weight: .semibold))
                         .foregroundStyle(LiveActivityTheme.paper)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
-                    Text(state.departureDate, format: .dateTime.hour().minute())
-                        .font(.system(size: 13, weight: .medium))
+                    Text(liveActivityClockTimeString(state.departureDate))
+                        .font(.system(size: stationAndClockFontSize, weight: .medium))
                         .foregroundStyle(originDepartTimeColor)
                         .monospacedDigit()
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                    }
                     if !hasLeftOrigin,
                        let fromPlatform = state.fromPlatformText,
                        liveActivityHasKnownPlatform(fromPlatform) {
                         // Boarding: platform only — strip already says “Boarding at …”.
                         if isBoardingAtOrigin {
                             Text(liveActivityCompactPlatformLabel(fromPlatform))
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .foregroundStyle(originPlatformUnderTimeColor)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
@@ -1036,41 +1079,48 @@ private struct LiveActivityTripCardView: View {
                                 .foregroundStyle(originPlatformUnderTimeColor)
                              + Text(" · \(originStatusUnderTimeLabel)")
                                 .foregroundStyle(originStatusUnderTimeColor))
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
                     } else {
                         Text(originStatusUnderTimeLabel)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(originStatusUnderTimeColor)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
                 }
                 .frame(minWidth: 64, alignment: .leading)
+                .layoutPriority(1)
 
                 LiveActivityTripCardCenter(
                     state: state,
-                    compact: false,
+                    compact: true,
                     fromCode: attributes.fromCode,
                     toCode: attributes.toCode,
                     fromName: attributes.fromName,
                     toName: attributes.toName,
-                    showsBrandInCenter: true
+                    showsBrandInCenter: false,
+                    usesDots: true
                 )
                     .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(attributes.toCode.uppercased())
-                        .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(LiveActivityTheme.paper)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                    Text(state.arrivalDate, format: .dateTime.hour().minute())
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(destinationArriveTimeColor)
-                        .monospacedDigit()
+                VStack(alignment: .trailing, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(liveActivityClockTimeString(state.arrivalDate))
+                            .font(.system(size: stationAndClockFontSize, weight: .medium))
+                            .foregroundStyle(destinationArriveTimeColor)
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.7)
+                            .lineLimit(1)
+                        Text(attributes.toCode.uppercased())
+                            .font(.system(size: stationAndClockFontSize, weight: .semibold))
+                            .foregroundStyle(LiveActivityTheme.paper)
+                            .minimumScaleFactor(0.7)
+                            .lineLimit(1)
+                    }
                     if shouldShowDestinationPlatform,
                        let destPlatform = state.destinationPlatformText(
                         fromCode: attributes.fromCode,
@@ -1081,24 +1131,30 @@ private struct LiveActivityTripCardView: View {
                             .foregroundStyle(LiveActivityTheme.paper)
                          + Text(" · \(destinationStatusUnderTimeLabel)")
                             .foregroundStyle(destinationStatusUnderTimeColor))
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .accessibilityLabel("Arrival platform \(liveActivityCompactPlatformLabel(destPlatform)), \(destinationStatusUnderTimeLabel)")
                     } else {
                         Text(destinationStatusUnderTimeLabel)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(destinationStatusUnderTimeColor)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
                 }
                 .frame(minWidth: 64, alignment: .trailing)
+                .layoutPriority(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
+            }
+            .padding(.horizontal, expandedIsland ? 6 : 12)
+            .padding(.top, expandedIsland ? 0 : 12)
+            .padding(.bottom, expandedIsland ? 4 : 14)
         }
+    }
+
+    private var stationAndClockFontSize: CGFloat {
+        expandedIsland ? 19 : 20
     }
 
     /// Destination platform only before leave, when approaching, or after arrival — not mid-corridor.
@@ -1120,12 +1176,8 @@ private struct LiveActivityTripCardView: View {
         Date() >= state.arrivalDate
     }
 
-    /// Delay copy belongs on the bottom strip — keep yellow times, not a third delay line with +Nm.
     private var isDelayedStatus: Bool {
-        let lower = state.statusLabel.lowercased()
-        return lower.contains("delay")
-            || lower.contains("late")
-            || DepartureStatus(fromString: state.statusLabel) == .delayed
+        liveActivityIsDelayed(state)
     }
 
     private var isCancelledStatus: Bool {
@@ -1144,52 +1196,67 @@ private struct LiveActivityTripCardView: View {
         )
     }
 
-    /// Platform under origin time — lime when boarding (matches “Boarding”); yellow otherwise.
+    /// Platform under origin time — white matching destination platform.
     private var originPlatformUnderTimeColor: Color {
-        if isBoardingAtOrigin { return LiveActivityTheme.lime.opacity(0.9) }
-        return LiveActivityTheme.platformBadge
+        LiveActivityTheme.paper
     }
 
     private var originDepartTimeColor: Color {
-        hasLeftOrigin ? LiveActivityTheme.muted : liveActivityDepartTimeColor(state)
+        if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
+        if hasLeftOrigin { return LiveActivityTheme.muted }
+        return liveActivityDepartTimeColor(state)
     }
 
     private var originStatusUnderTimeLabel: String {
         if isCancelledStatus { return "Cancelled" }
-        if hasLeftOrigin { return "Departed" }
         if isBoardingAtOrigin {
             return "Boarding"
         }
-        // Pre-departure delay detail is only on the status strip; under-time just says Delay.
-        if isDelayedStatus { return "Delayed" }
+        if isDelayedStatus {
+            if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+                return liveActivityFormatDelayDetail(detail)
+            }
+            return hasLeftOrigin ? "Departed" : "Delayed"
+        }
+        if hasLeftOrigin { return "Departed" }
         return liveActivityStatusUnderTimeLabel(state)
     }
 
     private var originStatusUnderTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
-        if hasLeftOrigin { return LiveActivityTheme.muted.opacity(0.85) }
         if isBoardingAtOrigin {
             return LiveActivityTheme.lime.opacity(0.9)
         }
-        if isDelayedStatus { return LiveActivityTheme.platformBadge }
+        if isDelayedStatus { return LiveActivityTheme.delayed }
+        if hasLeftOrigin { return LiveActivityTheme.muted.opacity(0.85) }
         return liveActivityStatusUnderTimeColor(state)
     }
 
     private var destinationArriveTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
-        return hasArrived ? LiveActivityTheme.muted : liveActivityDepartTimeColor(state)
+        if hasArrived { return LiveActivityTheme.muted }
+        if isDelayedStatus || destinationStatusUnderTimeLabel.contains("late") || destinationStatusUnderTimeLabel == "Delayed" {
+            return LiveActivityTheme.delayed
+        }
+        return liveActivityDepartTimeColor(state)
     }
 
     private var destinationStatusUnderTimeLabel: String {
+        if isStale || (hasArrived && !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode)) { return "Last estimate" }
         if isCancelledStatus { return "Cancelled" }
         if hasArrived { return "Arrived" }
-        // Pre-departure: strip owns delay detail; under dest time just Delayed in yellow.
-        if !hasLeftOrigin && isDelayedStatus { return "Delayed" }
+        if isDelayedStatus {
+            if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+                return liveActivityFormatDelayDetail(detail)
+            }
+            return "Delayed"
+        }
         return liveActivityDestinationStatusLabel(state: state, attributes: attributes)
     }
 
     private var destinationStatusUnderTimeColor: Color {
-        liveActivityDestinationStatusUnderTimeColor(state: state, attributes: attributes)
+        if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
+        return liveActivityDestinationStatusUnderTimeColor(state: state, attributes: attributes)
     }
 }
 
@@ -1202,6 +1269,7 @@ private struct LiveActivityTripCardCenter: View {
     var toName: String = ""
     /// Lock Screen: brand + spine + route caption stacked in the center column.
     var showsBrandInCenter: Bool = false
+    var usesDots: Bool = false
 
     var body: some View {
         // Platform + next-stop copy live on the bottom status strip — center keeps
@@ -1217,7 +1285,8 @@ private struct LiveActivityTripCardCenter: View {
                 compact: compact,
                 isInMotion: state.isInMotion,
                 departureDate: state.departureDate,
-                arrivalDate: state.arrivalDate
+                arrivalDate: state.arrivalDate,
+                usesDots: usesDots
             )
 
             if !compact {
@@ -1266,12 +1335,14 @@ private struct LiveActivityTripCardCenter: View {
 /// Left: optional leading icon + primary/secondary; right: walk+P# chip or plain `--`.
 private struct LiveActivityStatusStrip: View {
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
     let fromCode: String
     let toCode: String
     let fromName: String
     let toName: String
     /// Tighter padding for CarPlay / Watch small family; copy and colors stay the same.
     var compact: Bool = false
+    var expandedIsland = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -1281,7 +1352,8 @@ private struct LiveActivityStatusStrip: View {
                 toCode: toCode,
                 fromName: fromName,
                 toName: toName,
-                now: timeline.date
+                now: timeline.date,
+                isStale: isStale
             )
             HStack(alignment: .center, spacing: 12) {
                 if content.leadingIcon != .none {
@@ -1292,12 +1364,12 @@ private struct LiveActivityStatusStrip: View {
                         case .arrivedCheckmark:
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(LiveActivityTheme.ink)
+                                .foregroundStyle(content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink)
                                 .accessibilityHidden(true)
                         case .cancelledWarning:
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(LiveActivityTheme.ink)
+                                .foregroundStyle(LiveActivityTheme.delayed)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -1312,13 +1384,15 @@ private struct LiveActivityStatusStrip: View {
                     case .chip(let platformText):
                         LiveActivityStatusStripPlatformChip(
                             platformText: platformText,
-                            isOnDelayedBar: content.usesDelayedBarColor
+                            isOnDelayedBar: content.usesDelayedBarColor,
+                            compact: compact,
+                            expandedIsland: expandedIsland
                         )
                     case .plainDashes:
                         // Same ink as the arrival checkmark — no box, no walk icon.
                         Text("––")
                             .font(.system(size: 22, weight: .black, design: .rounded))
-                            .foregroundStyle(LiveActivityTheme.ink)
+                            .foregroundStyle(content.usesDelayedBarColor ? LiveActivityTheme.paper.opacity(0.5) : LiveActivityTheme.ink)
                             .accessibilityLabel("Platform unknown")
                     }
                 }
@@ -1326,28 +1400,37 @@ private struct LiveActivityStatusStrip: View {
                 .frame(minWidth: content.centersArrivedLayout ? 28 : 0, alignment: .trailing)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, compact ? 8 : 10)
+            .padding(.vertical, expandedIsland ? 6 : (compact ? 8 : 13))
             .frame(maxWidth: .infinity)
             .background(content.barColor)
+            .overlay(alignment: .top) {
+                if content.usesDelayedBarColor && !expandedIsland {
+                    Rectangle()
+                        .fill(LiveActivityTheme.paper.opacity(0.12))
+                        .frame(height: 0.5)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 16 : 0, style: .continuous))
         }
     }
 
     /// Driver-sized strip type when `compact` (CarPlay / Watch); Lock Screen stays 16 / 13.
-    private var stripPrimarySize: CGFloat { compact ? 18 : 16 }
-    private var stripSecondarySize: CGFloat { compact ? 14 : 13 }
+    private var stripPrimarySize: CGFloat { expandedIsland ? 14 : (compact ? 18 : 16) }
+    private var stripSecondarySize: CGFloat { expandedIsland ? 11 : (compact ? 14 : 13) }
 
     /// Default: left-aligned status. Arrived: station centered with “Arrived” under it.
     @ViewBuilder
     private func stripCenterCopy(_ content: LiveActivityBannerContent) -> some View {
+        let isDelayedBar = content.usesDelayedBarColor
         if content.centersArrivedLayout {
             VStack(spacing: 2) {
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .heavy))
-                    .foregroundStyle(LiveActivityTheme.ink)
+                    .foregroundStyle(isDelayedBar ? LiveActivityTheme.paper : LiveActivityTheme.ink)
                     .lineLimit(1)
                 Text(content.secondary ?? "Arrived")
                     .font(.system(size: stripSecondarySize, weight: .semibold))
-                    .foregroundStyle(LiveActivityTheme.ink.opacity(0.92))
+                    .foregroundStyle(isDelayedBar ? LiveActivityTheme.paper.opacity(0.85) : LiveActivityTheme.ink.opacity(0.92))
                     .lineLimit(1)
             }
             .multilineTextAlignment(.center)
@@ -1358,7 +1441,7 @@ private struct LiveActivityStatusStrip: View {
                 if let secondary = content.secondary, !secondary.isEmpty {
                     Text(secondary)
                         .font(.system(size: stripSecondarySize, weight: .semibold))
-                        .foregroundStyle(LiveActivityTheme.ink.opacity(0.92))
+                        .foregroundStyle(isDelayedBar ? LiveActivityTheme.paper.opacity(0.88) : LiveActivityTheme.ink.opacity(0.92))
                         .lineLimit(1)
                 }
             }
@@ -1369,6 +1452,7 @@ private struct LiveActivityStatusStrip: View {
     /// “Next stop ” + bold station name when `emphasizedStation` is set.
     @ViewBuilder
     private func stripPrimaryText(_ content: LiveActivityBannerContent) -> some View {
+        let primaryColor = content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink
         if let station = content.emphasizedStation, !station.isEmpty {
             (
                 Text(content.primary)
@@ -1376,12 +1460,12 @@ private struct LiveActivityStatusStrip: View {
                 + Text(station)
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
-            .foregroundStyle(LiveActivityTheme.ink)
+            .foregroundStyle(primaryColor)
             .lineLimit(1)
         } else {
             Text(content.primary)
                 .font(.system(size: stripPrimarySize, weight: .semibold))
-                .foregroundStyle(LiveActivityTheme.ink)
+                .foregroundStyle(primaryColor)
                 .lineLimit(1)
         }
     }
@@ -1392,6 +1476,8 @@ private struct LiveActivityStatusStripPlatformChip: View {
     let platformText: String?
     /// Delay-orange bar → black chip + white type; lime bar → ink chip (same as strip label) + white type.
     let isOnDelayedBar: Bool
+    var compact: Bool = false
+    var expandedIsland: Bool = false
 
     private var hasKnown: Bool {
         liveActivityHasKnownPlatform(platformText)
@@ -1401,26 +1487,58 @@ private struct LiveActivityStatusStripPlatformChip: View {
         hasKnown ? liveActivityCompactPlatformLabel(platformText) : "--"
     }
 
-    /// Lime strip: match “Platform departure…” label color (ink). Orange: solid black.
+    /// Lime strip: match “Platform departure…” label color (ink). Orange/Delayed: Flighty yellow badge.
     private var fill: Color {
         if isOnDelayedBar {
-            return Color.black.opacity(hasKnown ? 1 : 0.55)
+            return hasKnown ? Color(hex: "#F9C514") : Color.black.opacity(0.55)
         }
         return LiveActivityTheme.ink.opacity(hasKnown ? 1 : 0.55)
     }
 
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "figure.walk")
-                .font(.system(size: 12, weight: .bold))
-            Text(label)
-                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                .monospacedDigit()
+    private var contentColor: Color {
+        if isOnDelayedBar {
+            return hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
         }
-        .foregroundStyle(LiveActivityTheme.paper.opacity(hasKnown ? 1 : 0.75))
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        return LiveActivityTheme.paper.opacity(hasKnown ? 1 : 0.75)
+    }
+
+    private var isDual: Bool {
+        label.contains("|") || label.contains("&")
+    }
+
+    private var iconSize: CGFloat {
+        (compact || expandedIsland) ? 13 : 15
+    }
+
+    private var textSize: CGFloat {
+        if compact || expandedIsland {
+            return isDual ? 12 : 13
+        }
+        return isDual ? 14 : 16
+    }
+
+    private var paddingH: CGFloat {
+        (compact || expandedIsland) ? 8 : (isDual ? 10 : 12)
+    }
+
+    private var paddingV: CGFloat {
+        (compact || expandedIsland) ? 6 : 8
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "figure.walk")
+                .font(.system(size: iconSize, weight: .bold))
+            Text(label)
+                .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(contentColor)
+        .padding(.horizontal, paddingH)
+        .padding(.vertical, paddingV)
+        .background(fill, in: RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous))
         .accessibilityLabel(hasKnown ? "Platform \(label)" : "Platform unknown")
     }
 }
@@ -1538,7 +1656,7 @@ private struct LiveActivityRouteRow: View {
                 if state.kind == .tracking {
                     Text(state.departureDate, format: .dateTime.hour().minute())
                         .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(LiveActivityTheme.lime)
+                        .foregroundStyle(liveActivityIsDelayed(state) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
                         .monospacedDigit()
                 }
                 if let fromPlatform = nonEmptyPlatform(state.fromPlatformText) {
@@ -1573,7 +1691,7 @@ private struct LiveActivityRouteRow: View {
                 if state.kind == .tracking {
                     Text(state.arrivalDate, format: .dateTime.hour().minute())
                         .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(LiveActivityTheme.lime)
+                        .foregroundStyle(liveActivityIsDelayed(state) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
                         .monospacedDigit()
                 }
                 if let toPlatform = nonEmptyPlatform(state.toPlatformText) {
@@ -1659,6 +1777,7 @@ private struct LiveActivityStopSpine: View {
     var isInMotion: Bool? = nil
     var departureDate: Date? = nil
     var arrivalDate: Date? = nil
+    var usesDots = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1677,6 +1796,9 @@ private struct LiveActivityStopSpine: View {
     /// Segment index for the leg leading to the next stop (matches `liveActivityNextStopDisplayLabel`).
     private var activeSegmentIndex: Int? {
         guard segmentCount > 0 else { return nil }
+        // Dots represent stations. Until the boarding origin has been passed,
+        // there is no active next station to highlight (even if departure is late).
+        if usesDots && lastPassedIndex < 0 { return nil }
         let now = Date()
         if let arrivalDate, now >= arrivalDate { return nil }
 
@@ -1690,6 +1812,97 @@ private struct LiveActivityStopSpine: View {
         let segment = nextStopIndex - 1
         guard segment >= 0, segment < segmentCount else { return nil }
         return segment
+    }
+
+    private func journeyProgress(at now: Date) -> Double {
+        if let arrivalDate, now >= arrivalDate { return 1.0 }
+        guard let departureDate, let arrivalDate else {
+            if lastPassedIndex >= 0 {
+                return min(0.9, Double(lastPassedIndex + 1) / Double(max(codes.count, 2)))
+            }
+            return 0.0
+        }
+        if now < departureDate && lastPassedIndex < 0 { return 0.0 }
+        let total = arrivalDate.timeIntervalSince(departureDate)
+        guard total > 0 else { return 0.0 }
+        let timeRatio = max(0, min(1, now.timeIntervalSince(departureDate) / total))
+        if codes.count >= 2 && lastPassedIndex >= 0 {
+            let stopRatio = Double(lastPassedIndex + 1) / Double(codes.count)
+            return max(timeRatio, stopRatio * 0.9)
+        }
+        return timeRatio
+    }
+
+    private var sideDots: Int {
+        let intermediateCount = max(0, codes.count - 2)
+        if intermediateCount <= 4 {
+            return 2
+        } else if intermediateCount <= 6 {
+            return 3
+        } else if intermediateCount <= 8 {
+            return 4
+        } else {
+            return 5
+        }
+    }
+
+    private func dotOpacity(
+        dotIndex: Int,
+        totalDots: Int,
+        progress: Double,
+        pulse: Double,
+        animate: Bool
+    ) -> Double {
+        let intermediateCount = max(0, codes.count - 2)
+        let isPassed: Bool
+        let isNext: Bool
+
+        let hasDepartedOrigin = lastPassedIndex >= 0 || (progress > 0.05 && isInMotion != false)
+
+        if intermediateCount == totalDots && codes.count >= 2 {
+            let stopIndex = dotIndex + 1
+            let hopThreshold = Double(stopIndex) / Double(codes.count - 1)
+            isPassed = (lastPassedIndex >= stopIndex) || (progress >= hopThreshold)
+            let isNextStop = hasDepartedOrigin && (lastPassedIndex == dotIndex)
+            let isNextByProgress = hasDepartedOrigin && !isPassed && (progress >= Double(dotIndex) / Double(codes.count - 1))
+            isNext = !isPassed && (isNextStop || isNextByProgress)
+        } else {
+            let step = 1.0 / Double(totalDots + 1)
+            let threshold = Double(dotIndex + 1) * step
+            let prevThreshold = Double(dotIndex) * step
+
+            let stopRatio = (codes.count > 1 && lastPassedIndex >= 0)
+                ? Double(lastPassedIndex + 1) / Double(codes.count)
+                : 0.0
+            let effectiveProgress = max(progress, stopRatio)
+
+            isPassed = effectiveProgress >= threshold
+            isNext = hasDepartedOrigin && !isPassed && (effectiveProgress >= prevThreshold || dotIndex == 0)
+        }
+
+        if isPassed {
+            return 0.92
+        }
+        if isNext && animate {
+            return 0.28 + pulse * 0.45
+        }
+        return 0.28
+    }
+
+    private func tramOpacity(progress: Double, pulse: Double, animate: Bool) -> Double {
+        if progress >= 1.0 { return 0.95 }
+        let isPastMidpoint: Bool
+        if codes.count >= 2 && lastPassedIndex >= 0 {
+            isPastMidpoint = lastPassedIndex >= sideDots || progress >= 0.42
+        } else {
+            isPastMidpoint = progress >= 0.42
+        }
+        let isMidway = progress >= 0.38 && progress < 0.62
+        if isMidway && animate {
+            return 0.55 + pulse * 0.4
+        }
+        if isPastMidpoint { return 0.95 }
+        return 0.55
     }
 
     private func shouldPulse(at date: Date) -> Bool {
@@ -1713,6 +1926,39 @@ private struct LiveActivityStopSpine: View {
             let pulse = pulseAmount(at: timeline.date)
             let animate = shouldPulse(at: timeline.date) && !reduceMotion
 
+            if usesDots {
+                let p = journeyProgress(at: timeline.date)
+                let count = sideDots
+                let total = count * 2
+                HStack(spacing: 6) {
+                    // Left dots
+                    HStack(spacing: 5) {
+                        ForEach(0..<count, id: \.self) { dotIdx in
+                            Circle()
+                                .fill(LiveActivityTheme.paper.opacity(dotOpacity(dotIndex: dotIdx, totalDots: total, progress: p, pulse: pulse, animate: animate)))
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                    }
+
+                    // Symmetrical Center Train Icon
+                    Image(systemName: "tram.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(LiveActivityTheme.paper.opacity(tramOpacity(progress: p, pulse: pulse, animate: animate)))
+                        .frame(width: 16)
+
+                    // Right dots
+                    HStack(spacing: 5) {
+                        ForEach(0..<count, id: \.self) { rightIdx in
+                            let dotIdx = count + rightIdx
+                            Circle()
+                                .fill(LiveActivityTheme.paper.opacity(dotOpacity(dotIndex: dotIdx, totalDots: total, progress: p, pulse: pulse, animate: animate)))
+                                .frame(width: 4.5, height: 4.5)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: 20)
+            } else {
             HStack(spacing: dashSpacing) {
                 ForEach(0..<segmentCount, id: \.self) { index in
                     let passed = index <= lastPassedIndex
@@ -1727,6 +1973,7 @@ private struct LiveActivityStopSpine: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
@@ -1781,6 +2028,10 @@ private struct LiveActivityTrainApproachProgressLine: View {
     /// Boarding station display name for VoiceOver (“8.5 km to Brampton”).
     let fromName: String
 
+    private var isDelayed: Bool {
+        liveActivityIsDelayed(state)
+    }
+
     var body: some View {
         let fill = state.trainApproachProgressLineFill(fromCode: fromCode, toCode: toCode)
         GeometryReader { proxy in
@@ -1790,7 +2041,10 @@ private struct LiveActivityTrainApproachProgressLine: View {
                 Rectangle()
                     .fill(
                         LinearGradient(
-                            colors: [
+                            colors: isDelayed ? [
+                                LiveActivityTheme.delayed.opacity(0.55),
+                                LiveActivityTheme.delayed
+                            ] : [
                                 LiveActivityTheme.lime.opacity(0.55),
                                 LiveActivityTheme.lime
                             ],
@@ -2220,13 +2474,63 @@ private enum LiveActivityStripPlatformStyle {
     case plainDashes
 }
 
+/// Flighty-style subtext on bottom status strip pre-departure (e.g. "Inbound train is 8.5 km away", "Inbound train at Malton", "Inbound train on schedule").
+private func liveActivityInboundTrainStatusSubtext(
+    state: TripReminderActivityAttributes.ContentState,
+    fromCode: String,
+    toCode: String,
+    fromName: String,
+    distanceLabel: String? = nil,
+    fallbackLabel: String? = nil,
+    isDelayed: Bool
+) -> String? {
+    let boardingStation = compactStationName(fromName)
+    let dist = distanceLabel ?? state.trainDistanceToOriginLabel()
+    let fallback = fallbackLabel ?? state.trainApproachingOriginFallbackLabel(fromCode: fromCode, toCode: toCode)
+
+    if let dist {
+        let base = "Inbound train is \(dist) away"
+        return isDelayed ? "\(base) · Delayed" : base
+    }
+
+    if let fallback {
+        let approach = liveActivityApproachFallbackDisplay(fallback, boardingStation: boardingStation)
+        let base = "Inbound train \(approach)"
+        return isDelayed ? "\(base) · Delayed" : base
+    }
+
+    if let at = state.atStationName, !at.isEmpty,
+       !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, fromCode) {
+        let base = "Inbound train at \(at)"
+        return isDelayed ? "\(base) · Delayed" : base
+    }
+
+    if let prev = state.prevStopCode, !prev.isEmpty,
+       !LiveActivityStopProgress.passengerCodesMatch(prev, fromCode) {
+        let prevName = liveActivityStopDisplayLabel(code: prev, name: nil) ?? prev.uppercased()
+        let base = "Inbound train en route from \(prevName)"
+        return isDelayed ? "\(base) · Delayed" : base
+    }
+
+    if isDelayed {
+        let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !detail.isEmpty {
+            return "Inbound train delayed \(detail)"
+        }
+        return "Inbound train delayed"
+    }
+
+    return "Inbound train on schedule"
+}
+
 private func liveActivityBannerContent(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
     toCode: String,
     fromName: String,
     toName: String,
-    now: Date
+    now: Date,
+    isStale: Bool = false
 ) -> LiveActivityBannerContent {
     let statusLower = state.statusLabel.lowercased()
     let isCancelled = statusLower.contains("cancel")
@@ -2244,9 +2548,23 @@ private func liveActivityBannerContent(
         )
     }
 
-    let isDelayed = statusLower.contains("delay")
-        || statusLower.contains("late")
-        || DepartureStatus(fromString: state.statusLabel) == .delayed
+    let confirmedAtDestination = LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, toCode)
+        && state.isInMotion != true
+    if (isStale || now >= state.arrivalDate) && !confirmedAtDestination {
+        return LiveActivityBannerContent(
+            barColor: LiveActivityTheme.paper.opacity(0.85),
+            primary: "Awaiting live update",
+            emphasizedStation: nil,
+            secondary: "Last estimate: " + state.arrivalDate.formatted(date: .omitted, time: .shortened),
+            usesDelayedBarColor: false,
+            leadingIcon: .none,
+            platformStyle: .plainDashes,
+            centersArrivedLayout: false
+        )
+    }
+
+    let isDelayed = liveActivityIsDelayed(state)
+    let stripBgColor = isDelayed ? LiveActivityTheme.ink : LiveActivityTheme.lime
 
     let phase = liveActivityJourneyPhase(
         state: state,
@@ -2259,44 +2577,27 @@ private func liveActivityBannerContent(
 
     switch phase {
     case .trainApproachingOrigin(let distanceLabel, let fallbackLabel):
-        guard distanceLabel != nil || fallbackLabel != nil else {
-            let seconds = state.departureDate.timeIntervalSince(now)
-            let primary: String
-            if seconds <= 0 {
-                primary = "Awaiting live update"
-            } else if seconds <= 120 {
-                primary = "Platform departure shortly"
-            } else {
-                primary = "Platform departure in \(liveActivityCountdownPhrase(until: state.departureDate, now: now))"
-            }
-            let secondary = isDelayed ? "Delayed" : nil
-            return LiveActivityBannerContent(
-                barColor: isDelayed ? LiveActivityTheme.platformBadge : LiveActivityTheme.lime,
-                primary: primary,
-                emphasizedStation: nil,
-                secondary: secondary,
-                usesDelayedBarColor: isDelayed,
-                leadingIcon: .none,
-                platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
-                centersArrivedLayout: false
-            )
-        }
-        let trainPhrase: String
-        if let distanceLabel {
-            // e.g. "8.5 km to Brampton" — distance remaining to boarding station.
-            trainPhrase = "\(distanceLabel) to \(compactStationName(fromName))"
-        } else if let fallbackLabel {
-            trainPhrase = liveActivityApproachFallbackDisplay(
-                fallbackLabel,
-                boardingStation: compactStationName(fromName)
-            )
+        let seconds = state.departureDate.timeIntervalSince(now)
+        let primary: String
+        if seconds <= 0 {
+            primary = "Awaiting live update"
+        } else if seconds <= 120 {
+            primary = "Platform departure shortly"
         } else {
-            trainPhrase = "Awaiting live update"
+            primary = "Platform departure in \(liveActivityCountdownPhrase(until: state.departureDate, now: now))"
         }
-        let secondary = isDelayed ? "Delayed" : nil
+        let secondary = liveActivityInboundTrainStatusSubtext(
+            state: state,
+            fromCode: fromCode,
+            toCode: toCode,
+            fromName: fromName,
+            distanceLabel: distanceLabel,
+            fallbackLabel: fallbackLabel,
+            isDelayed: isDelayed
+        )
         return LiveActivityBannerContent(
-            barColor: isDelayed ? LiveActivityTheme.platformBadge : LiveActivityTheme.lime,
-            primary: trainPhrase,
+            barColor: stripBgColor,
+            primary: primary,
             emphasizedStation: nil,
             secondary: secondary,
             usesDelayedBarColor: isDelayed,
@@ -2307,13 +2608,8 @@ private func liveActivityBannerContent(
 
     case .boardingAtOrigin(let station, let departureDate):
         let secondary = OriginBoardingState.departsSecondaryPhrase(until: departureDate, now: now)
-        let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let isDelayed = statusLower.contains("delay")
-            || statusLower.contains("late")
-            || DepartureStatus(fromString: state.statusLabel) == .delayed
-            || detail.hasPrefix("+")
         return LiveActivityBannerContent(
-            barColor: isDelayed ? LiveActivityTheme.platformBadge : LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Boarding at ",
             emphasizedStation: station,
             secondary: secondary,
@@ -2325,7 +2621,7 @@ private func liveActivityBannerContent(
 
     case .justDepartedOrigin(let station):
         return LiveActivityBannerContent(
-            barColor: isDelayed ? LiveActivityTheme.platformBadge : LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Train departed ",
             emphasizedStation: station,
             secondary: liveActivityStripSecondary(
@@ -2351,9 +2647,17 @@ private func liveActivityBannerContent(
             let phrase = liveActivityCountdownPhrase(until: target, now: now)
             primary = "Platform departure in \(phrase)"
         }
-        let secondary = isDelayed ? "Delayed" : nil
+        let secondary = liveActivityInboundTrainStatusSubtext(
+            state: state,
+            fromCode: fromCode,
+            toCode: toCode,
+            fromName: fromName,
+            distanceLabel: nil,
+            fallbackLabel: nil,
+            isDelayed: isDelayed
+        )
         return LiveActivityBannerContent(
-            barColor: isDelayed ? LiveActivityTheme.platformBadge : LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: primary,
             emphasizedStation: nil,
             secondary: secondary,
@@ -2365,7 +2669,7 @@ private func liveActivityBannerContent(
 
     case .atStation(let label):
         return LiveActivityBannerContent(
-            barColor: LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Arrived at ",
             emphasizedStation: label,
             secondary: liveActivityStripSecondary(
@@ -2374,7 +2678,7 @@ private func liveActivityBannerContent(
                 toCode: toCode,
                 now: now
             ),
-            usesDelayedBarColor: false,
+            usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
             centersArrivedLayout: false
@@ -2382,7 +2686,7 @@ private func liveActivityBannerContent(
 
     case .nextStop(let label):
         return LiveActivityBannerContent(
-            barColor: LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Next stop ",
             emphasizedStation: label,
             secondary: liveActivityStripSecondary(
@@ -2391,7 +2695,7 @@ private func liveActivityBannerContent(
                 toCode: toCode,
                 now: now
             ),
-            usesDelayedBarColor: false,
+            usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
             centersArrivedLayout: false
@@ -2399,11 +2703,11 @@ private func liveActivityBannerContent(
 
     case .arriving(let label):
         return LiveActivityBannerContent(
-            barColor: LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Arriving at ",
             emphasizedStation: label,
             secondary: nil,
-            usesDelayedBarColor: false,
+            usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityDestinationPlatformChip(
                 state: state,
@@ -2435,7 +2739,7 @@ private func liveActivityBannerContent(
     case .enRouteFallback:
         let phrase = liveActivityCountdownPhrase(until: state.arrivalDate, now: now)
         return LiveActivityBannerContent(
-            barColor: LiveActivityTheme.lime,
+            barColor: stripBgColor,
             primary: "Arrives in \(phrase)",
             emphasizedStation: nil,
             secondary: liveActivityStripSecondary(
@@ -2444,7 +2748,7 @@ private func liveActivityBannerContent(
                 toCode: toCode,
                 now: now
             ),
-            usesDelayedBarColor: false,
+            usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
             centersArrivedLayout: false
@@ -2555,38 +2859,17 @@ private struct LiveActivityPlatformPill: View {
 private struct LiveActivityExpandedBoard: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                LiveActivityExpandedOriginColumn(attributes: attributes, state: state)
-                    .frame(minWidth: 72, maxWidth: 110, alignment: .leading)
-
-                LiveActivityStopSpine(
-                    stopCodes: liveActivitySpineStopCodes(attributes: attributes, state: state),
-                    lastPassedIndex: liveActivityEffectiveLastPassedIndex(state: state, attributes: attributes),
-                    compact: true,
-                    isInMotion: state.isInMotion,
-                    departureDate: state.departureDate,
-                    arrivalDate: state.arrivalDate
-                )
-                .frame(maxWidth: .infinity)
-
-                LiveActivityExpandedDestinationColumn(attributes: attributes, state: state)
-                    .frame(minWidth: 72, maxWidth: 110, alignment: .trailing)
-            }
-
-            // Thin rule above the departure/status row (Flighty separates journey from CTA).
-            Rectangle()
-                .fill(LiveActivityTheme.paper.opacity(0.16))
-                .frame(height: 1)
-
-            LiveActivityExpandedStatusBar(attributes: attributes, state: state)
-        }
+        TripLiveActivityFullView(
+            attributes: attributes,
+            state: state,
+            isStale: isStale,            expandedIsland: true
+        )
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
-        .padding(.top, 2)
-        // Inset so the yellow platform pill isn’t clipped by the island’s bottom-right radius.
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 }
 
@@ -2620,17 +2903,7 @@ private struct LiveActivityExpandedOriginColumn: View {
                liveActivityHasKnownPlatform(fromPlatform) {
                 Text(liveActivityCompactPlatformLabel(fromPlatform))
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .foregroundStyle(
-                        OriginBoardingState.isBoardingAtOrigin(
-                            fromCode: attributes.fromCode,
-                            atStationCode: state.atStationCode,
-                            isInMotion: state.isInMotion,
-                            hasLeftOrigin: false,
-                            statusLabel: state.statusLabel
-                        )
-                        ? LiveActivityTheme.lime.opacity(0.9)
-                        : LiveActivityTheme.platformBadge
-                    )
+                    .foregroundStyle(LiveActivityTheme.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -2754,20 +3027,99 @@ private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> S
     return String(format: "%d:%02dh", hours, minutes)
 }
 
-/// CarPlay on-board ETA to the next stop — `4min` when ≥60s, else `45sec` / `60sec`.
-private func liveActivityNextStopCountdownLabel(until date: Date, now: Date) -> String {
-    let seconds = date.timeIntervalSince(now)
-    if seconds <= 0 { return "Arriving" }
-    if seconds < 60 {
-        let whole = max(1, Int(ceil(seconds)))
-        return "\(whole)sec"
+/// CarPlay on-board ETA to the next stop.
+///
+/// ≥60s → `4min`. Under a minute we drive whole seconds ourselves from
+/// `TimelineView`’s `now` (no system `.timer` / `timerInterval`) so the card
+/// keeps ticking while the train is still rolling in.
+///
+/// When the interpolated ETA elapses, we hold at `0sec` until glance confirms
+/// the train is actually at that stop (slow / stopped short of the platform) —
+/// only then flip to “Arriving”.
+private func liveActivityNextStopCountdownLabel(
+    until date: Date,
+    now: Date,
+    state: TripReminderActivityAttributes.ContentState,
+    fromCode: String,
+    toCode: String
+) -> String {
+    let remaining = date.timeIntervalSince(now)
+
+    if remaining >= 60 {
+        let minutes = max(1, Int(ceil(remaining / 60)))
+        return "\(minutes)min"
     }
-    let minutes = max(1, Int(ceil(seconds / 60)))
-    return "\(minutes)min"
+
+    // Sub-minute: manual whole-second countdown from the Live Activity clock.
+    if remaining > 0 {
+        let wholeSeconds = max(1, Int(ceil(remaining)))
+        return "\(wholeSeconds)sec"
+    }
+
+    // ETA hit zero — double-check glance before claiming arrival at this stop.
+    // Hold at 0sec while the train is still rolling in late; after a short grace,
+    // accept the clock so we don’t stick forever if glance goes quiet.
+    let secondsPast = -remaining
+    if liveActivityIsConfirmedAtNextStop(
+        state: state,
+        fromCode: fromCode,
+        toCode: toCode,
+        now: now
+    ) || secondsPast >= 90 {
+        return "Arriving"
+    }
+    return "0sec"
+}
+
+/// True when ServiceataGlance says we’re at (or have just cleared) the next passenger stop.
+/// Used so CarPlay doesn’t flash “Arriving” while the train is still creeping in late.
+private func liveActivityIsConfirmedAtNextStop(
+    state: TripReminderActivityAttributes.ContentState,
+    fromCode: String,
+    toCode: String,
+    now: Date
+) -> Bool {
+    guard let nextCode = state.nextPassengerStopCode(
+        fromCode: fromCode,
+        toCode: toCode,
+        now: now
+    ) else {
+        return now >= state.arrivalDate
+    }
+
+    // Sitting at / dwelling at the next stop.
+    if LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, nextCode) {
+        return true
+    }
+
+    // Glance already advanced past that stop (Prev = next, or lastPassed caught up).
+    if LiveActivityStopProgress.passengerCodesMatch(state.prevStopCode, nextCode) {
+        return true
+    }
+
+    let codes = liveActivitySpineStopCodes(state: state, fromCode: fromCode, toCode: toCode)
+    if let nextIndex = codes.firstIndex(where: {
+        LiveActivityStopProgress.passengerCodesMatch($0, nextCode)
+    }),
+       state.lastPassedIndex >= nextIndex {
+        return true
+    }
+
+    // Final destination with clock past arrival — still require glance At=dest when known.
+    if LiveActivityStopProgress.passengerCodesMatch(nextCode, toCode),
+       now >= state.arrivalDate {
+        if state.atStationCode == nil || state.atStationCode?.isEmpty == true {
+            return true
+        }
+        return LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, toCode)
+    }
+
+    return false
 }
 
 /// 0…1 progress along the current corridor leg (last passed stop → next stop).
 /// Whole-trip progress stays on the curved arc above.
+/// Caps shy of 1.0 until glance confirms arrival so a late train doesn’t look “done”.
 private func liveActivityNextStopLegProgress(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
@@ -2779,6 +3131,12 @@ private func liveActivityNextStopLegProgress(
         state: state,
         fromCode: fromCode,
         toCode: toCode
+    )
+    let confirmed = liveActivityIsConfirmedAtNextStop(
+        state: state,
+        fromCode: fromCode,
+        toCode: toCode,
+        now: now
     )
 
     let legStart: Date
@@ -2815,12 +3173,19 @@ private func liveActivityNextStopLegProgress(
     }
 
     let total = nextArrival.timeIntervalSince(legStart)
-    guard total > 1 else { return now >= nextArrival ? 1 : 0 }
+    guard total > 1 else {
+        return confirmed || now >= nextArrival ? 1 : 0
+    }
     let elapsed = now.timeIntervalSince(legStart)
-    return CGFloat(min(max(elapsed / total, 0), 1))
+    let raw = CGFloat(min(max(elapsed / total, 0), 1))
+    if confirmed || now.timeIntervalSince(nextArrival) >= 90 {
+        return raw
+    }
+    // Hold just shy of full until glance says we’re there (late / creeping in).
+    return min(raw, 0.97)
 }
 
-/// Thin fill bar under the next-stop name — current leg only.
+/// Thin fill bar under the countdown — current leg only.
 private struct LiveActivitySmallFamilyNextStopProgressBar: View {
     let progress: CGFloat
 
@@ -2836,6 +3201,31 @@ private struct LiveActivitySmallFamilyNextStopProgressBar: View {
         }
         .accessibilityHidden(true)
     }
+}
+
+/// Sentence-case “Next stop Exhibition” for CarPlay — never all-caps shout.
+private func liveActivityCarPlayNextStopPhrase(_ label: String?) -> String {
+    guard let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return "Next stop"
+    }
+    return "Next stop \(liveActivityReadableStationName(label))"
+}
+
+/// Title-cases ALL-CAPS glance/station strings; leaves mixed-case names alone.
+private func liveActivityReadableStationName(_ name: String) -> String {
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return trimmed }
+    let letters = trimmed.filter(\.isLetter)
+    let isAllCaps = !letters.isEmpty && letters.allSatisfy(\.isUppercase)
+    guard isAllCaps else { return trimmed }
+    return trimmed
+        .lowercased()
+        .split(separator: " ")
+        .map { part -> String in
+            guard let first = part.first else { return "" }
+            return String(first).uppercased() + part.dropFirst()
+        }
+        .joined(separator: " ")
 }
 
 /// Ordered stop codes for the island/lock-screen spine.
@@ -3046,6 +3436,40 @@ private func liveActivityIsWithinArrivingWindow(
     arrivalDate.timeIntervalSince(now) <= 12 * 60
 }
 
+/// Formats delay detail into Flighty-style format: "9m late" or "Delayed".
+private func liveActivityFormatDelayDetail(_ raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return "Delayed" }
+    let lower = trimmed.lowercased()
+    if lower.contains("late") {
+        return trimmed
+    }
+    let digits = lower
+        .replacingOccurrences(of: "delayed", with: "")
+        .replacingOccurrences(of: "+", with: "")
+        .replacingOccurrences(of: "min", with: "")
+        .replacingOccurrences(of: "m", with: "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if let mins = Int(digits), mins > 0 {
+        return "\(mins)m late"
+    }
+    if lower.contains("delay") {
+        return trimmed
+    }
+    return trimmed.hasPrefix("+") ? "\(trimmed) late" : "Delayed \(trimmed)"
+}
+
+private func liveActivityIsDelayed(_ state: TripReminderActivityAttributes.ContentState) -> Bool {
+    let lower = state.statusLabel.lowercased()
+    let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    return DepartureStatus(fromString: state.statusLabel) == .delayed
+        || lower.contains("delay")
+        || lower.contains("late")
+        || detail.hasPrefix("+")
+        || detail.contains("delay")
+        || detail.contains("late")
+}
+
 private func liveActivityStopCodesMatch(_ lhs: String?, _ rhs: String) -> Bool {
     LiveActivityStopProgress.passengerCodesMatch(lhs, rhs)
 }
@@ -3062,13 +3486,12 @@ private func liveActivityDestinationStatusUnderTimeColor(
     if Date() >= state.arrivalDate {
         return LiveActivityTheme.muted.opacity(0.85)
     }
+    let destLabel = liveActivityDestinationStatusLabel(state: state, attributes: attributes)
+    if destLabel == "Delayed" || liveActivityIsDelayed(state) {
+        return LiveActivityTheme.delayed
+    }
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
         return LiveActivityTheme.lime.opacity(0.9)
-    }
-    if !liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode, toCode: attributes.toCode),
-       lower.contains("delay") || lower.contains("late")
-        || DepartureStatus(fromString: state.statusLabel) == .delayed {
-        return LiveActivityTheme.platformBadge
     }
     return liveActivityDestinationStatusColor(state)
 }
@@ -3094,7 +3517,9 @@ private func liveActivityDestinationStatusLabel(
     if status == .delayed
         || lower.contains("delay")
         || lower.contains("late")
-        || detail.hasPrefix("+") {
+        || detail.hasPrefix("+")
+        || detail.lowercased().contains("delay")
+        || detail.lowercased().contains("late") {
         return "Delayed"
     }
     if !detail.isEmpty, status == .early || detail.hasPrefix("−") || detail.hasPrefix("-") {
@@ -3110,10 +3535,13 @@ private func liveActivityDestinationStatusColor(
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
-    if lower.contains("delay") || lower.contains("late") {
-        return LiveActivityTheme.platformBadge
+    if liveActivityIsDelayed(state) {
+        return LiveActivityTheme.delayed
     }
     if lower.contains("early") {
+        return LiveActivityTheme.lime.opacity(0.9)
+    }
+    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" || lower.contains("scheduled") {
         return LiveActivityTheme.lime.opacity(0.9)
     }
     return LiveActivityTheme.muted.opacity(0.85)
@@ -3320,6 +3748,10 @@ private func liveActivityPlatformCapsule(_ raw: String?) -> String {
     return "Platform \(trimmed)"
 }
 
+private func liveActivityClockTimeString(_ date: Date) -> String {
+    date.formatted(date: .omitted, time: .shortened)
+}
+
 private func liveActivityCountdownPhrase(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
     if seconds <= 0 { return "Departed" }
@@ -3370,36 +3802,39 @@ private func liveActivityRouteEndpointsCaption(
 }
 
 private func liveActivityDepartTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
+    if liveActivityIsDelayed(state) {
+        return LiveActivityTheme.delayed
+    }
     let lower = state.statusLabel.lowercased()
-    if lower.contains("delay") || lower.contains("late") {
-        return LiveActivityTheme.platformBadge
-    }
     if lower.contains("cancel") {
-        return Color(hex: "#FF6B4A")
+        return LiveActivityTheme.delayed
     }
-    return LiveActivityTheme.muted
+    return LiveActivityTheme.lime
 }
 
 private func liveActivityStatusUnderTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
     let lower = state.statusLabel.lowercased()
-    if lower.contains("delay") || lower.contains("late") {
-        return LiveActivityTheme.platformBadge
-    }
     if lower.contains("cancel") {
-        return Color(hex: "#FF6B4A")
+        return LiveActivityTheme.delayed
+    }
+    if liveActivityIsDelayed(state) {
+        return LiveActivityTheme.delayed
     }
     if lower.contains("early") {
+        return LiveActivityTheme.lime.opacity(0.9)
+    }
+    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" || lower.contains("scheduled") {
         return LiveActivityTheme.lime.opacity(0.9)
     }
     return LiveActivityTheme.muted.opacity(0.85)
 }
 
-/// Island clock times: yellow when delayed, coral when cancelled, else lime.
+/// Island clock times: red when delayed, red when cancelled, else lime.
 private func liveActivityIslandTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
-    let lower = state.statusLabel.lowercased()
-    if lower.contains("delay") || lower.contains("late") {
-        return LiveActivityTheme.platformBadge
+    if liveActivityIsDelayed(state) {
+        return LiveActivityTheme.delayed
     }
+    let lower = state.statusLabel.lowercased()
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
@@ -3531,7 +3966,7 @@ private enum LiveActivityPreviewData {
 }
 
 #Preview("LA · Pre-departure") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: 8 * 60,
@@ -3541,11 +3976,11 @@ private enum LiveActivityPreviewData {
             lastPassed: -1
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · Boarding at origin") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: 5 * 60,
@@ -3558,11 +3993,11 @@ private enum LiveActivityPreviewData {
             lastPassed: -1
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · Delayed") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: 12 * 60,
@@ -3575,11 +4010,11 @@ private enum LiveActivityPreviewData {
             lastPassed: -1
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · Next stop") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: -10 * 60,
@@ -3587,11 +4022,11 @@ private enum LiveActivityPreviewData {
             lastPassed: 0
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · En route · dual platform") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: -20 * 60,
@@ -3602,7 +4037,37 @@ private enum LiveActivityPreviewData {
             stopCodes: ["UN", "KE", "BR"]
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
+}
+
+#Preview("LA · Trip 9130 · Rouge Hill") {
+    TripLiveActivityFullView(
+        attributes: TripReminderActivityAttributes(
+            sessionID: "preview-trip-9130",
+            kind: .tracking,
+            routeLabel: "Union → Oshawa",
+            fromCode: "UN",
+            toCode: "OS",
+            fromName: "Union Station",
+            toName: "Oshawa GO",
+            lineName: "Lakeshore East",
+            lineCode: "LE",
+            tripNumber: "9130",
+            fireDate: Date()
+        ),
+        state: LiveActivityPreviewData.state(
+            departureOffset: -35 * 60,
+            arrivalOffset: 28 * 60,
+            statusLabel: "Delayed",
+            statusDetail: "12 min delay",
+            fromPlatform: "9 & 10",
+            toPlatform: "1",
+            isInMotion: true,
+            lastPassed: 4,
+            stopCodes: ["UN", "DA", "SC", "EG", "GU", "RO", "PI", "AJ", "WH", "OS"]
+        )
+    )
+    .frame(height: 160)
 }
 
 #Preview("Island · En route · dual platform") {
@@ -3616,12 +4081,12 @@ private enum LiveActivityPreviewData {
             stopCodes: ["UN", "KE", "BR"]
         )
     )
-    .frame(width: 360, height: 120)
+    .frame(width: 340)
     .background(Color.black)
 }
 
 #Preview("LA · Arriving") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: -45 * 60,
@@ -3630,11 +4095,11 @@ private enum LiveActivityPreviewData {
             lastPassed: 2
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · Arrived") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: -55 * 60,
@@ -3645,11 +4110,11 @@ private enum LiveActivityPreviewData {
             lastPassed: 3
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 #Preview("LA · Cancelled") {
-    TripLiveActivityLockScreenView(
+    TripLiveActivityFullView(
         attributes: LiveActivityPreviewData.attributes,
         state: LiveActivityPreviewData.state(
             departureOffset: 15 * 60,
@@ -3660,7 +4125,7 @@ private enum LiveActivityPreviewData {
             lastPassed: -1
         )
     )
-    .frame(height: 200)
+    .frame(height: 160)
 }
 
 /// Matches a typical CarPlay Dashboard right-stack Live Activity slot (~narrow + short).

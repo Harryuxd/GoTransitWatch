@@ -794,25 +794,27 @@ struct GoRouteHeader: View {
 
     private func stationOptions(excluding excludeCode: String, scope: StationMenuScope) -> [GOStation] {
         var list = stationCatalog.stations
+        var lineForCorridorOrder: String?
         switch scope {
         case .lineFiltered(let lineCode):
             if let lineCode {
                 list = list.filter { $0.lines.contains(lineCode) }
+                lineForCorridorOrder = lineCode
             }
         case .corridorLine(let lineCode, let fromStation):
             if let lineCode {
                 list = list.filter { $0.lines.contains(lineCode) }
+                lineForCorridorOrder = lineCode
             } else {
                 let fromLines = Set(fromStation.lines)
                 list = list.filter { !Set($0.lines).isDisjoint(with: fromLines) }
             }
         }
         list = list.filter { $0.stopCode != excludeCode }
-        return list.sorted { lhs, rhs in
-            if lhs.stopCode == "UN" { return true }
-            if rhs.stopCode == "UN" { return false }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+        if let lineForCorridorOrder {
+            return GOStation.sortedAlongLine(list, lineCode: lineForCorridorOrder)
         }
+        return GOStation.sortedAlphabetically(list)
     }
 }
 
@@ -1237,97 +1239,6 @@ struct GoTripList: View {
         return "\(hours)h \(remMinutes)m ago"
     }
 }
-
-private extension ServiceAlert {
-    func applies(to trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> Bool {
-        if let tripNumber = trip.tripNumber,
-           trips?.contains(where: { $0.number == tripNumber }) == true {
-            return true
-        }
-
-        let lineTokens = [
-            trip.lineCode,
-            normalizedLineCode(trip.lineCode),
-            trip.lineName,
-        ]
-        .compactMap { $0?.lowercased() }
-        .filter { !$0.isEmpty }
-
-        let alertLineCodes = lines?
-            .compactMap(\.code)
-            .map { normalizedLineCode($0).lowercased() } ?? []
-        if !Set(alertLineCodes).intersection(Set(lineTokens)).isEmpty {
-            return true
-        }
-
-        let affectedLinesText = affectedLines?.lowercased() ?? ""
-        if lineTokens.contains(where: { affectedLinesText.contains($0) }) {
-            return true
-        }
-
-        let routeCodes = Set([
-            from.stopCode,
-            to.stopCode,
-            normalizedStopCode(from.stopCode),
-            normalizedStopCode(to.stopCode),
-        ].map { $0.lowercased() })
-
-        let affectedStopCodes = stops?
-            .compactMap(\.code)
-            .flatMap { [$0, normalizedStopCode($0)] }
-            .map { $0.lowercased() } ?? []
-
-        return !routeCodes.intersection(Set(affectedStopCodes)).isEmpty
-    }
-
-    func applies(toLineCode lineCode: String?, lineName: String?, from: GOStation, to: GOStation) -> Bool {
-        let lineTokens = [
-            lineCode,
-            normalizedLineCode(lineCode),
-            lineName,
-        ]
-        .compactMap { $0?.lowercased() }
-        .filter { !$0.isEmpty }
-
-        let alertLineCodes = lines?
-            .compactMap(\.code)
-            .map { normalizedLineCode($0).lowercased() } ?? []
-        if !Set(alertLineCodes).intersection(Set(lineTokens)).isEmpty {
-            return true
-        }
-
-        let affectedLinesText = affectedLines?.lowercased() ?? ""
-        if lineTokens.contains(where: { affectedLinesText.contains($0) }) {
-            return true
-        }
-
-        let routeCodes = Set([
-            from.stopCode,
-            to.stopCode,
-            normalizedStopCode(from.stopCode),
-            normalizedStopCode(to.stopCode),
-        ].map { $0.lowercased() })
-
-        let affectedStopCodes = stops?
-            .compactMap(\.code)
-            .flatMap { [$0, normalizedStopCode($0)] }
-            .map { $0.lowercased() } ?? []
-
-        return !routeCodes.intersection(Set(affectedStopCodes)).isEmpty
-    }
-
-    private func normalizedLineCode(_ code: String?) -> String {
-        switch code?.uppercased() {
-        case "GT": return "KI"
-        default: return code ?? ""
-        }
-    }
-
-    private func normalizedStopCode(_ code: String) -> String {
-        GOStation.scheduleStopCode(for: code)
-    }
-}
-
 
 // MARK: - Hub carousel (Union Now + line alerts)
 ///

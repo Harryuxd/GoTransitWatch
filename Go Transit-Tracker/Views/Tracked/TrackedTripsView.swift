@@ -136,6 +136,9 @@ struct TrackedTripsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.ink)
+        .refreshable {
+            await tracker.refreshFromUserPull(now: now)
+        }
     }
 
     /// Builds a board-style GoTrip from a saved tracking payload.

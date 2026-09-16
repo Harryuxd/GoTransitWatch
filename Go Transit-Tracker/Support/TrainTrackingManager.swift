@@ -3,13 +3,13 @@
 //  Go Transit-Tracker
 //
 //  Owns two related concepts:
-//  1) Saved / starred trains — persist until the user untracks (Tracked tab).
+//  1) Saved trains (My Trains) — removed automatically after destination arrival
+//     (+ short grace), or when the user untracks / swipes to delete.
 //  2) Active Live Activity session — polls NextService + ServiceataGlance and
 //     updates the Island until arrival (or the user stops).
 //
-//  Starring a train saves it permanently and starts (or resumes) Live Activity
-//  tracking when Activities are allowed. Auto-ending the LA after arrival does
-//  NOT remove the star — only an explicit untrack does.
+//  Adding a train saves it and starts Live Activity when allowed. Ending the LA
+//  after arrival also drops the saved row once the trip is complete.
 //
 //  Persistence + BGAppRefresh provide best-effort updates while the app is
 //  briefly backgrounded. For closed-app freshness, ActivityKit push tokens are
@@ -31,7 +31,7 @@ final class TrainTrackingManager: ObservableObject {
 
     private static let persistedPayloadKey = "trainTracking.persistedPayload.v1"
     private static let persistedSessionKey = "trainTracking.persistedSession.v1"
-    /// Favourites-style list shown on the Tracked tab (survives LA end / arrival).
+    /// Rider-added list for My Trains / Tracked tab (pruned after arrival).
     private static let savedTripsKey = "trainTracking.savedTrips.v1"
     /// Parallel map of tripID → when the user last starred / saved that trip.
     private static let savedTrackedAtKey = "trainTracking.savedTrackedAt.v1"
@@ -65,6 +65,7 @@ final class TrainTrackingManager: ObservableObject {
         // Drop orphan timestamps if a trip was untracked while this map lagged.
         let ids = Set(savedTrips.map(\.id))
         savedTrackedAt = savedTrackedAt.filter { ids.contains($0.key) }
+        Task { await pruneArrivedSavedTrips() }
     }
 
     var isTracking: Bool { activeSessionID != nil }
@@ -125,11 +126,11 @@ final class TrainTrackingManager: ObservableObject {
         // Scheduled arrival alone is too early for delayed trains — use a live snapshot first.
         let liveSnapshot = await LiveActivityTripUpdater.refresh(payload: payload)
         if Date() > liveSnapshot.arrivalDate.addingTimeInterval(10 * 60) {
-            if let existing {
-                await existing.end(nil, dismissalPolicy: .immediate)
-            }
-            // Drop active LA persistence only — keep the star on the Tracked tab.
-            Self.clearPersistedSession()
+            TransitHistoryStore.shared.recordCompleted(
+                payload: payload,
+                completedAt: max(Date(), liveSnapshot.arrivalDate)
+            )
+            await untrack(tripID: payload.id)
             return
         }
 
@@ -241,7 +242,10 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Call when the app returns to the foreground so polling resumes immediately.
     func handleSceneBecameActive() {
-        Task { await restoreIfNeeded() }
+        Task {
+            await restoreIfNeeded()
+            await pruneArrivedSavedTrips()
+        }
         guard isTracking else { return }
         #if DEBUG
         // Forced phase previews must not be overwritten by Metrolinx polling.
@@ -267,6 +271,46 @@ final class TrainTrackingManager: ObservableObject {
     }
 
     // MARK: - Saved trips (star / Tracked tab)
+
+    /// Adds a trip to the saved "My Trains" list without starting a Live Activity
+    /// and without the Pro gate. Live Activity / tracking stays Pro via the
+    /// trip-detail star. Used by search "add to My Trains".
+    func saveToMyTrains(_ payload: TripReminderPayload) {
+        upsertSaved(payload)
+    }
+
+    /// Whether a saved trip should leave My Trains (matches `pruneArrivedSavedTrips`).
+    func savedTripShouldPrune(_ payload: TripReminderPayload, now: Date = Date()) -> Bool {
+        Self.savedTripShouldPrune(payload, now: now)
+    }
+
+    nonisolated static func savedTripShouldPrune(_ payload: TripReminderPayload, now: Date) -> Bool {
+        let grace: TimeInterval = 2 * 60
+        if now >= payload.arrivalDate.addingTimeInterval(grace) { return true }
+        if payload.statusLabel.localizedCaseInsensitiveContains("arrived"),
+           now >= payload.arrivalDate {
+            return true
+        }
+        return false
+    }
+
+    /// Pull-to-refresh on My Trains / Tracked — refresh live tracking and drop finished saves.
+    func refreshFromUserPull(now: Date = Date()) async {
+        await refreshActiveTracking()
+        await pruneArrivedSavedTrips(now: now)
+    }
+
+    /// Drops saved trips that have reached their destination (scheduled arrival + grace).
+    func pruneArrivedSavedTrips(now: Date = Date()) async {
+        let expired = savedTrips.filter { savedTripShouldPrune($0, now: now) }
+        for payload in expired {
+            TransitHistoryStore.shared.recordCompleted(
+                payload: payload,
+                completedAt: max(now, payload.arrivalDate)
+            )
+            await untrack(tripID: payload.id)
+        }
+    }
 
     private func upsertSaved(_ payload: TripReminderPayload) {
         var next = savedTrips.filter { $0.id != payload.id }
@@ -400,6 +444,12 @@ final class TrainTrackingManager: ObservableObject {
         )
         startPolling()
         scheduleBackgroundRefresh()
+
+        await TrackedTripNotificationManager.shared.evaluate(
+            snapshot: snapshot,
+            payload: seededPayload,
+            state: state
+        )
     }
 
     /// Upload ActivityKit push tokens as they arrive / rotate (required for server updates).
@@ -442,6 +492,9 @@ final class TrainTrackingManager: ObservableObject {
 
         if let sessionID = endingSessionID {
             await LiveActivityPushSessionClient.unregister(sessionID: sessionID)
+        }
+        if let tripID = activeTrackingPayload?.id {
+            TrackedTripNotificationManager.shared.clearState(for: tripID)
         }
         LiveActivityTripUpdater.clearSessionCache(tripID: activeTrackingPayload?.id)
 
@@ -487,9 +540,8 @@ final class TrainTrackingManager: ObservableObject {
         guard let payload = activeTrackingPayload, let sessionID = activeSessionID else { return }
 
         if Date() > payload.arrivalDate.addingTimeInterval(10 * 60) {
-            // Trip is long past — end LA but keep the star until the user untracks.
             TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: Date())
-            await endLiveActivity(clearError: true)
+            await untrack(tripID: payload.id)
             return
         }
 
@@ -548,8 +600,14 @@ final class TrainTrackingManager: ObservableObject {
             }
         }
 
-        // Dismiss a couple minutes after live arrival so the final “Arrived” frame can show.
-        // Star remains on the Tracked tab until the user removes it.
+        await TrackedTripNotificationManager.shared.evaluate(
+            snapshot: snapshot,
+            payload: refreshedPayload,
+            state: state
+        )
+
+        // Dismiss a couple minutes after live arrival so the final “Arrived” frame can show,
+        // then remove the trip from My Trains.
         if Date() >= snapshot.arrivalDate.addingTimeInterval(2 * 60) {
             if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived") ||
                 Date() >= snapshot.arrivalDate.addingTimeInterval(10 * 60) {
@@ -558,7 +616,7 @@ final class TrainTrackingManager: ObservableObject {
                     completedAt: max(Date(), snapshot.arrivalDate)
                 )
             }
-            await endLiveActivity(clearError: true)
+            await untrack(tripID: refreshedPayload.id)
         }
     }
 

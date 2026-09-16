@@ -2,40 +2,73 @@
 //  ShellTheme.swift
 //  Go Transit-Tracker
 //
-//  Light Flighty-style tokens used only by the Transit V2 shell (map + sheet +
-//  floating chrome). Kept separate from the global dark `FlightyTheme` tokens so
-//  the rest of the app is untouched. The V2 shell forces a light color scheme so
-//  the map + sheet read like Flighty's home.
+//  Flighty-style tokens for the Transit V2 shell (map + sheet + floating chrome).
+//  Each color is a *dynamic* light/dark pair (same pattern as `FlightyTheme`'s
+//  dynamic UIColors) so the shell follows Settings → Appearance. Light stays the
+//  original white Flighty look; dark mirrors the ink/elevated/paper surfaces.
 //
 
 import SwiftUI
 
 enum ShellTheme {
-    // Surfaces
-    static let sheetBackground = Color.white
-    static let sheetSecondaryBackground = Color(hex: "#F2F2F7")
-    static let cardBackground = Color.white
-    static let cardBorder = Color(hex: "#E5E5EA")
-    static let grabber = Color(hex: "#C7C7CC")
+    // MARK: Dynamic color helpers
+
+    /// A color that resolves to `light` or `dark` based on the trait style.
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    private static func hex(_ value: String) -> UIColor { UIColor(Color(hex: value)) }
+
+    // Dark surface set (mirrors FlightyTheme's dark ink / elevated).
+    private static let darkInk = UIColor(red: 0x23 / 255.0, green: 0x1F / 255.0, blue: 0x20 / 255.0, alpha: 1.0)
+    private static let darkElevated = UIColor(red: 0x2C / 255.0, green: 0x28 / 255.0, blue: 0x29 / 255.0, alpha: 1.0)
+
+    // Surfaces — white in light; ink/elevated in dark. Separation via hairline borders.
+    static let sheetBackground = adaptive(light: .white, dark: darkInk)
+    static let sheetSecondaryBackground = adaptive(light: .white, dark: darkElevated)
+    static let cardBackground = adaptive(light: .white, dark: darkElevated)
+    static let cardBorder = adaptive(light: hex("#E9E9EE"), dark: UIColor(white: 1.0, alpha: 0.10))
+    static let grabber = adaptive(light: hex("#C7C7CC"), dark: UIColor(white: 1.0, alpha: 0.30))
+    /// Grey field / chip pill (From/To menus, date chip, popular-station chips).
+    static let fieldBackground = adaptive(light: hex("#F1F1F4"), dark: UIColor(white: 1.0, alpha: 0.10))
 
     // Text
-    static let primaryText = Color(hex: "#111114")
-    static let secondaryText = Color(hex: "#6C6C70")
-    static let tertiaryText = Color(hex: "#8E8E93")
+    static let primaryText = adaptive(light: hex("#111114"), dark: .white)
+    static let secondaryText = adaptive(light: hex("#6C6C70"), dark: UIColor(white: 1.0, alpha: 0.60))
+    static let tertiaryText = adaptive(light: hex("#8E8E93"), dark: UIColor(white: 1.0, alpha: 0.42))
 
-    // Accent — darker lime so it reads on white (matches dynamicLime light value).
-    static let accent = Color(hex: "#3E8314")
-    static let accentSoft = Color(hex: "#3E8314").opacity(0.12)
+    // Accent — dark green on white (light), lime on ink (dark) to match dynamicLime.
+    static let accent = adaptive(light: hex("#3E8314"), dark: hex("#B6DC79"))
+    static let accentSoft = adaptive(
+        light: hex("#3E8314").withAlphaComponent(0.12),
+        dark: hex("#B6DC79").withAlphaComponent(0.20)
+    )
+    /// Foreground on a filled accent surface (selected chips, primary buttons).
+    static let onAccent = adaptive(light: .white, dark: darkInk)
 
-    // Status
+    // Status (readable on both surfaces)
     static let onTime = Color(hex: "#1E9E4A")
     static let late = Color(hex: "#D2453A")
     static let early = Color(hex: "#1E9E4A")
 
     // Layout
-    static let sheetCornerRadius: CGFloat = 28
+    static let sheetCornerRadius: CGFloat = 44
     static let cardRadius: CGFloat = 18
     static let horizontalPadding: CGFloat = 20
+    /// Pinned tab titles (Home, My Trains, Union, …) below the sheet grabber.
+    static let sheetHeaderTopPadding: CGFloat = 28
+    static let sheetHeaderBottomPadding: CGFloat = 12
+    /// Extra space below the title row where the header scrim fades to clear.
+    static let sheetHeaderFadeHeight: CGFloat = 28
+    /// Station sheet: taller fade under section pills so list rows don't read through tabs.
+    static let stationSheetHeaderFadeHeight: CGFloat = 8
+    /// Scroll top inset for a standard `ShellSheetHeader` (title + fade).
+    static var sheetHeaderScrollInset: CGFloat {
+        sheetHeaderTopPadding + 38 + sheetHeaderBottomPadding + sheetHeaderFadeHeight
+    }
+    /// Small uppercase section labels (Duration, Stops, Route…) — keep tight; large tracking reads loose on rounded body.
+    static let sectionLabelTracking: CGFloat = 0.15
     /// Vertical room reserved at the bottom of sheet content so the floating
     /// tab bar + search FAB never cover the last row.
     static let chromeInset: CGFloat = 96
@@ -46,6 +79,28 @@ enum ShellTheme {
         case .cancelled: return late
         case .departed:  return tertiaryText
         default:         return onTime
+        }
+    }
+}
+
+/// Pinned chrome scrim: fully opaque sheet color except the bottom `fadeHeight`, where
+/// it fades to clear so scroll content dissolves under the header (tabs stay solid).
+struct ShellSheetChromeFadeBackground: View {
+    var fadeHeight: CGFloat = ShellTheme.sheetHeaderFadeHeight
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = max(geo.size.height, 1)
+            let fadeStart = min(1, max(0, 1 - fadeHeight / h))
+            LinearGradient(
+                stops: [
+                    .init(color: ShellTheme.sheetBackground, location: 0),
+                    .init(color: ShellTheme.sheetBackground, location: fadeStart),
+                    .init(color: ShellTheme.sheetBackground.opacity(0), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 }
@@ -64,5 +119,43 @@ struct ShellCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
                     .stroke(ShellTheme.cardBorder, lineWidth: 1)
             }
+    }
+}
+
+// MARK: - Liquid Glass (iOS 26+)
+
+extension View {
+    /// Circular glass control surface; material fallback on earlier OS versions.
+    @ViewBuilder
+    func shellGlassCircle(interactive: Bool = true) -> some View {
+        if #available(iOS 26.0, *) {
+            if interactive {
+                glassEffect(.regular.interactive(), in: Circle())
+            } else {
+                glassEffect(.regular, in: Circle())
+            }
+        } else {
+            background(.regularMaterial, in: Circle())
+                .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        }
+    }
+
+    /// Trip detail / station sheet close and icon actions (matches `ShellTripDetailView`).
+    @ViewBuilder
+    func shellDetailGlassCircle(disabled: Bool = false) -> some View {
+        if disabled {
+            self
+        } else {
+            shellGlassCircle(interactive: true)
+        }
+    }
+
+    /// Pins `header` above scroll content; list/scroll views scroll underneath the fade scrim.
+    func shellPinnedHeader<Header: View>(
+        @ViewBuilder header: () -> Header
+    ) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            header()
+        }
     }
 }
