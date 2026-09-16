@@ -727,6 +727,7 @@ struct TripDetailView: View {
     }
 
     private var corridorLiveTimeColor: Color {
+        if isBoardingAtOrigin { return Color.paper.opacity(0.85) }
         switch displayedStatus {
         case .delayed: return Color.orange
         case .early: return Color.lime
@@ -742,13 +743,15 @@ struct TripDetailView: View {
         )
     }
 
-    /// Prefer ServiceataGlance Early/Delayed when present; otherwise the trip’s board status.
+    /// Prefer ServiceataGlance Early/Delayed when present; boarding at origin overrides delay.
     private var displayedStatus: DepartureStatus {
-        viewModel.liveStatus ?? trip.status
+        viewModel.resolvedLiveStatus(fromCode: from.stopCode, fallbackDepart: displayedDepartDate)
+            ?? trip.status
     }
 
     private var displayedStatusDetail: String? {
-        viewModel.liveStatusDetail ?? trip.statusDetail
+        if isBoardingAtOrigin { return nil }
+        return viewModel.liveStatusDetail ?? trip.statusDetail
     }
 
     @MainActor

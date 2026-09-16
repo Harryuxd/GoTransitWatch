@@ -101,7 +101,7 @@ struct TripContextAlertsSection: View {
     }
 
     private var sectionHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("SERVICE ALERTS")
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(appearance == .shellLight ? ShellTheme.sectionLabelTracking : 1.2)
@@ -109,6 +109,9 @@ struct TripContextAlertsSection: View {
             Text("Affecting \(lineName)")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

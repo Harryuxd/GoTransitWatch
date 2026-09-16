@@ -5,7 +5,7 @@
 //  Light (V2 shell) trip-detail screen. Reuses the existing `TripDetailViewModel`
 //  data engine (live glance times, GPS, stops, fare, coach consist) but renders
 //  it in the white Flighty look: `ShellTheme` tokens, SF Pro Rounded, GO line
-//  badge, yellow platform chip, and a light stop spine. Primary actions live in
+//  badge, yellow platform chip, and `ShellStopSpine` (same as expanded list rows). Primary actions live in
 //  a floating Liquid Glass bar; a floating glass close sits top-right — matching
 //  the map controls + main sheet chrome. The classic dark `TripDetailView` is
 //  left untouched for the V1 shell.
@@ -65,9 +65,9 @@ struct ShellTripDetailView: View {
 
                         if hasPresentedContent {
                             ShellWheresMyTrainSection(
-                                liveContext: wheresMyTrainLiveContext,
                                 showsRouteMap: mapCoordinates.count > 1,
                                 liveMapCaption: viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
+                                liveMapDetail: liveTrainMapDetail,
                                 mapContent: { tripDetailMap },
                                 stopsContent: { stopsTimelineContent }
                             )
@@ -220,28 +220,32 @@ struct ShellTripDetailView: View {
         "\(from.routeHeadlineName) to \(to.routeHeadlineName)"
     }
 
-    /// Metrolinx `/Fares` amount + handoff to GO ticket purchase (same as classic trip detail).
     @ViewBuilder
-    private var tripFareBadge: some View {
-        if let fare = viewModel.routeFare, let amount = fare.formattedAmount {
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(amount)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .monospacedDigit()
-                    .accessibilityLabel("Fare \(amount)")
-
+    private var corridorTicketsRow: some View {
+        if viewModel.routeFare?.formattedAmount != nil {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Link(destination: goTransitTicketsURL) {
                     HStack(spacing: 4) {
                         Text("Buy tickets")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                     }
                     .foregroundStyle(ShellTheme.accent)
                 }
                 .accessibilityLabel("Buy tickets on GO Transit website")
+
+                if let amount = viewModel.routeFare?.formattedAmount {
+                    Text(amount)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .monospacedDigit()
+                        .accessibilityLabel("Fare \(amount)")
+                }
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 14)
         }
     }
 
@@ -261,7 +265,9 @@ struct ShellTripDetailView: View {
 
     private var corridorCard: some View {
         ShellCard(padding: 18) {
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                corridorTicketsRow
+
                 endpointBlock(
                     station: from,
                     time: displayedDepartDate,
@@ -285,23 +291,6 @@ struct ShellTripDetailView: View {
                     platform: nil,
                     showPlatformChip: false
                 )
-
-                corridorFareRow
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var corridorFareRow: some View {
-        if let fare = viewModel.routeFare, fare.formattedAmount != nil {
-            Rectangle()
-                .fill(ShellTheme.cardBorder)
-                .frame(height: 1)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-            HStack {
-                Spacer(minLength: 8)
-                tripFareBadge
             }
         }
     }
@@ -376,8 +365,10 @@ struct ShellTripDetailView: View {
     }
 
     private var statusLabelColor: Color {
+        if isBoardingAtOrigin { return ShellTheme.onTime }
         switch displayedStatus {
         case .delayed, .cancelled: return ShellTheme.late
+        case .boarding: return ShellTheme.onTime
         default: return ShellTheme.tertiaryText
         }
     }
@@ -393,13 +384,17 @@ struct ShellTripDetailView: View {
     }
 
     private var corridorDivider: some View {
-        HStack(spacing: 10) {
-            Rectangle().fill(ShellTheme.cardBorder).frame(height: 1)
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle()
+                .fill(ShellTheme.cardBorder)
+                .frame(height: 1)
             Text(corridorMetaText)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(ShellTheme.tertiaryText)
-                .fixedSize()
-            Rectangle().fill(ShellTheme.cardBorder).frame(height: 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Rectangle()
+                .fill(ShellTheme.cardBorder)
+                .frame(height: 1)
         }
         .padding(.vertical, 14)
     }
@@ -428,7 +423,7 @@ struct ShellTripDetailView: View {
     }
 
     private func statCard(title: String, value: String) -> some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(value)
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(ShellTheme.primaryText)
@@ -439,7 +434,8 @@ struct ShellTripDetailView: View {
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
         .padding(.vertical, 14)
         .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
         .overlay {
@@ -513,18 +509,24 @@ struct ShellTripDetailView: View {
                     .fill(ShellTheme.cardBorder.opacity(0.4))
                 if canMountMap {
                     Map(position: $mapPosition, interactionModes: [.pan, .zoom]) {
-                        MapPolyline(coordinates: mapCoordinates)
-                            .stroke(lineColor, lineWidth: 4)
-                        ForEach(Array(mapStops.enumerated()), id: \.offset) { index, stop in
-                            Annotation(stop.name, coordinate: stop.coordinate) {
-                                Circle()
-                                    .fill(index == 0 || index == mapStops.count - 1 ? lineColor : Color.white)
-                                    .frame(width: index == 0 || index == mapStops.count - 1 ? 12 : 8)
-                                    .overlay(Circle().stroke(lineColor, lineWidth: 2))
+                        if mapPassedCoordinates.count >= 2 {
+                            MapPolyline(coordinates: mapPassedCoordinates)
+                                .stroke(lineColor, lineWidth: 4)
+                        }
+                        if mapUpcomingCoordinates.count >= 2 {
+                            MapPolyline(coordinates: mapUpcomingCoordinates)
+                                .stroke(lineColor.opacity(0.35), lineWidth: 4)
+                        } else if mapPassedCoordinates.count < 2, mapCoordinates.count >= 2 {
+                            MapPolyline(coordinates: mapCoordinates)
+                                .stroke(lineColor.opacity(0.35), lineWidth: 4)
+                        }
+                        ForEach(mapStopPins) { pin in
+                            Annotation(pin.name, coordinate: pin.coordinate) {
+                                mapStopPinView(pin)
                             }
                         }
                         if let trainCoordinate = viewModel.liveTrainCoordinate {
-                            Annotation("Live train", coordinate: trainCoordinate) {
+                            Annotation("Your train", coordinate: trainCoordinate) {
                                 ShellLiveTrainMarker()
                             }
                         }
@@ -550,6 +552,66 @@ struct ShellTripDetailView: View {
         return "Live position"
     }
 
+    private var liveTrainMapDetail: String? {
+        guard let train = viewModel.liveTrainCoordinate else { return nil }
+        let boardName = from.routeHeadlineName
+        let destName = to.routeHeadlineName
+        let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
+
+        if let board = GOStation.station(forStopCode: from.stopCode) {
+            let meters = board.distance(from: trainLocation)
+            if meters < 450 {
+                if viewModel.liveIsInMotion == false {
+                    return "At or near \(boardName)"
+                }
+                return "Passing \(boardName)"
+            }
+            if now < displayedDepartDate {
+                let km = meters / 1000
+                let distance = km >= 1
+                    ? String(format: "%.1f km away", km)
+                    : "\(max(1, Int(meters.rounded()))) m away"
+                return "\(distance) · heading to pick you up at \(boardName)"
+            }
+        }
+
+        if let dest = GOStation.station(forStopCode: to.stopCode) {
+            let meters = dest.distance(from: trainLocation)
+            if meters < 450 { return "Near \(destName)" }
+        }
+
+        if displayedStatus == .departed || now >= displayedDepartDate {
+            return "En route to \(destName)"
+        }
+        return "Train position · your trip is \(boardName) to \(destName)"
+    }
+
+    @ViewBuilder
+    private func mapStopPinView(_ pin: MapStopPin) -> some View {
+        let endpoint = pin.isBoardingStop || pin.isDestination
+        let size: CGFloat = endpoint ? 14 : 9
+        if pin.passed {
+            Circle()
+                .fill(lineColor)
+                .frame(width: size, height: size)
+                .overlay { Circle().stroke(Color.white, lineWidth: 2) }
+        } else if pin.isBoardingStop {
+            ZStack {
+                Circle()
+                    .stroke(lineColor, lineWidth: 3)
+                    .frame(width: size + 4, height: size + 4)
+                Circle()
+                    .fill(ShellTheme.sheetBackground)
+                    .frame(width: size, height: size)
+            }
+        } else {
+            Circle()
+                .fill(ShellTheme.sheetBackground)
+                .frame(width: size, height: size)
+                .overlay { Circle().stroke(lineColor.opacity(0.45), lineWidth: 2) }
+        }
+    }
+
     // MARK: - Stops (inside Where's My Train card)
 
     @ViewBuilder
@@ -567,43 +629,25 @@ struct ShellTripDetailView: View {
                 .foregroundStyle(ShellTheme.secondaryText)
                 .padding(.top, 8)
         } else {
-            ForEach(Array(stopTimeline.enumerated()), id: \.offset) { idx, stop in
-                StopTimelineRow(
-                    name: stop.name,
-                    time: stop.time,
-                    scheduledTime: stop.scheduledTime,
-                    actualTime: stop.actualTime,
-                    passed: stop.passed,
-                    isApproaching: idx == approachingStopIndex && !stop.passed,
-                    topSegmentActive: idx > 0 && isSegmentActive(leadingIndex: idx - 1),
-                    bottomSegmentActive: idx < stopTimeline.count - 1 && isSegmentActive(leadingIndex: idx),
-                    lineColor: lineColor,
-                    isFirst: idx == 0,
-                    isLast: idx == stopTimeline.count - 1,
-                    appearance: .shellLight
-                )
-            }
+            ShellStopSpine(stops: shellStopSpineItems, lineColor: lineColor, now: now)
         }
     }
 
-    private var lastPassedStopIndex: Int? {
-        stopTimeline.lastIndex(where: { $0.passed })
-    }
-
-    private var approachingStopIndex: Int? {
-        guard let lastPassedStopIndex else { return stopTimeline.isEmpty ? nil : 0 }
-        let nextIndex = lastPassedStopIndex + 1
-        return nextIndex < stopTimeline.count ? nextIndex : nil
-    }
-
-    private func isSegmentActive(leadingIndex: Int) -> Bool {
-        guard let lastPassedStopIndex else { return false }
-        if leadingIndex <= lastPassedStopIndex { return true }
-        // En-route segment between last cleared stop and the pulsing next stop.
-        if let approachingStopIndex, leadingIndex == lastPassedStopIndex, approachingStopIndex == lastPassedStopIndex + 1 {
-            return true
+    /// Same spine model as expanded schedule / My Trains rows (`ShellStopSpine`).
+    private var shellStopSpineItems: [ShellStopItem] {
+        let timeline = stopTimeline
+        guard !timeline.isEmpty else { return [] }
+        let last = timeline.count - 1
+        return timeline.enumerated().map { index, stop in
+            ShellStopItem(
+                id: "\(stop.code)-\(index)",
+                name: stop.name,
+                time: stop.time,
+                stopDate: stop.date,
+                isEndpoint: index == 0 || index == last,
+                apiPassed: stop.passed
+            )
         }
-        return false
     }
 
     // MARK: - Floating Liquid Glass controls
@@ -712,13 +756,10 @@ struct ShellTripDetailView: View {
             }()
             let dual = abs(live.timeIntervalSince(scheduled)) >= 45
             let passedByClock = stop.isPassed || live <= now
-            var passed: Bool = {
+            let passed: Bool = {
                 if let gpsPassedThroughIndex { return index <= gpsPassedThroughIndex }
                 return passedByClock
             }()
-            if index == 0, displayedDepartDate <= now, displayedStatus != .cancelled {
-                passed = true
-            }
             return (
                 code: stop.code,
                 name: stop.name,
@@ -749,14 +790,45 @@ struct ShellTripDetailView: View {
         return nearestIndex
     }
 
-    private var mapStops: [(name: String, coordinate: CLLocationCoordinate2D)] {
-        stopTimeline.compactMap { stop in
+    private struct MapStopPin: Identifiable {
+        let id: String
+        let name: String
+        let coordinate: CLLocationCoordinate2D
+        let passed: Bool
+        let isBoardingStop: Bool
+        let isDestination: Bool
+    }
+
+    private var mapStopPins: [MapStopPin] {
+        let last = stopTimeline.count - 1
+        return stopTimeline.enumerated().compactMap { index, stop in
             guard let station = GOStation.station(forStopCode: stop.code) else { return nil }
-            return (name: stop.name, coordinate: CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude))
+            return MapStopPin(
+                id: stop.code,
+                name: stop.name,
+                coordinate: CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude),
+                passed: stop.passed,
+                isBoardingStop: index == 0,
+                isDestination: index == last
+            )
         }
     }
 
-    private var mapCoordinates: [CLLocationCoordinate2D] { mapStops.map(\.coordinate) }
+    private var mapCoordinates: [CLLocationCoordinate2D] { mapStopPins.map(\.coordinate) }
+
+    /// Solid = stops the train has cleared; faded = still ahead on your trip.
+    private var mapPassedCoordinates: [CLLocationCoordinate2D] {
+        guard let firstOpen = mapStopPins.firstIndex(where: { !$0.passed }) else {
+            return mapCoordinates
+        }
+        if firstOpen == 0 { return [] }
+        return mapStopPins.prefix(firstOpen).map(\.coordinate)
+    }
+
+    private var mapUpcomingCoordinates: [CLLocationCoordinate2D] {
+        guard let firstOpen = mapStopPins.firstIndex(where: { !$0.passed }) else { return [] }
+        return mapStopPins.suffix(from: firstOpen).map(\.coordinate)
+    }
 
     private var displayedCorridorDates: (depart: Date, arrive: Date) {
         viewModel.displayedCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
@@ -772,6 +844,7 @@ struct ShellTripDetailView: View {
     private var scheduledArriveDate: Date { scheduledCorridorDates.arrive }
 
     private var corridorLiveTimeColor: Color {
+        if isBoardingAtOrigin { return ShellTheme.onTime }
         switch displayedStatus {
         case .delayed: return ShellTheme.late
         case .early:   return ShellTheme.onTime
@@ -780,11 +853,13 @@ struct ShellTripDetailView: View {
     }
 
     private var statusWord: String {
+        if isBoardingAtOrigin { return "Boarding" }
         switch displayedStatus {
         case .delayed:   return "Delayed"
         case .early:     return "Early"
         case .cancelled: return "Cancelled"
         case .departed:  return "Departed"
+        case .boarding:  return "Boarding"
         default:         return "On Time"
         }
     }
@@ -793,15 +868,22 @@ struct ShellTripDetailView: View {
         viewModel.displayedDurationLabel(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate, fallbackDuration: trip.duration)
     }
 
-    private var displayedStatus: DepartureStatus { viewModel.liveStatus ?? trip.status }
-    private var displayedStatusDetail: String? { viewModel.liveStatusDetail ?? trip.statusDetail }
-
-    private var wheresMyTrainLiveContext: WheresMyTrainLiveContext? {
-        WheresMyTrainBuilder.liveContext(
-            train: viewModel.liveActiveTrain,
-            tripStatus: displayedStatus,
-            tripStatusDetail: displayedStatusDetail
+    private var isBoardingAtOrigin: Bool {
+        viewModel.isBoardingAtOrigin(
+            fromCode: from.stopCode,
+            fallbackDepart: displayedDepartDate,
+            now: now
         )
+    }
+
+    private var displayedStatus: DepartureStatus {
+        viewModel.resolvedLiveStatus(fromCode: from.stopCode, fallbackDepart: displayedDepartDate, now: now)
+            ?? trip.status
+    }
+
+    private var displayedStatusDetail: String? {
+        if isBoardingAtOrigin { return nil }
+        return viewModel.liveStatusDetail ?? trip.statusDetail
     }
 
     private var canCreateReminder: Bool {

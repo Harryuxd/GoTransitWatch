@@ -16,10 +16,7 @@ struct ShellMainTabChrome: View {
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
 
     @Binding var selection: AppSection
-    /// Drives the map line-picker sheet. Presented from *inside* this chrome so
-    /// it stacks above the main app sheet instead of replacing it.
-    @Binding var showLineSheet: Bool
-    @ObservedObject var mapController: ShellMapController
+
     var body: some View {
         TabView(selection: tabSelection) {
             Tab("Home", systemImage: "house.fill", value: ShellTab.search, role: .search) {
@@ -41,6 +38,7 @@ struct ShellMainTabChrome: View {
                 }
             }
         }
+        .accessibilityIdentifier("uitest.mainTabView")
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
         .sheet(item: tripDetailOverlayBinding) { selection in
@@ -57,15 +55,6 @@ struct ShellMainTabChrome: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-        }
-        .sheet(isPresented: $showLineSheet) {
-            ShellMapLinesSheet(controller: mapController)
-                .fontDesign(.rounded)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.hidden)
-                .presentationBackground(ShellTheme.sheetBackground)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .preferredColorScheme(settings.appearance.colorScheme)
         }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()

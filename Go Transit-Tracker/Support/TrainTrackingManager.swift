@@ -296,7 +296,32 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Pull-to-refresh on My Trains / Tracked — refresh live tracking and drop finished saves.
     func refreshFromUserPull(now: Date = Date()) async {
-        await refreshActiveTracking()
+        await refreshMyTrainsWhileVisible(now: now)
+    }
+
+    /// Foreground My Trains — poll live tracking, refresh in-service saves, prune arrivals.
+    func refreshMyTrainsWhileVisible(now: Date = Date()) async {
+        #if DEBUG
+        if isDebugPhasePreview { return }
+        #endif
+
+        if isTracking {
+            if pollTask == nil { startPolling() }
+            await refreshActiveTracking()
+        }
+
+        let activeID = activeTrackingPayload?.id
+        let candidates = savedTrips.filter { trip in
+            guard trip.id != activeID else { return false }
+            guard !savedTripShouldPrune(trip, now: now) else { return false }
+            guard let tripNumber = trip.tripNumber, !tripNumber.isEmpty else { return false }
+            return now >= trip.departureDate.addingTimeInterval(-30 * 60)
+                && now <= trip.arrivalDate.addingTimeInterval(20 * 60)
+        }
+        for trip in candidates.prefix(4) {
+            await refreshSavedTripFromAPI(trip)
+        }
+
         await pruneArrivedSavedTrips(now: now)
     }
 
@@ -549,28 +574,7 @@ final class TrainTrackingManager: ObservableObject {
         isInMotion = snapshot.isInMotion
         motionLabel = motionLabel(for: snapshot)
 
-        // Keep payload on the starred schedule; live times live only in ContentState.
-        let refreshedPayload = TripReminderPayload(
-            id: payload.id,
-            routeLabel: payload.routeLabel,
-            fromCode: payload.fromCode,
-            toCode: payload.toCode,
-            fromName: payload.fromName,
-            toName: payload.toName,
-            departureDate: payload.departureDate,
-            arrivalDate: payload.arrivalDate,
-            lineName: payload.lineName,
-            lineCode: payload.lineCode,
-            tripNumber: payload.tripNumber,
-            platformText: snapshot.fromPlatformText ?? payload.platformText,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            mode: payload.mode,
-            stopCodes: LiveActivityContentStateBuilder.preferredStopCodes(
-                payloadCodes: payload.resolvedStopCodes,
-                scheduleCodes: snapshot.corridorStopCodes
-            )
-        )
+        let refreshedPayload = mergedPayload(base: payload, snapshot: snapshot)
         activeTrackingPayload = refreshedPayload
         upsertSaved(refreshedPayload)
         Self.persistSession(payload: refreshedPayload, sessionID: sessionID)
@@ -618,6 +622,39 @@ final class TrainTrackingManager: ObservableObject {
             }
             await untrack(tripID: refreshedPayload.id)
         }
+    }
+
+    /// NextService + glance refresh for a saved row (no Live Activity side effects).
+    private func refreshSavedTripFromAPI(_ payload: TripReminderPayload) async {
+        let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        upsertSaved(mergedPayload(base: payload, snapshot: snapshot))
+    }
+
+    private func mergedPayload(
+        base: TripReminderPayload,
+        snapshot: LiveActivityTripUpdater.Snapshot
+    ) -> TripReminderPayload {
+        TripReminderPayload(
+            id: base.id,
+            routeLabel: base.routeLabel,
+            fromCode: base.fromCode,
+            toCode: base.toCode,
+            fromName: base.fromName,
+            toName: base.toName,
+            departureDate: base.departureDate,
+            arrivalDate: base.arrivalDate,
+            lineName: base.lineName,
+            lineCode: base.lineCode,
+            tripNumber: base.tripNumber,
+            platformText: snapshot.fromPlatformText ?? base.platformText,
+            statusLabel: snapshot.statusLabel,
+            statusDetail: snapshot.statusDetail,
+            mode: base.mode,
+            stopCodes: LiveActivityContentStateBuilder.preferredStopCodes(
+                payloadCodes: base.resolvedStopCodes,
+                scheduleCodes: snapshot.corridorStopCodes
+            )
+        )
     }
 
     private func motionLabel(for snapshot: LiveActivityTripUpdater.Snapshot) -> String? {

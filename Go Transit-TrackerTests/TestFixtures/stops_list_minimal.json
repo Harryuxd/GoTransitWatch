@@ -1,0 +1,12 @@
+{
+  "Stops": [
+    {
+      "StopCode": "UN",
+      "StopName": "Union Station",
+      "PublicStopName": "Union Station GO",
+      "Latitude": 43.6452,
+      "Longitude": -79.3806,
+      "LocationCode": "UN"
+    }
+  ]
+}

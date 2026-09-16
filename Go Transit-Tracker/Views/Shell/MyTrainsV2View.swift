@@ -55,6 +55,7 @@ struct MyTrainsV2View: View {
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.hidden)
                 .refreshable {
+                    now = Date()
                     await tracker.refreshFromUserPull(now: now)
                 }
             }
@@ -63,12 +64,15 @@ struct MyTrainsV2View: View {
         .shellPinnedHeader {
             ShellSheetHeader(title: "My Trains")
         }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
-            now = value
-            Task { await tracker.pruneArrivedSavedTrips(now: value) }
+        .onAppear {
+            Task {
+                now = Date()
+                await tracker.refreshMyTrainsWhileVisible(now: now)
+            }
         }
-        .task {
-            await tracker.pruneArrivedSavedTrips(now: now)
+        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { value in
+            now = value
+            Task { await tracker.refreshMyTrainsWhileVisible(now: value) }
         }
     }
 

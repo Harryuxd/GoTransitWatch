@@ -99,21 +99,26 @@ struct ShellSearchView: View {
 
     private var homePinnedChrome: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(alignment: .center, spacing: 8) {
+                serviceDateHeaderButton
+                Spacer(minLength: 8)
                 ShellHomeLineFilterMenu(
                     selectedLineCode: selectedLineCode,
                     onSelectAll: clearLineFilter,
                     onSelectLine: selectLineFilter
                 )
                 .equatable()
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
-            .padding(.bottom, 8)
+            .padding(.bottom, 6)
 
-            ShellSheetHeader(title: "Home", topPadding: 4, showsBottomFade: false) {
-                serviceDateHeaderButton
+            ShellSheetHeader(
+                title: "Home",
+                topPadding: 0,
+                showsBottomFade: false
+            ) {
+                EmptyView()
             }
 
             ShellHomeRouteSelectors(
@@ -143,10 +148,9 @@ struct ShellSearchView: View {
                 ShellPopularStationsStrip(currentFromStopCode: fromStation.stopCode) {
                     selectFromPopularStation($0)
                 }
-                .padding(.bottom, 4)
+                .padding(.top, 4)
+                .padding(.bottom, 2)
             }
-
-            Color.clear.frame(height: ShellTheme.sheetHeaderFadeHeight)
         }
         .background {
             ShellSheetChromeFadeBackground()
@@ -331,7 +335,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
             )
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.bottom, 12)
+        .padding(.bottom, 6)
     }
 
     private func stationMenu(
@@ -420,8 +424,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 }
             }
             .textCase(nil)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.top, 0)
+            .padding(.bottom, 2)
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
             now = tick

@@ -1,0 +1,19 @@
+{
+  "Metadata": { "TimeStamp": "2026-04-02T08:00:00", "ErrorCode": null, "ErrorMessage": null },
+  "AllDepartures": {
+    "Trip": [
+      {
+        "Info": "On Time",
+        "TripNumber": "7432",
+        "Platform": "13",
+        "Service": "Kitchener",
+        "ServiceType": "T",
+        "Time": "08:20",
+        "Stops": [
+          { "Name": "Union Station GO", "Code": "UN" },
+          { "Name": "Brampton GO", "Code": "BR" }
+        ]
+      }
+    ]
+  }
+}

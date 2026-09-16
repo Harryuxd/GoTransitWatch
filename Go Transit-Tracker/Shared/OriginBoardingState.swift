@@ -54,6 +54,40 @@ nonisolated enum OriginBoardingState {
         departsSecondaryPhrase(until: departureDate, now: now)
     }
 
+    /// Orange delay chips / late clock tint — not while the train is boarding at the corridor origin.
+    static func shouldSurfaceDelayUI(
+        statusLabel: String,
+        statusDetail: String? = nil,
+        fromCode: String? = nil,
+        atStationCode: String? = nil,
+        isInMotion: Bool? = nil,
+        hasLeftOrigin: Bool = false
+    ) -> Bool {
+        if statusLabelIndicatesBoarding(statusLabel) { return false }
+
+        if let fromCode,
+           isBoardingAtOrigin(
+               fromCode: fromCode,
+               atStationCode: atStationCode,
+               isInMotion: isInMotion,
+               hasLeftOrigin: hasLeftOrigin,
+               statusLabel: statusLabel
+           ) {
+            return false
+        }
+
+        if statusLabelIndicatesDelayed(statusLabel) { return true }
+
+        let lower = statusLabel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("delay") || lower.contains("late") { return true }
+
+        guard let raw = statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return false
+        }
+        let detail = raw.lowercased()
+        return detail.hasPrefix("+") || detail.contains("delay") || detail.contains("late")
+    }
+
     static func passengerCodesMatch(_ lhs: String?, _ rhs: String) -> Bool {
         LiveActivityStopProgress.passengerCodesMatch(lhs, rhs)
     }
@@ -61,6 +95,22 @@ nonisolated enum OriginBoardingState {
     private static func statusLabelIndicatesDeparted(_ label: String?) -> Bool {
         let raw = label?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         return raw == "x" || raw == "departed" || raw.contains("departed")
+    }
+
+    /// Mirrors `DepartureStatus(fromString:)` without touching main-actor–isolated types.
+    private static func statusLabelIndicatesBoarding(_ label: String) -> Bool {
+        let raw = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return raw == "b" || raw == "boarding"
+    }
+
+    private static func statusLabelIndicatesDelayed(_ label: String) -> Bool {
+        let raw = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch raw {
+        case "d", "delayed", "late":
+            return true
+        default:
+            return raw.contains("delay") || raw.contains("late")
+        }
     }
 
     private static func countdownPhrase(until date: Date, now: Date) -> String {

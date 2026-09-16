@@ -244,6 +244,12 @@ final class AppSettings: ObservableObject {
         hasCompletedOnboarding = true
     }
 
+    /// Skips onboarding and other first-launch flows when `Go Transit-TrackerUITests` launches the app.
+    func prepareForUITesting() {
+        hasCompletedOnboarding = true
+        useTransitV2Shell = true
+    }
+
     /// DEBUG: send the user back through welcome → location → notifications → commute → finish (always dark).
     func resetOnboardingForDebug() {
         hasCompletedOnboarding = false

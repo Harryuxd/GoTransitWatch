@@ -1,0 +1,29 @@
+name: iOS tests
+
+on:
+  push:
+    branches: [main, go-transit-v2]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Live Activity fixture
+        run: npm run test:fixture
+        working-directory: live-activity-server
+
+      - name: Run unit + UI tests
+        run: |
+          xcodebuild test \
+            -project "Go Transit-Tracker.xcodeproj" \
+            -scheme "Go Transit-Tracker" \
+            -destination "platform=iOS Simulator,name=iPhone 16" \
+            -only-testing:"Go Transit-TrackerTests" \
+            -only-testing:"Go Transit-TrackerUITests" \
+            CODE_SIGNING_ALLOWED=NO

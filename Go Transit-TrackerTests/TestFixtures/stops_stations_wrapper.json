@@ -1,0 +1,14 @@
+{
+  "Stations": {
+    "Station": [
+      {
+        "StopCode": "BR",
+        "StopName": "Brampton",
+        "PublicStopName": "Brampton GO",
+        "Latitude": 43.6834,
+        "Longitude": -79.7651,
+        "LocationCode": "BR"
+      }
+    ]
+  }
+}

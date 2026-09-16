@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-15 (pm43)
+**Last updated:** 2026-09-16 (am54)
 **Branch focus:** `go-transit-v2` (Flighty shell experiment; **based on `main`** / `origin/main`, not `codex/flighty-ui-inspo` tip). Backup of old flighty-based branch: `go-transit-v2-from-flighty-backup`.
 **App Store name:** Go train watch
 
@@ -43,7 +43,7 @@ Onboarding: welcome → location → notifications → commute route → commute
 - **Trips hub:** sticky route header (FROM/TO + swap), NextService first then merge full-day Journey schedule, parallel Journey windows, ~15m in-memory schedule cache, adaptive refresh intervals
 - **Buses:** removed for now (no Plan tab / Show GO buses / bus mixing in Trips)
 - **Station picker:** search, near-me, line filter pills (can lock when Schedule line scope is set)
-- **Trip detail:** stops timeline, fare quotes (prefer one-way over Day Pass), consist art, pull-to-refresh; route map shows live train GPS pin when glance publishes lat/long. **V2:** Flighty-style **Where's My Train?** card (hero art `WheresMyTrainHero`, ServiceataGlance inbound timeline) — hidden when no live glance location for the trip. Corridor card: tappable station names (chevron) → **`StationDetailSheet` `.shellLight`**; no stop codes in corridor; “Departs in …” / relative line grey (`ShellTheme.tertiaryText`).
+- **Trip detail:** stops timeline, fare quotes (prefer one-way over Day Pass), consist art, pull-to-refresh; route map shows live train GPS pin when glance publishes lat/long. **V2:** corridor card with **Buy tickets** top-left; map + **`ShellStopSpine`** — map pins reflect **passed vs upcoming** (hollow **board-here** ring at origin until train arrives); faded rail ahead; **distance-to-board** caption under live GPS.
 - **Train tracking / Live Activities:** ActivityKit widgets + push update path (`live-activity-server/`). CarPlay / Watch `ActivityFamily.small` — commute phases: train distance to boarding station while driving, then on-board stop spine + next stop.
 - **Commute routine (Pro):** Saved weekday corridor + departure time window → repeating local notification before the window → matches today's earliest train in range → optional leave reminder or auto-track. Onboarding: route page then schedule/remind page (both skippable); editable in Settings → Commute routine.
 - **UP Express:** dedicated models/service/views
@@ -65,6 +65,8 @@ Onboarding: welcome → location → notifications → commute route → commute
 | Branding | `Support/FlightyTheme.swift`, `Support/BrandLogos.swift`, Assets |
 | Store docs | `docs/app-store/` |
 | LA push server | `live-activity-server/` |
+| Unit tests | `Go Transit-TrackerTests/` — API JSON fixtures + Live Activity spine/push; `scripts/run-ios-tests.sh`; CI `.github/workflows/ios-unit-tests.yml` |
+| UI tests | `Go Transit-TrackerUITests/` — launch + tabs + DEBUG Live Activity phases screen (`-UITesting` skips onboarding) |
 | Legal site | `legal-site/` |
 
 ## Known product gaps / UX notes
@@ -77,6 +79,19 @@ Onboarding: welcome → location → notifications → commute route → commute
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-16 (pm22):** **Go Transit-TrackerUITests** — 6 UI tests (main shell, tabs, Settings → LA phases); `-UITesting` + `uitest.mainTabView` hook.
+- **2026-09-16 (am48):** **Go Transit-TrackerTests** XCTest target (~157 cases): Metrolinx API decoding fixtures, Live Activity spine/builder/golden `content-state` JSON, `live-activity-server` fixture in `scripts/run-ios-tests.sh` + GitHub Actions.
+- **2026-09-16 (am54):** Home chrome — **service date** (leading) and **All lines** (trailing) in one row **above** “Home” title; From/To below.
+- **2026-09-16 (am53):** Home — date + All lines row; tighter spacing to Upcoming trains.
+- **2026-09-16 (am52):** Home pinned chrome — service date + All lines under From/To; date removed from Home title row.
+- **2026-09-16 (am51):** Trip detail **Service alerts** — “SERVICE ALERTS” + “Affecting …” on one header row.
+- **2026-09-16 (am50):** V2 trip detail — **Buy tickets** top-left of corridor card; duration/stops divider + stat labels left-aligned; removed **Where's My Train?** hero image/title (map + spine card only).
+- **2026-09-16 (am49):** **Express** rows — gold `ShellTheme.express` + bolt beside “Express” on V2 schedule rows; Home **All lines** menu sits under From/To selectors.
+- **2026-09-16 (am48):** V2 **trip detail** stop list uses **`ShellStopSpine`** (expanded row spine); removed duplicate `StopTimelineRow` shell-light path there.
+- **2026-09-15 (pm47):** **Expanded row stop spine** — trip schedule slice no longer dumps the full line when from/to matching fails; reverse-slice + chronological ordering; spine marks intermediates passed using latest stop time ≤ now.
+- **2026-09-15 (pm46):** **Boarding vs delay** — shared `OriginBoardingState.shouldSurfaceDelayUI`; trip detail + V2 shell + Live Activity suppress orange/delay when train is boarding at origin (label/detail/updater aligned).
+- **2026-09-15 (pm45):** **My Trains live refresh** — tab polls every 15s via `refreshMyTrainsWhileVisible` (restarts LA polling when tracking, refreshes in-window saved rows); expanded active row reloads stop spine on payload updates; spine marks passed intermediates by time/API.
+- **2026-09-15 (pm44):** Removed floating **map line filter** control (and stacked Map Lines sheet entry); map floaters = layer menu + location (+ fit network when peeking).
 - **2026-09-15 (pm43):** **Station sheet header scrim** — fade only in bottom 52pt (opaque through tabs); fixed tall-header gradient that let Facilities rows show through pills.
 - **2026-09-15 (pm42):** V2 **sheet pinned headers** use `ShellSheetChromeFadeBackground` (sheet color → transparent) via `.shellPinnedHeader` so list/scroll content **fades under** the chrome instead of a hard clip; Home/Passport multi-row chrome + **shell-light station sheet** (header + tab pills pinned).
 - **2026-09-15 (pm41):** Restored **stash LA UI** (dot spine + center `tram.fill` on Lock Screen trip card) from WIP `aa45a37`; wired **tracked-trip notifications** (`TrackedTripNotificationManager` ↔ `TrainTrackingManager`, tap → `PendingTripDeepLink` → V2 `presentTripDetail` via `ShellMainTabChrome`). Kept V2 **My Trains post-arrival prune** (did not re-apply stash 24h expiry). Skipped stash overlaps: ContentView classic shell, StoreKit monthly, alerts perf, station sheet, LA server cron delete, push secret plist.

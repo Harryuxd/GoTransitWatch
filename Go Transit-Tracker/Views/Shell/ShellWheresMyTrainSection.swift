@@ -78,6 +78,8 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
     var liveContext: WheresMyTrainLiveContext?
     var showsRouteMap: Bool
     var liveMapCaption: String?
+    /// Plain-language line under the caption (e.g. distance to boarding stop).
+    var liveMapDetail: String?
     @ViewBuilder var mapContent: () -> MapContent
     @ViewBuilder var stopsContent: () -> StopsContent
 
@@ -85,20 +87,20 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
         liveContext: WheresMyTrainLiveContext? = nil,
         showsRouteMap: Bool = false,
         liveMapCaption: String? = nil,
+        liveMapDetail: String? = nil,
         @ViewBuilder mapContent: @escaping () -> MapContent = { EmptyView() },
         @ViewBuilder stopsContent: @escaping () -> StopsContent
     ) {
         self.liveContext = liveContext
         self.showsRouteMap = showsRouteMap
         self.liveMapCaption = liveMapCaption
+        self.liveMapDetail = liveMapDetail
         self.mapContent = mapContent
         self.stopsContent = stopsContent
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            heroHeader
-
             VStack(alignment: .leading, spacing: 16) {
                 if let liveContext {
                     liveStatusRow(liveContext)
@@ -121,26 +123,6 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
                 .stroke(ShellTheme.cardBorder, lineWidth: 1)
         }
         .clipShape(RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
-    }
-
-    /// Sky + train art only — title top-left in white (Flighty plane card).
-    private var heroHeader: some View {
-        ZStack(alignment: .topLeading) {
-            Image("WheresMyTrainHero")
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity)
-                .frame(height: 196)
-                .clipped()
-                .accessibilityHidden(true)
-
-            Text("Where's My Train?")
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(ShellTheme.accent)
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func liveStatusRow(_ context: WheresMyTrainLiveContext) -> some View {
@@ -167,12 +149,22 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
 
     private var wheresMyTrainMapBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let liveMapCaption {
-                HStack(spacing: 4) {
-                    Circle().fill(ShellTheme.onTime).frame(width: 6, height: 6)
-                    Text(liveMapCaption)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ShellTheme.onTime)
+            if liveMapCaption != nil || liveMapDetail != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let liveMapCaption {
+                        HStack(spacing: 4) {
+                            Circle().fill(ShellTheme.onTime).frame(width: 6, height: 6)
+                            Text(liveMapCaption)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(ShellTheme.onTime)
+                        }
+                    }
+                    if let liveMapDetail {
+                        Text(liveMapDetail)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             mapContent()

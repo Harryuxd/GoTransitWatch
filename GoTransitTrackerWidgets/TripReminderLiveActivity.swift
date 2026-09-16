@@ -179,7 +179,7 @@ private struct TripLiveActivityFullView: View {
     }
 
     private var isDelayed: Bool {
-        liveActivityIsDelayed(state)
+        liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode)
     }
 
     var body: some View {
@@ -670,7 +670,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             Text(state.departureDate, format: liveActivitySmallFamilyTimeFormat)
                 .font(LiveActivitySmallFamilyMetrics.timeFont)
-                .foregroundStyle(departed ? LiveActivityTheme.muted.opacity(0.85) : liveActivityIslandTimeColor(state))
+                .foregroundStyle(departed ? LiveActivityTheme.muted.opacity(0.85) : liveActivityIslandTimeColor(state, attributes: attributes))
                 .monospacedDigit()
                 .lineLimit(1)
         }
@@ -782,7 +782,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             Text(state.arrivalDate, format: liveActivitySmallFamilyTimeFormat)
                 .font(LiveActivitySmallFamilyMetrics.timeFont)
-                .foregroundStyle(liveActivityIslandTimeColor(state))
+                .foregroundStyle(liveActivityIslandTimeColor(state, attributes: attributes))
                 .monospacedDigit()
                 .lineLimit(1)
         }
@@ -1177,7 +1177,7 @@ private struct LiveActivityTripCardView: View {
     }
 
     private var isDelayedStatus: Bool {
-        liveActivityIsDelayed(state)
+        liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode)
     }
 
     private var isCancelledStatus: Bool {
@@ -1204,7 +1204,7 @@ private struct LiveActivityTripCardView: View {
     private var originDepartTimeColor: Color {
         if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
         if hasLeftOrigin { return LiveActivityTheme.muted }
-        return liveActivityDepartTimeColor(state)
+        return liveActivityDepartTimeColor(state, attributes: attributes)
     }
 
     private var originStatusUnderTimeLabel: String {
@@ -1229,7 +1229,7 @@ private struct LiveActivityTripCardView: View {
         }
         if isDelayedStatus { return LiveActivityTheme.delayed }
         if hasLeftOrigin { return LiveActivityTheme.muted.opacity(0.85) }
-        return liveActivityStatusUnderTimeColor(state)
+        return liveActivityStatusUnderTimeColor(state, attributes: attributes)
     }
 
     private var destinationArriveTimeColor: Color {
@@ -1238,7 +1238,7 @@ private struct LiveActivityTripCardView: View {
         if isDelayedStatus || destinationStatusUnderTimeLabel.contains("late") || destinationStatusUnderTimeLabel == "Delayed" {
             return LiveActivityTheme.delayed
         }
-        return liveActivityDepartTimeColor(state)
+        return liveActivityDepartTimeColor(state, attributes: attributes)
     }
 
     private var destinationStatusUnderTimeLabel: String {
@@ -1656,7 +1656,7 @@ private struct LiveActivityRouteRow: View {
                 if state.kind == .tracking {
                     Text(state.departureDate, format: .dateTime.hour().minute())
                         .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(liveActivityIsDelayed(state) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
+                        .foregroundStyle(liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
                         .monospacedDigit()
                 }
                 if let fromPlatform = nonEmptyPlatform(state.fromPlatformText) {
@@ -1691,7 +1691,7 @@ private struct LiveActivityRouteRow: View {
                 if state.kind == .tracking {
                     Text(state.arrivalDate, format: .dateTime.hour().minute())
                         .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(liveActivityIsDelayed(state) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
+                        .foregroundStyle(liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
                         .monospacedDigit()
                 }
                 if let toPlatform = nonEmptyPlatform(state.toPlatformText) {
@@ -2029,7 +2029,7 @@ private struct LiveActivityTrainApproachProgressLine: View {
     let fromName: String
 
     private var isDelayed: Bool {
-        liveActivityIsDelayed(state)
+        liveActivityIsDelayed(state, fromCode: fromCode, toCode: toCode)
     }
 
     var body: some View {
@@ -2563,7 +2563,7 @@ private func liveActivityBannerContent(
         )
     }
 
-    let isDelayed = liveActivityIsDelayed(state)
+    let isDelayed = liveActivityIsDelayed(state, fromCode: fromCode, toCode: toCode, now: now)
     let stripBgColor = isDelayed ? LiveActivityTheme.ink : LiveActivityTheme.lime
 
     let phase = liveActivityJourneyPhase(
@@ -2886,7 +2886,7 @@ private struct LiveActivityExpandedOriginColumn: View {
                     .foregroundStyle(LiveActivityTheme.paper)
                 Text(state.departureDate, format: .dateTime.hour().minute())
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(liveActivityIslandTimeColor(state))
+                    .foregroundStyle(liveActivityIslandTimeColor(state, attributes: attributes))
                     .monospacedDigit()
             }
             .lineLimit(1)
@@ -2894,7 +2894,7 @@ private struct LiveActivityExpandedOriginColumn: View {
 
             Text(liveActivityStatusUnderTimeLabel(state))
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(liveActivityStatusUnderTimeColor(state))
+                .foregroundStyle(liveActivityStatusUnderTimeColor(state, attributes: attributes))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
 
@@ -2922,7 +2922,7 @@ private struct LiveActivityExpandedDestinationColumn: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(state.arrivalDate, format: .dateTime.hour().minute())
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(liveActivityIslandTimeColor(state))
+                    .foregroundStyle(liveActivityIslandTimeColor(state, attributes: attributes))
                     .monospacedDigit()
                 Text(attributes.toCode.uppercased())
                     .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -3459,15 +3459,21 @@ private func liveActivityFormatDelayDetail(_ raw: String) -> String {
     return trimmed.hasPrefix("+") ? "\(trimmed) late" : "Delayed \(trimmed)"
 }
 
-private func liveActivityIsDelayed(_ state: TripReminderActivityAttributes.ContentState) -> Bool {
-    let lower = state.statusLabel.lowercased()
-    let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-    return DepartureStatus(fromString: state.statusLabel) == .delayed
-        || lower.contains("delay")
-        || lower.contains("late")
-        || detail.hasPrefix("+")
-        || detail.contains("delay")
-        || detail.contains("late")
+private func liveActivityIsDelayed(
+    _ state: TripReminderActivityAttributes.ContentState,
+    fromCode: String,
+    toCode: String,
+    now: Date = Date()
+) -> Bool {
+    let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
+    return OriginBoardingState.shouldSurfaceDelayUI(
+        statusLabel: state.statusLabel,
+        statusDetail: state.statusDetail,
+        fromCode: fromCode,
+        atStationCode: state.atStationCode,
+        isInMotion: state.isInMotion,
+        hasLeftOrigin: hasLeft
+    )
 }
 
 private func liveActivityStopCodesMatch(_ lhs: String?, _ rhs: String) -> Bool {
@@ -3487,13 +3493,13 @@ private func liveActivityDestinationStatusUnderTimeColor(
         return LiveActivityTheme.muted.opacity(0.85)
     }
     let destLabel = liveActivityDestinationStatusLabel(state: state, attributes: attributes)
-    if destLabel == "Delayed" || liveActivityIsDelayed(state) {
+    if destLabel == "Delayed" || liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
         return LiveActivityTheme.lime.opacity(0.9)
     }
-    return liveActivityDestinationStatusColor(state)
+    return liveActivityDestinationStatusColor(state, attributes: attributes)
 }
 
 private func liveActivityDestinationStatusLabel(
@@ -3529,13 +3535,14 @@ private func liveActivityDestinationStatusLabel(
 }
 
 private func liveActivityDestinationStatusColor(
-    _ state: TripReminderActivityAttributes.ContentState
+    _ state: TripReminderActivityAttributes.ContentState,
+    attributes: TripReminderActivityAttributes
 ) -> Color {
     let lower = state.statusLabel.lowercased()
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
-    if liveActivityIsDelayed(state) {
+    if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     if lower.contains("early") {
@@ -3801,8 +3808,11 @@ private func liveActivityRouteEndpointsCaption(
     return "\(left) – \(right)"
 }
 
-private func liveActivityDepartTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
-    if liveActivityIsDelayed(state) {
+private func liveActivityDepartTimeColor(
+    _ state: TripReminderActivityAttributes.ContentState,
+    attributes: TripReminderActivityAttributes
+) -> Color {
+    if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     let lower = state.statusLabel.lowercased()
@@ -3812,12 +3822,15 @@ private func liveActivityDepartTimeColor(_ state: TripReminderActivityAttributes
     return LiveActivityTheme.lime
 }
 
-private func liveActivityStatusUnderTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
+private func liveActivityStatusUnderTimeColor(
+    _ state: TripReminderActivityAttributes.ContentState,
+    attributes: TripReminderActivityAttributes
+) -> Color {
     let lower = state.statusLabel.lowercased()
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
-    if liveActivityIsDelayed(state) {
+    if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     if lower.contains("early") {
@@ -3830,8 +3843,11 @@ private func liveActivityStatusUnderTimeColor(_ state: TripReminderActivityAttri
 }
 
 /// Island clock times: red when delayed, red when cancelled, else lime.
-private func liveActivityIslandTimeColor(_ state: TripReminderActivityAttributes.ContentState) -> Color {
-    if liveActivityIsDelayed(state) {
+private func liveActivityIslandTimeColor(
+    _ state: TripReminderActivityAttributes.ContentState,
+    attributes: TripReminderActivityAttributes
+) -> Color {
+    if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     let lower = state.statusLabel.lowercased()

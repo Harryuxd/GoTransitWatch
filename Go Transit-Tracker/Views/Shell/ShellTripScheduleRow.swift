@@ -61,17 +61,13 @@ enum ShellTripListStopData {
         trip: GoViewModel.GoTrip,
         from: GOStation,
         to: GOStation,
-        timeFormat: AppSettings.TimeFormat
+        timeFormat: AppSettings.TimeFormat,
+        now: Date = Date()
     ) -> [ShellStopItem] {
         if let timeline = trip.timelineStops, !timeline.isEmpty {
             let last = timeline.count - 1
             return timeline.enumerated().map { index, stop in
-                ShellStopItem(
-                    id: stop.id,
-                    name: stop.name,
-                    time: timeString(stop.time, format: timeFormat),
-                    isEndpoint: index == 0 || index == last
-                )
+                item(from: stop, index: index, lastIndex: last, timeFormat: timeFormat)
             }
         }
 
@@ -79,16 +75,35 @@ enum ShellTripListStopData {
         guard stations.count >= 2 else { return [] }
         let last = stations.count - 1
         return stations.enumerated().map { index, station in
-            let time: String? = index == 0
-                ? timeString(trip.departDate, format: timeFormat)
-                : (index == last ? timeString(trip.arrivalDate, format: timeFormat) : nil)
+            let date: Date? = index == 0
+                ? trip.departDate
+                : (index == last ? trip.arrivalDate : nil)
+            let time = date.map { timeString($0, format: timeFormat) }
             return ShellStopItem(
                 id: "\(station.stopCode)-\(index)",
                 name: station.displayName,
                 time: time,
-                isEndpoint: index == 0 || index == last
+                stopDate: date,
+                isEndpoint: index == 0 || index == last,
+                apiPassed: date.map { $0 <= now } ?? false
             )
         }
+    }
+
+    static func item(
+        from stop: GoViewModel.TimelineStop,
+        index: Int,
+        lastIndex: Int,
+        timeFormat: AppSettings.TimeFormat
+    ) -> ShellStopItem {
+        ShellStopItem(
+            id: stop.id,
+            name: stop.name,
+            time: timeString(stop.time, format: timeFormat),
+            stopDate: stop.time,
+            isEndpoint: index == 0 || index == lastIndex,
+            apiPassed: stop.isPassed
+        )
     }
 
     static func timeString(_ date: Date, format: AppSettings.TimeFormat) -> String {
@@ -114,6 +129,7 @@ struct ShellTripListRow: View {
     let timeColor: Color
     var isCompleted: Bool = false
     var hasDeparted: Bool = false
+    var isExpress: Bool = false
     var stopsSummary: String?
     var canExpandStops: Bool = false
     @Binding var isExpanded: Bool
@@ -144,6 +160,7 @@ struct ShellTripListRow: View {
                         GOLineBadge(lineCode: lineCode)
                         ShellTripListStopsControl(
                             text: stopsSummary,
+                            isExpress: isExpress,
                             canExpand: canExpandStops,
                             isExpanded: isExpanded,
                             onToggle: {
@@ -183,7 +200,8 @@ struct ShellTripListRow: View {
             if isExpanded, canExpandStops {
                 ShellStopSpine(
                     stops: loadedStopItems ?? stopItems,
-                    lineColor: lineColor
+                    lineColor: lineColor,
+                    now: now
                 )
                 .padding(.leading, ShellTripListLayout.separatorLeadingInset)
                 .padding(.trailing, ShellTheme.horizontalPadding)
@@ -200,12 +218,23 @@ struct ShellTripListRow: View {
 
 struct ShellTripListStopsControl: View {
     let text: String?
+    var isExpress: Bool = false
     let canExpand: Bool
     let isExpanded: Bool
     let onToggle: () -> Void
 
     var body: some View {
-        if let text {
+        if isExpress {
+            HStack(spacing: 4) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text("Express")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(ShellTheme.express)
+            .lineLimit(1)
+            .accessibilityLabel("Express train")
+        } else if let text {
             if canExpand {
                 Button(action: onToggle) {
                     HStack(spacing: 3) {
@@ -276,6 +305,7 @@ struct ShellTripScheduleRow: View {
             timeColor: timeColor,
             isCompleted: false,
             hasDeparted: inServiceFromOrigin,
+            isExpress: trip.isExpress,
             stopsSummary: ShellTripListStopData.stopsSummary(trip: trip, from: from, to: to),
             canExpandStops: ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
             isExpanded: $isExpanded,
@@ -283,7 +313,8 @@ struct ShellTripScheduleRow: View {
                 trip: trip,
                 from: from,
                 to: to,
-                timeFormat: settings.timeFormat
+                timeFormat: settings.timeFormat,
+                now: now
             ),
             loadedStopItems: loadedStopItems,
             onExpandTask: { await loadDetailedStops() },
@@ -298,6 +329,7 @@ struct ShellTripScheduleRow: View {
             return trip.statusDetail.map { "Delayed \($0)" } ?? "Delayed"
         case .cancelled: return "Cancelled"
         case .departed: return "Departed"
+        case .boarding: return "Boarding"
         case .early: return trip.statusDetail.map { "Early \($0)" } ?? "Early"
         default: return "On Time"
         }
@@ -307,12 +339,16 @@ struct ShellTripScheduleRow: View {
         switch trip.status {
         case .delayed, .cancelled: return ShellTheme.late
         case .departed: return ShellTheme.tertiaryText
+        case .boarding: return ShellTheme.onTime
         default: return ShellTheme.onTime
         }
     }
 
     private var timeColor: Color {
-        trip.status == .delayed ? ShellTheme.late : ShellTheme.onTime
+        OriginBoardingState.shouldSurfaceDelayUI(
+            statusLabel: trip.status.label,
+            statusDetail: trip.statusDetail
+        ) ? ShellTheme.late : ShellTheme.onTime
     }
 
     @MainActor
@@ -331,11 +367,11 @@ struct ShellTripScheduleRow: View {
         guard !viewModel.stops.isEmpty else { return }
         let last = viewModel.stops.count - 1
         loadedStopItems = viewModel.stops.enumerated().map { index, stop in
-            ShellStopItem(
-                id: stop.id,
-                name: stop.name,
-                time: ShellTripListStopData.timeString(stop.time, format: settings.timeFormat),
-                isEndpoint: index == 0 || index == last
+            ShellTripListStopData.item(
+                from: stop,
+                index: index,
+                lastIndex: last,
+                timeFormat: settings.timeFormat
             )
         }
     }
@@ -362,7 +398,7 @@ struct ShellTripReminderRow: View {
         let timeColor: Color = completed
             ? ShellTheme.tertiaryText
             : (delayed ? ShellTheme.late : ShellTheme.onTime)
-        let placeholderItems = stopItems(from: payload)
+        let placeholderItems = stopItems(from: payload, now: now)
 
         ShellTripListRow(
             lineCode: payload.lineCode ?? "",
@@ -386,6 +422,10 @@ struct ShellTripReminderRow: View {
             now: now,
             onTap: onTap
         )
+        .onChange(of: payload) { _, _ in
+            guard isExpanded, isActive else { return }
+            Task { await reloadDetailedStops() }
+        }
     }
 
     private var routeTitle: String {
@@ -395,8 +435,10 @@ struct ShellTripReminderRow: View {
     }
 
     private var isDelayed: Bool {
-        payload.statusLabel.lowercased().contains("delay")
-            || payload.statusLabel.lowercased().contains("late")
+        OriginBoardingState.shouldSurfaceDelayUI(
+            statusLabel: payload.statusLabel,
+            statusDetail: payload.statusDetail
+        )
     }
 
     private func statusText(completed: Bool, isActive: Bool, motionLabel: String?) -> String {
@@ -421,27 +463,35 @@ struct ShellTripReminderRow: View {
         return intermediate == 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
     }
 
-    private func stopItems(from payload: TripReminderPayload) -> [ShellStopItem] {
+    private func stopItems(from payload: TripReminderPayload, now: Date) -> [ShellStopItem] {
         let codes = payload.stopCodes ?? [payload.fromCode, payload.toCode]
         let last = codes.count - 1
         return codes.enumerated().map { index, code in
             let station = GOStation.station(forStopCode: code)
             let isEndpoint = index == 0 || index == last
-            let time: String? = index == 0
-                ? ShellTripListStopData.timeString(payload.departureDate, format: settings.timeFormat)
-                : (index == last ? ShellTripListStopData.timeString(payload.arrivalDate, format: settings.timeFormat) : nil)
+            let date: Date? = index == 0
+                ? payload.departureDate
+                : (index == last ? payload.arrivalDate : nil)
+            let time = date.map { ShellTripListStopData.timeString($0, format: settings.timeFormat) }
             return ShellStopItem(
                 id: "\(code)-\(index)",
                 name: station?.displayName ?? code,
                 time: time,
-                isEndpoint: isEndpoint
+                stopDate: date,
+                isEndpoint: isEndpoint,
+                apiPassed: date.map { $0 <= now } ?? false
             )
         }
     }
 
     @MainActor
-    private func loadDetailedStops() async {
-        guard loadedStopItems == nil,
+    private func reloadDetailedStops() async {
+        await loadDetailedStops(force: true)
+    }
+
+    @MainActor
+    private func loadDetailedStops(force: Bool = false) async {
+        guard force || loadedStopItems == nil,
               let tripNumber = payload.tripNumber,
               !tripNumber.isEmpty else { return }
 
@@ -455,11 +505,11 @@ struct ShellTripReminderRow: View {
         guard !viewModel.stops.isEmpty else { return }
         let last = viewModel.stops.count - 1
         loadedStopItems = viewModel.stops.enumerated().map { index, stop in
-            ShellStopItem(
-                id: stop.id,
-                name: stop.name,
-                time: ShellTripListStopData.timeString(stop.time, format: settings.timeFormat),
-                isEndpoint: index == 0 || index == last
+            ShellTripListStopData.item(
+                from: stop,
+                index: index,
+                lastIndex: last,
+                timeFormat: settings.timeFormat
             )
         }
     }

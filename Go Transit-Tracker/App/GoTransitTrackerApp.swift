@@ -37,6 +37,9 @@ struct GoTransitTrackerApp: App {
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .fontDesign(.default)
                 .onAppear {
+                    if ProcessInfo.processInfo.arguments.contains("-UITesting") {
+                        settings.prepareForUITesting()
+                    }
                     entitlementManager.configure()
                     ReminderManager.shared.cleanupExpiredReminders()
                     Task {

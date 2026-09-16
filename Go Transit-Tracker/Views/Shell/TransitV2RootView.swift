@@ -35,8 +35,6 @@ struct TransitV2RootView: View {
     @State private var selectedDetent: PresentationDetent = .large
     /// Home chrome sheet is always presented (Find My pattern); never dismissed.
     @State private var isHomeChromePresented = true
-    /// Line-picker sheet (choose My Trains lines vs all lines).
-    @State private var showLineSheet = false
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
     @State private var lineModeBeforeUnion: ShellMapLineMode?
@@ -67,11 +65,7 @@ struct TransitV2RootView: View {
             }
         }
         .sheet(isPresented: $isHomeChromePresented) {
-            ShellMainTabChrome(
-                selection: $selection,
-                showLineSheet: $showLineSheet,
-                mapController: mapController
-            )
+            ShellMainTabChrome(selection: $selection)
                 .presentationDetents(homeSheetDetents, selection: $selectedDetent)
                 .presentationDragIndicator(.hidden)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
@@ -228,8 +222,6 @@ struct TransitV2RootView: View {
 
     private var mapFloatingControls: some View {
         VStack(spacing: 10) {
-            circleControl("line.3.horizontal.decrease") { showLineSheet = true }
-                .accessibilityLabel("Choose map lines")
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
                 .accessibilityLabel("Center on your location")

@@ -18,7 +18,6 @@ struct PassportV2View: View {
     @Environment(\.openURL) private var openURL
 
     @State private var scope: Scope = .allTime
-    @State private var showAlerts = false
 
     private enum Scope: Hashable { case allTime, year }
 
@@ -46,7 +45,7 @@ struct PassportV2View: View {
         .scrollIndicators(.hidden)
         .shellPinnedHeader {
             VStack(spacing: 0) {
-                ShellSheetHeader(title: "Passport", onAlerts: { showAlerts = true }, showsBottomFade: false)
+                ShellSheetHeader(title: "Passport", showsBottomFade: false)
                 scopePicker
                 Color.clear.frame(height: ShellTheme.sheetHeaderFadeHeight)
             }
@@ -56,12 +55,6 @@ struct PassportV2View: View {
             }
         }
         .background(ShellTheme.sheetBackground)
-        .sheet(isPresented: $showAlerts) {
-            ShellAlertsView()
-                .presentationDragIndicator(.hidden)
-                .presentationBackground(ShellTheme.sheetBackground)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-        }
         .sheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)

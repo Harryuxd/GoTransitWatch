@@ -1,0 +1,18 @@
+{
+  "ServiceataGlance": {
+    "Trains": [
+      {
+        "TripNumber": "7432",
+        "LineCode": "KI",
+        "LineName": "Kitchener",
+        "AtStationCode": "UN",
+        "PrevStopCode": null,
+        "NextStopCode": "ET",
+        "IsInMotion": false,
+        "Latitude": 43.6452,
+        "Longitude": -79.3806,
+        "Status": "On Time"
+      }
+    ]
+  }
+}

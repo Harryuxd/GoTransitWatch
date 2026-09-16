@@ -1,0 +1,19 @@
+{
+  "NextService": {
+    "StopCode": "UN",
+    "Lines": [
+      {
+        "StopCode": "UN",
+        "LineCode": "KI",
+        "LineName": "Kitchener",
+        "DirectionName": "West to Kitchener",
+        "ScheduledDepartureTime": "0820",
+        "ComputedDepartureTime": "0822",
+        "ScheduledPlatform": "13",
+        "ActualPlatform": "13",
+        "TripNumber": "7432",
+        "Status": "M"
+      }
+    ]
+  }
+}

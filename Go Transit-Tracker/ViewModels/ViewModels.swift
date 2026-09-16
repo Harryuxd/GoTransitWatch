@@ -226,7 +226,7 @@ private func sliceTimelineStops(
 ) -> [GoViewModel.TimelineStop] {
     guard let fromCode, let toCode,
           !fromCode.isEmpty, !toCode.isEmpty else {
-        return stops
+        return orderTimelineStopsChronologically(stops)
     }
 
     let normalizedFrom = normalizedTripScheduleStopCode(fromCode)
@@ -237,12 +237,30 @@ private func sliceTimelineStops(
     }),
     let endIndex = stops.lastIndex(where: {
         normalizedTripScheduleStopCode($0.code) == normalizedTo
-    }),
-    startIndex <= endIndex else {
-        return stops
+    }) else {
+        return []
     }
 
-    return Array(stops[startIndex...endIndex])
+    let segment: [GoViewModel.TimelineStop]
+    if startIndex <= endIndex {
+        segment = Array(stops[startIndex...endIndex])
+    } else {
+        segment = Array(stops[endIndex...startIndex].reversed())
+    }
+    return orderTimelineStopsChronologically(segment)
+}
+
+/// Metrolinx trip JSON is route-ordered, but midnight crossings can look “reversed” by clock.
+private func orderTimelineStopsChronologically(
+    _ stops: [GoViewModel.TimelineStop]
+) -> [GoViewModel.TimelineStop] {
+    guard stops.count >= 2 else { return stops }
+    let times = stops.map(\.time)
+    let ascending = zip(times, times.dropFirst()).allSatisfy { $0.0 <= $0.1 }
+    if ascending { return stops }
+    let descending = zip(times, times.dropFirst()).allSatisfy { $0.0 >= $0.1 }
+    if descending { return Array(stops.reversed()) }
+    return stops.sorted { $0.time < $1.time }
 }
 
 // MARK: - Go ViewModel
@@ -2817,6 +2835,7 @@ final class TripDetailViewModel: ObservableObject {
             }
 
             applyLiveDelay(match.delaySeconds)
+            reconcileLiveStatusWithBoarding()
         } catch {
             #if DEBUG
             print("[TripDetailViewModel] live train snapshot failed: \(error.localizedDescription)")
@@ -2832,6 +2851,14 @@ final class TripDetailViewModel: ObservableObject {
             liveTrainCourse = nil
             liveActiveTrain = nil
         }
+    }
+
+    /// Live status for UI — boarding at origin wins over glance delay seconds.
+    func resolvedLiveStatus(fromCode: String, fallbackDepart: Date, now: Date = Date()) -> DepartureStatus? {
+        if isBoardingAtOrigin(fromCode: fromCode, fallbackDepart: fallbackDepart, now: now) {
+            return .boarding
+        }
+        return liveStatus
     }
 
     /// True when glance shows the train stopped at the corridor origin before leave.
@@ -2850,6 +2877,16 @@ final class TripDetailViewModel: ObservableObject {
         _ = (fallbackDepart, now)
         if let first = stops.first, first.isPassed { return true }
         return false
+    }
+
+    private func reconcileLiveStatusWithBoarding() {
+        guard let fromCode = fromStopCode?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !fromCode.isEmpty else { return }
+        let fallbackDepart = stops.first?.scheduledTime ?? serviceDate
+        if isBoardingAtOrigin(fromCode: fromCode, fallbackDepart: fallbackDepart) {
+            liveStatus = .boarding
+            liveStatusDetail = nil
+        }
     }
 
     /// Matches Live Activity threshold: ≥60s late / early before surfacing a chip.

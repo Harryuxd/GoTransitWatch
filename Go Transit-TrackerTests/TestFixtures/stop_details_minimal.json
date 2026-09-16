@@ -1,0 +1,10 @@
+{
+  "Stop": {
+    "Code": "UN",
+    "StopName": "Union Station GO",
+    "Latitude": "43.6452",
+    "Longitude": "-79.3806",
+    "IsTrain": true,
+    "IsBus": true
+  }
+}

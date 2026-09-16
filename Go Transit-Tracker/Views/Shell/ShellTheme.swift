@@ -51,6 +51,8 @@ enum ShellTheme {
     static let onTime = Color(hex: "#1E9E4A")
     static let late = Color(hex: "#D2453A")
     static let early = Color(hex: "#1E9E4A")
+    /// Limited-stop / express trains in schedule lists.
+    static let express = Color(hex: "#C9A227")
 
     // Layout
     static let sheetCornerRadius: CGFloat = 44

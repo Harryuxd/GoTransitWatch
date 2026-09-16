@@ -1,0 +1,11 @@
+{
+  "Fares": {
+    "Fare": [
+      {
+        "FareType": "One-Way",
+        "Amount": "12.55",
+        "Description": "Adult"
+      }
+    ]
+  }
+}

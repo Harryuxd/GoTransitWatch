@@ -1,0 +1,17 @@
+{
+  "Metadata": { "TimeStamp": "2026-04-02T09:00:00" },
+  "Messages": {
+    "Message": [
+      {
+        "Code": "ALERT-1",
+        "Status": "Active",
+        "SubjectEnglish": "Kitchener delays",
+        "BodyEnglish": "Up to 10 minutes west of Union.",
+        "AlertTitle": "Kitchener delays",
+        "AlertDescription": "Up to 10 minutes west of Union.",
+        "AffectedLines": "Kitchener",
+        "AlertType": "Service"
+      }
+    ]
+  }
+}

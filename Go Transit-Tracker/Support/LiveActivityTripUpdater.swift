@@ -305,6 +305,7 @@ enum LiveActivityTripUpdater {
                isInMotion: snapshot.isInMotion
            ) {
             snapshot.statusLabel = DepartureStatus.boarding.label
+            snapshot.statusDetail = nil
         } else if DepartureStatus(fromString: snapshot.statusLabel) == .boarding,
                   !OriginBoardingState.isStoppedAtOrigin(
                       fromCode: payload.fromCode,
