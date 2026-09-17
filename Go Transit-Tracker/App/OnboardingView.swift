@@ -5,8 +5,7 @@ import UserNotifications
 
 //
 //  OnboardingView.swift
-//  Five-page onboarding: welcome → location → notifications → commute route →
-//  commute schedule. Permanent dark. TabView page style + fixed UIPageControl
+//  Three-page onboarding: welcome → location → notifications. Permanent dark. TabView page style + fixed UIPageControl
 //  chrome (dots stay in one place). Welcome: 3D GO cab car + Metal black→green
 //  field. Canvas is pure black (#000000), not Flighty charcoal ink.
 //
@@ -18,11 +17,7 @@ struct OnboardingView: View {
     @State private var page = 0
     @State private var isRequestingNotifications = false
     @State private var didRequestLocation = false
-    @State private var isSavingCommute = false
-    /// Shared across the two commute onboarding pages (route → schedule).
-    @State private var commuteDraft = CommuteRoutineDraft.initial(from: AppSettings.shared)
-
-    private let pageCount = 5
+    private let pageCount = 3
 
     private var isWelcomePage: Bool { page == 0 }
 
@@ -57,11 +52,6 @@ struct OnboardingView: View {
                     OnboardingNotificationsPage()
                         .tag(2)
 
-                    OnboardingCommuteRoutePage(draft: $commuteDraft)
-                        .tag(3)
-
-                    OnboardingCommuteSchedulePage(draft: $commuteDraft)
-                        .tag(4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .background(Color.clear)
@@ -105,7 +95,6 @@ struct OnboardingView: View {
         }
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
-            commuteDraft = CommuteRoutineDraft.initial(from: settings)
         }
     }
 
@@ -154,25 +143,10 @@ struct OnboardingView: View {
                 },
                 primaryDisabled: isRequestingNotifications,
                 secondaryTitle: "Skip for now",
-                secondaryAction: { goToPage(3) }
-            )
-        case 3:
-            OnboardingFooterActions(
-                primaryTitle: "Continue",
-                primaryAction: { goToPage(4) },
-                secondaryTitle: "Skip for now",
                 secondaryAction: finish
             )
         default:
-            OnboardingFooterActions(
-                primaryTitle: isSavingCommute ? "Saving…" : "Finish",
-                primaryAction: {
-                    Task { await saveCommuteAndFinish() }
-                },
-                primaryDisabled: isSavingCommute || commuteDraft.weekdays.isEmpty,
-                secondaryTitle: "Skip for now",
-                secondaryAction: finish
-            )
+            OnboardingFooterActions(primaryTitle: "Finish", primaryAction: finish)
         }
     }
 
@@ -199,14 +173,6 @@ struct OnboardingView: View {
         isRequestingNotifications = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         isRequestingNotifications = false
-        goToPage(3)
-    }
-
-    private func saveCommuteAndFinish() async {
-        isSavingCommute = true
-        commuteDraft.normalizeWindow()
-        await CommuteRoutineManager.shared.saveFromDraft(commuteDraft, enableIfPro: true)
-        isSavingCommute = false
         finish()
     }
 
@@ -442,86 +408,6 @@ private struct OnboardingNotificationsPage: View {
     }
 }
 
-private struct OnboardingCommuteRoutePage: View {
-    @Binding var draft: CommuteRoutineDraft
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("Your commute")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.paper)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24)
-                .padding(.top, 20)
-                .padding(.bottom, 8)
-
-            Text("Pick the stations you ride most days.")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.paper.opacity(0.55))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 16)
-
-            ScrollView {
-                CommuteRoutineEditorFields(draft: $draft, section: .route)
-                    .padding(.horizontal, 24)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black)
-    }
-}
-
-private struct OnboardingCommuteSchedulePage: View {
-    @EnvironmentObject private var entitlementManager: EntitlementManager
-    @Binding var draft: CommuteRoutineDraft
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text("When you ride")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.paper)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24)
-                .padding(.top, 20)
-                .padding(.bottom, 8)
-
-            Text("We'll remind you about trains in this window.")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.paper.opacity(0.55))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 16)
-
-            ScrollView {
-                VStack(spacing: 12) {
-                    CommuteRoutineEditorFields(draft: $draft, section: .schedule)
-                        .padding(.horizontal, 24)
-
-                    if !entitlementManager.isProActive {
-                        Text("Daily commute alerts are part of GO Rider Pro.")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.paper.opacity(0.55))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 28)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black)
-    }
-}
-
-// MARK: - Shared controls
-
-/// UIKit page control bound to TabView selection — fixed chrome, tappable, swipe-synced.
 private struct OnboardingUIPageControl: UIViewRepresentable {
     @Binding var currentPage: Int
     var numberOfPages: Int

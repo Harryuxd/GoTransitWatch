@@ -36,7 +36,7 @@ struct ShellMapLinesSheet: View {
                         Button { controller.toggleLine(line.code) } label: {
                             HStack(spacing: 12) {
                                 Circle()
-                                    .fill(Color(hex: line.color))
+                                    .fill(line.displayColor)
                                     .frame(width: 12, height: 12)
                                 Text(line.name)
                                     .font(.system(size: 15, weight: .medium))

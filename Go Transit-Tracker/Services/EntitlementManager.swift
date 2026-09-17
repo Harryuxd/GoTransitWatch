@@ -66,7 +66,36 @@ final class EntitlementManager: ObservableObject {
     private enum Keys {
         static let hasSeenEntitlement = "monetization.hasSeenEntitlement"
         static let firstLaunchDate = "monetization.firstLaunchDate"
+        #if DEBUG
+        static let debugForceFreeTier = "monetization.debug.forceFreeTier"
+        static let debugGrantPro = "monetization.debug.grantPro"
+        #endif
     }
+
+    #if DEBUG
+    /// Developer override: treat the account as free/expired regardless of any
+    /// active subscription, lifetime purchase, or grace period. Lets us preview
+    /// the non-Pro experience without deleting the app or clearing StoreKit.
+    @Published var debugForceFreeTier: Bool = SharedDefaults.userDefaults().bool(forKey: Keys.debugForceFreeTier) {
+        didSet {
+            SharedDefaults.userDefaults().set(debugForceFreeTier, forKey: Keys.debugForceFreeTier)
+            // Mutually exclusive with the grant override.
+            if debugForceFreeTier, debugGrantPro { debugGrantPro = false }
+            Task { await refreshEntitlements() }
+        }
+    }
+
+    /// Developer override: unlock the full Pro experience regardless of any real
+    /// entitlement. The reverse of `debugForceFreeTier` — lets us test Pro UI
+    /// without an active subscription or grace period.
+    @Published var debugGrantPro: Bool = SharedDefaults.userDefaults().bool(forKey: Keys.debugGrantPro) {
+        didSet {
+            SharedDefaults.userDefaults().set(debugGrantPro, forKey: Keys.debugGrantPro)
+            if debugGrantPro, debugForceFreeTier { debugForceFreeTier = false }
+            Task { await refreshEntitlements() }
+        }
+    }
+    #endif
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -299,6 +328,21 @@ final class EntitlementManager: ObservableObject {
             subscriptionState = defaults.bool(forKey: Keys.hasSeenEntitlement) ? .expired : .free
             trialState = subscriptionState == .expired ? .expired : .inactive
         }
+
+        #if DEBUG
+        if debugForceFreeTier {
+            isProActive = false
+            hasLifetimePurchase = false
+            isInGracePeriod = false
+            gracePeriodEndsAt = nil
+            subscriptionState = defaults.bool(forKey: Keys.hasSeenEntitlement) ? .expired : .free
+            trialState = .inactive
+        } else if debugGrantPro {
+            isProActive = true
+            subscriptionState = .subscribed
+            trialState = .inactive
+        }
+        #endif
 
         SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()

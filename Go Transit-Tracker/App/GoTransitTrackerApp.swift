@@ -14,6 +14,7 @@ struct GoTransitTrackerApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var entitlementManager = EntitlementManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isShowingSplash = true
 
     init() {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
@@ -24,28 +25,42 @@ struct GoTransitTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if settings.hasCompletedOnboarding {
-                    RootTabView()
-                } else {
-                    OnboardingView()
+            ZStack {
+                RootTabView()
+                    .environmentObject(settings)
+                    .environmentObject(entitlementManager)
+                    .environmentObject(StationCatalog.shared)
+                    .appPreferredColorScheme()
+                    .fontDesign(.default)
+
+                if isShowingSplash {
+                    SplashView()
+                        .transition(.opacity)
+                        .zIndex(1)
                 }
             }
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(StationCatalog.shared)
-                .preferredColorScheme(settings.appearance.colorScheme)
-                .fontDesign(.default)
                 .onAppear {
-                    if ProcessInfo.processInfo.arguments.contains("-UITesting") {
+                    let isUITest = ProcessInfo.processInfo.arguments.contains("-UITesting")
+                    if isUITest {
                         settings.prepareForUITesting()
+                        isShowingSplash = false
+                    } else {
+                        settings.completeOnboarding()
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.35))
+                            await MainActor.run {
+                                withAnimation(.easeOut(duration: 0.35)) {
+                                    isShowingSplash = false
+                                }
+                            }
+                        }
                     }
                     entitlementManager.configure()
                     ReminderManager.shared.cleanupExpiredReminders()
                     Task {
+                        await RetiredCommuteCleanup.run()
                         await StationCatalog.shared.refreshIfNeeded()
                         await TrainTrackingManager.shared.restoreIfNeeded()
-                        await CommuteRoutineManager.shared.rescheduleAll()
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
@@ -54,8 +69,6 @@ struct GoTransitTrackerApp: App {
                         Task {
                             await entitlementManager.refreshEntitlements()
                             await StationCatalog.shared.refreshIfNeeded()
-                            await CommuteRoutineManager.shared.rescheduleAll()
-                            await CommuteRoutineManager.shared.processDueRoutines()
                         }
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()

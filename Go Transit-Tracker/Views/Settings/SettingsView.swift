@@ -9,9 +9,7 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
-    /// When true, render inside the V2 shell with a `ShellSheetHeader` + white
-    /// background instead of the standard large navigation title.
-    var embedded: Bool = false
+    var sheetTitle: String = "Settings"
 
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
@@ -22,7 +20,6 @@ struct SettingsView: View {
     @StateObject private var locationManager = LocationManager()
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
-    @State private var showAlertsDestination = false
 
     private var isPadLayout: Bool {
         isPadRegularLayout(horizontalSizeClass)
@@ -45,64 +42,26 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showAlertsSheet) {
-            if embedded {
-                ShellAlertsView()
-                    .presentationDragIndicator(.hidden)
-                    .presentationBackground(ShellTheme.sheetBackground)
-                    .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-            } else {
-                AlertsView()
-                    .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
-                    .presentationDragIndicator(.visible)
-            }
+            ShellAlertsView()
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
         .task { await alertsViewModel.loadAlerts() }
     }
 
-    @ViewBuilder
     private var content: some View {
-        if embedded {
-            NavigationStack {
-                ScrollView {
-                    embeddedSettings
-                        .padding(.bottom, ShellTheme.chromeInset)
-                }
-                .scrollIndicators(.hidden)
-                .background(ShellTheme.sheetBackground)
-                .shellPinnedHeader {
-                    ShellSheetHeader(title: "Settings")
-                }
-                .navigationDestination(isPresented: $showAlertsDestination) {
-                    AlertsView(showsNavigationContainer: false)
-                }
-                .toolbar(.hidden, for: .navigationBar)
-                .background(ShellTheme.sheetBackground)
+        NavigationStack {
+            ScrollView {
+                embeddedSettings
+                    .padding(.bottom, ShellTheme.chromeInset)
             }
-            .tint(ShellTheme.accent)
-        } else {
-            NavigationStack {
-                formContainer
-                    .navigationTitle("Settings")
-                    .navigationDestination(isPresented: $showAlertsDestination) {
-                        AlertsView(showsNavigationContainer: false)
-                    }
-            }
+            .scrollIndicators(.hidden)
+            .background(ShellTheme.sheetBackground)
+            .shellPinnedHeader { ShellSheetHeader(title: sheetTitle) }
+            .toolbar(.hidden, for: .navigationBar)
         }
-    }
-
-    @ViewBuilder
-    private var formContainer: some View {
-        if isPadLayout {
-            HStack {
-                Spacer(minLength: 0)
-                settingsForm
-                    .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 24)
-        } else {
-            settingsForm
-        }
+        .tint(ShellTheme.accent)
     }
 
     /// Flighty-style Pro entry pinned to the top of the embedded settings list.
@@ -153,18 +112,32 @@ struct SettingsView: View {
             settingsSectionHeader("Appearance")
             appearancePickerLight
 
+            settingsGroup("Your transit") {
+                navRow(icon: "wallet.pass.fill", title: "Passport") {
+                    PassportV2View()
+                }
+                insetDivider
+                navRow(icon: "map.fill", title: "Transit maps") {
+                    TransitMapsListView()
+                }
+            }
+
             settingsGroup("Alerts") {
                 alertsRow
+                insetDivider
+                navRow(icon: "bell", title: "Notifications") {
+                    NotificationPreferencesView()
+                }
             }
 
             settingsGroup("Departures") {
-                toggleRow(icon: "location.fill", title: "Set FROM to nearest station", isOn: autoSwitchBinding)
+                toggleRow(icon: "location.fill", title: "Auto-select station", subtitle: "Use your location to choose the nearest departure station.", isOn: autoSwitchBinding)
                 insetDivider
-                toggleRow(icon: "arrow.clockwise", title: "Keep live departures updating", isOn: $settings.autoRefreshDepartures)
+                toggleRow(icon: "arrow.clockwise", title: "Live departures", subtitle: "Refresh departure times automatically.", isOn: $settings.autoRefreshDepartures)
             }
 
             settingsGroup("Stations") {
-                toggleRow(icon: "mappin.and.ellipse", title: "Show nearby stations first", isOn: nearbyStationsBinding)
+                toggleRow(icon: "mappin.and.ellipse", title: "Sort stations by distance", subtitle: "Show nearby stations first in station lists.", isOn: nearbyStationsBinding)
             }
 
             settingsGroup("Time") {
@@ -175,10 +148,7 @@ struct SettingsView: View {
                 navRow(icon: "bell.badge", title: "Trip Reminders") {
                     SavedRemindersView(reminderManager: ReminderManager.shared)
                 }
-                insetDivider
-                navRow(icon: "calendar.badge.clock", title: "Commute routine") {
-                    CommuteRoutineSettingsView()
-                }
+
             }
 
             settingsGroup("Privacy & Legal") {
@@ -201,11 +171,23 @@ struct SettingsView: View {
                     LiveActivityDebugPhasesView()
                 }
                 insetDivider
-                actionRow(icon: "arrow.counterclockwise", title: "Replay onboarding") {
-                    settings.resetOnboardingForDebug()
+                navRow(icon: "list.bullet.rectangle", title: "Live Activity trace") {
+                    LiveActivityDebugTraceView()
                 }
                 insetDivider
-                toggleRow(icon: "map", title: "Transit V2 shell", isOn: $settings.useTransitV2Shell)
+                toggleRow(
+                    icon: "lock.fill",
+                    title: "Force free tier",
+                    subtitle: "Preview non-Pro UI (ignores subscription + grace period)",
+                    isOn: $entitlementManager.debugForceFreeTier
+                )
+                insetDivider
+                toggleRow(
+                    icon: "lock.open.fill",
+                    title: "Grant Pro",
+                    subtitle: "Unlock full Pro UI without a subscription",
+                    isOn: $entitlementManager.debugGrantPro
+                )
             }
             #endif
 
@@ -255,6 +237,7 @@ struct SettingsView: View {
     private func rowContent<Trailing: View>(
         icon: String,
         title: String,
+        subtitle: String? = nil,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: 14) {
@@ -262,10 +245,18 @@ struct SettingsView: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(ShellTheme.primaryText)
                 .frame(width: 26, height: 26, alignment: .center)
-            Text(title)
-                .font(.system(size: 17))
-                .foregroundStyle(ShellTheme.primaryText)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 17))
+                    .foregroundStyle(ShellTheme.primaryText)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
             Spacer(minLength: 8)
             trailing()
         }
@@ -300,10 +291,12 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private func toggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {
-        rowContent(icon: icon, title: title) {
+    private func toggleRow(icon: String, title: String, subtitle: String? = nil, isOn: Binding<Bool>) -> some View {
+        rowContent(icon: icon, title: title, subtitle: subtitle) {
             Toggle("", isOn: isOn)
                 .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel(title)
                 .tint(ShellTheme.accent)
         }
     }
@@ -329,9 +322,15 @@ struct SettingsView: View {
 
     private var timeFormatRow: some View {
         Menu {
-            Picker("", selection: $settings.timeFormat) {
-                ForEach(AppSettings.TimeFormat.allCases) { format in
-                    Text("\(format.title) (\(format.sample))").tag(format)
+            ForEach(AppSettings.TimeFormat.allCases) { format in
+                Button {
+                    settings.timeFormat = format
+                } label: {
+                    if settings.timeFormat == format {
+                        Label("\(format.title) (\(format.sample))", systemImage: "checkmark")
+                    } else {
+                        Text("\(format.title) (\(format.sample))")
+                    }
                 }
             }
         } label: {
@@ -397,7 +396,7 @@ struct SettingsView: View {
         VStack(alignment: .center, spacing: 14) {
             HStack(spacing: 20) {
                 GOTransitLogoImage(height: 28)
-                Image("Metrolinx_black")
+                Image(metrolinxLogoAssetName)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: 140, maxHeight: 32)
@@ -425,224 +424,6 @@ struct SettingsView: View {
     private var alertsUnread: Bool {
         guard let top = alertsViewModel.sortedAlerts.first else { return false }
         return alertsViewModel.isUnread(top, since: SharedDefaults.lastAlertsOpenedAt)
-    }
-
-    private var settingsForm: some View {
-        Form {
-            if embedded {
-                Section {
-                    proHeaderRow
-                }
-            }
-
-            Section {
-                appearanceCardPicker
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .listRowBackground(Color.clear)
-            } header: {
-                Text("Appearance")
-            }
-
-            Section {
-                Button {
-                    if isPadLayout {
-                        showAlertsSheet = true
-                    } else {
-                        showAlertsDestination = true
-                    }
-                } label: {
-                    AlertsBanner(viewModel: alertsViewModel)
-                }
-                .buttonStyle(.plain)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-            }
-
-            Section {
-                Toggle("Set FROM to nearest station", isOn: autoSwitchBinding)
-                Toggle("Keep live departures updating", isOn: $settings.autoRefreshDepartures)
-            } header: {
-                Text("Departures")
-            } footer: {
-                Text("Nearest station uses your location only when you turn it on. Live updates refresh the Trips board while you’re looking at it.")
-            }
-
-            Section {
-                Toggle("Show nearby stations first", isOn: nearbyStationsBinding)
-            } header: {
-                Text("Stations")
-            } footer: {
-                Text("Station pickers list closer stops first. Location is only requested when this is on.")
-            }
-
-            Section("Time Format") {
-                Picker("", selection: $settings.timeFormat) {
-                    ForEach(AppSettings.TimeFormat.allCases) { format in
-                        Text("\(format.title) (\(format.sample))")
-                            .tag(format)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-
-            Section {
-                NavigationLink {
-                    SavedRemindersView(reminderManager: ReminderManager.shared)
-                } label: {
-                    Label("Trip Reminders", systemImage: "bell.badge")
-                }
-                NavigationLink {
-                    CommuteRoutineSettingsView()
-                } label: {
-                    Label("Commute routine", systemImage: "calendar.badge.clock")
-                }
-            } header: {
-                Text("Reminders")
-            }
-
-            #if DEBUG
-            Section {
-                NavigationLink {
-                    LiveActivityDebugPhasesView()
-                } label: {
-                    Label("Live Activity phases", systemImage: "rectangle.bottomthird.inset.filled")
-                }
-                Button {
-                    settings.resetOnboardingForDebug()
-                } label: {
-                    Label("Replay onboarding", systemImage: "arrow.counterclockwise")
-                }
-                Toggle(isOn: $settings.useTransitV2Shell) {
-                    Label("Transit V2 shell", systemImage: "map")
-                }
-            } header: {
-                Text("Developer")
-            } footer: {
-                Text("DEBUG builds only. Transit V2 shell swaps the classic tabs for the map + light sheet + floating chrome experience on iPhone. Live Activity phases force Lock Screen strip states. Replay onboarding returns to the first-launch flow without deleting the app.")
-            }
-            #endif
-
-            Section {
-                Button {
-                    if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
-                        openURL(url)
-                    } else {
-                        entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
-                    }
-                } label: {
-                    Label(entitlementManager.isProActive ? "Manage GO Rider Pro" : "Subscribe to GO Rider Pro", systemImage: "sparkles")
-                }
-            } header: {
-                Text("GO Rider Pro")
-            } footer: {
-                Text(proFooterCopy)
-            }
-
-            Section {
-                Button {
-                    presentedLegalDocument = .privacyPolicy
-                } label: {
-                    Label("Privacy Policy", systemImage: "hand.raised")
-                }
-
-                Button {
-                    presentedLegalDocument = .termsAndSupport
-                } label: {
-                    Label("Terms & Support", systemImage: "doc.text")
-                }
-
-                Button {
-                    openContactEmail()
-                } label: {
-                    Label("Contact Us", systemImage: "envelope")
-                }
-            } header: {
-                Text("Privacy & Legal")
-            } footer: {
-                Text("GO Rider Pro billing is handled by Apple. Privacy, support, and subscription terms are available here before you subscribe.")
-            }
-
-            Section {
-                VStack(alignment: .center, spacing: 14) {
-                    HStack(spacing: 20) {
-                        GOTransitLogoImage(height: 28)
-                        Image(metrolinxLogoAssetName)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: 140, maxHeight: 32)
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    Text("Transit data provided by Metrolinx Open Data. GO Transit schedules, departures, and service information are sourced from Metrolinx APIs.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.vertical, 8)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Color.ink)
-    }
-
-    private var appearanceCardPicker: some View {
-        HStack(spacing: 12) {
-            ForEach(AppSettings.AppAppearance.allCases) { option in
-                let isSelected = settings.appearance == option
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                        settings.appearance = option
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Image(systemName: option.iconName)
-                            .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.45))
-                            .frame(width: 24, height: 24, alignment: .leading)
-
-                        Spacer(minLength: 22)
-
-                        Text(option.title)
-                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? Color.paper : Color.paper.opacity(0.55))
-                            .lineLimit(1)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: 98)
-                    .background {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color.elevatedInk)
-                    }
-                    // Inset stroke so the selected ring isn’t clipped by the Form row.
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(
-                                isSelected ? Color.paper : Color.paper.opacity(0.08),
-                                lineWidth: isSelected ? 2 : 1
-                            )
-                    }
-                }
-                .buttonStyle(AppearanceCardButtonStyle())
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityLabel("\(option.title) appearance")
-            }
-        }
-    }
-
-    private var proFooterCopy: String {
-        if entitlementManager.isInGracePeriod {
-            let days = entitlementManager.graceDaysRemaining
-            return "Full Pro access for \(days) more day\(days == 1 ? "" : "s"). After your first month, subscribe yearly or buy lifetime to keep widgets, platform numbers, reminders, and tracking."
-        }
-        if entitlementManager.isProActive {
-            return "Widgets, platform numbers, reminders, and tracking are unlocked."
-        }
-        return "Unlock widgets, platform numbers, trip reminders, and train tracking with a yearly subscription or lifetime purchase."
     }
 
     private var autoSwitchBinding: Binding<Bool> {

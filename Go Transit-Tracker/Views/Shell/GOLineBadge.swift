@@ -39,7 +39,7 @@ struct GOLineBadge: View {
     var layout: Layout = .inline
 
     private var line: GOLine? { GOLine.find(code: lineCode) }
-    private var color: Color { Color(hex: line?.color ?? "#00853F") }
+    private var color: Color { (line?.displayColor ?? Color(hex: "#00853F")) }
 
     var body: some View {
         Group {
@@ -135,7 +135,8 @@ struct ShellPlatformChip: View {
             case .filled:
                 filledChip(
                     label: presentation.label,
-                    isKnown: presentation.isKnown
+                    isKnown: presentation.isKnown,
+                    isLocked: presentation.isLocked
                 )
             case .outlined where presentation.isKnown:
                 Text(presentation.label)
@@ -152,7 +153,8 @@ struct ShellPlatformChip: View {
             default:
                 filledChip(
                     label: presentation.label,
-                    isKnown: false
+                    isKnown: false,
+                    isLocked: presentation.isLocked
                 )
             }
         }
@@ -160,16 +162,25 @@ struct ShellPlatformChip: View {
         .accessibilityLabel(presentation.accessibilityLabel)
     }
 
-    private func filledChip(label: String, isKnown: Bool) -> some View {
+    private func filledChip(label: String, isKnown: Bool, isLocked: Bool = false) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "figure.walk")
                 .font(.system(size: iconSize, weight: .bold))
-            Text(label)
-                .font(.system(size: textSize, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(listRow || large ? 1.0 : 0.75)
-                .fixedSize(horizontal: true, vertical: false)
+            if isLocked {
+                Text("Platform")
+                    .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "lock.fill")
+                    .font(.system(size: textSize, weight: .bold))
+            } else {
+                Text(label)
+                    .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(listRow || large ? 1.0 : 0.75)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
         .foregroundStyle(isKnown ? Color.black : ShellTheme.secondaryText)
         .padding(.horizontal, hPadding)
@@ -180,6 +191,8 @@ struct ShellPlatformChip: View {
     private struct PlatformChipPresentation {
         let label: String
         let isKnown: Bool
+        /// Pro-gated for free riders — render a lock glyph in place of the number.
+        var isLocked: Bool = false
         let accessibilityLabel: String
     }
 
@@ -197,6 +210,7 @@ struct ShellPlatformChip: View {
             return PlatformChipPresentation(
                 label: ProFeatureGate.lockedPlatformBadge,
                 isKnown: false,
+                isLocked: true,
                 accessibilityLabel: "Platform numbers require GO Rider Pro"
             )
         }

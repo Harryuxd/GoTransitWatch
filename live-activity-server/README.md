@@ -5,7 +5,7 @@ ActivityKit push updater for closed-app Live Activity freshness. The iOS app reg
 ## Architecture
 
 1. **App** — `Activity.request(..., pushType: .token)` + `pushTokenUpdates` → `POST /api/sessions`
-2. **Cron** — `GET/POST /api/cron/poll` every minute; each hit also schedules **+15s / +30s / +45s** follow-ups via `waitUntil` so closed-app updates land ~every 15 seconds
+2. **Cron** — `GET/POST /api/cron/poll` every minute. **Default (Hobby-safe):** one poll per hit (~60s closed-app). Optional `LA_CRON_AGGRESSIVE_FOLLOWUPS=1` adds **+15s / +30s / +45s** `waitUntil` follow-ups (~15s cadence; higher Fluid usage)
 3. **APNs** — JWT-signed pushes with `aps.content-state` matching `TripReminderActivityAttributes.ContentState`
 
 Local in-app polling remains the primary path while the app is awake. **BGAppRefresh is best-effort only** (opportunistic, often minutes apart). Closed-app freshness requires this server.
@@ -31,6 +31,7 @@ Set environment variables (see `.env.example`):
 | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` | APNs Auth Key (.p8 contents) |
 | `APNS_BUNDLE_ID` | `com.harryuxd.gotransittracker` |
 | `APNS_ENV` | `sandbox` for debug builds, `production` for TestFlight/App Store |
+| `LA_CRON_AGGRESSIVE_FOLLOWUPS` | `1` = 15s closed-app cadence (Pro). Omit / `0` = Hobby-safe (~1 poll/min) |
 
 Deploy:
 

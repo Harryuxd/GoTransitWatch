@@ -3,9 +3,8 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (five sections + `Tab(role: .search)`), not
-//  a full-screen root. Trip detail and Wrapped open as additional native
-//  `.sheet`s stacked on this chrome so they cover the tab bar (Flighty Image 11).
+//  sheet. It is a native `TabView` (four sections + `Tab(role: .search)`), not
+//  a full-screen root. Trip detail and Wrapped open as stacked `.sheet`s on this chrome.
 //
 
 import SwiftUI
@@ -17,25 +16,18 @@ struct ShellMainTabChrome: View {
 
     @Binding var selection: AppSection
 
-    var body: some View {
-        TabView(selection: tabSelection) {
-            Tab("Home", systemImage: "house.fill", value: ShellTab.search, role: .search) {
-                NavigationStack {
-                    ShellSearchView()
-                }
-            }
-            .accessibilityLabel("Home, plan a trip")
+    /// Matches the home chrome medium peek (`TransitV2RootView`).
+    private static let tripDetailMediumDetent: PresentationDetent = .fraction(0.52)
+    private static let tripDetailDetents: Set<PresentationDetent> = [tripDetailMediumDetent, .large]
 
-            ForEach(AppSection.transitV2Sections) { section in
-                if let customImage = section.customTabImageName {
-                    Tab(section.title, image: customImage, value: ShellTab.section(section)) {
-                        tabContent(for: section)
-                    }
-                } else {
-                    Tab(section.title, systemImage: section.systemImage, value: ShellTab.section(section)) {
-                        tabContent(for: section)
-                    }
-                }
+    @State private var tripDetailDetent: PresentationDetent = tripDetailMediumDetent
+
+    var body: some View {
+        Group {
+            if #available(iOS 18.0, *) {
+                ios18TabView
+            } else {
+                ios17TabView
             }
         }
         .accessibilityIdentifier("uitest.mainTabView")
@@ -43,11 +35,18 @@ struct ShellMainTabChrome: View {
         .fontDesign(.rounded)
         .sheet(item: tripDetailOverlayBinding) { selection in
             FlightyTripDetailSheet(selection: selection)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
                 .fontDesign(.rounded)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
+                .presentationDetents(Self.tripDetailDetents, selection: $tripDetailDetent)
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .preferredColorScheme(settings.appearance.colorScheme)
+                .appPreferredColorScheme()
+        }
+        .onChange(of: tripDetailOverlayBinding.wrappedValue?.id) { _, tripID in
+            if tripID != nil {
+                tripDetailDetent = Self.tripDetailMediumDetent
+            }
         }
         .sheet(item: wrappedOverlayBinding) { item in
             TrainWrappedView(year: item.year)
@@ -61,6 +60,28 @@ struct ShellMainTabChrome: View {
         }
         .onChange(of: appShellNavigation.pendingTripDeepLink) { _, _ in
             openPendingTripDeepLinkIfNeeded()
+        }
+        .overlay(alignment: .bottom) {
+            if let notice = appShellNavigation.myTrainsAddedNotice {
+                ShellAddedToMyTrainsToast {
+                    appShellNavigation.presentTripDetail(notice.tripDetailSelection)
+                    appShellNavigation.dismissMyTrainsAddedNotice()
+                }
+                .padding(.bottom, ShellTheme.chromeInset - 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.28), value: appShellNavigation.myTrainsAddedNotice != nil)
+        .onChange(of: appShellNavigation.myTrainsAddedNotice?.id) { _, newID in
+            guard let newID else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                await MainActor.run {
+                    if appShellNavigation.myTrainsAddedNotice?.id == newID {
+                        appShellNavigation.dismissMyTrainsAddedNotice()
+                    }
+                }
+            }
         }
     }
 
@@ -81,12 +102,60 @@ struct ShellMainTabChrome: View {
         appShellNavigation.presentTripDetail(selection)
     }
 
+    @available(iOS 18.0, *)
+    private var ios18TabView: some View {
+        TabView(selection: tabSelection) {
+            Tab("Routes", systemImage: "signpost.right.and.left.fill", value: ShellTab.search, role: .search) {
+                NavigationStack {
+                    ShellSearchView()
+                }
+            }
+            .accessibilityLabel("Routes")
+
+            ForEach(AppSection.transitV2Sections) { section in
+                if let customImage = section.customTabImageName {
+                    Tab(section.v2TabTitle, image: customImage, value: ShellTab.section(section)) {
+                        tabContent(for: section)
+                    }
+                } else {
+                    Tab(section.v2TabTitle, systemImage: section.v2TabSystemImage, value: ShellTab.section(section)) {
+                        tabContent(for: section)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Classic `TabView` + `.tabItem` (iOS 17). No separate search-role tab — Home is a normal tab.
+    private var ios17TabView: some View {
+        TabView(selection: tabSelection) {
+            NavigationStack {
+                ShellSearchView()
+            }
+            .tabItem {
+                Label("Routes", systemImage: "signpost.right.and.left.fill")
+            }
+            .tag(ShellTab.search)
+            .accessibilityLabel("Routes")
+
+            ForEach(AppSection.transitV2Sections) { section in
+                tabContent(for: section)
+                    .tabItem {
+                        if let customImage = section.customTabImageName {
+                            Label(section.v2TabTitle, image: customImage)
+                        } else {
+                            Label(section.v2TabTitle, systemImage: section.v2TabSystemImage)
+                        }
+                    }
+                    .tag(ShellTab.section(section))
+            }
+        }
+    }
+
     private var tabSelection: Binding<ShellTab> {
         Binding(
             get: {
                 if appShellNavigation.isPresentingSearchTab { return .search }
-                // Coerce legacy/deep-link sections that aren't V2 tabs to My Trains
-                // so the native TabView always has a valid selection.
                 let resolved = AppSection.transitV2Sections.contains(selection) ? selection : .myTrains
                 return .section(resolved)
             },
@@ -112,13 +181,13 @@ struct ShellMainTabChrome: View {
         case .passport:
             PassportV2View()
         case .trips:
-            GoView()
+            ShellSearchView()
         case .tracked:
-            TrackedTripsView()
+            MyTrainsV2View()
         case .map:
             mapTabHint
         case .settings:
-            SettingsView(embedded: true)
+            SettingsView(sheetTitle: "More")
         }
     }
 

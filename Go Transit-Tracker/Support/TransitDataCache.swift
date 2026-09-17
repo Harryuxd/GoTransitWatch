@@ -90,6 +90,7 @@ enum TransitDataCache {
         let timelineStops: [CachedTimelineStop]?
         let isExpress: Bool
         let isLastTrainToday: Bool
+        let terminusStopCode: String?
     }
 
     struct TripsPayload: Codable {
@@ -346,7 +347,8 @@ enum TransitDataCache {
             modeRaw: trip.mode == .bus ? "bus" : "train",
             timelineStops: trip.timelineStops?.map(encode),
             isExpress: trip.isExpress,
-            isLastTrainToday: trip.isLastTrainToday
+            isLastTrainToday: trip.isLastTrainToday,
+            terminusStopCode: trip.terminusStopCode
         )
     }
 
@@ -368,7 +370,8 @@ enum TransitDataCache {
             mode: trip.modeRaw == "bus" ? .bus : .train,
             timelineStops: trip.timelineStops?.map(decode),
             isExpress: trip.isExpress,
-            isLastTrainToday: trip.isLastTrainToday
+            isLastTrainToday: trip.isLastTrainToday,
+            terminusStopCode: trip.terminusStopCode
         )
     }
 

@@ -63,7 +63,10 @@ export interface ContentState {
   trainDistanceToOriginKm: number | null;
 }
 
+export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean }
+
 export interface RegisterSessionBody {
+  notificationPreferences?: NotificationPreferences;
   sessionID: string;
   pushToken: string;
   kind: TripLiveActivityKind;

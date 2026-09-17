@@ -7,12 +7,12 @@
 //  it in the white Flighty look: `ShellTheme` tokens, SF Pro Rounded, GO line
 //  badge, yellow platform chip, and `ShellStopSpine` (same as expanded list rows). Primary actions live in
 //  a floating Liquid Glass bar; a floating glass close sits top-right — matching
-//  the map controls + main sheet chrome. The classic dark `TripDetailView` is
-//  left untouched for the V1 shell.
+//  the map controls + main sheet chrome.
 //
 
 import SwiftUI
 import MapKit
+import CoreLocation
 import Combine
 
 struct ShellTripDetailView: View {
@@ -20,15 +20,33 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @StateObject private var viewModel: TripDetailViewModel
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var isTripMapMounted = false
-    @State private var hasPresentedContent = false
+    @State private var mapMountTask: Task<Void, Never>?
     @State private var hasLoadedStops = false
+    @State private var hasLoadedLive = false
+    @State private var hasLoadedFare = false
+    /// Derived stop timeline + map pins are cached so the sheet's drag gesture
+    /// isn't blocked re-running DateFormatter/GPS math on every body pass.
+    @State private var derivedStops: [DerivedStop] = []
+    @State private var derivedMapPins: [MapStopPin] = []
+    @State private var lastDerivedMinute: Date = .distantPast
+    /// Set from the More menu to scroll the sheet to a section (e.g. alternates).
+    @State private var scrollTarget: String?
     @State private var stationDetailPoint: MapStationPoint?
     @State private var tripContextRefresh = UUID()
+    @State private var liveMapLastUpdated: Date?
+    @State private var isTripMapExpanded = false
+    @State private var isExpandedMapMounted = false
+    @State private var expandedMapMountTask: Task<Void, Never>?
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var reminderManager = ReminderManager.shared
+
+    private static let liveMapRefreshIntervalSeconds = 15
 
     let trip: GoViewModel.GoTrip
     let from: GOStation
@@ -49,7 +67,7 @@ struct ShellTripDetailView: View {
     }
 
     private var lineColor: Color {
-        Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     var body: some View {
@@ -59,59 +77,74 @@ struct ShellTripDetailView: View {
             VStack(spacing: 0) {
                 fixedTripHeader
 
+                ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 0) {
+                        TripContextAlertsSection(
+                            trip: trip,
+                            from: from,
+                            to: to,
+                            refreshTrigger: tripContextRefresh,
+                            loadWhenReady: true,
+                            appearance: .shellLight,
+                            layout: .banner
+                        )
+
+                        VStack(spacing: 18) {
                         corridorCard
 
-                        if hasPresentedContent {
-                            ShellWheresMyTrainSection(
-                                showsRouteMap: mapCoordinates.count > 1,
-                                liveMapCaption: viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
-                                liveMapDetail: liveTrainMapDetail,
-                                mapContent: { tripDetailMap },
-                                stopsContent: { stopsTimelineContent }
-                            )
-
-                            if let coachAssetName = viewModel.coachAssetName,
-                               let coachCount = viewModel.coachCount {
-                                coachConsistCard(assetName: coachAssetName, count: coachCount)
-                            }
-
-                            statsRow
-
-                            TripContextAlertsSection(
-                                trip: trip,
-                                from: from,
-                                to: to,
-                                refreshTrigger: tripContextRefresh,
-                                appearance: .shellLight
-                            )
-
-                            ShellCorridorAlternatesSection(
-                                from: from,
-                                to: to,
-                                currentTrip: trip,
-                                refreshTrigger: tripContextRefresh,
-                                onTripTap: openAlternateTrip
-                            )
-                        } else {
-                            ShellCard {
-                                VStack(alignment: .leading, spacing: 16) {
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(ShellTheme.cardBorder)
-                                        .frame(height: 196)
-                                    TripDetailLoadingSkeleton(label: "Loading trip details")
+                        ShellWheresMyTrainSection(
+                            showsRouteMap: hasLoadedStops && mapCoordinates.count > 1,
+                            liveMapCaption: hasLoadedLive && viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
+                            liveMapDetail: hasLoadedLive ? liveTrainMapDetail : nil,
+                            liveMapLastUpdated: liveMapLastUpdated,
+                            liveMapRefreshNote: "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec",
+                            onExpandMap: hasLoadedStops && mapCoordinates.count > 1 ? { isTripMapExpanded = true } : nil,
+                            mapContent: {
+                                if isTripMapExpanded {
+                                    tripDetailMapPlaceholder
+                                } else {
+                                    tripDetailMap()
                                 }
-                            }
+                            },
+                            stopsContent: { stopsTimelineContent }
+                        )
+
+                        if hasLoadedLive,
+                           let coachAssetName = viewModel.coachAssetName,
+                           let coachCount = viewModel.coachCount {
+                            coachConsistCard(assetName: coachAssetName, count: coachCount)
                         }
+
+                        statsRow
+
+                        ShellCorridorAlternatesSection(
+                            from: from,
+                            to: to,
+                            currentTrip: trip,
+                            refreshTrigger: tripContextRefresh,
+                            loadWhenReady: hasLoadedStops,
+                            onTripTap: openAlternateTrip
+                        )
+                        .id("alternates")
+                        }
+                        .padding(.horizontal, 20)
                     }
-                    .padding(20)
                     .padding(.bottom, 148)
                 }
                 .refreshable {
                     await viewModel.refreshAll()
+                    await refreshLiveTrainPosition()
                     updateMapCamera()
                     tripContextRefresh = UUID()
+                }
+                .onChange(of: scrollTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        proxy.scrollTo(target, anchor: .top)
+                    }
+                    scrollTarget = nil
+                }
                 }
             }
         }
@@ -123,25 +156,52 @@ struct ShellTripDetailView: View {
             }
         }
         .task {
-            // Keep MapKit, artwork decoding and child view models out of the
-            // sheet's opening animation. This task is cancelled on dismissal.
-            do {
-                try await Task.sleep(for: .milliseconds(350))
-            } catch { return }
-            hasPresentedContent = true
-            async let stops: Void = loadInitialStops()
-            async let live: Void = viewModel.loadLiveTrainSnapshot()
-            async let fare: Void = viewModel.loadRouteFare()
-            _ = await (stops, live, fare)
+            recomputeDerivedStops()
+            async let stopsTask: Void = loadInitialStops()
+            async let liveTask: Void = refreshLiveTrainPosition()
+            async let fareTask: Void = loadRouteFareIfNeeded()
+            _ = await (stopsTask, liveTask, fareTask)
         }
-        .onChange(of: viewModel.stops.count) { _, _ in updateMapCamera() }
+        .onChange(of: viewModel.stops.count) { _, _ in
+            guard isTripMapMounted || isExpandedMapMounted else { return }
+            updateMapCamera()
+        }
         .onChange(of: viewModel.liveTrainCoordinate?.latitude) { _, _ in
+            guard isTripMapMounted || isExpandedMapMounted else { return }
             updateMapCamera(includeLiveTrain: true)
         }
-        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { value in
+        .onChange(of: isTripMapExpanded) { _, expanded in
+            if expanded {
+                teardownTripMap()
+            } else {
+                mountTripMapIfReady()
+            }
+        }
+        .onDisappear {
+            teardownTripMap()
+            teardownExpandedMap()
+        }
+        .onReceive(Timer.publish(every: TimeInterval(Self.liveMapRefreshIntervalSeconds), on: .main, in: .common).autoconnect()) { value in
             now = value
-            guard hasPresentedContent else { return }
-            Task { await viewModel.loadLiveTrainSnapshot() }
+            guard hasLoadedStops else { return }
+            Task { await refreshLiveTrainPosition() }
+        }
+        .sheet(isPresented: $isTripMapExpanded) {
+            NavigationStack {
+                tripDetailMap(interactionModes: [.pan, .zoom, .rotate], forceMount: true)
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle("Where's My Train?")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isTripMapExpanded = false }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .onAppear { mountExpandedMapIfReady() }
+            .onDisappear { teardownExpandedMap() }
         }
         .sheet(item: $stationDetailPoint) { point in
             StationDetailSheet(station: point, appearance: .shellLight)
@@ -158,7 +218,13 @@ struct ShellTripDetailView: View {
         await viewModel.loadTripStops()
         guard !Task.isCancelled else { return }
         hasLoadedStops = true
+        recomputeDerivedStops()
         updateMapCamera()
+    }
+
+    private func loadRouteFareIfNeeded() async {
+        await viewModel.loadRouteFare()
+        hasLoadedFare = true
     }
 
     // MARK: - Fixed header (Flighty-style)
@@ -352,11 +418,15 @@ struct ShellTripDetailView: View {
     }
 
     private func endpointStatusLine(event: RelativeEvent, date: Date) -> some View {
-        HStack(spacing: 0) {
-            Text("\(statusWord) · ")
+        let leading = endpointLeadingStatus(event: event)
+        let trailing = endpointTrailingPhrase(event: event, date: date)
+        let color = endpointLeadingColor(event: event)
+
+        return HStack(spacing: 0) {
+            Text("\(leading) · ")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(statusLabelColor)
-            Text(relativeEventPhrase(event, date: date))
+                .foregroundStyle(color)
+            Text(trailing)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(ShellTheme.tertiaryText)
         }
@@ -364,12 +434,79 @@ struct ShellTripDetailView: View {
         .minimumScaleFactor(0.85)
     }
 
-    private var statusLabelColor: Color {
-        if isBoardingAtOrigin { return ShellTheme.onTime }
+    /// Origin depart vs destination arrive use different status words (no “Boarding” on arrival).
+    private func endpointLeadingStatus(event: RelativeEvent) -> String {
+        switch event {
+        case .depart:
+            if isBoardingAtOrigin { return "Boarding" }
+            return corridorStatusWord(includeBoarding: true)
+        case .arrive:
+            return arrivalStatusWord
+        }
+    }
+
+    private func endpointTrailingPhrase(event: RelativeEvent, date: Date) -> String {
+        if event == .depart, isBoardingAtOrigin {
+            return OriginBoardingState.departsSecondaryPhrase(until: date, now: now)
+        }
+        return relativeEventPhrase(event, date: date)
+    }
+
+    private func endpointLeadingColor(event: RelativeEvent) -> Color {
+        switch event {
+        case .depart:
+            if isBoardingAtOrigin { return ShellTheme.onTime }
+            return corridorStatusColor
+        case .arrive:
+            return arrivalStatusColor
+        }
+    }
+
+    private var corridorStatusColor: Color {
         switch displayedStatus {
         case .delayed, .cancelled: return ShellTheme.late
-        case .boarding: return ShellTheme.onTime
+        case .early, .boarding: return ShellTheme.onTime
         default: return ShellTheme.tertiaryText
+        }
+    }
+
+    private var arrivalStatusColor: Color {
+        if OriginBoardingState.shouldSurfaceDelayUI(
+            statusLabel: displayedStatus.label,
+            statusDetail: displayedStatusDetail
+        ) {
+            return ShellTheme.late
+        }
+        switch displayedStatus {
+        case .early: return ShellTheme.onTime
+        default: return ShellTheme.tertiaryText
+        }
+    }
+
+    private func corridorStatusWord(includeBoarding: Bool) -> String {
+        if includeBoarding, isBoardingAtOrigin { return "Boarding" }
+        switch displayedStatus {
+        case .delayed:   return "Delayed"
+        case .early:     return "Early"
+        case .cancelled: return "Cancelled"
+        case .departed:  return "Departed"
+        case .boarding:  return "Boarding"
+        default:         return "On Time"
+        }
+    }
+
+    private var arrivalStatusWord: String {
+        if OriginBoardingState.shouldSurfaceDelayUI(
+            statusLabel: displayedStatus.label,
+            statusDetail: displayedStatusDetail
+        ) {
+            return "Delayed"
+        }
+        switch displayedStatus {
+        case .early:     return "Early"
+        case .delayed:   return "Delayed"
+        case .cancelled: return "Cancelled"
+        default:         return "On Time"
         }
     }
 
@@ -400,7 +537,7 @@ struct ShellTripDetailView: View {
     }
 
     private var corridorMetaText: String {
-        let stopsPart = stopTimeline.isEmpty ? nil : "\(stopTimeline.count) stops"
+        let stopsPart = derivedStops.isEmpty ? nil : "\(derivedStops.count) stops"
         return [displayedDuration, stopsPart].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -409,8 +546,8 @@ struct ShellTripDetailView: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(title: "DURATION", value: displayedDuration)
-            statCard(title: "STOPS", value: stopTimeline.isEmpty ? "—" : "\(stopTimeline.count)")
-                .redacted(reason: !hasLoadedStops && stopTimeline.isEmpty ? .placeholder : [])
+            statCard(title: "STOPS", value: derivedStops.isEmpty ? "—" : "\(derivedStops.count)")
+                .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
                 title: "PLATFORM",
                 value: ProFeatureGate.platformDetailValue(
@@ -494,55 +631,118 @@ struct ShellTripDetailView: View {
                         }
                     }
                 }
-                tripDetailMap
+                tripDetailMap()
                     .frame(height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
     }
 
-    private var tripDetailMap: some View {
+    private var tripDetailMapPlaceholder: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(ShellTheme.cardBorder.opacity(0.35))
+    }
+
+    private func tripDetailMap(
+        interactionModes: MapInteractionModes = [.pan, .zoom],
+        forceMount: Bool = false
+    ) -> some View {
         GeometryReader { geo in
-            let canMountMap = geo.size.width > 1 && geo.size.height > 1 && isTripMapMounted
+            let sizeReady = geo.size.width >= 44 && geo.size.height >= 44
+            let canMountMap = sizeReady && (isTripMapMounted || (forceMount && isExpandedMapMounted))
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(ShellTheme.cardBorder.opacity(0.4))
                 if canMountMap {
-                    Map(position: $mapPosition, interactionModes: [.pan, .zoom]) {
+                    Map(position: $mapPosition, interactionModes: interactionModes) {
+                        if mapCoordinates.count >= 2 {
+                            MapPolyline(coordinates: mapCoordinates)
+                                .stroke(lineColor.opacity(0.28), lineWidth: 4)
+                        }
                         if mapPassedCoordinates.count >= 2 {
                             MapPolyline(coordinates: mapPassedCoordinates)
                                 .stroke(lineColor, lineWidth: 4)
                         }
                         if mapUpcomingCoordinates.count >= 2 {
                             MapPolyline(coordinates: mapUpcomingCoordinates)
-                                .stroke(lineColor.opacity(0.35), lineWidth: 4)
-                        } else if mapPassedCoordinates.count < 2, mapCoordinates.count >= 2 {
-                            MapPolyline(coordinates: mapCoordinates)
-                                .stroke(lineColor.opacity(0.35), lineWidth: 4)
+                                .stroke(lineColor.opacity(0.42), lineWidth: 4)
                         }
-                        ForEach(mapStopPins) { pin in
+                        if let connector = trainToCorridorConnectorCoordinates {
+                            MapPolyline(coordinates: connector)
+                                .stroke(
+                                    lineColor.opacity(0.55),
+                                    style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [6, 5])
+                                )
+                        }
+                        ForEach(visibleMapStopPins) { pin in
                             Annotation(pin.name, coordinate: pin.coordinate) {
                                 mapStopPinView(pin)
                             }
                         }
                         if let trainCoordinate = viewModel.liveTrainCoordinate {
-                            Annotation("Your train", coordinate: trainCoordinate) {
+                            Annotation("Your train", coordinate: trainCoordinate, anchor: .center) {
                                 ShellLiveTrainMarker()
                             }
                         }
                     }
                     .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
-                    .animation(.easeInOut(duration: 0.85), value: viewModel.liveTrainCoordinate?.latitude)
-                    .animation(.easeInOut(duration: 0.85), value: viewModel.liveTrainCoordinate?.longitude)
                 }
             }
         }
         .onAppear {
-            updateMapCamera(includeLiveTrain: true)
-            Task { @MainActor in
-                await Task.yield()
-                isTripMapMounted = true
+            if !forceMount {
+                mountTripMapIfReady()
             }
+        }
+        .onChange(of: hasLoadedStops) { _, _ in
+            if !forceMount {
+                mountTripMapIfReady()
+            }
+        }
+    }
+
+    private func mountTripMapIfReady() {
+        guard hasLoadedStops, !isTripMapMounted, !isTripMapExpanded else { return }
+        mapMountTask?.cancel()
+        mapMountTask = Task { @MainActor in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled, hasLoadedStops, !isTripMapExpanded else { return }
+            updateMapCamera(includeLiveTrain: true)
+            isTripMapMounted = true
+        }
+    }
+
+    private func teardownTripMap() {
+        mapMountTask?.cancel()
+        mapMountTask = nil
+        isTripMapMounted = false
+    }
+
+    private func mountExpandedMapIfReady() {
+        expandedMapMountTask?.cancel()
+        expandedMapMountTask = Task { @MainActor in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled, isTripMapExpanded else { return }
+            updateMapCamera(includeLiveTrain: true)
+            isExpandedMapMounted = true
+        }
+    }
+
+    private func teardownExpandedMap() {
+        expandedMapMountTask?.cancel()
+        expandedMapMountTask = nil
+        isExpandedMapMounted = false
+    }
+
+    @MainActor
+    private func refreshLiveTrainPosition() async {
+        await viewModel.loadLiveTrainSnapshot()
+        hasLoadedLive = true
+        recomputeDerivedStops()
+        if viewModel.liveTrainCoordinate != nil {
+            liveMapLastUpdated = Date()
         }
     }
 
@@ -616,14 +816,14 @@ struct ShellTripDetailView: View {
 
     @ViewBuilder
     private var stopsTimelineContent: some View {
-        if (!hasLoadedStops || viewModel.isLoading) && stopTimeline.isEmpty {
+        if (!hasLoadedStops || viewModel.isLoading) && derivedStops.isEmpty {
             TripDetailLoadingSkeleton(label: "Loading stops")
-        } else if let error = viewModel.error, stopTimeline.isEmpty {
+        } else if let error = viewModel.error, derivedStops.isEmpty {
             Text(error)
                 .font(.system(size: 13))
                 .foregroundStyle(ShellTheme.secondaryText)
                 .padding(.top, 8)
-        } else if stopTimeline.isEmpty {
+        } else if derivedStops.isEmpty {
             Text("Pull down to refresh stop times.")
                 .font(.system(size: 13))
                 .foregroundStyle(ShellTheme.secondaryText)
@@ -635,7 +835,7 @@ struct ShellTripDetailView: View {
 
     /// Same spine model as expanded schedule / My Trains rows (`ShellStopSpine`).
     private var shellStopSpineItems: [ShellStopItem] {
-        let timeline = stopTimeline
+        let timeline = derivedStops
         guard !timeline.isEmpty else { return [] }
         let last = timeline.count - 1
         return timeline.enumerated().map { index, stop in
@@ -653,54 +853,250 @@ struct ShellTripDetailView: View {
     // MARK: - Floating Liquid Glass controls
 
     private var floatingActionBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            secondaryActionCluster
+            Spacer(minLength: 8)
+            primaryActionPill
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
+    }
+
+    /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
+    private var secondaryActionCluster: some View {
+        HStack(spacing: 2) {
             ShareLink(item: shareText) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .frame(width: 48, height: 48)
-                    .shellDetailGlassCircle()
+                clusterIcon("square.and.arrow.up")
             }
             .accessibilityLabel("Share trip")
 
-            if canCreateReminder {
-                Menu {
-                    Button("5 minutes before") { Task { await scheduleReminder(.fiveMinutes) } }
-                    Button("15 minutes before") { Task { await scheduleReminder(.fifteenMinutes) } }
-                    Button("30 minutes before") { Task { await scheduleReminder(.thirtyMinutes) } }
+            if let reminder = activeReminder {
+                Button {
+                    Task { await cancelActiveReminder(reminder) }
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                        Text("Remind me")
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                    .foregroundStyle(ShellTheme.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(ShellTheme.accent, in: Capsule())
+                    reminderCountdownCluster(reminder.fireDate)
                 }
-            } else {
-                Text(displayedStatus == .departed ? "In progress" : "Scheduled")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .shellDetailGlassCapsule()
+                .accessibilityLabel("Cancel departure reminder")
+            } else if canCreateReminder {
+                Menu {
+                    reminderMenuItems
+                } label: {
+                    clusterIcon("bell")
+                }
+                .accessibilityLabel("Set a reminder")
             }
 
-            trackButton
+            Menu {
+                ellipsisMenuItems
+            } label: {
+                clusterIcon("ellipsis")
+            }
+            .accessibilityLabel("More options")
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 6)
+        .frame(height: 56)
+        .shellDetailGlassCapsule()
+    }
+
+    private func clusterIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(ShellTheme.primaryText)
+            .frame(width: 54, height: 54)
+            .contentShape(Rectangle())
+    }
+
+    private var isLiveActivityOn: Bool {
+        tracker.isTracking(tripID: trip.id)
+    }
+
+    private var activeReminder: PendingTripReminder? {
+        reminderManager.activeReminder(forTripID: trip.id, now: now)
+    }
+
+    private func reminderCountdownCluster(_ fireDate: Date) -> some View {
+        VStack(spacing: 2) {
+            Text(reminderCountdownText(until: fireDate))
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(ShellTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text("REMIND")
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .foregroundStyle(ShellTheme.secondaryText)
+        }
+        .frame(width: 54, height: 54)
+        .contentShape(Rectangle())
+    }
+
+    private func reminderCountdownText(until fireDate: Date) -> String {
+        let seconds = max(0, Int(fireDate.timeIntervalSince(now)))
+        if seconds < 60 { return "\(seconds)s" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = minutes / 60
+        let rem = minutes % 60
+        return rem == 0 ? "\(hours)h" : "\(hours)h\(rem)m"
+    }
+
+    @MainActor
+    private func cancelActiveReminder(_ reminder: PendingTripReminder) async {
+        await reminderManager.cancelReminder(id: reminder.id)
+        reminderToast = ReminderToast(message: "Reminder cancelled", style: .success)
+    }
+
+    @ViewBuilder
+    private var reminderMenuItems: some View {
+        Button("5 minutes before") { Task { await scheduleReminder(.fiveMinutes) } }
+        Button("15 minutes before") { Task { await scheduleReminder(.fifteenMinutes) } }
+        Button("30 minutes before") { Task { await scheduleReminder(.thirtyMinutes) } }
+    }
+
+    @ViewBuilder
+    private var ellipsisMenuItems: some View {
+        if !entitlementManager.hasAccess(to: .tracking) {
+            Button {
+                entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+            } label: {
+                Label("Get Pro", systemImage: "sparkles")
+            }
+        }
+
+        ShareLink(item: shareText) {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+
+        Section {
+            Menu {
+                Button {
+                    callGOTransit()
+                } label: {
+                    Label("Call GO Transit", systemImage: "phone.fill")
+                }
+                Button {
+                    openGOContact()
+                } label: {
+                    Label("Visit gotransit.com", systemImage: "safari")
+                }
+            } label: {
+                Label("Contact GO Transit", systemImage: "phone")
+            }
+
+            Menu {
+                Button {
+                    openInMaps(destination: from)
+                } label: {
+                    Label("Open to \(from.routeHeadlineName)", systemImage: "tram.fill")
+                }
+                Button {
+                    openInMaps(destination: to)
+                } label: {
+                    Label("Open to \(to.routeHeadlineName)", systemImage: "mappin.and.ellipse")
+                }
+            } label: {
+                Label("Open in Maps", systemImage: "map")
+            }
+
+            Menu {
+                tripDetailsMenuButtons
+            } label: {
+                Label("Trip details", systemImage: "list.bullet.rectangle")
+            }
+        }
+
+        Section {
+            Menu {
+                liveActivityToggleRow(enabled: true)
+                liveActivityToggleRow(enabled: false)
+            } label: {
+                Text("Live Activity")
+                Text(isLiveActivityOn ? "On" : "Off")
+                Image(systemName: "bolt.fill")
+            }
+        }
+
+        Section {
+            Button {
+                reportDataIssue()
+            } label: {
+                Label("Report data issue", systemImage: "exclamationmark.bubble")
+            }
+        }
+
+        if tracker.isSaved(tripID: trip.id) {
+            Section {
+                Button(role: .destructive) {
+                    removeTrip()
+                } label: {
+                    Label("Delete train", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tripDetailsMenuButtons: some View {
+        Button {
+            stationDetailPoint = mapStationPoint(for: from)
+        } label: {
+            Label("Origin · \(from.routeHeadlineName)", systemImage: "tram.fill")
+        }
+        Button {
+            stationDetailPoint = mapStationPoint(for: to)
+        } label: {
+            Label("Destination · \(to.routeHeadlineName)", systemImage: "flag.checkered")
+        }
+        if let number = trip.tripNumber, !number.isEmpty {
+            Button {
+                UIPasteboard.general.string = number
+            } label: {
+                Label("Trip \(number)", systemImage: "number")
+            }
+        }
+        ForEach(derivedStops.indices.filter { $0 > 0 && $0 < derivedStops.count - 1 }, id: \.self) { index in
+            let stop = derivedStops[index]
+            if let station = GOStation.station(forStopCode: stop.code) {
+                Button {
+                    stationDetailPoint = mapStationPoint(for: station)
+                } label: {
+                    Label(stop.name, systemImage: "circle.fill")
+                }
+            }
+        }
+    }
+
+    private func liveActivityToggleRow(enabled: Bool) -> some View {
+        Button {
+            setLiveActivity(on: enabled)
+        } label: {
+            HStack {
+                Image(systemName: "bolt.fill")
+                Text(enabled ? "On" : "Off")
+                Spacer(minLength: 8)
+                if isLiveActivityOn == enabled {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+    }
+
+    /// Pro riders get the Track toggle; free riders get a Get Pro pill.
+    @ViewBuilder
+    private var primaryActionPill: some View {
+        if entitlementManager.hasAccess(to: .tracking) {
+            trackButton
+        } else {
+            getProPill
+        }
     }
 
     private var trackButton: some View {
-        let isSaved = TrainTrackingManager.shared.isSaved(tripID: trip.id)
+        let isSaved = tracker.isSaved(tripID: trip.id)
         return Button {
             Task {
                 do {
-                    try await TrainTrackingManager.shared.toggleTracking(for: reminderPayload)
+                    try await tracker.toggleTracking(for: reminderPayload)
                 } catch {
                     if let trackingError = error as? TrackingError, trackingError == .premiumRequired {
                         entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
@@ -708,19 +1104,186 @@ struct ShellTripDetailView: View {
                 }
             }
         } label: {
-            Image(systemName: isSaved ? "star.fill" : "star")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(isSaved ? ShellTheme.onAccent : ShellTheme.primaryText)
-                .frame(width: 48, height: 48)
-                .background {
-                    if isSaved {
-                        Circle().fill(ShellTheme.accent)
-                    }
+            HStack(spacing: 8) {
+                Image(systemName: isSaved ? "checkmark" : "plus")
+                    .font(.system(size: 16, weight: .bold))
+                Text(isSaved ? "Tracked" : "Track")
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSaved ? ShellTheme.onAccent : ShellTheme.primaryText)
+            .padding(.horizontal, 24)
+            .frame(height: 56)
+            .background {
+                if isSaved {
+                    Capsule().fill(ShellTheme.accent)
                 }
-                .shellDetailGlassCircle(disabled: isSaved)
+            }
+            .shellDetailGlassCapsule(disabled: isSaved)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isSaved ? "Untrack train" : "Track train")
+    }
+
+    /// Green used for the Get Pro CTA (distinct from the app's default accent).
+    private var proTint: Color { Color(hex: "#2A9C64") }
+
+    @ViewBuilder
+    private var getProPill: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .confirm) {
+                entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+            } label: {
+                Label {
+                    Text("Get Pro").fontWeight(.heavy)
+                } icon: {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 19, weight: .bold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(proTint)
+            .frame(height: 56)
+            .accessibilityLabel("Get GO Rider Pro")
+        } else {
+            legacyGetProPill
+        }
+    }
+
+    private var legacyGetProPill: some View {
+        Button {
+            entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 19, weight: .bold))
+                Text("Get Pro")
+                    .font(.system(size: 17, weight: .heavy))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 24)
+            .frame(height: 56)
+            .background(proTint, in: Capsule())
+            .shadow(color: proTint.opacity(0.35), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Get GO Rider Pro")
+    }
+
+    /// Toggle the Live Activity / tracking state from the More menu.
+    private func setLiveActivity(on: Bool) {
+        Task {
+            if on {
+                guard entitlementManager.hasAccess(to: .tracking) else {
+                    entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+                    return
+                }
+                await tracker.track(reminderPayload)
+            } else if tracker.isTracking(tripID: trip.id) {
+                await tracker.stopTracking()
+            }
+        }
+    }
+
+    /// Remove the trip from My Trains (ends the Live Activity) and close the sheet.
+    private func removeTrip() {
+        Task {
+            await TrainTrackingManager.shared.untrack(tripID: trip.id)
+            dismiss()
+        }
+    }
+
+    private func callGOTransit() {
+        guard let url = URL(string: "tel:+18884386646") else { return }
+        openURL(url)
+    }
+
+    private func openGOContact() {
+        guard let url = URL(string: "https://www.gotransit.com/en/contact-us") else { return }
+        openURL(url)
+    }
+
+    /// Opens driving directions to the station in the user's preferred maps app.
+    ///
+    /// iOS exposes no API for the OS-level "default" maps app, so we detect which
+    /// third-party maps apps are installed (via `canOpenURL`, declared in
+    /// `LSApplicationQueriesSchemes`) and prefer Google Maps, then Waze, then fall
+    /// back to Apple Maps. We reverse-geocode the station coordinate first so Maps
+    /// shows the station's real street address rather than a bare lat/long pin.
+    private func openInMaps(destination station: GOStation) {
+        Task { await presentDirections(to: station) }
+    }
+
+    @MainActor
+    private func presentDirections(to station: GOStation) async {
+        let coordinate = CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude)
+        let placemark = await reverseGeocodedPlacemark(for: coordinate)
+        let address = placemark.flatMap(formattedAddress)
+        let application = UIApplication.shared
+
+        // Prefer the resolved address so third-party apps drop a labelled pin;
+        // fall back to precise coordinates when geocoding is unavailable.
+        let coordinateParam = "\(station.latitude),\(station.longitude)"
+        let daddr = address?
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? coordinateParam
+
+        if let googleMaps = URL(string: "comgooglemaps://?daddr=\(daddr)&directionsmode=driving"),
+           application.canOpenURL(googleMaps) {
+            openURL(googleMaps)
+            return
+        }
+
+        if let waze = URL(string: "waze://?ll=\(coordinateParam)&navigate=yes"),
+           application.canOpenURL(waze) {
+            openURL(waze)
+            return
+        }
+
+        let mkPlacemark = placemark.map(MKPlacemark.init(placemark:))
+            ?? MKPlacemark(coordinate: coordinate)
+        let mapItem = MKMapItem(placemark: mkPlacemark)
+        mapItem.name = station.displayName
+        mapItem.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+        ])
+    }
+
+    /// Best-effort reverse geocode of a station coordinate to a postal placemark.
+    private func reverseGeocodedPlacemark(for coordinate: CLLocationCoordinate2D) async -> CLPlacemark? {
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return try? await CLGeocoder().reverseGeocodeLocation(location).first
+    }
+
+    /// Compact single-line street address from a reverse-geocoded placemark.
+    private func formattedAddress(_ placemark: CLPlacemark) -> String? {
+        let street = [placemark.subThoroughfare, placemark.thoroughfare]
+            .compactMap { $0 }
+            .joined(separator: " ")
+        let parts = [street.isEmpty ? nil : street, placemark.locality, placemark.administrativeArea]
+            .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// Prefilled support email describing the current trip for data corrections.
+    private func reportDataIssue() {
+        let subject = "\(AppBranding.displayName) data issue"
+        let tripLine = trip.tripNumber.map { "Trip \($0)" } ?? "Trip"
+        let body = """
+        I noticed a data issue on this trip:
+
+
+        ---
+        \(tripLine) · \(from.displayName) → \(to.displayName)
+        Scheduled: \(trip.departDate.formatted(.dateTime.weekday().day().month().hour().minute()))
+        Line: \(trip.lineName ?? trip.lineCode ?? "GO")
+        """
+        let subjectEncoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject
+        let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
+        guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else { return }
+        openURL(url)
     }
 
     private var shareText: String {
@@ -728,7 +1291,7 @@ struct ShellTripDetailView: View {
     }
 
     private func openAlternateTrip(_ alternate: GoViewModel.GoTrip) {
-        let payload = CommuteTripMatcher.makePayload(
+        let payload = TripPayloadFactory.makePayload(
             trip: alternate,
             from: from,
             to: to,
@@ -740,7 +1303,18 @@ struct ShellTripDetailView: View {
 
     // MARK: - Ported live-time logic (mirrors TripDetailView)
 
-    private var stopTimeline: [(code: String, name: String, time: String, scheduledTime: String?, actualTime: String?, date: Date, passed: Bool)] {
+    /// Cached, derived stop timeline (see `recomputeDerivedStops`).
+    private struct DerivedStop: Equatable {
+        let code: String
+        let name: String
+        let time: String
+        let scheduledTime: String?
+        let actualTime: String?
+        let date: Date
+        let passed: Bool
+    }
+
+    private func computeStopTimeline() -> [DerivedStop] {
         let source = viewModel.stops.isEmpty ? (trip.timelineStops ?? []) : viewModel.stops
         let glanceDelay = viewModel.liveDelaySeconds
         let gpsPassedThroughIndex = liveGPSPassedThroughIndex(in: source)
@@ -760,7 +1334,7 @@ struct ShellTripDetailView: View {
                 if let gpsPassedThroughIndex { return index <= gpsPassedThroughIndex }
                 return passedByClock
             }()
-            return (
+            return DerivedStop(
                 code: stop.code,
                 name: stop.name,
                 time: live.formattedTransitTime(using: settings.timeFormat),
@@ -770,6 +1344,21 @@ struct ShellTripDetailView: View {
                 passed: passed
             )
         }
+    }
+
+    /// Recompute derived stops + map pins once per data/minute change instead of
+    /// per body pass (keeps the sheet drag gesture responsive during load).
+    private func recomputeDerivedStops() {
+        let stops = computeStopTimeline()
+        if stops != derivedStops {
+            derivedStops = stops
+            derivedMapPins = computeMapStopPins(from: stops)
+        }
+        lastDerivedMinute = minuteBucket(now)
+    }
+
+    private func minuteBucket(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
     }
 
     private func liveGPSPassedThroughIndex(in stops: [GoViewModel.TimelineStop]) -> Int? {
@@ -799,9 +1388,9 @@ struct ShellTripDetailView: View {
         let isDestination: Bool
     }
 
-    private var mapStopPins: [MapStopPin] {
-        let last = stopTimeline.count - 1
-        return stopTimeline.enumerated().compactMap { index, stop in
+    private func computeMapStopPins(from stops: [DerivedStop]) -> [MapStopPin] {
+        let last = stops.count - 1
+        return stops.enumerated().compactMap { index, stop in
             guard let station = GOStation.station(forStopCode: stop.code) else { return nil }
             return MapStopPin(
                 id: stop.code,
@@ -814,20 +1403,42 @@ struct ShellTripDetailView: View {
         }
     }
 
-    private var mapCoordinates: [CLLocationCoordinate2D] { mapStopPins.map(\.coordinate) }
+    private var mapCoordinates: [CLLocationCoordinate2D] { derivedMapPins.map(\.coordinate) }
 
     /// Solid = stops the train has cleared; faded = still ahead on your trip.
     private var mapPassedCoordinates: [CLLocationCoordinate2D] {
-        guard let firstOpen = mapStopPins.firstIndex(where: { !$0.passed }) else {
+        guard let firstOpen = derivedMapPins.firstIndex(where: { !$0.passed }) else {
             return mapCoordinates
         }
         if firstOpen == 0 { return [] }
-        return mapStopPins.prefix(firstOpen).map(\.coordinate)
+        return derivedMapPins.prefix(firstOpen).map(\.coordinate)
     }
 
     private var mapUpcomingCoordinates: [CLLocationCoordinate2D] {
-        guard let firstOpen = mapStopPins.firstIndex(where: { !$0.passed }) else { return [] }
-        return mapStopPins.suffix(from: firstOpen).map(\.coordinate)
+        guard let firstOpen = derivedMapPins.firstIndex(where: { !$0.passed }) else { return [] }
+        return derivedMapPins.suffix(from: firstOpen).map(\.coordinate)
+    }
+
+    /// Dashed segment from live GPS to the next stop on your corridor when the train is off the polyline.
+    private var trainToCorridorConnectorCoordinates: [CLLocationCoordinate2D]? {
+        guard let train = viewModel.liveTrainCoordinate else { return nil }
+        let targetPin = derivedMapPins.first(where: { !$0.passed }) ?? derivedMapPins.last
+        guard let target = targetPin?.coordinate else { return nil }
+        let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
+        let targetLocation = CLLocation(latitude: target.latitude, longitude: target.longitude)
+        let meters = trainLocation.distance(from: targetLocation)
+        if meters < 120 { return nil }
+        return [train, target]
+    }
+
+    /// Hide a station dot when the train marker would sit underneath it.
+    private var visibleMapStopPins: [MapStopPin] {
+        guard let train = viewModel.liveTrainCoordinate else { return derivedMapPins }
+        let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
+        return derivedMapPins.filter { pin in
+            let station = CLLocation(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude)
+            return trainLocation.distance(from: station) > 180
+        }
     }
 
     private var displayedCorridorDates: (depart: Date, arrive: Date) {
@@ -849,18 +1460,6 @@ struct ShellTripDetailView: View {
         case .delayed: return ShellTheme.late
         case .early:   return ShellTheme.onTime
         default:       return ShellTheme.primaryText
-        }
-    }
-
-    private var statusWord: String {
-        if isBoardingAtOrigin { return "Boarding" }
-        switch displayedStatus {
-        case .delayed:   return "Delayed"
-        case .early:     return "Early"
-        case .cancelled: return "Cancelled"
-        case .departed:  return "Departed"
-        case .boarding:  return "Boarding"
-        default:         return "On Time"
         }
     }
 
@@ -891,7 +1490,7 @@ struct ShellTripDetailView: View {
     }
 
     private var reminderPayload: TripReminderPayload {
-        let codes = stopTimeline.map(\.code).filter { !$0.isEmpty }
+        let codes = derivedStops.map(\.code).filter { !$0.isEmpty }
         let scheduled = viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
         return TripReminderPayload(
             id: trip.id,
@@ -945,6 +1544,7 @@ struct ShellTripDetailView: View {
     }
 
     private func updateMapCamera(includeLiveTrain: Bool = false) {
+        guard isTripMapMounted || isExpandedMapMounted else { return }
         var coordinates = mapCoordinates
         if includeLiveTrain, let train = viewModel.liveTrainCoordinate {
             coordinates.append(train)
@@ -987,14 +1587,13 @@ struct ShellTripDetailView: View {
 private struct ShellLiveTrainMarker: View {
     var body: some View {
         ZStack {
-            Circle().fill(ShellTheme.onTime.opacity(0.22)).frame(width: 34, height: 34)
-            Circle().fill(ShellTheme.onTime).frame(width: 26, height: 26)
-                .overlay { Circle().stroke(Color.white, lineWidth: 2) }
+            Circle().fill(ShellTheme.onTime.opacity(0.2)).frame(width: 36, height: 36)
+            Circle().fill(ShellTheme.onTime).frame(width: 28, height: 28)
             Image(systemName: "tram.fill")
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)
         }
-        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+        .shadow(color: .black.opacity(0.22), radius: 4, y: 1)
         .accessibilityLabel("Train position")
     }
 }
@@ -1003,8 +1602,10 @@ private struct ShellLiveTrainMarker: View {
 
 private extension View {
     @ViewBuilder
-    func shellDetailGlassCapsule() -> some View {
-        if #available(iOS 26.0, *) {
+    func shellDetailGlassCapsule(disabled: Bool = false) -> some View {
+        if disabled {
+            self
+        } else if #available(iOS 26.0, *) {
             self.glassEffect(.regular, in: Capsule())
         } else {
             self

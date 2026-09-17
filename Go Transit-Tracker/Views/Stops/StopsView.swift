@@ -201,7 +201,7 @@ struct LineServiceCard: View {
     let line: LineService
 
     var lineColor: Color {
-        Color(hex: GOLine.find(code: line.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: line.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     var body: some View {

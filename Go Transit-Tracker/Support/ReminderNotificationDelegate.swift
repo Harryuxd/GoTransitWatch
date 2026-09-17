@@ -19,10 +19,9 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        if notification.request.content.categoryIdentifier == CommuteNotificationCategory.dailyCommute {
-            Task { @MainActor in
-                await handleCommuteNotification(notification.request.content.userInfo)
-            }
+        if notification.request.content.categoryIdentifier == "GO_COMMUTE_DAILY" {
+            completionHandler([])
+            return
         }
         completionHandler([.banner, .list, .sound, .badge])
     }
@@ -33,14 +32,6 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let content = response.notification.request.content
-        if content.categoryIdentifier == CommuteNotificationCategory.dailyCommute {
-            Task { @MainActor in
-                await handleCommuteNotification(content.userInfo, fromUserTap: true)
-                completionHandler()
-            }
-            return
-        }
-
         if content.categoryIdentifier == ReminderNotificationCategory.trackedTrip {
             Task { @MainActor in
                 handleTrackedTripNotification(content.userInfo)
@@ -98,15 +89,4 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         )
     }
 
-    @MainActor
-    private func handleCommuteNotification(
-        _ userInfo: [AnyHashable: Any],
-        fromUserTap: Bool = false
-    ) async {
-        guard let routineIDString = userInfo["routineID"] as? String,
-              let routineID = UUID(uuidString: routineIDString) else {
-            return
-        }
-        await CommuteRoutineManager.shared.handleNotificationResponse(routineID: routineID)
-    }
 }

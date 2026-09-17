@@ -22,6 +22,8 @@ enum ShellTripListLayout {
 enum ShellTripRowTitleStyle {
     case corridor
     case destinationOnly
+    /// Show only the origin station (used for arrival boards, e.g. Union arrivals).
+    case originOnly
 }
 
 // MARK: - Stop helpers (GoTrip rows)
@@ -130,6 +132,7 @@ struct ShellTripListRow: View {
     var isCompleted: Bool = false
     var hasDeparted: Bool = false
     var isExpress: Bool = false
+    var endsAtLabel: String?
     var stopsSummary: String?
     var canExpandStops: Bool = false
     @Binding var isExpanded: Bool
@@ -140,7 +143,7 @@ struct ShellTripListRow: View {
     let onTap: () -> Void
 
     private var lineColor: Color {
-        Color(hex: GOLine.find(code: lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     var body: some View {
@@ -181,6 +184,19 @@ struct ShellTripListRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .minimumScaleFactor(0.85)
+
+                    if let endsAtLabel {
+                        HStack(spacing: 5) {
+                            Image(systemName: "flag.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(endsAtLabel)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .foregroundStyle(ShellTheme.late)
+                        .accessibilityLabel(endsAtLabel)
+                    }
 
                     ShellTripEndpointTimesRow(
                         fromCode: fromCode,
@@ -280,6 +296,8 @@ struct ShellTripScheduleRow: View {
             return ShellRouteSearch.corridorTitle(from: from, to: to)
         case .destinationOnly:
             return to.routeHeadlineName
+        case .originOnly:
+            return from.routeHeadlineName
         }
     }
 
@@ -306,6 +324,7 @@ struct ShellTripScheduleRow: View {
             isCompleted: false,
             hasDeparted: inServiceFromOrigin,
             isExpress: trip.isExpress,
+            endsAtLabel: TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to),
             stopsSummary: ShellTripListStopData.stopsSummary(trip: trip, from: from, to: to),
             canExpandStops: ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
             isExpanded: $isExpanded,
@@ -413,8 +432,9 @@ struct ShellTripReminderRow: View {
             timeColor: timeColor,
             isCompleted: completed,
             hasDeparted: hasDeparted,
+            isExpress: payload.isExpress,
             stopsSummary: stopsSummary(for: payload),
-            canExpandStops: placeholderItems.count > 2,
+            canExpandStops: !payload.isExpress && placeholderItems.count > 2,
             isExpanded: $isExpanded,
             stopItems: placeholderItems,
             loadedStopItems: loadedStopItems,
@@ -445,8 +465,12 @@ struct ShellTripReminderRow: View {
         if completed { return "Arrived" }
         if isActive, let motionLabel, !motionLabel.isEmpty { return motionLabel }
         if isActive { return "Live Activity" }
-        let label = payload.statusLabel
-        return label.isEmpty ? "On Time" : label
+        let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if label.isEmpty { return "On Time" }
+        if label.lowercased() == "boarding", now < payload.departureDate {
+            return OriginBoardingState.departsSecondaryPhrase(until: payload.departureDate, now: now)
+        }
+        return label
     }
 
     private func statusColor(completed: Bool, isActive: Bool) -> Color {
@@ -457,6 +481,7 @@ struct ShellTripReminderRow: View {
     }
 
     private func stopsSummary(for payload: TripReminderPayload) -> String? {
+        if payload.isExpress { return "Express" }
         let codes = payload.stopCodes ?? []
         guard codes.count >= 2 else { return nil }
         let intermediate = codes.count - 2
@@ -523,9 +548,18 @@ extension View {
         swipeActions(edge: .trailing, allowsFullSwipe: !isSaved) {
             if !isSaved {
                 Button(action: onAdd) {
-                    Label("My Trains", systemImage: "star.fill")
+                    Label {
+                        Text("Add")
+                            .font(.system(size: 13, weight: .semibold))
+                    } icon: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .bold))
+                            .frame(width: 32, height: 32)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+                    }
                 }
-                .tint(ShellTheme.accent)
+                .tint(Color(white: 0.94))
             }
         }
     }

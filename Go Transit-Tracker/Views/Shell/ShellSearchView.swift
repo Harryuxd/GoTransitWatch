@@ -19,7 +19,6 @@ struct ShellSearchView: View {
     @State private var fromStation: GOStation = .union
     @State private var toStation: GOStation = GOStation.station(forStopCode: "KI") ?? .union
     @State private var selectedLineCode: String?
-    @State private var showDatePickerSheet = false
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
 
@@ -34,6 +33,13 @@ struct ShellSearchView: View {
         return routeViewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
+    private var serviceDateSelection: Binding<Date> {
+        Binding(
+            get: { routeViewModel.selectedServiceDate },
+            set: { routeViewModel.setSelectedServiceDate($0) }
+        )
+    }
+
     var body: some View {
         List {
             if !sameStation {
@@ -42,7 +48,7 @@ struct ShellSearchView: View {
                     fromStation: fromStation,
                     toStation: toStation,
                     lineFilterCode: selectedLineCode,
-                    onTripTap: { openTripDetail($0, from: fromStation, to: toStation) },
+                    onRowTap: { handleUpcomingRowTap($0, from: fromStation, to: toStation) },
                     onAddTrain: { addTrain($0, from: fromStation, to: toStation) }
                 )
             }
@@ -62,13 +68,6 @@ struct ShellSearchView: View {
         .background(ShellTheme.sheetBackground)
         .navigationTitle("")
         .navigationBarHidden(true)
-        .sheet(isPresented: $showDatePickerSheet) {
-            ServiceDatePickerSheet(selectedDate: routeViewModel.selectedServiceDate) { date in
-                routeViewModel.setSelectedServiceDate(date)
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
         .onAppear {
             hydrateFromSettings()
             syncRouteViewModel()
@@ -99,8 +98,18 @@ struct ShellSearchView: View {
 
     private var homePinnedChrome: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                serviceDateHeaderButton
+            serviceDateMenu
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.top, ShellTheme.sheetHeaderTopPadding)
+                .padding(.bottom, 4)
+
+            HStack(alignment: .center, spacing: 12) {
+                Text("Routes")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
                 ShellHomeLineFilterMenu(
                     selectedLineCode: selectedLineCode,
@@ -110,30 +119,14 @@ struct ShellSearchView: View {
                 .equatable()
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.top, ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 6)
-
-            ShellSheetHeader(
-                title: "Home",
-                topPadding: 0,
-                showsBottomFade: false
-            ) {
-                EmptyView()
-            }
 
             ShellHomeRouteSelectors(
                 fromStation: fromStation,
                 toStation: toStation,
                 lineScopeCode: selectedLineCode,
                 onPickFrom: { picked in
-                    fromStation = picked
-                    toStation = ShellRouteSearch.alignedDestination(
-                        from: picked,
-                        currentTo: toStation,
-                        lineScopeCode: selectedLineCode
-                    )
-                    settings.recordShellHomeRouteChoice()
-                    syncRouteViewModel()
+                    applyFromStationPick(picked)
                 },
                 onPickTo: { picked in
                     toStation = picked
@@ -158,28 +151,17 @@ struct ShellSearchView: View {
         }
     }
 
-    private var serviceDateHeaderButton: some View {
-        Button {
-            showDatePickerSheet = true
-        } label: {
+    private var serviceDateMenu: some View {
+        ShellCompactServiceDatePicker(selection: serviceDateSelection) {
             HStack(spacing: 5) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 12, weight: .semibold))
                 Text(serviceDateLabel)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .font(.system(size: 16, weight: .semibold))
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
             }
-            .foregroundStyle(ShellTheme.primaryText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+            .foregroundStyle(ShellTheme.secondaryText)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Service date")
-        .accessibilityValue(serviceDateLabel)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var canSwap: Bool {
@@ -222,9 +204,18 @@ struct ShellSearchView: View {
 
     private func selectFromPopularStation(_ station: GOStation) {
         guard station.stopCode != fromStation.stopCode else { return }
-        fromStation = station
+        applyFromStationPick(station)
+    }
+
+    private func applyFromStationPick(_ picked: GOStation) {
+        selectedLineCode = ShellRouteSearch.inferredLineScopeAfterPickingFrom(
+            station: picked,
+            currentTo: toStation,
+            currentLineScope: selectedLineCode
+        )
+        fromStation = picked
         toStation = ShellRouteSearch.alignedDestination(
-            from: station,
+            from: picked,
             currentTo: toStation,
             lineScopeCode: selectedLineCode
         )
@@ -248,7 +239,7 @@ struct ShellSearchView: View {
     }
 
     private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
-        let payload = CommuteTripMatcher.makePayload(
+        let payload = TripPayloadFactory.makePayload(
             trip: trip,
             from: from,
             to: to,
@@ -259,26 +250,25 @@ struct ShellSearchView: View {
     }
 
     private func addTrain(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
-        let payload = CommuteTripMatcher.makePayload(
+        ShellScheduleRowActions.addFromSwipe(
             trip: trip,
             from: from,
             to: to,
-            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+            navigation: navigation,
+            entitlementManager: entitlementManager,
+            settings: settings
         )
-        if tracker.isSaved(tripID: trip.id) {
-            if let selection = ShellTripFactory.selection(from: payload) {
-                navigation.presentTripDetail(selection)
-            }
-            return
-        }
-        tracker.saveToMyTrains(payload)
-        settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
-        navigation.isPresentingSearchTab = false
-        if let selection = ShellTripFactory.selection(from: payload) {
-            navigation.presentTripDetail(selection)
-        } else {
-            navigation.selectedSection = .myTrains
-        }
+    }
+
+    private func handleUpcomingRowTap(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        ShellScheduleRowActions.handleRowTap(
+            trip: trip,
+            from: from,
+            to: to,
+            navigation: navigation,
+            entitlementManager: entitlementManager,
+            settings: settings
+        )
     }
 
 }
@@ -382,7 +372,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let fromStation: GOStation
     let toStation: GOStation
     var lineFilterCode: String?
-    let onTripTap: (GoViewModel.GoTrip) -> Void
+    let onRowTap: (GoViewModel.GoTrip) -> Void
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
     @State private var now = Date()
@@ -474,7 +464,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     from: fromStation,
                     to: toStation,
                     now: now,
-                    onTap: { onTripTap(trip) }
+                    onTap: { onRowTap(trip) }
                 )
                 .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
                     onAddTrain(trip)
@@ -482,33 +472,6 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 .shellScheduleListRowChrome()
             }
         }
-    }
-}
-
-private struct ShellRelativeUpdatedLabel: View {
-    let updated: Date
-    @State private var now = Date()
-
-    var body: some View {
-        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(ShellTheme.tertiaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
-                now = tick
-            }
-    }
-
-    private func relativeUpdatedText(from updated: Date, now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(updated)))
-        if seconds < 60 { return "\(seconds)s ago" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m ago" }
-        let hours = minutes / 60
-        let rem = minutes % 60
-        if rem == 0 { return "\(hours)h ago" }
-        return "\(hours)h \(rem)m ago"
     }
 }
 

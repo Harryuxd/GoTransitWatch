@@ -13,6 +13,8 @@ struct ShellCorridorAlternatesSection: View {
     let to: GOStation
     let currentTrip: GoViewModel.GoTrip
     let refreshTrigger: UUID
+    /// When false, skips network until primary trip detail content is ready.
+    var loadWhenReady: Bool = true
     let onTripTap: (GoViewModel.GoTrip) -> Void
 
     @ObservedObject private var tracker = TrainTrackingManager.shared
@@ -20,6 +22,10 @@ struct ShellCorridorAlternatesSection: View {
     @StateObject private var routeViewModel = GoViewModel()
     @State private var now = Date()
     @State private var didLoadOnce = false
+
+    private var alternatesTaskID: String {
+        "\(refreshTrigger.uuidString)-\(loadWhenReady)"
+    }
 
     private var alternates: [GoViewModel.GoTrip] {
         routeViewModel.trips
@@ -43,8 +49,9 @@ struct ShellCorridorAlternatesSection: View {
                 content
             }
         }
-        .task(id: refreshTrigger) {
-            await loadCorridor(forceScheduleRefresh: didLoadOnce)
+        .task(id: alternatesTaskID) {
+            guard loadWhenReady else { return }
+            await loadCorridor()
             didLoadOnce = true
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
@@ -101,9 +108,9 @@ struct ShellCorridorAlternatesSection: View {
     }
 
     @MainActor
-    private func loadCorridor(forceScheduleRefresh: Bool) async {
+    private func loadCorridor() async {
         routeViewModel.fromStation = from
         routeViewModel.toStation = to
-        await routeViewModel.loadTrips(forceScheduleRefresh: forceScheduleRefresh)
+        await routeViewModel.loadCorridorAlternates(serviceDate: currentTrip.departDate)
     }
 }

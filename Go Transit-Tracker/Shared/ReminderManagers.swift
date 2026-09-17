@@ -81,16 +81,9 @@ final class ReminderManager: ObservableObject {
             intentIdentifiers: [],
             options: []
         )
-        let commuteCategory = UNNotificationCategory(
-            identifier: CommuteNotificationCategory.dailyCommute,
-            actions: [],
-            intentIdentifiers: [],
-            options: []
-        )
         UNUserNotificationCenter.current().setNotificationCategories([
             leaveCategory,
             trackedTripCategory,
-            commuteCategory,
         ])
     }
 
@@ -177,6 +170,11 @@ final class ReminderManager: ObservableObject {
                 startLiveActivityPolling(for: reminder)
             }
         }
+    }
+
+    /// Scheduled reminder for this trip (any lead time), if still in the future.
+    func activeReminder(forTripID tripID: String, now: Date = Date()) -> PendingTripReminder? {
+        pendingReminders.first { $0.payload.id == tripID && $0.fireDate > now }
     }
 
     func cancelReminder(id: String) async {

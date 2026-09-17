@@ -16,6 +16,7 @@ enum LiveActivityPushSessionClient {
         let payload: TripReminderPayload
         let attributes: ActivityAttributesPayload
         let contentState: TripReminderActivityAttributes.ContentState
+        let notificationPreferences: TripNotificationPreferences
         let environment: String
     }
 
@@ -35,6 +36,8 @@ enum LiveActivityPushSessionClient {
     }
 
     /// Register or rotate a push token for an active Live Activity session.
+    /// Returns true only when the server accepted the current ActivityKit token.
+    @discardableResult
     static func register(
         sessionID: String,
         pushToken: String,
@@ -42,11 +45,21 @@ enum LiveActivityPushSessionClient {
         payload: TripReminderPayload,
         attributes: TripReminderActivityAttributes,
         contentState: TripReminderActivityAttributes.ContentState
-    ) async {
+    ) async -> Bool {
         guard LiveActivityPushConfig.isConfigured,
               let baseURL = LiveActivityPushConfig.baseURL,
               let secret = LiveActivityPushConfig.sharedSecret else {
-            return
+            #if DEBUG
+            print("[LiveActivityPush] registration skipped: server configuration is incomplete")
+            #endif
+            LiveActivityDebugTrace.logPushRegister(
+                sessionID: sessionID,
+                success: false,
+                httpStatus: nil,
+                skippedReason: "Server not configured (LiveActivityPushBaseURL / Secret)",
+                tokenPrefix: String(pushToken.prefix(8))
+            )
+            return false
         }
 
         let body = RegisterBody(
@@ -68,6 +81,7 @@ enum LiveActivityPushSessionClient {
                 fireDate: attributes.fireDate
             ),
             contentState: contentState,
+            notificationPreferences: TripNotificationPreferences.current,
             environment: apnsEnvironmentLabel
         )
 
@@ -80,15 +94,47 @@ enum LiveActivityPushSessionClient {
         do {
             request.httpBody = try JSONEncoder().encode(body)
             let (_, response) = try await URLSession.shared.data(for: request)
-            #if DEBUG
-            if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
-                print("[LiveActivityPush] register failed: HTTP \(http.statusCode)")
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode) else {
+                let status = (response as? HTTPURLResponse)?.statusCode
+                #if DEBUG
+                if let status {
+                    print("[LiveActivityPush] register failed: HTTP \(status)")
+                } else {
+                    print("[LiveActivityPush] register failed: non-HTTP response")
+                }
+                #endif
+                let authHint = status == 401
+                    ? "HTTP 401 — app LiveActivityPushSecret does not match Vercel LIVE_ACTIVITY_PUSH_SECRET (see Config/LocalSecrets.xcconfig)."
+                    : nil
+                LiveActivityDebugTrace.logPushRegister(
+                    sessionID: sessionID,
+                    success: false,
+                    httpStatus: status,
+                    skippedReason: authHint,
+                    tokenPrefix: String(pushToken.prefix(8))
+                )
+                return false
             }
-            #endif
+            LiveActivityDebugTrace.logPushRegister(
+                sessionID: sessionID,
+                success: true,
+                httpStatus: http.statusCode,
+                tokenPrefix: String(pushToken.prefix(8))
+            )
+            return true
         } catch {
             #if DEBUG
             print("[LiveActivityPush] register error: \(error.localizedDescription)")
             #endif
+            LiveActivityDebugTrace.logPushRegister(
+                sessionID: sessionID,
+                success: false,
+                httpStatus: nil,
+                skippedReason: error.localizedDescription,
+                tokenPrefix: String(pushToken.prefix(8))
+            )
+            return false
         }
     }
 
@@ -115,10 +161,12 @@ enum LiveActivityPushSessionClient {
 
         do {
             _ = try await URLSession.shared.data(for: request)
+            LiveActivityDebugTrace.logPushUnregister(sessionID: sessionID)
         } catch {
             #if DEBUG
             print("[LiveActivityPush] unregister error: \(error.localizedDescription)")
             #endif
+            LiveActivityDebugTrace.logPushUnregister(sessionID: sessionID, error: error.localizedDescription)
         }
     }
 

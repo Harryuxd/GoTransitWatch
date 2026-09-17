@@ -368,6 +368,8 @@ export function buildContentState(
     now
   );
 
+  const displayStatus = normalizedTrackingStatusLabel(snapshot);
+
   return {
     kind,
     routeLabel: payload.routeLabel,
@@ -375,8 +377,8 @@ export function buildContentState(
     arrivalDate: snapshot.arrivalDate,
     lineName: payload.lineName,
     lineCode: payload.lineCode,
-    statusLabel: snapshot.statusLabel,
-    statusDetail: snapshot.statusDetail,
+    statusLabel: displayStatus,
+    statusDetail: displayStatus === "Arrived" ? null : snapshot.statusDetail,
     fromPlatformText: snapshot.fromPlatformText,
     toPlatformText: snapshot.toPlatformText,
     stopPlatforms: snapshot.stopPlatforms ?? {},
@@ -632,8 +634,25 @@ async function refreshGO(
   }
 
   applyTrainDistanceToOrigin(snapshot, payload.fromCode, preDeparture);
+  applyClockArrivedIfNeeded(snapshot, now);
 
   return snapshot;
+}
+
+function applyClockArrivedIfNeeded(snapshot: TripSnapshot, now: number): void {
+  if (now < snapshot.arrivalDate) return;
+  if (snapshot.statusLabel.toLowerCase().includes("cancel")) return;
+  snapshot.statusLabel = "Arrived";
+  snapshot.statusDetail = null;
+  snapshot.isInMotion = false;
+}
+
+function normalizedTrackingStatusLabel(snapshot: TripSnapshot): string {
+  const now = nowSwiftDate();
+  if (now >= snapshot.arrivalDate && !snapshot.statusLabel.toLowerCase().includes("cancel")) {
+    return "Arrived";
+  }
+  return snapshot.statusLabel;
 }
 
 function mapStatusLetter(status: string): string {
@@ -855,11 +874,11 @@ export function shouldEndSession(
   kind: ContentState["kind"]
 ): boolean {
   const now = nowSwiftDate();
-  const grace = kind === "tracking" ? 10 * 60 : 5 * 60;
-  const endReference = kind === "tracking" ? snapshot.arrivalDate : payload.departureDate;
-  if (now > endReference + grace) return true;
-  if (snapshot.statusLabel.toLowerCase().includes("arrived") && now > snapshot.arrivalDate + 120) {
-    return true;
+  const postArrivalGrace = 2 * 60;
+  if (kind === "tracking") {
+    // End after a short “Arrived” frame — do not require glance or statusLabel sync.
+    return now > snapshot.arrivalDate + postArrivalGrace;
   }
+  if (now > payload.departureDate + 5 * 60) return true;
   return false;
 }

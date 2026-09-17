@@ -325,7 +325,7 @@ struct FlightyLineFilterRow: View {
                 ForEach(GOLine.all, id: \.code) { line in
                     chip(
                         line.shortName,
-                        color: Color(hex: line.color),
+                        color: line.displayColor,
                         selected: selectedLineCode == line.code,
                         usesInkWhenSelected: false
                     ) {
@@ -435,7 +435,7 @@ struct TrackingNowHubCard: View {
     var isInMotion: Bool?
 
     private var lineChipColor: Color {
-        Color(hex: GOLine.find(code: payload.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: payload.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     private var statusText: String {
@@ -452,7 +452,7 @@ struct TrackingNowHubCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "star.fill")
+                Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.lime)
 

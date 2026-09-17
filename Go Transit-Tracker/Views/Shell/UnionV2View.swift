@@ -2,10 +2,12 @@
 //  UnionV2View.swift
 //  Go Transit-Tracker
 //
-//  V2 Union departures board that matches the My Trains / Passport shell style:
-//  a fixed `ShellSheetHeader`, white background, and Flighty-style rows. Reuses
-//  `UnionViewModel`; tapping a row opens the shared trip-detail sheet (same as
-//  My Trains) rather than a pushed dark screen.
+//  V2 Union board that matches the My Trains / Passport shell style: a fixed
+//  header, white background, and Flighty-style rows. Riders can switch the day
+//  (service-date picker), toggle Departures vs Arrivals, and the board is
+//  always populated — when today's live service is done it previews the next
+//  service day with a short explanatory banner. Reuses `UnionViewModel`; tapping
+//  a row opens the shared trip-detail sheet (same as My Trains).
 //
 
 import SwiftUI
@@ -13,7 +15,9 @@ import Combine
 
 struct UnionV2View: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    @ObservedObject private var tracker = TrainTrackingManager.shared
     @Environment(\.shellBottomInset) private var bottomInset
     @StateObject private var viewModel = UnionViewModel()
 
@@ -21,39 +25,93 @@ struct UnionV2View: View {
     /// Selected GO line code to filter the board by; nil = all lines.
     @State private var lineFilter: String?
 
-    private var activeTrips: [GoViewModel.GoTrip] {
-        viewModel.trips.filter { GoTripList.isActiveTrip($0, now: now) }
-    }
-
-    /// Board after applying the line filter.
-    private var displayTrips: [GoViewModel.GoTrip] {
-        guard let lineFilter else { return activeTrips }
-        return activeTrips.filter { $0.lineCode == lineFilter }
+    /// Rows to render for the current direction / day, after the line filter.
+    private var boardTrips: [GoViewModel.GoTrip] {
+        let base: [GoViewModel.GoTrip]
+        if viewModel.isLiveDeparturesPath && !viewModel.isPreviewingNextService {
+            // Today's live board — hide trains that already left (grace rows stay in VM for polling).
+            base = viewModel.trips.filter { viewModel.shouldShowOnLiveDeparturesBoard($0, now: now) }
+        } else {
+            base = viewModel.trips
+        }
+        guard let lineFilter else { return base }
+        return base.filter { $0.lineCode == lineFilter }
     }
 
     /// Distinct GO lines present in the current board (for the filter menu).
     private var availableLines: [GOLine] {
-        let codes = Set(activeTrips.compactMap { $0.lineCode })
+        let codes = Set(viewModel.trips.compactMap { $0.lineCode })
         return GOLine.all.filter { codes.contains($0.code) }
+    }
+
+    private var serviceDateSelection: Binding<Date> {
+        Binding(
+            get: { viewModel.selectedServiceDate },
+            set: { viewModel.updateServiceDate($0) }
+        )
+    }
+
+    private var directionBinding: Binding<UnionViewModel.BoardDirection> {
+        Binding(
+            get: { viewModel.boardDirection },
+            set: { viewModel.updateDirection($0) }
+        )
     }
 
     var body: some View {
         content
             .background(ShellTheme.sheetBackground)
-            .shellPinnedHeader {
-                ShellSheetHeader(title: "Union departures") { lineFilterMenu }
+            .shellPinnedHeader { unionHeader }
+            .task { await viewModel.loadBoard() }
+            .onAppear {
+                if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
             }
-        .task { await viewModel.loadDepartures() }
-        .onAppear {
-            if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
+            .onDisappear { viewModel.stopLiveRefresh() }
+            .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
+                now = value
+            }
+    }
+
+    // MARK: - Header
+
+    private var unionHeader: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                Text("Union")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                dateButton
+                lineFilterMenu
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+
+            directionMenu
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.top, 2)
+                .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
         }
-        .onDisappear { viewModel.stopLiveRefresh() }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
-            now = value
+        .background {
+            ShellSheetChromeFadeBackground()
+                .ignoresSafeArea(edges: .top)
         }
     }
 
-    /// Trailing filter/sort control — lets the rider narrow the board to one line.
+    private var dateButton: some View {
+        ShellCompactServiceDatePicker(selection: serviceDateSelection) {
+            ShellHeaderCircleButton(
+                systemName: "calendar",
+                isActive: !viewModel.isViewingToday
+            )
+        }
+        .fixedSize()
+    }
+
+    /// Trailing filter control — narrows the board to one line.
     private var lineFilterMenu: some View {
         Menu {
             Picker("Filter by line", selection: $lineFilter) {
@@ -71,32 +129,105 @@ struct UnionV2View: View {
         .accessibilityLabel("Filter departures by line")
     }
 
+    /// Subtitle switch under "Union" — Departures vs Arrivals.
+    private var directionMenu: some View {
+        Menu {
+            Picker("Board direction", selection: directionBinding) {
+                ForEach(UnionViewModel.BoardDirection.allCases) { direction in
+                    Text(direction.title).tag(direction)
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(viewModel.boardDirection.title)
+                    .font(.system(size: 16, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(ShellTheme.secondaryText)
+        }
+        .accessibilityLabel("Board direction")
+        .accessibilityValue(viewModel.boardDirection.title)
+    }
+
+    // MARK: - Content
+
     @ViewBuilder
     private var content: some View {
         if viewModel.isLoading && viewModel.trips.isEmpty {
             loadingState
-        } else if displayTrips.isEmpty {
+        } else if boardTrips.isEmpty && viewModel.boardNotice == nil {
             emptyState
         } else {
-            List {
-                ForEach(displayTrips, id: \.id) { trip in
-                    ShellTripScheduleRow(
-                        trip: trip,
-                        from: GOStation.union,
-                        to: viewModel.destinationStation(for: trip),
-                        titleStyle: .destinationOnly,
-                        now: now,
-                        onTap: { openDetail(trip) }
-                    )
-                    .shellScheduleListRowChrome()
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(ShellTheme.sheetBackground)
-            .scrollIndicators(.hidden)
-            .refreshable { await viewModel.loadDepartures(forceRefresh: true) }
+            boardList
         }
+    }
+
+    private var boardList: some View {
+        List {
+            if let notice = viewModel.boardNotice {
+                noticeBanner(notice)
+            }
+
+            ForEach(boardTrips, id: \.id) { trip in
+                let endpoints = viewModel.rowEndpoints(for: trip)
+                ShellTripScheduleRow(
+                    trip: trip,
+                    from: endpoints.from,
+                    to: endpoints.to,
+                    titleStyle: viewModel.boardDirection == .arrivals ? .originOnly : .destinationOnly,
+                    now: now,
+                    onTap: {
+                        ShellScheduleRowActions.handleRowTap(
+                            trip: trip,
+                            from: endpoints.from,
+                            to: endpoints.to,
+                            navigation: navigation,
+                            entitlementManager: entitlementManager,
+                            settings: settings
+                        )
+                    }
+                )
+                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                    ShellScheduleRowActions.addFromSwipe(
+                        trip: trip,
+                        from: endpoints.from,
+                        to: endpoints.to,
+                        navigation: navigation,
+                        entitlementManager: entitlementManager,
+                        settings: settings
+                    )
+                }
+                .shellScheduleListRowChrome()
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(ShellTheme.sheetBackground)
+        .scrollIndicators(.hidden)
+        .refreshable { await viewModel.loadBoard(forceRefresh: true) }
+    }
+
+    private func noticeBanner(_ banner: UnionBoardBanner) -> some View {
+        bannerText(banner)
+            .font(.system(size: 14))
+            .foregroundStyle(ShellTheme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 10)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private func bannerText(_ banner: UnionBoardBanner) -> Text {
+        guard let first = banner.segments.first else { return Text(verbatim: "") }
+        var combined = Text(first.text).fontWeight(first.emphasized ? .bold : .regular)
+        for segment in banner.segments.dropFirst() {
+            combined = combined + Text(segment.text).fontWeight(segment.emphasized ? .bold : .regular)
+        }
+        return combined
     }
 
     // MARK: - Empty / loading
@@ -114,10 +245,12 @@ struct UnionV2View: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             ShellUnionTowerIcon(height: 36, tint: ShellTheme.accent)
-            Text("No Union departures right now")
+            Text(viewModel.boardDirection == .arrivals
+                 ? "No Union arrivals to show"
+                 : "No Union departures to show")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ShellTheme.primaryText)
-            Text("Check back closer to service hours for live boards.")
+            Text("Try another day or check back closer to service hours.")
                 .font(.system(size: 13))
                 .foregroundStyle(ShellTheme.secondaryText)
                 .multilineTextAlignment(.center)
@@ -129,11 +262,9 @@ struct UnionV2View: View {
 
     // MARK: - Helpers
 
-    private func openDetail(_ trip: GoViewModel.GoTrip) {
-        let destination = viewModel.destinationStation(for: trip)
+    private func openDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
         navigation.presentTripDetail(
-            TripDetailSelection(id: trip.id, trip: trip, from: .union, to: destination)
+            TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
         )
     }
-
 }

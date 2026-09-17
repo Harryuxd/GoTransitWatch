@@ -202,7 +202,7 @@ struct SolariBoardDeparturesView: View {
 
                 ForEach(corridors, id: \.code) { line in
                     let isSelected = (selectedCorridor == line.code)
-                    let lineColor = Color(hex: line.color)
+                    let lineColor = line.displayColor
 
                     Button {
                         withAnimation {
@@ -350,7 +350,7 @@ private struct SolariBoardRow: View {
     let onTap: () -> Void
 
     private var lineColor: Color {
-        Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     var body: some View {

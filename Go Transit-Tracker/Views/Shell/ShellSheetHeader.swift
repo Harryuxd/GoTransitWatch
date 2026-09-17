@@ -121,9 +121,9 @@ struct ShellHeaderCircleButton: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(isActive ? ShellTheme.sheetBackground : ShellTheme.primaryText)
-            .frame(width: 38, height: 38)
+            .frame(width: 44, height: 44)
             .background(isActive ? ShellTheme.primaryText : ShellTheme.cardBackground, in: Circle())
             .overlay {
                 if !isActive {

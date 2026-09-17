@@ -34,9 +34,20 @@ final class AppSettings: ObservableObject {
             }
         }
 
+        /// Legacy optional for call sites that intentionally defer to the window.
         var colorScheme: ColorScheme? {
             switch self {
             case .system: return nil
+            case .light: return .light
+            case .dark: return .dark
+            }
+        }
+
+        /// Always `.light` or `.dark` — use with `preferredColorScheme` so sheets and
+        /// dynamic `ShellTheme` colors update when switching System ↔ Light/Dark.
+        func resolvedColorScheme(system: ColorScheme) -> ColorScheme {
+            switch self {
+            case .system: return system
             case .light: return .light
             case .dark: return .dark
             }
@@ -125,14 +136,6 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(recentRouteKeys, forKey: Keys.recentRouteKeys) }
     }
 
-    /// Experiment flag: use the Transit V2 Flighty-style shell (persistent map +
-    /// light sheet + floating chrome) on iPhone. Defaults on so the new shell is
-    /// the experience while we iterate; flip off in Settings → Developer to fall
-    /// back to the classic tab shell.
-    @Published var useTransitV2Shell: Bool {
-        didSet { defaults.set(useTransitV2Shell, forKey: Keys.useTransitV2Shell) }
-    }
-
     /// Shell Home: user picked From/To (menus, line chips, popular stations, or swap).
     /// Hides the popular-stations suggestion row once true.
     @Published var hasChosenShellHomeRoute: Bool {
@@ -153,7 +156,6 @@ final class AppSettings: ObservableObject {
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
         static let recentRouteKeys = "settings.recentRouteKeys"
         static let stationCodeMigrationVersion = "settings.stationCodeMigrationVersion"
-        static let useTransitV2Shell = "settings.useTransitV2Shell"
         static let hasChosenShellHomeRoute = "settings.hasChosenShellHomeRoute"
     }
 
@@ -188,7 +190,6 @@ final class AppSettings: ObservableObject {
         lastToStopCode = storedToStopCode
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
-        useTransitV2Shell = self.defaults.object(forKey: Keys.useTransitV2Shell) as? Bool ?? true
 
         if self.defaults.object(forKey: Keys.hasChosenShellHomeRoute) != nil {
             hasChosenShellHomeRoute = self.defaults.bool(forKey: Keys.hasChosenShellHomeRoute)
@@ -247,10 +248,9 @@ final class AppSettings: ObservableObject {
     /// Skips onboarding and other first-launch flows when `Go Transit-TrackerUITests` launches the app.
     func prepareForUITesting() {
         hasCompletedOnboarding = true
-        useTransitV2Shell = true
     }
 
-    /// DEBUG: send the user back through welcome → location → notifications → commute → finish (always dark).
+    /// DEBUG: send the user back through welcome → location → notifications → finish (always dark).
     func resetOnboardingForDebug() {
         hasCompletedOnboarding = false
     }
@@ -284,5 +284,27 @@ final class AppSettings: ObservableObject {
         guard let from, let to else { return false }
         let isOnboardingFallback = from == GOStation.union.stopCode && to == "BR"
         return !isOnboardingFallback
+    }
+}
+
+// MARK: - Appearance (Settings → shell)
+
+/// Applies Settings → Appearance using the *window* color scheme for System mode
+/// (read before overriding), so switching from forced Dark to System picks up
+/// the phone’s light/dark mode and re-tints sheet UI + `ShellTheme`.
+private struct AppPreferredColorSchemeModifier: ViewModifier {
+    /// Shared instance — nested sheets / presentation modifiers often omit
+    /// `environmentObject`, which crashes `@EnvironmentObject` here.
+    @ObservedObject private var settings = AppSettings.shared
+    @Environment(\.colorScheme) private var systemColorScheme
+
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(settings.appearance.resolvedColorScheme(system: systemColorScheme))
+    }
+}
+
+extension View {
+    func appPreferredColorScheme() -> some View {
+        modifier(AppPreferredColorSchemeModifier())
     }
 }

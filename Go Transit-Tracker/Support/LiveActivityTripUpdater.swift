@@ -320,9 +320,20 @@ enum LiveActivityTripUpdater {
         }
 
         applyTrainDistanceToOrigin(snapshot: &snapshot, fromCode: payload.fromCode, preDeparture: preDeparture)
+        applyClockArrivedIfNeeded(snapshot: &snapshot, now: now)
 
         storeSnapshot(snapshot, for: payload.id)
         return snapshot
+    }
+
+    /// After scheduled arrival, mark complete even when the train dropped off ServiceataGlance.
+    private static func applyClockArrivedIfNeeded(snapshot: inout Snapshot, now: Date) {
+        guard now >= snapshot.arrivalDate else { return }
+        let lower = snapshot.statusLabel.lowercased()
+        if lower.contains("cancel") { return }
+        snapshot.statusLabel = "Arrived"
+        snapshot.statusDetail = nil
+        snapshot.isInMotion = false
     }
 
     // MARK: - UP Express (GTFS-RT)
@@ -390,6 +401,7 @@ enum LiveActivityTripUpdater {
             snapshot.nextStopCode = motion.nextStopCode
         }
 
+        applyClockArrivedIfNeeded(snapshot: &snapshot, now: Date())
         storeSnapshot(snapshot, for: payload.id)
         return snapshot
     }

@@ -315,6 +315,7 @@ final class TrackedTripNotificationManager {
         body: String,
         payload: TripReminderPayload
     ) async {
+        guard TripNotificationPreferences.current.allows(type) else { return }
         let islandEvents = ["platform_changed", "delay_update", "arrived_origin", "approaching_dest"]
         if islandEvents.contains(type), Activity<TripReminderActivityAttributes>.activities.contains(where: {
             $0.attributes.sessionID == "track-\(tripID)"

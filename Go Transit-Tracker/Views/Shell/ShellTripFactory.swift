@@ -40,7 +40,8 @@ enum ShellTripFactory {
             status: completed ? .departed : .onTime,
             statusDetail: payload.statusDetail,
             mode: mode,
-            timelineStops: nil
+            timelineStops: nil,
+            isExpress: payload.isExpress
         )
     }
 

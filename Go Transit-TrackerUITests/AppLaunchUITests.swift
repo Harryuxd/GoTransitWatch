@@ -24,24 +24,27 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         )
     }
 
-    func testTabBar_canOpenSettings() {
+    func testTabBar_canOpenMoreTab() {
         waitForMainShell()
-        tapTab(named: "Settings")
+        tapTab(named: "More")
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Settings"))
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "More"))
                 .firstMatch
                 .waitForExistence(timeout: 8)
         )
     }
 
-    func testTabBar_canOpenHomeSearchTab() {
+    func testTabBar_canOpenRoutesTab() {
         waitForMainShell()
-        let home = app.tabBars.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Home")
+        let routesTab = app.tabBars.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Routes")
         ).firstMatch
-        if home.waitForExistence(timeout: 5) {
-            home.tap()
+        if routesTab.waitForExistence(timeout: 5) {
+            routesTab.tap()
         }
         XCTAssertTrue(app.otherElements["uitest.mainTabView"].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts["Routes"].waitForExistence(timeout: 5)
+        )
     }
 }

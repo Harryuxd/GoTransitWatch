@@ -97,12 +97,12 @@ struct MyTrainsV2View: View {
                     ZStack {
                         Circle()
                             .fill(ShellTheme.cardBorder)
-                        Image(systemName: "house.fill")
+                        Image(systemName: "signpost.right.and.left.fill")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
                     .frame(width: 24, height: 24)
-                    Text("Home")
+                    Text("Routes")
                         .fontWeight(.semibold)
                     Text("to add your next train")
                 }
@@ -113,7 +113,7 @@ struct MyTrainsV2View: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Let's ride somewhere. Tap Home to add your next train.")
+        .accessibilityLabel("Let's ride somewhere. Tap Routes to add your next train.")
     }
 
     private func openDetail(for payload: TripReminderPayload) {

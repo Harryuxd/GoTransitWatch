@@ -76,9 +76,11 @@ Vercel Hobby cannot run `* * * * *` cron. Use a free external pinger instead:
    - **Headers:** `Authorization: Bearer YOUR_CRON_SECRET`
 3. Cron secret is stored in Vercel as `CRON_SECRET`. To view it: Vercel dashboard → Environment Variables, or re-set with `openssl rand -hex 24`.
 
-The poll handler answers quickly, then runs follow-ups at **+15s / +30s / +45s** (`waitUntil` + `maxDuration: 60`) whenever sessions are active — so Live Activities refresh about every 15s even though cron-job.org only fires once a minute.
+**Hobby-safe (default):** each cron hit runs **one** poll cycle and exits — closed-app updates about **once per minute** (much lower Fluid / GB-Hr usage).
 
-Alternative: upgrade Vercel to **Pro** and restore `"schedule": "* * * * *"` in `live-activity-server/vercel.json` (still pair with the 15s follow-ups).
+**Optional Pro / high-budget:** set Vercel env `LA_CRON_AGGRESSIVE_FOLLOWUPS=1` to restore follow-ups at **+15s / +30s / +45s** (`waitUntil` + `maxDuration: 60`) for ~15s closed-app cadence.
+
+Do **not** set `LA_CRON_AGGRESSIVE_FOLLOWUPS` on Hobby unless you accept the usage spike.
 
 ---
 

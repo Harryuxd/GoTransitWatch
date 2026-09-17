@@ -107,13 +107,13 @@ struct StationDetailSheet: View {
         Group {
             if appearance == .mapDark {
                 coreSheet
-                    .preferredColorScheme(settings.appearance.colorScheme)
+                    .appPreferredColorScheme()
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationBackground(p.background)
             } else {
                 coreSheet
-                    .preferredColorScheme(settings.appearance.colorScheme)
+                    .appPreferredColorScheme()
             }
         }
         .task {
@@ -925,13 +925,19 @@ struct StationDetailSheet: View {
     }
 
     private func addDepartureToMyTrains(_ item: StationDetailViewModel.DepartureItem, from: GOStation) {
-        let payload = CommuteTripMatcher.makePayload(
+        let payload = TripPayloadFactory.makePayload(
             trip: item.trip,
             from: from,
             to: item.destination,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
-        tracker.saveToMyTrains(payload)
+        guard !tracker.isSaved(tripID: item.trip.id) else { return }
+        Task {
+            await tracker.saveToMyTrains(payload)
+        }
+        if let selection = ShellTripFactory.selection(from: payload) {
+            navigation.notifyAddedToMyTrains(selection: selection)
+        }
     }
 
     // MARK: - Shared chrome

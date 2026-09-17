@@ -146,7 +146,7 @@ struct ShellPopularLinesStrip: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(selected ? Color(hex: line.color) : Self.unselectedFill)
+                    .fill(selected ? line.displayColor : Self.unselectedFill)
             )
         }
         .buttonStyle(.plain)

@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Combine
 
 // MARK: - Live glance badge
 
@@ -75,26 +76,42 @@ enum WheresMyTrainBuilder {
 // MARK: - View
 
 struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
+    var sectionTitle: String = "Where's My Train?"
     var liveContext: WheresMyTrainLiveContext?
     var showsRouteMap: Bool
     var liveMapCaption: String?
     /// Plain-language line under the caption (e.g. distance to boarding stop).
     var liveMapDetail: String?
+    var liveMapLastUpdated: Date?
+    /// Shown beside relative time, e.g. "every 15 sec".
+    var liveMapRefreshNote: String?
+    var mapHeight: CGFloat = 168
+    var onExpandMap: (() -> Void)?
     @ViewBuilder var mapContent: () -> MapContent
     @ViewBuilder var stopsContent: () -> StopsContent
 
     init(
+        sectionTitle: String = "Where's My Train?",
         liveContext: WheresMyTrainLiveContext? = nil,
         showsRouteMap: Bool = false,
         liveMapCaption: String? = nil,
         liveMapDetail: String? = nil,
+        liveMapLastUpdated: Date? = nil,
+        liveMapRefreshNote: String? = nil,
+        mapHeight: CGFloat = 168,
+        onExpandMap: (() -> Void)? = nil,
         @ViewBuilder mapContent: @escaping () -> MapContent = { EmptyView() },
         @ViewBuilder stopsContent: @escaping () -> StopsContent
     ) {
+        self.sectionTitle = sectionTitle
         self.liveContext = liveContext
         self.showsRouteMap = showsRouteMap
         self.liveMapCaption = liveMapCaption
         self.liveMapDetail = liveMapDetail
+        self.liveMapLastUpdated = liveMapLastUpdated
+        self.liveMapRefreshNote = liveMapRefreshNote
+        self.mapHeight = mapHeight
+        self.onExpandMap = onExpandMap
         self.mapContent = mapContent
         self.stopsContent = stopsContent
     }
@@ -102,6 +119,10 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
+                Text(sectionTitle)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+
                 if let liveContext {
                     liveStatusRow(liveContext)
                 }
@@ -149,7 +170,7 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
 
     private var wheresMyTrainMapBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if liveMapCaption != nil || liveMapDetail != nil {
+            if liveMapCaption != nil || liveMapDetail != nil || liveMapLastUpdated != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     if let liveMapCaption {
                         HStack(spacing: 4) {
@@ -165,11 +186,65 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
                             .foregroundStyle(ShellTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let liveMapLastUpdated {
+                        HStack(spacing: 0) {
+                            ShellRelativeUpdatedLabel(updated: liveMapLastUpdated)
+                            if let liveMapRefreshNote {
+                                Text(" · \(liveMapRefreshNote)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(ShellTheme.tertiaryText)
+                            }
+                        }
+                    }
                 }
             }
-            mapContent()
-                .frame(height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            ZStack(alignment: .topTrailing) {
+                mapContent()
+                    .frame(height: mapHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if let onExpandMap {
+                    Button(action: onExpandMap) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(ShellTheme.sheetBackground.opacity(0.92), in: Circle())
+                            .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .accessibilityLabel("Expand map")
+                }
+            }
         }
+    }
+}
+
+// MARK: - Relative “Updated … ago” (shared with Home refresh rows)
+
+struct ShellRelativeUpdatedLabel: View {
+    let updated: Date
+    @State private var now = Date()
+
+    var body: some View {
+        Text("Updated \(relativeUpdatedText(from: updated, now: now))")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(ShellTheme.tertiaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+                now = tick
+            }
+    }
+
+    private func relativeUpdatedText(from updated: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(updated)))
+        if seconds < 60 { return "\(seconds)s ago" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        let rem = minutes % 60
+        if rem == 0 { return "\(hours)h ago" }
+        return "\(hours)h \(rem)m ago"
     }
 }

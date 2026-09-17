@@ -23,6 +23,7 @@ export async function upsertSession(body: RegisterSessionBody): Promise<LiveActi
     updatedAt: now,
     lastPushedAt: existing?.lastPushedAt ?? null,
     lastContentState: body.contentState,
+    attentionHistory: existing?.attentionHistory,
   };
 
   await client.set(`${SESSION_PREFIX}${body.sessionID}`, session);

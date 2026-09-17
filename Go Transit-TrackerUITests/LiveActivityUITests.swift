@@ -4,7 +4,7 @@ import XCTest
 final class LiveActivityUITests: GoTransitTrackerUITestCase {
     func testLiveActivityPhases_debugScreenOpens() throws {
         waitForMainShell()
-        tapTab(named: "Settings")
+        tapTab(named: "More")
 
         let phasesRow = app.buttons["Live Activity phases"]
         if !phasesRow.waitForExistence(timeout: 6) {

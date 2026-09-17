@@ -387,7 +387,7 @@ struct ModernCardDeparturesView: View {
 
                 ForEach(GOLine.all, id: \.code) { line in
                     let isSelected = (selectedLineFilter == line.code)
-                    let lineColor = Color(hex: line.color)
+                    let lineColor = line.displayColor
 
                     Button {
                         withAnimation {
@@ -500,7 +500,7 @@ private struct NextTripHeroCard: View {
     let toStation: GOStation
 
     private var lineColor: Color {
-        Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     private var countdownMinutes: Int {
@@ -629,7 +629,7 @@ private struct ModernTripCard: View {
     let onToggleExpand: () -> Void
 
     private var lineColor: Color {
-        Color(hex: GOLine.find(code: trip.lineCode)?.color ?? "#00853F")
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
     }
 
     var body: some View {

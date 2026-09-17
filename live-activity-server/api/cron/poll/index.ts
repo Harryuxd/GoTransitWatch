@@ -2,16 +2,17 @@ import { attentionUpdate } from "../../../lib/attention-policy.js";
 /**
  * Cron poll for active Live Activity sessions.
  *
- * External cron (cron-job.org) can only fire once per minute. Each authorized hit
- * polls immediately, responds, then waitUntil runs follow-ups at +15s / +30s / +45s
- * so closed-app updates land ~every 15 seconds (maxDuration 60).
+ * External cron (cron-job.org) fires once per minute. Default (Hobby-safe): one poll
+ * cycle per hit (~60s closed-app cadence). With LA_CRON_AGGRESSIVE_FOLLOWUPS=1,
+ * waitUntil runs +15s / +30s / +45s follow-ups (~15s cadence, higher Fluid usage).
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { waitUntil } from "@vercel/functions";
 import { assertCronAuthorized, handleError, sendJson } from "../../../lib/auth.js";
+import { cronUsesAggressiveFollowUps } from "../../../lib/cron-mode.js";
 import { assertContentStateSize, sendLiveActivityUpdate } from "../../../lib/apns.js";
-import { decidePush, minPollIntervalMs } from "../../../lib/push-policy.js";
+import { decidePush, minPollIntervalMs, sessionInCrucialWindow } from "../../../lib/push-policy.js";
 import {
   deleteSession,
   listActiveSessions,
@@ -34,6 +35,8 @@ interface PollCycleResult {
   skipped: number;
   ended: number;
   errors: number;
+  /** Sessions currently inside a crucial window (boarding / approaching destination). */
+  crucial: number;
 }
 
 async function runPollCycle(): Promise<PollCycleResult> {
@@ -42,9 +45,11 @@ async function runPollCycle(): Promise<PollCycleResult> {
   let skipped = 0;
   let ended = 0;
   let errors = 0;
+  let crucial = 0;
 
   for (const session of sessions) {
     try {
+      if (sessionInCrucialWindow(session)) crucial += 1;
       const waitMs = minPollIntervalMs(session.lastPushedAt);
       if (waitMs > 0) {
         skipped += 1;
@@ -82,7 +87,7 @@ async function runPollCycle(): Promise<PollCycleResult> {
         continue;
       }
 
-      const attention = attentionUpdate(session.lastContentState, nextState, session.payload, session.attentionHistory);
+      const attention = attentionUpdate(session.lastContentState, nextState, session.payload, session.attentionHistory, undefined, session.notificationPreferences);
       const decision = decidePush(session.lastContentState, nextState);
       const needsFreshnessRefresh = session.lastPushedAt == null || Date.now() - session.lastPushedAt >= 90_000;
       if (!decision.shouldPush && !attention.alert && !needsFreshnessRefresh) {
@@ -120,6 +125,7 @@ async function runPollCycle(): Promise<PollCycleResult> {
     skipped,
     ended,
     errors,
+    crucial,
   };
 }
 
@@ -146,14 +152,24 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const first = await runPollCycle();
 
     // Answer the external cron quickly (cron-job.org times out at ~30s).
+    const aggressive = cronUsesAggressiveFollowUps();
+    // Phase-gated: even on Hobby, run ~15s follow-ups while a trip is in a
+    // crucial window (boarding / approaching destination) to keep those moments fresh.
+    const runFollowUps = (aggressive || first.crucial > 0) && first.sessions > 0;
+    const mode = aggressive ? "aggressive" : first.crucial > 0 ? "crucial" : "hobby";
     sendJson(res, 200, {
       ok: true,
       ...first,
-      followUpScheduled: first.sessions > 0,
+      mode,
+      followUpScheduled: runFollowUps,
     });
 
-    // +15 / +30 / +45 from handler start so closed-app cadence matches the 15s app poll.
-    if (first.sessions > 0) {
+    if (!runFollowUps) {
+      return;
+    }
+
+    // +15 / +30 / +45 from handler start (~15s closed-app cadence during crucial windows).
+    {
       waitUntil(
         (async () => {
           for (const offsetMs of FOLLOW_UP_OFFSETS_MS) {

@@ -30,10 +30,15 @@
 			</array>
 		</dict>
 	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>waze</string>
+	</array>
 	<key>LiveActivityPushBaseURL</key>
 	<string>https://go-tracker-live-activity.vercel.app</string>
 	<key>LiveActivityPushSecret</key>
-	<string>REPLACE_ME_LOCAL_ONLY</string>
+	<string>a95f1b0e8251cb4217977a669231beb9cbf12814f79eb5acc562669b3627c735</string>
 	<key>MKDirectionsApplicationSupportedModes</key>
 	<array>
 		<string>MKDirectionsModeBus</string>

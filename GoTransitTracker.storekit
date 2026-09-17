@@ -47,6 +47,9 @@
     ],
     "_timeRate" : 0
   },
+  "subscriptionBundleGroups" : [
+
+  ],
   "subscriptionGroups" : [
     {
       "id" : "22026045",
@@ -59,6 +62,15 @@
           "adHocOffers" : [
 
           ],
+          "billingPlans" : [
+            {
+              "billingPlanType" : "BILLED_UPFRONT",
+              "commitmentDisplayPrice" : "10.00",
+              "displayPrice" : "10.00",
+              "internalID" : "83301144",
+              "isEnabled" : true
+            }
+          ],
           "codeOffers" : [
 
           ],
@@ -66,7 +78,9 @@
           "familyShareable" : true,
           "groupNumber" : 1,
           "internalID" : "6762023917",
-          "introductoryOffer" : null,
+          "introductoryOffers" : [
+
+          ],
           "localizations" : [
             {
               "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
@@ -86,8 +100,11 @@
       ]
     }
   ],
+  "subscriptionSuiteGroups" : [
+
+  ],
   "version" : {
-    "major" : 4,
-    "minor" : 0
+    "major" : 6,
+    "minor" : 3
   }
 }

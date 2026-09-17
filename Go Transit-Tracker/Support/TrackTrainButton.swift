@@ -67,7 +67,7 @@ struct TrackTrainButton: View {
                         Circle()
                             .stroke(isSaved ? Color.lime : Color.paper.opacity(0.22), lineWidth: 1.5)
                     )
-                Image(systemName: isSaved ? "star.fill" : "star")
+                Image(systemName: isSaved ? "checkmark" : "plus")
                     .font(.system(size: size * 0.36, weight: .bold))
                     .foregroundStyle(isSaved ? Color.contrastTextOnLime : Color.lime)
             }
@@ -83,7 +83,7 @@ struct TrackTrainButton: View {
     /// Same capsule footprint as “Remind me to leave”, with the star icon kept.
     private var capsuleLabel: some View {
         HStack(spacing: 10) {
-            Image(systemName: isSaved ? "star.fill" : "star")
+            Image(systemName: isSaved ? "checkmark" : "plus")
                 .font(.system(size: 17, weight: .bold))
             Text(isSaved ? "Tracked" : "Track this train")
                 .font(.system(size: 17, weight: .semibold))

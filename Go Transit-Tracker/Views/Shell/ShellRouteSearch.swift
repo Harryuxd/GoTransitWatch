@@ -61,6 +61,20 @@ enum ShellRouteSearch {
         return alignedDestination(from: from, currentTo: currentTo)
     }
 
+    /// When FROM is chosen on “All lines”, adopt the station’s line (or the sole shared line with TO).
+    static func inferredLineScopeAfterPickingFrom(
+        station: GOStation,
+        currentTo: GOStation,
+        currentLineScope: String?
+    ) -> String? {
+        guard currentLineScope == nil else { return currentLineScope }
+        return GORouteLineAlignment.effectiveLine(
+            from: station,
+            to: currentTo,
+            selectedLineCode: nil
+        )
+    }
+
     /// Realigns a from/to pair when the rider picks a GO line filter (Home / Trips).
     static func routeAfterApplyingLineScope(
         lineCode: String,

@@ -81,3 +81,51 @@ export function minPollIntervalMs(lastPushedAt: number | null): number {
   const floor = 12_000;
   return elapsed >= floor ? 0 : floor - elapsed;
 }
+
+/** Swift JSONEncoder Date reference epoch — seconds between 1970-01-01 and 2001-01-01. */
+const SWIFT_REFERENCE_EPOCH_OFFSET = 978_307_200;
+
+/** Current time expressed in Swift reference seconds (matches payload date fields). */
+function swiftReferenceNow(nowMs = Date.now()): number {
+  return nowMs / 1000 - SWIFT_REFERENCE_EPOCH_OFFSET;
+}
+
+/**
+ * Crucial trip windows deserve ~15s cadence (vs the ~60s Hobby default): the
+ * boarding window around departure and the approach into the destination.
+ *
+ * - Boarding: [departure - 10m, departure + 2m]
+ * - Arrival:  one stop before the destination, or arrivalDate within 6m
+ */
+export function sessionInCrucialWindow(
+  session: {
+    payload: { departureDate: number; arrivalDate: number; toCode: string };
+    lastContentState: ContentState | null;
+  },
+  nowMs = Date.now()
+): boolean {
+  const now = swiftReferenceNow(nowMs);
+  const { departureDate, arrivalDate, toCode } = session.payload;
+
+  // Boarding window around scheduled departure.
+  if (now >= departureDate - 600 && now <= departureDate + 120) {
+    return true;
+  }
+
+  // Approaching destination by remaining time.
+  const remaining = arrivalDate - now;
+  if (remaining > -120 && remaining <= 360) {
+    return true;
+  }
+
+  // Approaching destination by stop index (last passed is the stop before dest).
+  const state = session.lastContentState;
+  if (state && state.stopCodes.length >= 2) {
+    const destIndex = state.stopCodes.indexOf(toCode);
+    if (destIndex > 0 && state.lastPassedIndex === destIndex - 1) {
+      return true;
+    }
+  }
+
+  return false;
+}

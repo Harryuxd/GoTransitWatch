@@ -903,6 +903,11 @@ struct GOLine {
         GOLine(code: "MI", name: "Milton",           color: "#F58220", shortName: "MI"),
     ]
 
+    /// Preserve the official navy in light mode; brighten Barrie on dark surfaces.
+    var displayColor: Color {
+        code == "BR" ? Color("BarrieLine") : Color(hex: color)
+    }
+
     static func find(code: String?) -> GOLine? {
         all.first { $0.code == code }
     }

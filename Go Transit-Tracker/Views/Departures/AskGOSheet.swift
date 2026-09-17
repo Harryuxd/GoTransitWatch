@@ -119,7 +119,7 @@ struct AskGOSheet: View {
         }
         .sheet(item: $detailTrip) { item in
             NavigationStack {
-                TripDetailView(trip: item.trip, from: item.from, to: item.to)
+                ShellTripDetailView(trip: item.trip, from: item.from, to: item.to)
             }
             .environmentObject(settings)
             .environmentObject(entitlementManager)

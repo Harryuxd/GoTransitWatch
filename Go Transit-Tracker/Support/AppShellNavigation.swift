@@ -34,7 +34,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .myTrains: return "train.side.front.car"
+        case .myTrains: return "location.fill.viewfinder"
         case .trips:    return "tram.fill"
         case .tracked:  return "star.fill"
         case .map:      return "map"
@@ -53,17 +53,30 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         }
     }
 
-    /// Tabs shown in the bar / iPad sidebar (classic V1 shell + iPad). Union and
-    /// Passport are V2-only, so they are excluded here.
+    /// Primary sections in the current shell.
     static var visibleSections: [AppSection] {
-        [.myTrains, .trips, .tracked, .map, .settings]
+        transitV2Sections
     }
 
-    /// Tabs shown in the Transit V2 (Flighty) tab bar. Trips is replaced by the
-    /// Union departures board; Passport hosts Year in Transit + lifetime stats.
-    /// Order matches the native tab bar left→right.
+    /// Tabs shown in the Transit V2 (Flighty) tab bar (after the Routes search tab).
+    /// Passport lives under More (Settings); order left→right: My Trains · Union · More.
     static var transitV2Sections: [AppSection] {
-        [.myTrains, .union, .passport, .settings]
+        [.myTrains, .union, .settings]
+    }
+
+    /// Tab-bar label in the V2 shell (e.g. Settings → “More”).
+    var v2TabTitle: String {
+        switch self {
+        case .settings: return "More"
+        default: return title
+        }
+    }
+
+    var v2TabSystemImage: String {
+        switch self {
+        case .settings: return "ellipsis.circle.fill"
+        default: return systemImage
+        }
     }
 }
 
@@ -95,8 +108,17 @@ final class AppShellNavigationModel: ObservableObject {
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
 
-    /// True while the native search `Tab(role: .search)` is the active tab.
+    /// True while the native search `Tab(role: .search)` (Home) is the active tab.
     @Published var isPresentingSearchTab = false
+
+    /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
+    @Published var prefersLargeHomeSheet = false
+
+    /// One-shot: peek the home chrome at medium height (e.g. after adding to My Trains).
+    @Published var prefersMediumHomeSheet = false
+
+    /// Flighty-style confirmation after saving a trip to My Trains.
+    @Published var myTrainsAddedNotice: ShellMyTrainsAddedNotice?
 
     /// Section the shell should return to when the top overlay closes.
     @Published var overlayReturnSection: AppSection = .myTrains
@@ -107,6 +129,7 @@ final class AppShellNavigationModel: ObservableObject {
     }
 
     func presentTripDetail(_ selection: TripDetailSelection) {
+        TripDetailWarmCache.prefetch(selection: selection)
         overlayReturnSection = selectedSection ?? .myTrains
         pushOverlay(.tripDetail(selection))
     }
@@ -133,7 +156,8 @@ final class AppShellNavigationModel: ObservableObject {
     func openRoute(fromCode: String, toCode: String, settings: AppSettings) {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
-        selectedSection = .trips
+        selectedSection = .myTrains
+        isPresentingSearchTab = true
         settings.lastFromStopCode = from
         settings.lastToStopCode = to
 
@@ -172,11 +196,24 @@ final class AppShellNavigationModel: ObservableObject {
     }
 
     func focusSchedule() {
-        selectedSection = .trips
+        selectedSection = .myTrains
+        isPresentingSearchTab = true
     }
 
     func focusMyTrains() {
         selectedSection = .myTrains
+    }
+
+    /// Saves UX: jump to My Trains tab, expand sheet, show toast (detail opens from toast / saved row).
+    func notifyAddedToMyTrains(selection: TripDetailSelection) {
+        selectedSection = .myTrains
+        isPresentingSearchTab = false
+        prefersMediumHomeSheet = true
+        myTrainsAddedNotice = ShellMyTrainsAddedNotice(tripDetailSelection: selection)
+    }
+
+    func dismissMyTrainsAddedNotice() {
+        myTrainsAddedNotice = nil
     }
 
     /// Opens the Union live board sheet (reachable from the Trips hub card).

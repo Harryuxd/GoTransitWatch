@@ -26,11 +26,12 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
     let mode: String
     /// Ordered stop codes from origin → destination when known (Live Activity spine).
     let stopCodes: [String]?
+    let isExpress: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, routeLabel, fromCode, toCode, fromName, toName
         case departureDate, arrivalDate, lineName, lineCode, tripNumber
-        case platformText, statusLabel, statusDetail, mode, stopCodes
+        case platformText, statusLabel, statusDetail, mode, stopCodes, isExpress
     }
 
     init(
@@ -49,7 +50,8 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         statusLabel: String,
         statusDetail: String?,
         mode: String,
-        stopCodes: [String]? = nil
+        stopCodes: [String]? = nil,
+        isExpress: Bool = false
     ) {
         self.id = id
         self.routeLabel = routeLabel
@@ -67,6 +69,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         self.statusDetail = statusDetail
         self.mode = mode
         self.stopCodes = stopCodes
+        self.isExpress = isExpress
     }
 
     init(from decoder: Decoder) throws {
@@ -88,6 +91,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         statusDetail = try container.decodeIfPresent(String.self, forKey: .statusDetail)
         mode = try container.decode(String.self, forKey: .mode)
         stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
+        isExpress = try container.decodeIfPresent(Bool.self, forKey: .isExpress) ?? false
     }
 
     /// Stop list for Live Activity seeding — timeline codes, or from/to fallback.
@@ -200,8 +204,10 @@ enum TripLiveActivityKind: String, Codable, Hashable {
     case tracking
 }
 
-struct TripReminderActivityAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
+/// ActivityKit reads attributes and content states outside the app's main actor.
+/// Keep this contract nonisolated even though the app target defaults to MainActor isolation.
+nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
+    nonisolated struct ContentState: Codable, Hashable {
         let kind: TripLiveActivityKind
         let routeLabel: String
         let departureDate: Date
@@ -699,16 +705,26 @@ extension TripReminderActivityAttributes.ContentState {
             return fromCode
         }
 
-        let nextIndex: Int
+        let spineNextIndex: Int
         if lastPassedIndex >= 0 {
-            nextIndex = lastPassedIndex + 1
+            spineNextIndex = lastPassedIndex + 1
         } else if let originIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }) {
-            nextIndex = originIndex + 1
+            spineNextIndex = originIndex + 1
         } else {
-            nextIndex = min(1, codes.count - 1)
+            spineNextIndex = min(1, codes.count - 1)
         }
-        guard nextIndex < codes.count else { return codes.last }
-        return codes[nextIndex]
+
+        // When glance publishes Next ahead of a lagging spine index (trip 3823), prefer it.
+        if let glanceNext = nextStopCode?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !glanceNext.isEmpty,
+           let glanceIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, glanceNext) }),
+           glanceIndex >= spineNextIndex,
+           glanceIndex < codes.count {
+            return codes[glanceIndex]
+        }
+
+        guard spineNextIndex < codes.count else { return codes.last }
+        return codes[spineNextIndex]
     }
 
     /// Estimated corridor arrival for a stop — linear between origin departure and destination arrival.

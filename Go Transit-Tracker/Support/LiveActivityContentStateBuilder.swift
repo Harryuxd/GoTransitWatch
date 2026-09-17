@@ -110,14 +110,16 @@ enum LiveActivityContentStateBuilder {
             lastPassed = min(lastPassed, fromIndex - 1)
         }
 
+        let arrivedStatus = normalizedTrackingStatusLabel(snapshot: snapshot)
+
         return .tracking(
             routeLabel: payload.routeLabel,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
             lineName: payload.lineName,
             lineCode: payload.lineCode,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
+            statusLabel: arrivedStatus,
+            statusDetail: arrivedStatus == "Arrived" ? nil : snapshot.statusDetail,
             fromPlatformText: snapshot.fromPlatformText,
             toPlatformText: snapshot.toPlatformText,
             isInMotion: snapshot.isInMotion,
@@ -254,5 +256,14 @@ enum LiveActivityContentStateBuilder {
             stopCodes: stopCodes,
             lastPassedIndex: lastPassed
         )
+    }
+
+    /// Lock Screen / Island read `statusLabel` for platform chips — align with wall-clock arrival.
+    private static func normalizedTrackingStatusLabel(snapshot: LiveActivityTripUpdater.Snapshot) -> String {
+        if Date() >= snapshot.arrivalDate,
+           !snapshot.statusLabel.localizedCaseInsensitiveContains("cancel") {
+            return "Arrived"
+        }
+        return snapshot.statusLabel
     }
 }

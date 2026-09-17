@@ -149,9 +149,9 @@ struct ShellMapLayer: View {
     private var focusPathColor: Color {
         if let code = controller.focusPathLineCode,
            let line = GOLine.find(code: code) {
-            return Color(hex: line.color)
+            return line.displayColor
         }
-        return Color(hex: GOLine.find(code: "LW")?.color ?? "#00853F")
+        return (GOLine.find(code: "LW")?.displayColor ?? Color(hex: "#00853F"))
     }
 
     /// The MapKit style for the rider's chosen layer. Standard keeps the muted,
@@ -205,7 +205,7 @@ struct ShellMapLayer: View {
             return MapLineOverlay(
                 id: line.code,
                 lineCode: line.code,
-                color: Color(hex: line.color),
+                color: line.displayColor,
                 coordinates: stations.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
             )
         }
@@ -258,16 +258,13 @@ struct ShellMapLayer: View {
             }
 
             UserAnnotation {
-                ZStack {
-                    Circle()
-                        .fill(Self.userLocationFill)
-                        .frame(width: 18, height: 18)
-                    Circle()
-                        .stroke(Color.lime, lineWidth: 3)
-                        .frame(width: 18, height: 18)
-                }
-                .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
-                .accessibilityLabel("Your location")
+                Image(systemName: "person.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Self.userLocationFill, in: Circle())
+                    .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
+                    .accessibilityLabel("Your location")
             }
         }
         .mapStyle(mapStyle)

@@ -19,7 +19,7 @@ struct MetroSchematicDeparturesView: View {
     }
 
     private var lineColor: Color {
-        Color(hex: activeLine.color)
+        activeLine.displayColor
     }
 
     private var lineStations: [GOStation] {
@@ -122,7 +122,7 @@ struct MetroSchematicDeparturesView: View {
             HStack(spacing: 8) {
                 ForEach(GOLine.all, id: \.code) { line in
                     let isSelected = (selectedLineCode == line.code)
-                    let clr = Color(hex: line.color)
+                    let clr = line.displayColor
 
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {

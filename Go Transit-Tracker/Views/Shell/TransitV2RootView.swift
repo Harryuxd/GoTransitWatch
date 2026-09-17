@@ -5,8 +5,8 @@
 //  Find My / Flighty shell (iPhone):
 //  • Root = persistent map only (no tab bar at this level).
 //  • Root presents one always-on native `.sheet` whose content is
-//    `ShellMainTabChrome` — a native `TabView` (My Trains, Trips, Settings +
-//    a `Tab(role: .search)`). Tracking is merged into My Trains; Map is hidden.
+//    `ShellMainTabChrome` — a native `TabView` (My Trains, Union, Passport,
+//    Settings + `Tab(role: .search)` Home). Map is hidden.
 //  • Trip detail / Wrapped are native `.sheet`s presented from that chrome,
 //    stacked above the tab bar (Image 11).
 //
@@ -17,7 +17,7 @@
 import SwiftUI
 import CoreLocation
 
-/// Selection value for the native `TabView`: the five sections plus search.
+/// Selection value for the native `TabView`: the four sections plus search (Home).
 enum ShellTab: Hashable {
     case section(AppSection)
     case search
@@ -34,10 +34,10 @@ struct TransitV2RootView: View {
     @StateObject private var mapController = ShellMapController()
     @State private var selectedDetent: PresentationDetent = .large
     /// Home chrome sheet is always presented (Find My pattern); never dismissed.
-    @State private var isHomeChromePresented = true
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
     @State private var lineModeBeforeUnion: ShellMapLineMode?
+    @State private var presentedTransitMap: TransitMapDocument?
 
     // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
     private static let smallDetent: PresentationDetent = .height(250)
@@ -64,8 +64,11 @@ struct TransitV2RootView: View {
                     .padding(mapControlsEdgeInsets(in: geo))
             }
         }
-        .sheet(isPresented: $isHomeChromePresented) {
+        .sheet(isPresented: .constant(true)) {
             ShellMainTabChrome(selection: $selection)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
                 .presentationDetents(homeSheetDetents, selection: $selectedDetent)
                 .presentationDragIndicator(.hidden)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
@@ -73,10 +76,11 @@ struct TransitV2RootView: View {
                 .presentationContentInteraction(.resizes)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .interactiveDismissDisabled()
-                .preferredColorScheme(settings.appearance.colorScheme)
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
+                .appPreferredColorScheme()
+        }
+        .fullScreenCover(item: $presentedTransitMap) { document in
+            TransitMapPDFView(document: document)
+                .appPreferredColorScheme()
         }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
@@ -86,6 +90,20 @@ struct TransitV2RootView: View {
             withAnimation(.easeInOut(duration: 0.3)) {
                 selectedDetent = presenting ? .large : defaultDetent(for: selection)
             }
+        }
+        .onChange(of: appShellNavigation.prefersLargeHomeSheet) { _, wantsLarge in
+            guard wantsLarge else { return }
+            withAnimation(.easeInOut(duration: 0.3)) {
+                selectedDetent = .large
+            }
+            appShellNavigation.prefersLargeHomeSheet = false
+        }
+        .onChange(of: appShellNavigation.prefersMediumHomeSheet) { _, wantsMedium in
+            guard wantsMedium else { return }
+            withAnimation(.easeInOut(duration: 0.3)) {
+                selectedDetent = Self.mediumDetent
+            }
+            appShellNavigation.prefersMediumHomeSheet = false
         }
         .onAppear {
             if appShellNavigation.isPresentingSearchTab {
@@ -222,6 +240,7 @@ struct TransitV2RootView: View {
 
     private var mapFloatingControls: some View {
         VStack(spacing: 10) {
+            transitMapsControl
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
                 .accessibilityLabel("Center on your location")
@@ -241,6 +260,29 @@ struct TransitV2RootView: View {
                 .shellGlassCircle()
         }
         .buttonStyle(.plain)
+    }
+
+    /// PDF reference maps (menu only — root already presents the home chrome sheet).
+    private var transitMapsControl: some View {
+        Menu {
+            Section("Transit maps") {
+                ForEach(TransitMapCatalog.all) { map in
+                    Button {
+                        presentedTransitMap = map
+                    } label: {
+                        Text(map.title)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "map.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Transit maps")
     }
 
     /// Floating menu to switch the base map layer (standard / hybrid / satellite).
