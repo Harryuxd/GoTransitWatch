@@ -74,7 +74,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var v2TabSystemImage: String {
         switch self {
-        case .settings: return "ellipsis.circle.fill"
+        case .settings: return "ellipsis.circle"
         default: return systemImage
         }
     }
@@ -83,7 +83,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 /// Full-screen surfaces the V2 shell can stack ABOVE the native tab bar.
 /// The trip-detail case reuses `TripDetailSelection` so it can drive the
 /// existing `TripDetailView` / new `FlightyTripDetailSheet` without a new model.
-/// Search is a native `Tab(role: .search)`, so it is not an overlay here.
+/// Routes uses `ShellTab.search` (regular tab); not an overlay here.
 enum ShellOverlay: Identifiable, Hashable {
     case tripDetail(TripDetailSelection)
     case wrapped(year: Int)
@@ -108,7 +108,7 @@ final class AppShellNavigationModel: ObservableObject {
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
 
-    /// True while the native search `Tab(role: .search)` (Home) is the active tab.
+    /// True while the Routes tab (`ShellTab.search`) is the active tab.
     @Published var isPresentingSearchTab = false
 
     /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).

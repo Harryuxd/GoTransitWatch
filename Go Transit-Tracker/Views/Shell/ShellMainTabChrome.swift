@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (four sections + `Tab(role: .search)`), not
+//  sheet. It is a native `TabView` (Routes · My Trains · Union · More), not
 //  a full-screen root. Trip detail and Wrapped open as stacked `.sheet`s on this chrome.
 //
 
@@ -105,7 +105,8 @@ struct ShellMainTabChrome: View {
     @available(iOS 18.0, *)
     private var ios18TabView: some View {
         TabView(selection: tabSelection) {
-            Tab("Routes", systemImage: "signpost.right.and.left.fill", value: ShellTab.search, role: .search) {
+            // Regular tab (not `role: .search`) so order stays Routes → My Trains → Union → More.
+            Tab("Routes", systemImage: "signpost.right.and.left.fill", value: ShellTab.search) {
                 NavigationStack {
                     ShellSearchView()
                 }

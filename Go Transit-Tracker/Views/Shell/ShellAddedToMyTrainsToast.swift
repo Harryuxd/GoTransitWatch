@@ -39,16 +39,3 @@ struct ShellAddedToMyTrainsToast: View {
         .accessibilityLabel("Added to My Trains. View trip.")
     }
 }
-
-extension View {
-    @ViewBuilder
-    func shellGlassCapsule() -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: Capsule())
-        } else {
-            self
-                .background(.regularMaterial, in: Capsule())
-                .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
-        }
-    }
-}

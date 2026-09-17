@@ -1605,12 +1605,8 @@ private extension View {
     func shellDetailGlassCapsule(disabled: Bool = false) -> some View {
         if disabled {
             self
-        } else if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: Capsule())
         } else {
-            self
-                .background(.regularMaterial, in: Capsule())
-                .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+            shellGlassCapsule()
         }
     }
 }

@@ -331,21 +331,6 @@ struct TransitV2RootView: View {
     }
 }
 
-private extension View {
-    /// Liquid Glass pill for the floating map controls (iOS 26+), falling back
-    /// to a material circle with a hairline on earlier systems.
-    @ViewBuilder
-    func shellGlassCircle() -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            self
-                .background(.regularMaterial, in: Circle())
-                .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
-        }
-    }
-}
-
 // MARK: - Bottom inset environment (legacy; native tab bar lives inside home sheet)
 
 private struct ShellBottomInsetKey: EnvironmentKey {

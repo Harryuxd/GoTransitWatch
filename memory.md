@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-17 (pm88)
+**Last updated:** 2026-09-17 (pm89)
 **Branch focus:** `go-transit-v2` (Flighty shell experiment; **based on `main`** / `origin/main`, not `codex/flighty-ui-inspo` tip). Backup of old flighty-based branch: `go-transit-v2-from-flighty-backup`.
 **App Store name:** Go train watch
 
@@ -15,7 +15,7 @@ Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspir
 
 Root sections (`AppSection`): **My Trains · Trips · Tracking · Map · Settings**. UP Express is **not** a root tab — it lives inside Trips as a `GO | UP Express` service switch.
 
-**V2 tab bar:** **Routes** (`Tab(role: .search)`) · **My Trains** · **Union** · **More** (`ellipsis.circle.fill`, settings + Passport link). **Routes** sheet (`ShellSearchView`, title “Routes”) = default landing via `isPresentingSearchTab`. No TabView-level `.searchable` (route planning only). **My Trains** = user-added trips only; **auto-removed ~2m after scheduled arrival** (history → Passport). Trips tab **removed** (Union board); **Passport** = Year in Transit. Map hidden (drag sheet down). V1/iPad: `visibleSections` unchanged.
+**V2 tab bar (left→right):** **Routes** (`signpost.right.and.left.fill`, regular tab — not `role: .search`, so it stays first) · **My Trains** · **Union** (CN Tower) · **More** (`ellipsis.circle`, settings + Passport). **Routes** sheet title “Routes”; default landing via `isPresentingSearchTab`. No TabView-level `.searchable`. **My Trains** = user-added trips only; **auto-removed ~2m after scheduled arrival** (history → Passport). Trips tab **removed** (Union board); **Passport** = Year in Transit. Map hidden (drag sheet down). V1/iPad: `visibleSections` unchanged.
 
 | Tab | Role |
 |-----|------|
@@ -80,6 +80,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-17 (pm89):** V2 tab bar — **Routes** is a normal tab (removed `Tab(role: .search)` so iOS 18+ doesn’t pin it to the trailing search slot); **More** icon `ellipsis.circle` (not filled).
 - **2026-09-17 (pm88):** Map floater **Transit maps** — `Menu` of PDFs + `fullScreenCover` (no second `.sheet` on root; fixes “only presenting a single sheet”). **More → Transit maps** pushes PDFs via `navigationDestination` (not nested sheet).
 - **2026-09-17 (pm87):** **Transit maps** — five GO/Union PDFs in `Resources/TransitMaps/` (`TransitMapCatalog`, `TransitMapsListView`); **More → Transit maps** + map floater `map.fill` above layer control. Trip detail **ellipsis:** removed **Alternate trips**; **Trip details** submenu (stations, copy trip #, intermediate stops); **Live Activity** submenu — bolt on both rows, checkmark on **`isTracking`**; parent subtitle On/Off from tracking; **Delete train** bottom section (destructive). **Remind:** active reminder shows countdown on bell cluster; tap cancels. **Routes + Union** row tap — `ShellScheduleRowActions` haptic + add/track like Home; re-`track` if saved but not tracking. `DerivedStop` trip-details menu uses index filter (no `isEndpoint`).
 - **2026-09-17 (pm86):** **Find Routes** tab + **Routes** sheet title (was Home); splash launch replaces onboarding; removed Settings → Replay onboarding.
