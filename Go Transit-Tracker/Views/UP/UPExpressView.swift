@@ -255,19 +255,9 @@ private struct UPHubCarousel: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(pages, id: \.self) { page in
-                            Group {
-                                switch page {
-                                case .brand:
-                                    UPBrandHubCard()
-                                case .alerts:
-                                    UPAlertsHubCard(
-                                        alerts: alerts,
-                                        onExpandedChange: { alertsExpanded = $0 }
-                                    )
-                                }
-                            }
-                            .containerRelativeFrame(.horizontal)
-                            .id(page.rawValue)
+                            hubPageView(page)
+                                .containerRelativeFrame(.horizontal)
+                                .id(page.rawValue)
                         }
                     }
                     .scrollTargetLayout()
@@ -306,6 +296,19 @@ private struct UPHubCarousel: View {
             return 0
         }
         return index
+    }
+
+    @ViewBuilder
+    private func hubPageView(_ page: HubPage) -> some View {
+        switch page {
+        case .brand:
+            UPBrandHubCard()
+        case .alerts:
+            UPAlertsHubCard(
+                alerts: alerts,
+                onExpandedChange: { alertsExpanded = $0 }
+            )
+        }
     }
 }
 

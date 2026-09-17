@@ -42,7 +42,7 @@ enum TripDetailWarmCache {
     static func prefetch(selection: TripDetailSelection) {
         guard let tripNumber = selection.trip.tripNumber,
               !tripNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        Task {
+        Task { @MainActor in
             let viewModel = TripDetailViewModel(
                 tripNumber: tripNumber,
                 fromStopCode: selection.from.stopCode,
