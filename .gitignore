@@ -4,3 +4,4 @@ tmp/
 .cursor/
 *.xcuserstate
 xcuserdata/
+Config/LocalSecrets.xcconfig

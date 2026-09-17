@@ -855,7 +855,7 @@ export function shouldEndSession(
   kind: ContentState["kind"]
 ): boolean {
   const now = nowSwiftDate();
-  const grace = kind === "tracking" ? 10 * 60 : 5 * 60;
+  const grace = kind === "tracking" ? 5 * 60 : 5 * 60;
   const endReference = kind === "tracking" ? snapshot.arrivalDate : payload.departureDate;
   if (now > endReference + grace) return true;
   if (snapshot.statusLabel.toLowerCase().includes("arrived") && now > snapshot.arrivalDate + 120) {
