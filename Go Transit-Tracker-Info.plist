@@ -33,7 +33,7 @@
 	<key>LiveActivityPushBaseURL</key>
 	<string>https://go-tracker-live-activity.vercel.app</string>
 	<key>LiveActivityPushSecret</key>
-	<string>REPLACE_ME_LOCAL_ONLY</string>
+	<string>$(LIVE_ACTIVITY_PUSH_SECRET)</string>
 	<key>MKDirectionsApplicationSupportedModes</key>
 	<array>
 		<string>MKDirectionsModeBus</string>
