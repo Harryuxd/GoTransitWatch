@@ -72,6 +72,11 @@ final class UPExpressService {
 
     /// Builds live overlays keyed by trip_id from a TripUpdates feed.
     func overlays(from feed: UPGtfsRealtimeFeed) -> [String: UPLiveTripOverlay] {
+        Self.overlays(from: feed)
+    }
+
+    /// Pure feed parsing — safe from background Live Activity refresh paths.
+    nonisolated static func overlays(from feed: UPGtfsRealtimeFeed) -> [String: UPLiveTripOverlay] {
         var result: [String: UPLiveTripOverlay] = [:]
         for entity in feed.entity ?? [] {
             guard let update = entity.tripUpdate,
@@ -278,7 +283,7 @@ final class UPExpressService {
     }
 
     /// Shared trip_id matching for board overlays + Live Activity tracking.
-    static func tripIDsMatch(_ lhs: String?, _ rhs: String?) -> Bool {
+    nonisolated static func tripIDsMatch(_ lhs: String?, _ rhs: String?) -> Bool {
         guard let lhs, let rhs else { return false }
         let a = lhs.trimmingCharacters(in: .whitespacesAndNewlines)
         let b = rhs.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -287,7 +292,7 @@ final class UPExpressService {
         return tripIDSuffix(a).caseInsensitiveCompare(tripIDSuffix(b)) == .orderedSame
     }
 
-    static func tripIDSuffix(_ tripID: String) -> String {
+    nonisolated static func tripIDSuffix(_ tripID: String) -> String {
         tripID.split(separator: "-").last.map(String.init) ?? tripID
     }
 

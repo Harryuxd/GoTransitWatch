@@ -433,7 +433,7 @@ enum LiveActivityTripUpdater {
         payload: TripReminderPayload
     ) -> UPLiveTripOverlay? {
         guard let feed else { return nil }
-        let overlays = UPExpressService.shared.overlays(from: feed)
+        let overlays = UPExpressService.overlays(from: feed)
         if let tripNumber = payload.tripNumber {
             if let exact = overlays[tripNumber] { return exact }
             let matches = overlays.filter { key, _ in
