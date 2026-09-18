@@ -12,7 +12,7 @@
 import SwiftUI
 
 struct ShellAlertsView: View {
-    @StateObject private var viewModel = AlertsViewModel()
+    @EnvironmentObject private var viewModel: AlertsViewModel
     @State private var selectedAlert: ServiceAlert?
 
     private var lastOpenedAt: Date? { SharedDefaults.lastAlertsOpenedAt }
@@ -24,8 +24,8 @@ struct ShellAlertsView: View {
                 ShellSheetHeader(title: "Alerts")
             }
         .fontDesign(.rounded)
-        .task { await viewModel.loadAlerts() }
-        .refreshable { await viewModel.loadAlerts(forceRefresh: true) }
+        .task { await AlertsFeed.ensureLoaded() }
+        .refreshable { await AlertsFeed.ensureLoaded(forceRefresh: true) }
         .onAppear { viewModel.markAlertsOpened() }
         .sheet(item: $selectedAlert) { alert in
             ShellAlertDetailSheet(alert: alert)
@@ -192,7 +192,7 @@ struct ShellAlertsView: View {
                     .foregroundStyle(ShellTheme.secondaryText)
                     .multilineTextAlignment(.center)
                 Button {
-                    Task { await viewModel.loadAlerts(forceRefresh: true) }
+                    Task { await AlertsFeed.ensureLoaded(forceRefresh: true) }
                 } label: {
                     Label("Retry", systemImage: "arrow.clockwise")
                         .font(.system(size: 14, weight: .bold))

@@ -30,6 +30,7 @@ struct GoTransitTrackerApp: App {
                     .environmentObject(settings)
                     .environmentObject(entitlementManager)
                     .environmentObject(StationCatalog.shared)
+                    .environmentObject(AlertsFeed.shared)
                     .appPreferredColorScheme()
                     .fontDesign(.default)
 
@@ -56,6 +57,7 @@ struct GoTransitTrackerApp: App {
                         }
                     }
                     entitlementManager.configure()
+                    AlertsFeed.warmOnLaunch()
                     ReminderManager.shared.cleanupExpiredReminders()
                     Task {
                         await RetiredCommuteCleanup.run()
@@ -69,6 +71,7 @@ struct GoTransitTrackerApp: App {
                         Task {
                             await entitlementManager.refreshEntitlements()
                             await StationCatalog.shared.refreshIfNeeded()
+                            await AlertsFeed.ensureLoaded(forceRefresh: false)
                         }
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()

@@ -28,59 +28,87 @@ struct TripContextAlertsSection: View {
     var appearance: TripContextAlertsAppearance = .shellLight
     var layout: TripContextAlertsLayout = .section
 
-    @StateObject private var alertsViewModel = AlertsViewModel()
+    @ObservedObject private var alertsViewModel = AlertsFeed.shared
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedAlert: ServiceAlert?
-    @State private var didLoadOnce = false
     @State private var isBannerExpanded = false
 
-    /// Flighty-style alert strip — full-bleed, top/bottom hairlines only.
-    private let bannerAccent = Color(hex: "#E6960A")
-    private let bannerFill = Color(hex: "#E6960A").opacity(0.07)
-    private let bannerBorder = Color(hex: "#E6960A").opacity(0.16)
-    /// Darker amber for title + body (same color for both).
-    private let bannerText = Color(hex: "#8A5C12")
+    /// Pre-bucketed by line/stop/trip at launch — O(candidates) not O(all alerts).
+    private var tripRelevantAlerts: [ServiceAlert] {
+        AlertsFeed.tripAlerts(for: trip, from: from, to: to)
+    }
 
-    private var alertsTaskID: String {
-        refreshTrigger.uuidString
+    private var bannerAccent: Color {
+        colorScheme == .dark ? Color(hex: "#FFB020") : Color(hex: "#E6960A")
+    }
+
+    private var bannerFill: Color {
+        colorScheme == .dark
+            ? Color(hex: "#E6960A").opacity(0.22)
+            : Color(hex: "#E6960A").opacity(0.07)
+    }
+
+    private var bannerBorder: Color {
+        colorScheme == .dark
+            ? Color(hex: "#FFB020").opacity(0.35)
+            : Color(hex: "#E6960A").opacity(0.16)
+    }
+
+    /// Title + body — brighter in dark mode for contrast on the amber strip.
+    private var bannerText: Color {
+        colorScheme == .dark ? Color(hex: "#FFE8A8") : Color(hex: "#8A5C12")
+    }
+
+    private var tripCorrelationID: String {
+        "\(trip.tripNumber ?? trip.id)|\(trip.lineCode ?? "")|\(from.stopCode)|\(to.stopCode)"
     }
 
     private var lineName: String {
         GOLine.find(code: trip.lineCode)?.name ?? trip.lineName ?? "this line"
     }
 
-    private var relevantAlerts: [ServiceAlert] {
-        alertsViewModel.sortedAlerts.filter { alert in
-            alert.applies(to: trip, from: from, to: to)
-        }
-    }
-
     var body: some View {
         Group {
             switch layout {
             case .section:
-                if !didLoadOnce || (alertsViewModel.isLoading && alertsViewModel.allAlerts.isEmpty) {
+                if alertsViewModel.isLoading && alertsViewModel.allAlerts.isEmpty {
                     loadingBlock
-                } else if !relevantAlerts.isEmpty {
+                } else if !tripRelevantAlerts.isEmpty {
                     content
                 }
             case .banner:
-                // No skeleton — show as soon as we have trip-matched alerts (including
-                // device cache from AlertsViewModel.init). Don't gate on didLoadOnce;
-                // a cancelled .task used to leave that flag false and hide valid matches.
-                if !relevantAlerts.isEmpty {
+                if !tripRelevantAlerts.isEmpty {
                     bannerContent
-                        .padding(.bottom, 18)
+                        .transaction { $0.animation = nil }
                 }
             }
         }
-        .task(id: alertsTaskID) {
+        .onAppear {
+            AlertsFeed.hydrateFromDisk()
+        }
+        .task(id: tripCorrelationID) {
             if layout == .section {
                 guard loadWhenReady else { return }
+                await AlertsFeed.ensureLoaded(forceRefresh: false)
+                return
             }
-            await alertsViewModel.loadAlerts(forceRefresh: didLoadOnce)
-            guard !Task.isCancelled else { return }
-            didLoadOnce = true
+            // Banner: show indexed matches from memory/disk immediately; refresh in background.
+            AlertsFeed.hydrateFromDisk()
+            Task(priority: .utility) {
+                await AlertsFeed.ensureLoaded(forceRefresh: false)
+            }
         }
+        .onChange(of: refreshTrigger) { _, _ in
+            Task { await AlertsFeed.ensureLoaded(forceRefresh: true) }
+        }
+#if DEBUG
+        .onChange(of: tripRelevantAlerts.count) { _, count in
+            print(
+                "[TripContextAlerts] trip=\(trip.tripNumber ?? "?") \(from.stopCode)->\(to.stopCode) " +
+                "line=\(trip.lineCode ?? "?") matches=\(count) feed=\(alertsViewModel.sortedAlerts.count)"
+            )
+        }
+#endif
         .sheet(item: $selectedAlert) { alert in
             switch appearance {
             case .shellLight:
@@ -110,18 +138,18 @@ struct TripContextAlertsSection: View {
             sectionHeader
 
             VStack(spacing: 0) {
-                ForEach(Array(relevantAlerts.enumerated()), id: \.element.id) { index, alert in
+                ForEach(Array(tripRelevantAlerts.enumerated()), id: \.element.id) { index, alert in
                     Button {
                         selectedAlert = alert
                     } label: {
                         switch appearance {
                         case .shellLight:
-                            shellAlertRow(alert, showsDivider: index < relevantAlerts.count - 1)
+                            shellAlertRow(alert, showsDivider: index < tripRelevantAlerts.count - 1)
                         case .classicDark:
                             ServiceAlertRow(
                                 alert: alert,
                                 style: .compact,
-                                showsDivider: index < relevantAlerts.count - 1
+                                showsDivider: index < tripRelevantAlerts.count - 1
                             )
                         }
                     }
@@ -141,9 +169,9 @@ struct TripContextAlertsSection: View {
     private var bannerContent: some View {
         VStack(spacing: 0) {
             Button {
-                if relevantAlerts.count > 1 {
+                if tripRelevantAlerts.count > 1 {
                     withAnimation(.easeInOut(duration: 0.22)) { isBannerExpanded.toggle() }
-                } else if let first = relevantAlerts.first {
+                } else if let first = tripRelevantAlerts.first {
                     selectedAlert = first
                 }
             } label: {
@@ -156,11 +184,11 @@ struct TripContextAlertsSection: View {
                     .fill(bannerBorder)
                     .frame(height: 0.5)
 
-                ForEach(Array(relevantAlerts.enumerated()), id: \.element.id) { index, alert in
+                ForEach(Array(tripRelevantAlerts.enumerated()), id: \.element.id) { index, alert in
                     Button {
                         selectedAlert = alert
                     } label: {
-                        bannerAlertRow(alert, showsDivider: index < relevantAlerts.count - 1)
+                        bannerAlertRow(alert, showsDivider: index < tripRelevantAlerts.count - 1)
                     }
                     .buttonStyle(.plain)
                 }
@@ -181,8 +209,8 @@ struct TripContextAlertsSection: View {
     }
 
     private var bannerHeaderRow: some View {
-        let primary = relevantAlerts.first
-        let extraCount = max(relevantAlerts.count - 1, 0)
+        let primary = tripRelevantAlerts.first
+        let extraCount = max(tripRelevantAlerts.count - 1, 0)
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 15, weight: .semibold))
@@ -212,12 +240,12 @@ struct TripContextAlertsSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image(systemName: relevantAlerts.count > 1 ? (isBannerExpanded ? "chevron.up" : "chevron.down") : "chevron.right")
+            Image(systemName: tripRelevantAlerts.count > 1 ? (isBannerExpanded ? "chevron.up" : "chevron.down") : "chevron.right")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(bannerText.opacity(0.55))
                 .padding(.top, 3)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }
@@ -258,14 +286,14 @@ struct TripContextAlertsSection: View {
                     .foregroundStyle(bannerText.opacity(0.55))
                     .padding(.top, 4)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.vertical, 14)
 
             if showsDivider {
                 Rectangle()
                     .fill(bannerBorder)
                     .frame(height: 0.5)
-                    .padding(.leading, 46)
+                    .padding(.leading, ShellTheme.horizontalPadding + 26)
             }
         }
     }

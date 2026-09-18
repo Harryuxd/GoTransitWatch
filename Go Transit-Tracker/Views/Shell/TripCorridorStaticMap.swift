@@ -1,0 +1,213 @@
+//
+//  TripCorridorStaticMap.swift
+//  Go Transit-Tracker
+//
+//  Inline route map for trip detail rendered as an `MKMapSnapshotter` image
+//  instead of a live `Map`. A live MapKit map inside the scrolling sheet pegs
+//  the CPU on device; the snapshot regenerates only when the corridor or live
+//  train position actually changes. The full interactive map still opens from
+//  the expand control.
+//
+
+import SwiftUI
+import MapKit
+
+struct TripCorridorStaticMap: View {
+    struct StopPin {
+        let coordinate: CLLocationCoordinate2D
+        let passed: Bool
+        let isBoarding: Bool
+        let isDestination: Bool
+    }
+
+    var fullCoordinates: [CLLocationCoordinate2D]
+    var passedCoordinates: [CLLocationCoordinate2D]
+    var upcomingCoordinates: [CLLocationCoordinate2D]
+    var connector: [CLLocationCoordinate2D]?
+    var stopPins: [StopPin]
+    var trainCoordinate: CLLocationCoordinate2D?
+    var lineColor: Color
+    var cornerRadius: CGFloat = 16
+
+    @State private var image: UIImage?
+    @State private var renderedSignature = ""
+    @State private var renderTask: Task<Void, Never>?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(ShellTheme.cardBorder.opacity(0.4))
+
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .task(id: signature(size: geo.size)) {
+                await regenerateIfNeeded(size: geo.size)
+            }
+        }
+    }
+
+    /// Only regenerate when the route, train, size, or appearance meaningfully changes.
+    private func signature(size: CGSize) -> String {
+        func round5(_ value: Double) -> Int { Int((value * 1e4).rounded()) }
+        func tag(_ coords: [CLLocationCoordinate2D]) -> String {
+            guard let first = coords.first, let last = coords.last else { return "0" }
+            return "\(coords.count):\(round5(first.latitude)),\(round5(first.longitude))-\(round5(last.latitude)),\(round5(last.longitude))"
+        }
+        let train = trainCoordinate.map { "\(round5($0.latitude)),\(round5($0.longitude))" } ?? "-"
+        let w = Int(size.width.rounded()), h = Int(size.height.rounded())
+        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|t\(train)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
+    }
+
+    private func regenerateIfNeeded(size: CGSize) async {
+        guard size.width >= 44, size.height >= 44, fullCoordinates.count >= 2 else { return }
+        let sig = signature(size: size)
+        guard sig != renderedSignature else { return }
+
+        let region = boundingRegion(including: trainCoordinate)
+        let uiLine = UIColor(lineColor)
+        let scheme = colorScheme
+
+        let rendered = await Self.renderSnapshot(
+            region: region,
+            size: size,
+            full: fullCoordinates,
+            passed: passedCoordinates,
+            upcoming: upcomingCoordinates,
+            connector: connector,
+            stopPins: stopPins,
+            train: trainCoordinate,
+            lineColor: uiLine,
+            scheme: scheme
+        )
+
+        guard !Task.isCancelled, let rendered else { return }
+        image = rendered
+        renderedSignature = sig
+    }
+
+    private func boundingRegion(including train: CLLocationCoordinate2D?) -> MKCoordinateRegion {
+        var coords = fullCoordinates
+        if let train { coords.append(train) }
+        guard let first = coords.first else {
+            return MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 43.65, longitude: -79.38),
+                span: MKCoordinateSpan(latitudeDelta: 0.1, longitudeDelta: 0.1)
+            )
+        }
+        var minLat = first.latitude, maxLat = first.latitude
+        var minLon = first.longitude, maxLon = first.longitude
+        for c in coords {
+            minLat = min(minLat, c.latitude); maxLat = max(maxLat, c.latitude)
+            minLon = min(minLon, c.longitude); maxLon = max(maxLon, c.longitude)
+        }
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
+            span: MKCoordinateSpan(
+                latitudeDelta: max(0.04, (maxLat - minLat) * 1.4),
+                longitudeDelta: max(0.04, (maxLon - minLon) * 1.4)
+            )
+        )
+    }
+
+    private static func renderSnapshot(
+        region: MKCoordinateRegion,
+        size: CGSize,
+        full: [CLLocationCoordinate2D],
+        passed: [CLLocationCoordinate2D],
+        upcoming: [CLLocationCoordinate2D],
+        connector: [CLLocationCoordinate2D]?,
+        stopPins: [StopPin],
+        train: CLLocationCoordinate2D?,
+        lineColor: UIColor,
+        scheme: ColorScheme
+    ) async -> UIImage? {
+        let options = MKMapSnapshotter.Options()
+        options.region = region
+        options.size = size
+        options.mapType = .mutedStandard
+        options.pointOfInterestFilter = .excludingAll
+        options.showsBuildings = false
+        options.traitCollection = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+
+        let snapshotter = MKMapSnapshotter(options: options)
+        let snapshot: MKMapSnapshotter.Snapshot
+        do {
+            snapshot = try await snapshotter.start()
+        } catch {
+            return nil
+        }
+
+        let renderer = UIGraphicsImageRenderer(size: snapshot.image.size)
+        return renderer.image { ctx in
+            snapshot.image.draw(at: .zero)
+            let cg = ctx.cgContext
+
+            func stroke(_ coords: [CLLocationCoordinate2D], color: UIColor, width: CGFloat, dash: [CGFloat] = []) {
+                guard coords.count >= 2 else { return }
+                cg.setStrokeColor(color.cgColor)
+                cg.setLineWidth(width)
+                cg.setLineJoin(.round)
+                cg.setLineCap(.round)
+                cg.setLineDash(phase: 0, lengths: dash)
+                var started = false
+                for c in coords {
+                    let p = snapshot.point(for: c)
+                    if started { cg.addLine(to: p) } else { cg.move(to: p); started = true }
+                }
+                cg.strokePath()
+                cg.setLineDash(phase: 0, lengths: [])
+            }
+
+            stroke(full, color: lineColor.withAlphaComponent(0.28), width: 4)
+            stroke(upcoming, color: lineColor.withAlphaComponent(0.42), width: 4)
+            stroke(passed, color: lineColor, width: 4)
+            if let connector {
+                stroke(connector, color: lineColor.withAlphaComponent(0.55), width: 3, dash: [6, 5])
+            }
+
+            let dotFill = scheme == .dark ? UIColor(white: 0.12, alpha: 1) : UIColor.white
+            for pin in stopPins {
+                let point = snapshot.point(for: pin.coordinate)
+                let endpoint = pin.isBoarding || pin.isDestination
+                let diameter: CGFloat = endpoint ? 12 : 8
+                let rect = CGRect(x: point.x - diameter / 2, y: point.y - diameter / 2, width: diameter, height: diameter)
+                if pin.passed {
+                    cg.setFillColor(lineColor.cgColor)
+                    cg.fillEllipse(in: rect)
+                    cg.setStrokeColor(UIColor.white.cgColor)
+                    cg.setLineWidth(2)
+                    cg.strokeEllipse(in: rect)
+                } else {
+                    cg.setFillColor(dotFill.cgColor)
+                    cg.fillEllipse(in: rect)
+                    cg.setStrokeColor(lineColor.withAlphaComponent(pin.isBoarding ? 1 : 0.45).cgColor)
+                    cg.setLineWidth(pin.isBoarding ? 3 : 2)
+                    cg.strokeEllipse(in: rect)
+                }
+            }
+
+            if let train {
+                let point = snapshot.point(for: train)
+                let halo = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
+                let core = CGRect(x: point.x - 13, y: point.y - 13, width: 26, height: 26)
+                cg.setFillColor(UIColor.systemGreen.withAlphaComponent(0.2).cgColor)
+                cg.fillEllipse(in: halo)
+                cg.setFillColor(UIColor.systemGreen.cgColor)
+                cg.fillEllipse(in: core)
+                let symbolConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+                if let tram = UIImage(systemName: "tram.fill", withConfiguration: symbolConfig)?
+                    .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                    tram.draw(in: CGRect(x: point.x - tram.size.width / 2, y: point.y - tram.size.height / 2, width: tram.size.width, height: tram.size.height))
+                }
+            }
+        }
+    }
+}

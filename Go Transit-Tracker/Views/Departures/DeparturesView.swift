@@ -415,6 +415,7 @@ struct GoTripList: View {
         }
         .sheet(item: $tripDetailSelection) { selection in
             ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+                .environmentObject(AlertsFeed.shared)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }

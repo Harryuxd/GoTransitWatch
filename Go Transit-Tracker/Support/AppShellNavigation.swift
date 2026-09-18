@@ -157,7 +157,9 @@ final class AppShellNavigationModel: ObservableObject {
     }
 
     func presentTripDetail(_ selection: TripDetailSelection) {
-        TripDetailWarmCache.prefetch(selection: selection)
+        if !ShellTripDetailPerfExperiment.blankSheet {
+            TripDetailWarmCache.prefetch(selection: selection)
+        }
         overlayReturnSection = selectedSection ?? .myTrains
         pushOverlay(.tripDetail(selection))
     }

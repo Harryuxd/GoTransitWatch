@@ -37,6 +37,7 @@ struct ShellMainTabChrome: View {
             FlightyTripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
+                .environmentObject(AlertsFeed.shared)
                 .fontDesign(.rounded)
                 .presentationDetents(Self.tripDetailDetents, selection: $tripDetailDetent)
                 .presentationDragIndicator(.visible)

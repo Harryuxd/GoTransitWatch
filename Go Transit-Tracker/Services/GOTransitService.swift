@@ -26,8 +26,8 @@ class GOTransitService: ObservableObject {
         subsystem: Bundle.main.bundleIdentifier ?? AppBranding.loggerSubsystem,
         category: "GOTransitService"
     )
-    /// Keep under Trips/Union live refresh (5s) so polls are not served stale bodies.
-    private static let requestCoordinator = RequestCoordinator(cacheTTL: 0)
+    /// Short TTL dedupes back-to-back identical URLs (e.g. Routes board + trip-detail alternates).
+    private static let requestCoordinator = RequestCoordinator(cacheTTL: 15)
 
     private let baseURL: String
     private let apiKey:  String
@@ -149,8 +149,10 @@ class GOTransitService: ObservableObject {
 
         do {
             let (data, _) = try await performRequest(request, context: path)
-            let decoder = JSONDecoder()
-            return try decoder.decode(T.self, from: data)
+            // Decode off the main actor so trip detail + Glance don't freeze sheet gestures.
+            return try await Task.detached(priority: .utility) {
+                try JSONDecoder().decode(T.self, from: data)
+            }.value
         } catch let error as APIError {
             Self.logger.error("Decoding/fetch failure for \(path, privacy: .public): \(String(describing: error), privacy: .public)")
             throw error

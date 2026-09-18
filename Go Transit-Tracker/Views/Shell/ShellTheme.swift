@@ -124,20 +124,38 @@ struct ShellCard<Content: View>: View {
     }
 }
 
-// MARK: - Glass-style controls (material; compiles on CI Xcode 16 / iOS 18 SDK)
+// MARK: - Native Liquid Glass with material fallback
 
 extension View {
     /// Circular control surface matching floating map / trip-detail chrome.
     @ViewBuilder
     func shellGlassCircle(interactive: Bool = true) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: Circle())
+        } else {
+            background(.regularMaterial, in: Circle())
+                .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        }
+        #else
         background(.regularMaterial, in: Circle())
             .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        #endif
     }
 
     @ViewBuilder
     func shellGlassCapsule() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(.regularMaterial, in: Capsule())
+                .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        }
+        #else
         background(.regularMaterial, in: Capsule())
             .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        #endif
     }
 
     /// Trip detail / station sheet close and icon actions (matches `ShellTripDetailView`).
