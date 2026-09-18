@@ -14,10 +14,12 @@ enum ProFeatureGate {
     /// Short label shown on trip cards when platform numbers require Pro.
     static let lockedPlatformBadge = "Pro"
 
+    @MainActor
     static func hasPlatformAccess(_ entitlement: EntitlementManager) -> Bool {
         entitlement.hasAccess(to: .platformNumbers)
     }
 
+    @MainActor
     static func hasTrackingAccess(_ entitlement: EntitlementManager) -> Bool {
         entitlement.hasAccess(to: .tracking)
     }
