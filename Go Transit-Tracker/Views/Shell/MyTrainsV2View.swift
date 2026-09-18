@@ -16,11 +16,11 @@ struct MyTrainsV2View: View {
     @State private var now = Date()
 
     private var rows: [TripReminderPayload] {
-        let activeID = tracker.activeTrackingPayload?.id
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
         return visible.sorted { lhs, rhs in
-            if lhs.id == activeID { return true }
-            if rhs.id == activeID { return false }
+            let lhsLive = tracker.hasLiveActivity(forTripID: lhs.id)
+            let rhsLive = tracker.hasLiveActivity(forTripID: rhs.id)
+            if lhsLive != rhsLive { return lhsLive }
             return lhs.departureDate < rhs.departureDate
         }
     }
@@ -39,7 +39,7 @@ struct MyTrainsV2View: View {
             } else {
                 List {
                     ForEach(rows, id: \.id) { payload in
-                        let isActive = tracker.activeTrackingPayload?.id == payload.id
+                        let isActive = tracker.hasLiveActivity(forTripID: payload.id)
                         ShellTripReminderRow(
                             payload: payload,
                             now: now,
