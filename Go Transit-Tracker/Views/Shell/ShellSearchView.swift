@@ -87,6 +87,17 @@ struct ShellSearchView: View {
                 }
             }
         }
+        .onChange(of: navigation.shellOverlays.isEmpty) { _, noOverlays in
+            // A stacked sheet (trip detail / wrapped) covers Routes — stop the board
+            // poll so it doesn't fire a redundant NextService + glance round behind it.
+            if noOverlays {
+                if settings.autoRefreshDepartures, viewingToday, navigation.isPresentingSearchTab {
+                    routeViewModel.startAutoRefresh()
+                }
+            } else {
+                routeViewModel.stopAutoRefresh()
+            }
+        }
     }
 
     private var homePinnedChrome: some View {

@@ -248,6 +248,8 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Call when the app returns to the foreground so polling resumes immediately.
     func handleSceneBecameActive() {
+        // Foreground doesn't need (and shouldn't hold) a UIKit background task.
+        endBackgroundTaskIfNeeded()
         Task {
             await restoreIfNeeded()
             await pruneArrivedSavedTrips()
@@ -271,9 +273,8 @@ final class TrainTrackingManager: ObservableObject {
         #if DEBUG
         if isDebugPhasePreview { return }
         #endif
-        beginBackgroundTaskIfNeeded()
         scheduleBackgroundRefresh()
-        Task { await refreshActiveTracking() }
+        Task { await runBackgroundTrackingRefreshBurst() }
     }
 
     // MARK: - Saved trips (star / Tracked tab)
@@ -691,7 +692,6 @@ final class TrainTrackingManager: ObservableObject {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
         }
-        beginBackgroundTaskIfNeeded()
     }
 
     /// Foreground poll cadence — tighter (~10s) during crucial windows (boarding /
@@ -865,8 +865,15 @@ final class TrainTrackingManager: ObservableObject {
 
     // MARK: - Background keep-alive
 
-    /// Extends process lifetime briefly when the user locks the phone so a few
-    /// more API polls can land before iOS suspends the app.
+    /// One Live Activity refresh while backgrounded; always ends the UIKit task when done.
+    private func runBackgroundTrackingRefreshBurst() async {
+        beginBackgroundTaskIfNeeded()
+        defer { endBackgroundTaskIfNeeded() }
+        await refreshActiveTracking()
+    }
+
+    /// Extends process lifetime briefly when the user locks the phone so one
+    /// refresh can finish before iOS suspends the app (~30s max).
     private func beginBackgroundTaskIfNeeded() {
         guard backgroundTaskID == .invalid else { return }
         backgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "TrainTrackingPoll") { [weak self] in

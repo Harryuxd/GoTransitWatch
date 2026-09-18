@@ -8,7 +8,7 @@ import SwiftUI
 struct AlertsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let showsNavigationContainer: Bool
-    @StateObject private var viewModel = AlertsViewModel()
+    @EnvironmentObject private var viewModel: AlertsViewModel
     @State private var selectedAlert: ServiceAlert?
 
     init(showsNavigationContainer: Bool = true) {
@@ -54,7 +54,7 @@ struct AlertsView: View {
             .background(Color.ink)
         } else if let error = viewModel.error, viewModel.allAlerts.isEmpty {
             AlertsErrorView(message: error) {
-                Task { await viewModel.loadAlerts(forceRefresh: true) }
+                Task { await AlertsFeed.ensureLoaded(forceRefresh: true) }
             }
         } else if viewModel.filteredAlerts(for: .all).isEmpty {
             NoAlertsView()
@@ -102,8 +102,8 @@ struct AlertsView: View {
                     .toolbarBackground(Color.ink, for: .navigationBar)
             }
         }
-        .task { await viewModel.loadAlerts() }
-        .refreshable { await viewModel.loadAlerts(forceRefresh: true) }
+        .task { await AlertsFeed.ensureLoaded() }
+        .refreshable { await AlertsFeed.ensureLoaded(forceRefresh: true) }
         .onAppear { viewModel.markAlertsOpened() }
         .sheet(item: $selectedAlert) { alert in
             ServiceAlertDetailSheet(alert: alert)

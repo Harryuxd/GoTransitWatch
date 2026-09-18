@@ -30,6 +30,17 @@ struct ShellTripDetailView: View {
     @State private var hasLoadedStops = false
     @State private var hasLoadedLive = false
     @State private var hasLoadedFare = false
+    // Phased open (blank-sheet speed → content fills in):
+    // 1) header + corridor card (immediate)
+    // 2) stop spine + Where's My Train shell (~80ms)
+    // 3) alerts, coach, stats, alternates (~1.2s after open)
+    @State private var isStopSpineReady = false
+    @State private var isSupplementalReady = false
+    /// “More trains” runs a full-day Journey sweep — defer so the sheet stays draggable.
+    @State private var isAlternatesReady = false
+    private static let stopSpineRevealDelay: Duration = .milliseconds(80)
+    private static let supplementalRevealDelay: Duration = .seconds(1.2)
+    private static let alternatesRevealDelay: Duration = .seconds(4)
     /// Derived stop timeline + map pins are cached so the sheet's drag gesture
     /// isn't blocked re-running DateFormatter/GPS math on every body pass.
     @State private var derivedStops: [DerivedStop] = []
@@ -47,6 +58,8 @@ struct ShellTripDetailView: View {
     @ObservedObject private var reminderManager = ReminderManager.shared
 
     private static let liveMapRefreshIntervalSeconds = 15
+    /// Trip-detail route map experiment — `false` removes inline + expanded maps (CPU test).
+    private static let showsRouteDetailMap = false
 
     let trip: GoViewModel.GoTrip
     let from: GOStation
@@ -80,62 +93,75 @@ struct ShellTripDetailView: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        TripContextAlertsSection(
-                            trip: trip,
-                            from: from,
-                            to: to,
-                            refreshTrigger: tripContextRefresh,
-                            loadWhenReady: true,
-                            appearance: .shellLight,
-                            layout: .banner
-                        )
+                        if isStopSpineReady {
+                            TripContextAlertsSection(
+                                trip: trip,
+                                from: from,
+                                to: to,
+                                refreshTrigger: tripContextRefresh,
+                                loadWhenReady: true,
+                                appearance: .shellLight,
+                                layout: .banner
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
 
                         VStack(spacing: 18) {
                         corridorCard
 
+                        if isStopSpineReady {
                         ShellWheresMyTrainSection(
-                            showsRouteMap: hasLoadedStops && mapCoordinates.count > 1,
-                            liveMapCaption: hasLoadedLive && viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
-                            liveMapDetail: hasLoadedLive ? liveTrainMapDetail : nil,
-                            liveMapLastUpdated: liveMapLastUpdated,
-                            liveMapRefreshNote: "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec",
-                            onExpandMap: hasLoadedStops && mapCoordinates.count > 1 ? { isTripMapExpanded = true } : nil,
+                            showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
+                            liveMapCaption: Self.showsRouteDetailMap && hasLoadedLive && viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
+                            liveMapDetail: Self.showsRouteDetailMap && hasLoadedLive ? liveTrainMapDetail : nil,
+                            liveMapLastUpdated: Self.showsRouteDetailMap ? liveMapLastUpdated : nil,
+                            liveMapRefreshNote: Self.showsRouteDetailMap ? "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec" : nil,
+                            onExpandMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1 ? { isTripMapExpanded = true } : nil,
                             mapContent: {
                                 if isTripMapExpanded {
                                     tripDetailMapPlaceholder
                                 } else {
-                                    tripDetailMap()
+                                    tripDetailStaticMap
                                 }
                             },
                             stopsContent: { stopsTimelineContent }
                         )
-
-                        if hasLoadedLive,
-                           let coachAssetName = viewModel.coachAssetName,
-                           let coachCount = viewModel.coachCount {
-                            coachConsistCard(assetName: coachAssetName, count: coachCount)
                         }
 
-                        statsRow
+                        if isSupplementalReady {
+                            if hasLoadedLive,
+                               let coachAssetName = viewModel.coachAssetName,
+                               let coachCount = viewModel.coachCount {
+                                coachConsistCard(assetName: coachAssetName, count: coachCount)
+                            }
 
-                        ShellCorridorAlternatesSection(
-                            from: from,
-                            to: to,
-                            currentTrip: trip,
-                            refreshTrigger: tripContextRefresh,
-                            loadWhenReady: hasLoadedStops,
-                            onTripTap: openAlternateTrip
-                        )
-                        .id("alternates")
+                            statsRow
+
+                            if isAlternatesReady {
+                                ShellCorridorAlternatesSection(
+                                    from: from,
+                                    to: to,
+                                    currentTrip: trip,
+                                    refreshTrigger: tripContextRefresh,
+                                    loadWhenReady: hasLoadedStops,
+                                    onTripTap: openAlternateTrip
+                                )
+                                .id("alternates")
+                            }
                         }
-                        .padding(.horizontal, 20)
+                        }
+                        .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.top, 18)
                     }
                     .padding(.bottom, 148)
                 }
                 .refreshable {
+                    isStopSpineReady = true
+                    isSupplementalReady = true
+                    isAlternatesReady = true
                     await viewModel.refreshAll()
                     await refreshLiveTrainPosition()
-                    updateMapCamera()
+                    if Self.showsRouteDetailMap { updateMapCamera() }
                     tripContextRefresh = UUID()
                 }
                 .onChange(of: scrollTarget) { _, target in
@@ -155,22 +181,52 @@ struct ShellTripDetailView: View {
                     .padding(.bottom, 96)
             }
         }
-        .task {
+        .task(id: trip.id) {
+            isStopSpineReady = false
+            isSupplementalReady = false
+            isAlternatesReady = false
+            hasLoadedStops = false
+            hasLoadedLive = false
             recomputeDerivedStops()
+
             async let stopsTask: Void = loadInitialStops()
-            async let liveTask: Void = refreshLiveTrainPosition()
-            async let fareTask: Void = loadRouteFareIfNeeded()
-            _ = await (stopsTask, liveTask, fareTask)
+            async let liveTask: Void = {
+                try? await Task.sleep(for: .milliseconds(100))
+                await refreshLiveTrainPosition()
+            }()
+
+            Task { @MainActor in
+                try? await Task.sleep(for: Self.stopSpineRevealDelay)
+                isStopSpineReady = true
+            }
+
+            Task { @MainActor in
+                try? await Task.sleep(for: Self.supplementalRevealDelay)
+                isSupplementalReady = true
+            }
+
+            Task { @MainActor in
+                try? await Task.sleep(for: Self.alternatesRevealDelay)
+                isAlternatesReady = true
+            }
+
+            await stopsTask
+            await liveTask
+            Task(priority: .utility) {
+                try? await Task.sleep(for: .milliseconds(200))
+                await loadRouteFareIfNeeded()
+            }
         }
         .onChange(of: viewModel.stops.count) { _, _ in
-            guard isTripMapMounted || isExpandedMapMounted else { return }
+            guard Self.showsRouteDetailMap, isTripMapMounted || isExpandedMapMounted else { return }
             updateMapCamera()
         }
         .onChange(of: viewModel.liveTrainCoordinate?.latitude) { _, _ in
-            guard isTripMapMounted || isExpandedMapMounted else { return }
+            guard Self.showsRouteDetailMap, isTripMapMounted || isExpandedMapMounted else { return }
             updateMapCamera(includeLiveTrain: true)
         }
         .onChange(of: isTripMapExpanded) { _, expanded in
+            guard Self.showsRouteDetailMap else { return }
             if expanded {
                 teardownTripMap()
             } else {
@@ -178,15 +234,17 @@ struct ShellTripDetailView: View {
             }
         }
         .onDisappear {
+            guard Self.showsRouteDetailMap else { return }
             teardownTripMap()
             teardownExpandedMap()
         }
         .onReceive(Timer.publish(every: TimeInterval(Self.liveMapRefreshIntervalSeconds), on: .main, in: .common).autoconnect()) { value in
+            guard isStopSpineReady else { return }
             now = value
             guard hasLoadedStops else { return }
             Task { await refreshLiveTrainPosition() }
         }
-        .sheet(isPresented: $isTripMapExpanded) {
+        .sheet(isPresented: Self.showsRouteDetailMap ? $isTripMapExpanded : .constant(false)) {
             NavigationStack {
                 tripDetailMap(interactionModes: [.pan, .zoom, .rotate], forceMount: true)
                     .ignoresSafeArea(edges: .bottom)
@@ -219,7 +277,7 @@ struct ShellTripDetailView: View {
         guard !Task.isCancelled else { return }
         hasLoadedStops = true
         recomputeDerivedStops()
-        updateMapCamera()
+        if Self.showsRouteDetailMap { updateMapCamera() }
     }
 
     private func loadRouteFareIfNeeded() async {
@@ -631,7 +689,7 @@ struct ShellTripDetailView: View {
                         }
                     }
                 }
-                tripDetailMap()
+                tripDetailStaticMap
                     .frame(height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -641,6 +699,26 @@ struct ShellTripDetailView: View {
     private var tripDetailMapPlaceholder: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(ShellTheme.cardBorder.opacity(0.35))
+    }
+
+    /// Inline route map as a static snapshot (cheap) — live interactive map opens on expand.
+    private var tripDetailStaticMap: some View {
+        TripCorridorStaticMap(
+            fullCoordinates: mapCoordinates,
+            passedCoordinates: mapPassedCoordinates,
+            upcomingCoordinates: mapUpcomingCoordinates,
+            connector: trainToCorridorConnectorCoordinates,
+            stopPins: visibleMapStopPins.map {
+                TripCorridorStaticMap.StopPin(
+                    coordinate: $0.coordinate,
+                    passed: $0.passed,
+                    isBoarding: $0.isBoardingStop,
+                    isDestination: $0.isDestination
+                )
+            },
+            trainCoordinate: viewModel.liveTrainCoordinate,
+            lineColor: lineColor
+        )
     }
 
     private func tripDetailMap(
@@ -852,7 +930,20 @@ struct ShellTripDetailView: View {
 
     // MARK: - Floating Liquid Glass controls
 
+    @ViewBuilder
     private var floatingActionBar: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 12) { floatingActionBarContent }
+        } else {
+            floatingActionBarContent
+        }
+        #else
+        floatingActionBarContent
+        #endif
+    }
+
+    private var floatingActionBarContent: some View {
         HStack(spacing: 12) {
             secondaryActionCluster
             Spacer(minLength: 8)
@@ -1352,7 +1443,11 @@ struct ShellTripDetailView: View {
         let stops = computeStopTimeline()
         if stops != derivedStops {
             derivedStops = stops
-            derivedMapPins = computeMapStopPins(from: stops)
+            if Self.showsRouteDetailMap {
+                derivedMapPins = computeMapStopPins(from: stops)
+            } else {
+                derivedMapPins = []
+            }
         }
         lastDerivedMinute = minuteBucket(now)
     }
@@ -1441,12 +1536,19 @@ struct ShellTripDetailView: View {
         }
     }
 
+    /// Keep corridor hero on the Routes row until Schedule/Trip + Glance both land — one update, not a mid-load flip.
+    private var isCorridorLiveReady: Bool {
+        hasLoadedStops && hasLoadedLive
+    }
+
     private var displayedCorridorDates: (depart: Date, arrive: Date) {
-        viewModel.displayedCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
+        guard isCorridorLiveReady else { return (trip.departDate, trip.arrivalDate) }
+        return viewModel.displayedCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
     }
 
     private var scheduledCorridorDates: (depart: Date, arrive: Date) {
-        viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
+        guard isCorridorLiveReady else { return (trip.departDate, trip.arrivalDate) }
+        return viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
     }
 
     private var displayedDepartDate: Date { displayedCorridorDates.depart }
@@ -1464,11 +1566,17 @@ struct ShellTripDetailView: View {
     }
 
     private var displayedDuration: String {
-        viewModel.displayedDurationLabel(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate, fallbackDuration: trip.duration)
+        guard isCorridorLiveReady else { return trip.duration }
+        return viewModel.displayedDurationLabel(
+            fallbackDepart: trip.departDate,
+            fallbackArrive: trip.arrivalDate,
+            fallbackDuration: trip.duration
+        )
     }
 
     private var isBoardingAtOrigin: Bool {
-        viewModel.isBoardingAtOrigin(
+        guard isCorridorLiveReady else { return trip.status == .boarding }
+        return viewModel.isBoardingAtOrigin(
             fromCode: from.stopCode,
             fallbackDepart: displayedDepartDate,
             now: now
@@ -1476,11 +1584,13 @@ struct ShellTripDetailView: View {
     }
 
     private var displayedStatus: DepartureStatus {
-        viewModel.resolvedLiveStatus(fromCode: from.stopCode, fallbackDepart: displayedDepartDate, now: now)
+        guard isCorridorLiveReady else { return trip.status }
+        return viewModel.resolvedLiveStatus(fromCode: from.stopCode, fallbackDepart: displayedDepartDate, now: now)
             ?? trip.status
     }
 
     private var displayedStatusDetail: String? {
+        guard isCorridorLiveReady else { return trip.statusDetail }
         if isBoardingAtOrigin { return nil }
         return viewModel.liveStatusDetail ?? trip.statusDetail
     }

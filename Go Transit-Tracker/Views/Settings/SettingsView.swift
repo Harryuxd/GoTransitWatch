@@ -16,7 +16,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var alertsViewModel = AlertsViewModel()
+    @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @StateObject private var locationManager = LocationManager()
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
@@ -47,7 +47,7 @@ struct SettingsView: View {
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
-        .task { await alertsViewModel.loadAlerts() }
+        .task { await AlertsFeed.ensureLoaded() }
     }
 
     private var content: some View {

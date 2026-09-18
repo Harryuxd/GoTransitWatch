@@ -18,6 +18,42 @@ struct FlightyTripDetailSheet: View {
     let selection: TripDetailSelection
 
     var body: some View {
-        ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+        if ShellTripDetailPerfExperiment.blankSheet {
+            ShellTripDetailBlankSheet()
+        } else {
+            ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+                .environmentObject(AlertsFeed.shared)
+        }
+    }
+}
+
+/// Empty trip-detail surface — same sheet stack, zero Metrolinx / map / spine work.
+private struct ShellTripDetailBlankSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            ShellTheme.sheetBackground
+                .ignoresSafeArea()
+
+            Text("Blank sheet (perf test)")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(ShellTheme.secondaryText)
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .frame(width: 36, height: 36)
+                    .background(ShellTheme.cardBackground, in: Circle())
+                    .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .padding(.trailing, 16)
+            .accessibilityLabel("Close")
+        }
     }
 }

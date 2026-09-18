@@ -250,6 +250,51 @@ private func findTripScheduleStopDictionaries(in object: Any) -> [[String: Any]]
     return []
 }
 
+/// Schedule/Trip JSON → stop spine (safe to run off the main actor).
+enum TripDetailScheduleStopParser {
+    static func parse(from data: Data, referenceDate: Date) throws -> [GoViewModel.TimelineStop] {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError.noData
+        }
+
+        let dictionaries = findTripScheduleStopDictionaries(in: object)
+        let mapped = dictionaries.compactMap { dictionary -> GoViewModel.TimelineStop? in
+            timelineStop(from: dictionary, referenceDate: referenceDate, parseDate: { raw in
+                tripDetailScheduleParseDate(raw, reference: referenceDate)
+            })
+        }
+
+        return normalizeTripScheduleDays(mapped)
+    }
+}
+
+private func tripDetailScheduleParseDate(_ raw: String?, reference: Date) -> Date? {
+    guard let raw, !raw.isEmpty else { return nil }
+
+    let fullFormatter = DateFormatter()
+    fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
+    fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    if let fullDate = fullFormatter.date(from: raw) {
+        return fullDate
+    }
+
+    if let transitTime = raw.transitDate() {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: reference)
+        let components = calendar.dateComponents([.hour, .minute, .second], from: transitTime)
+        return calendar.date(byAdding: components, to: day)
+    }
+
+    let timeFormatter = DateFormatter()
+    timeFormatter.locale = Locale(identifier: "en_CA_POSIX")
+    timeFormatter.dateFormat = raw.count > 5 ? "HH:mm:ss" : "HH:mm"
+    guard let time = timeFormatter.date(from: raw) else { return nil }
+    let calendar = Calendar.current
+    let day = calendar.startOfDay(for: reference)
+    let components = calendar.dateComponents([.hour, .minute, .second], from: time)
+    return calendar.date(byAdding: components, to: day)
+}
+
 /// Maps any station code onto Metrolinx LocationCode (legacy aliases included).
 private func normalizedTripScheduleStopCode(_ code: String) -> String {
     GOStation.scheduleStopCode(for: code)
@@ -756,8 +801,8 @@ class GoViewModel: ObservableObject {
         guard loadTripsRequestID == requestID else { return }
 
         if isSelectedDateToday {
-            if let response = try? await service.getNextService(
-                stopCode: normalizedScheduleStopCode(fromStation.stopCode)
+            if let response = try? await loadNextServiceResponse(
+                stopCode: fromStation.stopCode
             ) {
                 guard loadTripsRequestID == requestID else { return }
                 let parsedLiveTrips = parseNextService(response)
@@ -770,6 +815,21 @@ class GoViewModel: ObservableObject {
         } else {
             trips = scheduledTrips
         }
+    }
+
+    /// NextService with a short-lived disk cache so trip-detail “more trains” can reuse Routes data.
+    private func loadNextServiceResponse(stopCode: String, forceRefresh: Bool = false) async throws -> NextServiceResponse {
+        let liveStopCode = normalizedScheduleStopCode(stopCode)
+        if !forceRefresh,
+           let cached = TransitDataCache.loadNextService(stopCode: liveStopCode),
+           Date().timeIntervalSince(cached.savedAt) <= TransitDataCache.liveStaleThreshold {
+            return NextServiceResponse(nextService: cached.nextService)
+        }
+        let response = try await service.getNextService(stopCode: liveStopCode)
+        TransitDataCache.saveNextService(
+            .init(stopCode: liveStopCode, nextService: response.nextService, savedAt: Date())
+        )
+        return response
     }
 
     /// Loads (or refreshes) the Trips board.
@@ -824,8 +884,10 @@ class GoViewModel: ObservableObject {
             async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
 
             if isSelectedDateToday {
-                let liveStopCode = normalizedScheduleStopCode(fromStation.stopCode)
-                let response = try await service.getNextService(stopCode: liveStopCode)
+                let response = try await loadNextServiceResponse(
+                    stopCode: fromStation.stopCode,
+                    forceRefresh: forceScheduleRefresh
+                )
                 guard loadTripsRequestID == requestID else { return }
 
                 parsedLiveTrips = parseNextService(response)
@@ -1517,11 +1579,14 @@ class GoViewModel: ObservableObject {
             return payloads
         }
 
-        for data in windowPayloads {
-            guard let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data),
-                  let journeys = response.schJourneys else {
-                continue
+        let decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
+            windowPayloads.compactMap { data in
+                try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
             }
+        }.value
+
+        for response in decodedResponses {
+            guard let journeys = response.schJourneys else { continue }
 
             for journey in journeys {
                 for service in journey.services ?? [] {
@@ -2087,6 +2152,8 @@ class GoViewModel: ObservableObject {
     func stopAutoRefresh() {
         refreshTimer?.invalidate()
         refreshTimer = nil
+        // Drop in-flight `loadTrips` work when a sheet covers Routes (trip detail).
+        loadTripsRequestID = UUID()
     }
 
     func startPlatformBootstrap() {
@@ -2741,6 +2808,7 @@ class AlertsViewModel: ObservableObject {
                 return (lhs.alertTitle ?? "") < (rhs.alertTitle ?? "")
             }
         }
+        AlertsTripIndex.rebuild(sortedAlerts: sortedAlerts)
     }
 
     init() {
@@ -2803,7 +2871,17 @@ class AlertsViewModel: ObservableObject {
         SharedDefaults.lastAlertsOpenedAt = Date()
     }
 
-    func loadAlerts(forceRefresh: Bool = false) async {
+    /// Paints from device cache only — no Metrolinx round-trip (trip-detail banner).
+    func hydrateFromCacheOnly() {
+        if let cached = ServiceAlertsStore.cachedPayload() {
+            serviceAlerts = cached.serviceAlerts
+            infoAlerts = cached.infoAlerts
+        }
+        isLoading = false
+        error = nil
+    }
+
+    func loadAlerts(forceRefresh: Bool = false, allowNetwork: Bool = true) async {
         // Always prefer an on-device snapshot for instant paint.
         var paintedFromCache = false
         if let cached = ServiceAlertsStore.cachedPayload() {
@@ -2811,12 +2889,23 @@ class AlertsViewModel: ObservableObject {
             infoAlerts = cached.infoAlerts
             paintedFromCache = true
 
+            if !allowNetwork {
+                isLoading = false
+                error = nil
+                return
+            }
+
             // Fresh device cache — skip the Metrolinx round-trip entirely.
             if !forceRefresh, ServiceAlertsStore.isFresh(cached) {
                 isLoading = false
                 error = nil
                 return
             }
+        }
+
+        guard allowNetwork else {
+            isLoading = false
+            return
         }
 
         isLoading = !paintedFromCache
@@ -2913,24 +3002,24 @@ final class TripDetailViewModel: ObservableObject {
         formatter.dateFormat = "yyyyMMdd"
         let dayKey = formatter.string(from: serviceDate)
 
-        if let cached = await TripDetailScheduleCache.shared.stops(day: dayKey, tripNumber: tripNumber) {
-            let sliced = sliceTimelineStops(cached, fromCode: fromStopCode, toCode: toStopCode)
-            stops = sliced
-            error = sliced.isEmpty ? "No stop-by-stop data available for this trip yet." : nil
-            return
-        }
-
         isLoading = true
         error = nil
         defer { isLoading = false }
 
         do {
-            async let directoryLoad: Void = StopNameDirectory.loadIfNeeded(service: service)
-            let data = try await service.getTripSchedule(date: dayKey, tripNumber: tripNumber)
-            _ = await directoryLoad
-
-            let parsed = try parseTripScheduleStops(from: data, referenceDate: serviceDate)
-            await TripDetailScheduleCache.shared.store(day: dayKey, tripNumber: tripNumber, stops: parsed)
+            let apiService = service
+            let referenceDate = serviceDate
+            let parsed = try await TripDetailScheduleCache.shared.loadFullSpine(
+                day: dayKey,
+                tripNumber: tripNumber
+            ) {
+                async let directoryLoad: Void = StopNameDirectory.loadIfNeeded(service: apiService)
+                let data = try await apiService.getTripSchedule(date: dayKey, tripNumber: tripNumber)
+                _ = await directoryLoad
+                return try await Task.detached(priority: .utility) {
+                    try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
+                }.value
+            }
             let sliced = sliceTimelineStops(parsed, fromCode: fromStopCode, toCode: toStopCode)
             stops = sliced
             if sliced.isEmpty {
@@ -3127,13 +3216,20 @@ final class TripDetailViewModel: ObservableObject {
             return
         }
 
+        let fareFrom = Self.normalizedFareStopCode(fromStopCode)
+        let fareTo = Self.normalizedFareStopCode(toStopCode)
+
+        // Static within a session — skip the network on reopen.
+        if let cached = await TripDetailFareCache.shared.cached(from: fareFrom, to: fareTo) {
+            routeFare = cached.fare
+            return
+        }
+
         do {
             // Fares API uses schedule codes (BR/BE/WE), not app display codes (BP/BR2/WN).
-            let response = try await service.getFares(
-                from: Self.normalizedFareStopCode(fromStopCode),
-                to: Self.normalizedFareStopCode(toStopCode)
-            )
+            let response = try await service.getFares(from: fareFrom, to: fareTo)
             routeFare = response.primaryFare
+            await TripDetailFareCache.shared.store(from: fareFrom, to: fareTo, fare: response.primaryFare)
         } catch {
             #if DEBUG
             print("[TripDetailViewModel] fare fetch failed: \(error.localizedDescription)")
