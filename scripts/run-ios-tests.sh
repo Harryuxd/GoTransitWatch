@@ -4,11 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="$ROOT/Go Transit-Tracker.xcodeproj"
 SCHEME="Go Transit-Tracker"
-DEST="${IOS_TEST_DESTINATION:-platform=iOS Simulator,name=iPhone 16}"
+chmod +x "$ROOT/scripts/ios-test-destination.sh"
+DEST="$(ROOT="$ROOT" "$ROOT/scripts/ios-test-destination.sh")"
 
 echo "==> Live Activity server fixture"
 (cd "$ROOT/live-activity-server" && npm run test:fixture)
-
 echo "==> iOS unit + UI tests ($DEST)"
 xcodebuild test \
   -project "$PROJECT" \

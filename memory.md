@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-18 (am116)
+**Last updated:** 2026-09-18 (am117)
 **Branch focus:** `v2` and **`main`** aligned at `origin/main` (V2 shell + CI fixes). **`main` was reset to match `v2`** at `beba48e` before pm90 gitignore commit.
 **App Store name:** Go train watch
 
@@ -80,6 +80,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-18 (am117):** **iOS CI simulators** — GHA: `setup-xcode` + `-downloadPlatform iOS`; dynamic destination via `scripts/ios-test-destination.sh` (iPhone 16→15→…→generic). Local `run-ios-tests.sh` uses same script; override with `IOS_TEST_DESTINATION`.
 - **2026-09-18 (am116):** **Multi Live Activity (My Trains)** — branch `fix/multi-live-activity-my-trains`: up to **5** concurrent tracking LAs; no longer dismiss other sessions on start/refresh; `syncLiveActivitiesForSavedTrips` on save / My Trains / restore; per-session poll + push tokens.
 - **2026-09-18 (am115):** **Trip alert banner re-open delay** — each trip-detail open `await`ed `ensureLoaded`, which re-ran Metrolinx after coalesced task cleared (~10s when cache cold/stale). Added **session freshness** (10m, matches disk TTL); skip reload when `AlertsFeed.shared` already warm. Banner layout: hydrate disk on appear + **background** `ensureLoaded` (no await); pull-to-refresh still force-refreshes.
 - **2026-09-18 (am114):** **Trip detail interaction freeze** — sheet opened fast but main thread blocked on Glance/Fares JSON decode + 12× Journey decode for “More trains”. API `fetch` decodes off-main; Journey windows decode in `Task.detached`; Schedule/Trip parse off-main + coalesced `TripDetailScheduleCache.loadFullSpine` (prefetch + detail share one flight). Alternates section deferred **4s**; Glance/fare at utility + 250/400ms after spine.
