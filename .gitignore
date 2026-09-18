@@ -7,3 +7,12 @@ xcuserdata/
 Config/LocalSecrets.xcconfig
 .vercel
 .env*
+
+# macOS Finder duplicates (Xcode synchronized folders compile every *.swift on disk)
+**/* 2.swift
+**/* 2.pdf
+**/Contents 2.json
+**/* 2.ts
+**/* 2.sh
+**/* 2.mjs
+# Note: do not ignore "* 2.png" / "* 2.svg" — @3x assets use names like "go train 3d 2.png"
