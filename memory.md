@@ -80,7 +80,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
-- **2026-09-18 (am118):** **iOS CI simulators (2)** — dropped `xcodebuild -runFirstLaunch` / `-downloadPlatform` (exit 70 on GHA); pin **Xcode 16.4** (not `latest-stable` → 26.x); boot simulator by UDID from `ios-test-destination.sh`.
+- **2026-09-18 (am118):** **iOS CI simulators (2)** — dropped `xcodebuild -runFirstLaunch` / `-downloadPlatform` (exit 70 on GHA); CI **Xcode 26.3** (16.4 fails compile); boot simulator by UDID from `ios-test-destination.sh`.
 - **2026-09-18 (am117):** **iOS CI simulators** — dynamic destination via `scripts/ios-test-destination.sh`; local override `IOS_TEST_DESTINATION`.
 - **2026-09-18 (am116):** **Multi Live Activity (My Trains)** — branch `fix/multi-live-activity-my-trains`: up to **5** concurrent tracking LAs; no longer dismiss other sessions on start/refresh; `syncLiveActivitiesForSavedTrips` on save / My Trains / restore; per-session poll + push tokens.
 - **2026-09-18 (am115):** **Trip alert banner re-open delay** — each trip-detail open `await`ed `ensureLoaded`, which re-ran Metrolinx after coalesced task cleared (~10s when cache cold/stale). Added **session freshness** (10m, matches disk TTL); skip reload when `AlertsFeed.shared` already warm. Banner layout: hydrate disk on appear + **background** `ensureLoaded` (no await); pull-to-refresh still force-refreshes.
