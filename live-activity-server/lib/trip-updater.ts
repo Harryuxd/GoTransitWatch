@@ -625,11 +625,16 @@ async function refreshGO(
     typeof train.DelaySeconds === "number" &&
     Math.abs(train.DelaySeconds) >= 60;
   if (!glanceDelaySignificant) {
-    if (computedDeparture !== null) {
-      snapshot.departureDate = computedDeparture;
-    }
-    if (computedArrival !== null) {
-      snapshot.arrivalDate = computedArrival;
+    const showsDelay =
+      snapshot.statusLabel === DEPARTURE.delayed ||
+      (snapshot.statusDetail?.includes("+") ?? false);
+    if (showsDelay) {
+      if (computedDeparture !== null) {
+        snapshot.departureDate = computedDeparture;
+      }
+      if (computedArrival !== null) {
+        snapshot.arrivalDate = computedArrival;
+      }
     }
   }
 

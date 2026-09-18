@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-17 (pm89)
-**Branch focus:** `go-transit-v2` (Flighty shell experiment; **based on `main`** / `origin/main`, not `codex/flighty-ui-inspo` tip). Backup of old flighty-based branch: `go-transit-v2-from-flighty-backup`.
+**Last updated:** 2026-09-18 (am98)
+**Branch focus:** `v2` and **`main`** aligned at `origin/main` (V2 shell + CI fixes). **`main` was reset to match `v2`** at `beba48e` before pm90 gitignore commit.
 **App Store name:** Go train watch
 
 ## Product summary
@@ -13,9 +13,9 @@ Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspir
 
 ## Tabs / shell
 
-Root sections (`AppSection`): **My Trains · Trips · Tracking · Map · Settings**. UP Express is **not** a root tab — it lives inside Trips as a `GO | UP Express` service switch.
+Root sections (`AppSection`): **My Trains · Trips · Tracking · Map · Settings**. UP Express is a **V2 plan tab** (not an `AppSection`).
 
-**V2 tab bar (left→right):** **Routes** (`signpost.right.and.left.fill`, regular tab — not `role: .search`, so it stays first) · **My Trains** · **Union** (CN Tower) · **More** (`ellipsis.circle`, settings + Passport). **Routes** sheet title “Routes”; default landing via `isPresentingSearchTab`. No TabView-level `.searchable`. **My Trains** = user-added trips only; **auto-removed ~2m after scheduled arrival** (history → Passport). Trips tab **removed** (Union board); **Passport** = Year in Transit. Map hidden (drag sheet down). V1/iPad: `visibleSections` unchanged.
+**V2 tab bar (left→right):** **Routes** · **My Trains** · **Union** (CN Tower) · **UP Express** (`airplane.departure` tab icon) · **More**. UP sheet header: **Today** date row, then **`UPExpressLogo`** wordmark (replaces title text; template tint). Default launch **Routes**. `Notification.Name.shellOpenUPExpress` → `presentUPExpress()`.
 
 | Tab | Role |
 |-----|------|
@@ -48,7 +48,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 - **Commute routine (Pro):** Saved weekday corridor + departure time window → repeating local notification before the window → matches today's earliest train in range → optional leave reminder or auto-track. Onboarding: route page then schedule/remind page (both skippable); editable in Settings → Commute routine.
 - **UP Express:** dedicated models/service/views
 - **Alerts:** service alert rows with sticky Recent / Earlier headers
-- **Union board (V2):** `UnionV2View` — **Departures/Arrivals** dropdown under the **Union** title, circular **date** button (scroll-wheel day picker, today…+14d) + line filter. Live `UnionDepartures` feed for today's departures; **always shows something** (previews next service day when done, or Journey-swept full-day board for other days/arrivals) with a short explanatory banner. Arrivals/other-day rows come from a per-line-terminus Journey sweep (10-min in-memory cache).
+- **Union board (V2):** `UnionV2View` — **Departures/Arrivals** dropdown under the **Union** title, circular **date** button (graphical calendar sheet, today…+14d) + line filter. Live `UnionDepartures` feed for today's departures; **always shows something** (previews next service day when done, or Journey-swept full-day board for other days/arrivals) with a short explanatory banner. Arrivals/other-day rows come from a per-line-terminus Journey sweep (10-min in-memory cache).
 - **Map station sheet:** Details · Facilities (default) · Departures · Alerts. **`StationDetailAppearance`:** `.mapDark` (map) vs `.shellLight` (V2 trip detail). **Departures** = `List` + **`ShellTripScheduleRow`** (tap → trip detail, swipe → My Trains, pull refresh, 30s live refresh).
 - **Ads / Planner:** removed (AdService, AdsLab, PlannerView deleted)
 
@@ -80,6 +80,16 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-18 (am99):** **LA arrival ratchet fix (trip 9140)** — am97 `destinationArrivalFloor` clamped displayed arrival to `max(scheduled, payload.arrival)`, so en-route ETA could only climb (2:01→2:10, never recover) + status flip. Removed the display/merge arrival clamps; arrival = true `snapshot.arrivalDate` (resets from Schedule/Trip each poll). Kept **10-min add grace** + `effectiveDestinationArrival` for **prune timing only** (read-only, no writeback). Note: pre-departure "23 hr" vs en-route flip is a stale/duplicate card or server-push disagreement — still to verify.
+- **2026-09-18 (am98):** **Routes / Union service date** — Apple **compact** calendar: custom Today label is a Button that bumps `openToken`; hidden inline UIKit `UIDatePicker.compact` (`CompactServiceDatePickerRepresentable`, opacity 0.02, non-interactive) opens its calendar popover from the sheet VC. **Not** hosted over the Metal map (caused "Failed to acquire drawable") and **not** a graphical Done sheet.
+- **2026-09-18 (am97):** **My Trains delayed add (e.g. KI 3836)** — save no longer vanishes: LA refresh kept stale *scheduled* Union arrival → instant “Arrived” + prune; coalesce destination clock with Routes payload; 10m grace after add; stable `save|trip|line|corridor|day` id + dedupe upsert; Routes `isSaved` matches trip # + corridor not minute bucket.
+- **2026-09-18 (am96):** DEBUG **Live Activity trace** — toolbar **Copy** exports plain-text log (host + timestamped events) to pasteboard; **Copied** feedback 2s. **Vercel LA deploy** — CLI must run from **repo root** (project Root Directory = `live-activity-server`); `./live-activity-server/scripts/deploy-production.sh`. Production shipped **dpl_EpdVfF9UAYGhLaCvHL1ZQan7iuZm** → `go-tracker-live-activity.vercel.app` (Computed-time push fix).
+- **2026-09-18 (am95):** **Routes row add + delayed merge** — tap/swipe **await** `saveToMyTrains` before My Trains toast (was racing empty list); saved-row tap still shows add toast + detail. **Merge** dedupes by trip number (live over stale scheduled bucket). Pull refresh **invalidates** corridor schedule cache. Delay chip **`+Nm · was {scheduled time}`** when NextService has both clocks. Platform **`2 · was 3`** = Metrolinx actual vs scheduled platform (not a bug).
+- **2026-09-18 (am94):** **Live Activity trip 1637** — duplicate lock-screen cards from overlapping `Activity.request` (Vercel `POST`→`DELETE`→`POST` at session start); **reattach** existing session, **dismiss** orphan tracking activities, serialize starts. **Platform departure countdown** — don’t apply Schedule/Trip `Computed` departure/arrival when status is still On Time (client + `live-activity-server`); at **At=origin** use pre-departure strip not upstream approach; LA trace logs **depart** time; merged payload uses live snapshot dates.
+- **2026-09-17 (pm93):** **Service dates** — HIG **compact** `DatePicker` everywhere (`ShellCompactServiceDatePicker` + `GoCompactServiceDatePicker`); system calendar modal on tap, shell **accent** tint; removed custom wheel sheet + `ServiceDatePickerSheet`.
+- **2026-09-17 (pm92):** **UP Express polish** — tab after Union; official **`UPExpressLogo`** template asset (`ShellUPExpressLogo`); service date picker on UP sheet; live TripUpdates only when viewing today.
+- **2026-09-17 (pm91):** **UP Express V2 tab** — `ShellTab.upExpress` + `ShellUPExpressView` (light sheet like Routes: UP from/to menus, alerts banner, `ShellTripScheduleRow` list); `AppShellNavigationModel.isPresentingUPExpressTab` / `presentUPExpress()` / `leavePlanTabs()`.
+- **2026-09-17 (pm90):** **Finder duplicate pitfall** — untracked macOS copies (`Models 2.swift`, `Contents 2.json`, …) compile via Xcode synchronized folders → mass redeclaration errors; **not fixed by git reset**. `.gitignore` on **`main`/`v2`** ignores `* 2.swift` / pdf / ts / sh / mjs (not `* 2.png` — @3x assets). Delete dupes on disk if errors return.
 - **2026-09-17 (pm89):** V2 tab bar — **Routes** is a normal tab (removed `Tab(role: .search)` so iOS 18+ doesn’t pin it to the trailing search slot); **More** icon `ellipsis.circle` (not filled).
 - **2026-09-17 (pm88):** Map floater **Transit maps** — `Menu` of PDFs + `fullScreenCover` (no second `.sheet` on root; fixes “only presenting a single sheet”). **More → Transit maps** pushes PDFs via `navigationDestination` (not nested sheet).
 - **2026-09-17 (pm87):** **Transit maps** — five GO/Union PDFs in `Resources/TransitMaps/` (`TransitMapCatalog`, `TransitMapsListView`); **More → Transit maps** + map floater `map.fill` above layer control. Trip detail **ellipsis:** removed **Alternate trips**; **Trip details** submenu (stations, copy trip #, intermediate stops); **Live Activity** submenu — bolt on both rows, checkmark on **`isTracking`**; parent subtitle On/Off from tracking; **Delete train** bottom section (destructive). **Remind:** active reminder shows countdown on bell cluster; tap cancels. **Routes + Union** row tap — `ShellScheduleRowActions` haptic + add/track like Home; re-`track` if saved but not tracking. `DerivedStop` trip-details menu uses index filter (no `isEndpoint`).

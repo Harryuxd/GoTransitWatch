@@ -26,13 +26,6 @@ struct ShellSearchView: View {
         Calendar.current.isDateInToday(routeViewModel.selectedServiceDate)
     }
 
-    private var serviceDateLabel: String {
-        if Calendar.current.isDateInToday(routeViewModel.selectedServiceDate) {
-            return "Today"
-        }
-        return routeViewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day().year())
-    }
-
     private var serviceDateSelection: Binding<Date> {
         Binding(
             get: { routeViewModel.selectedServiceDate },
@@ -153,13 +146,7 @@ struct ShellSearchView: View {
 
     private var serviceDateMenu: some View {
         ShellCompactServiceDatePicker(selection: serviceDateSelection) {
-            HStack(spacing: 5) {
-                Text(serviceDateLabel)
-                    .font(.system(size: 16, weight: .semibold))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-            }
-            .foregroundStyle(ShellTheme.secondaryText)
+            ShellServiceDateChevronLabel(date: routeViewModel.selectedServiceDate)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -299,67 +286,28 @@ private struct ShellHomeRouteSelectors: View, Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            stationMenu(
-                label: "From",
-                station: fromStation,
-                stations: ShellRouteSearch.sortedFromStations(lineScopeCode: lineScopeCode),
-                onPick: onPickFrom
-            )
-
-            Button(action: onSwap) {
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(canSwap ? ShellTheme.primaryText : ShellTheme.tertiaryText)
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canSwap)
-            .accessibilityLabel("Swap stations")
-
-            stationMenu(
-                label: "To",
-                station: toStation,
-                stations: ShellRouteSearch.validDestinations(from: fromStation, lineScopeCode: lineScopeCode),
-                onPick: onPickTo
-            )
-        }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.bottom, 6)
-    }
-
-    private func stationMenu(
-        label: String,
-        station: GOStation,
-        stations: [GOStation],
-        onPick: @escaping (GOStation) -> Void
-    ) -> some View {
-        Menu {
-            ForEach(stations, id: \.stopCode) { item in
-                Button(item.contextMenuName) { onPick(item) }
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
-                HStack(spacing: 6) {
-                    Text(station.contextMenuName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ShellTheme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
+        ShellFromToSelectorRow(
+            fromLabel: "From",
+            fromFieldTitle: fromStation.contextMenuName,
+            fromOptions: ShellRouteSearch.sortedFromStations(lineScopeCode: lineScopeCode).map {
+                ShellRouteStationMenuOption(id: $0.stopCode, menuTitle: $0.contextMenuName, fieldTitle: $0.contextMenuName)
+            },
+            onPickFrom: { option in
+                guard let station = GOStation.station(forStopCode: option.id) else { return }
+                onPickFrom(station)
+            },
+            toLabel: "To",
+            toFieldTitle: toStation.contextMenuName,
+            toOptions: ShellRouteSearch.validDestinations(from: fromStation, lineScopeCode: lineScopeCode).map {
+                ShellRouteStationMenuOption(id: $0.stopCode, menuTitle: $0.contextMenuName, fieldTitle: $0.contextMenuName)
+            },
+            onPickTo: { option in
+                guard let station = GOStation.station(forStopCode: option.id) else { return }
+                onPickTo(station)
+            },
+            canSwap: canSwap,
+            onSwap: onSwap
+        )
     }
 }
 
@@ -466,7 +414,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
-                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()

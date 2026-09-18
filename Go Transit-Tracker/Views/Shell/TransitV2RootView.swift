@@ -21,6 +21,7 @@ import CoreLocation
 enum ShellTab: Hashable {
     case section(AppSection)
     case search
+    case upExpress
 }
 
 struct TransitV2RootView: View {
@@ -46,7 +47,7 @@ struct TransitV2RootView: View {
 
     /// Plan-trip tab: no peek detent — medium is the floor, large is the default.
     private var homeSheetDetents: Set<PresentationDetent> {
-        appShellNavigation.isPresentingSearchTab
+        appShellNavigation.isPresentingExpandedPlanTab
             ? [Self.mediumDetent, .large]
             : Self.detents
     }
@@ -86,10 +87,11 @@ struct TransitV2RootView: View {
             applyDetent(for: newValue)
             applyMapContext(for: newValue)
         }
-        .onChange(of: appShellNavigation.isPresentingSearchTab) { _, presenting in
-            withAnimation(.easeInOut(duration: 0.3)) {
-                selectedDetent = presenting ? .large : defaultDetent(for: selection)
-            }
+        .onChange(of: appShellNavigation.isPresentingSearchTab) { _, _ in
+            applyPlanTabDetent()
+        }
+        .onChange(of: appShellNavigation.isPresentingUPExpressTab) { _, _ in
+            applyPlanTabDetent()
         }
         .onChange(of: appShellNavigation.prefersLargeHomeSheet) { _, wantsLarge in
             guard wantsLarge else { return }
@@ -106,7 +108,7 @@ struct TransitV2RootView: View {
             appShellNavigation.prefersMediumHomeSheet = false
         }
         .onAppear {
-            if appShellNavigation.isPresentingSearchTab {
+            if appShellNavigation.isPresentingExpandedPlanTab {
                 selectedDetent = .large
             }
             applyDetent(for: selection)
@@ -310,7 +312,7 @@ struct TransitV2RootView: View {
 
     private func applyDetent(for section: AppSection) {
         withAnimation(.easeInOut(duration: 0.3)) {
-            if appShellNavigation.isPresentingSearchTab {
+            if appShellNavigation.isPresentingExpandedPlanTab {
                 selectedDetent = .large
                 mapController.isMapForward = false
                 return
@@ -323,10 +325,18 @@ struct TransitV2RootView: View {
     private func handleStationTap(_ station: MapStationPoint) {
         // Map tab is hidden for now; tapping a station collapses the sheet so the
         // map (and its recenter/fit controls) is revealed instead of switching tab.
-        appShellNavigation.isPresentingSearchTab = false
+        appShellNavigation.leavePlanTabs()
         withAnimation(.easeInOut(duration: 0.3)) {
             selectedDetent = Self.smallDetent
             mapController.isMapForward = true
+        }
+    }
+
+    private func applyPlanTabDetent() {
+        withAnimation(.easeInOut(duration: 0.3)) {
+            selectedDetent = appShellNavigation.isPresentingExpandedPlanTab
+                ? .large
+                : defaultDetent(for: selection)
         }
     }
 }

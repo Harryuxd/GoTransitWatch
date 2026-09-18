@@ -7,10 +7,12 @@
 
 #if DEBUG
 import SwiftUI
+import UIKit
 
 struct LiveActivityDebugTraceView: View {
     @ObservedObject private var store = LiveActivityDebugTraceStore.shared
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @State private var didCopyTrace = false
 
     var body: some View {
         List {
@@ -86,6 +88,16 @@ struct LiveActivityDebugTraceView: View {
         .navigationTitle("Live Activity trace")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(didCopyTrace ? "Copied" : "Copy") {
+                    UIPasteboard.general.string = store.exportPlainText()
+                    didCopyTrace = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        didCopyTrace = false
+                    }
+                }
+                .disabled(store.entries.isEmpty)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Clear") {
                     store.clear()

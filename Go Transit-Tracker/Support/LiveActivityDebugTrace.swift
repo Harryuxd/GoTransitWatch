@@ -45,6 +45,43 @@ final class LiveActivityDebugTraceStore: ObservableObject {
     func clear() {
         entries.removeAll()
     }
+
+    /// Plain-text export for paste into bug reports / chat.
+    func exportPlainText() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss z"
+
+        var lines: [String] = [
+            "Go train watch — Live Activity trace",
+            "Exported: \(formatter.string(from: Date()))",
+            "Entries: \(entries.count)",
+            "",
+        ]
+
+        if LiveActivityPushConfig.isConfigured, let host = LiveActivityPushConfig.baseURL?.host {
+            lines.append("Push host: \(host)")
+        } else {
+            lines.append("Push host: (not configured)")
+        }
+        lines.append("")
+
+        if entries.isEmpty {
+            lines.append("(empty)")
+            return lines.joined(separator: "\n")
+        }
+
+        for entry in entries {
+            lines.append("[\(formatter.string(from: entry.date))] \(entry.kind.rawValue) — \(entry.title)")
+            if let detail = entry.detail, !detail.isEmpty {
+                for detailLine in detail.split(separator: "\n", omittingEmptySubsequences: false) {
+                    lines.append("  \(detailLine)")
+                }
+            }
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
 }
 
 enum LiveActivityDebugTrace {
@@ -72,16 +109,18 @@ enum LiveActivityDebugTrace {
         sessionID: String,
         statusLabel: String,
         statusDetail: String?,
+        departureDate: Date,
         arrivalDate: Date,
         atStationCode: String?,
         lastPassedIndex: Int,
         isInMotion: Bool?
     ) {
+        let dep = departureDate.formatted(date: .omitted, time: .shortened)
         let arr = arrivalDate.formatted(date: .omitted, time: .shortened)
         let motion = isInMotion == true ? "moving" : (isInMotion == false ? "stopped" : "—")
         let detail = """
         status: \(statusLabel)\(statusDetail.map { " (\($0))" } ?? "")
-        arrival: \(arr) · spine: \(lastPassedIndex)
+        depart: \(dep) · arrival: \(arr) · spine: \(lastPassedIndex)
         at: \(atStationCode ?? "—") · \(motion)
         session: \(sessionID.prefix(16))…
         """
@@ -150,6 +189,7 @@ enum LiveActivityDebugTrace {
         sessionID: String,
         statusLabel: String,
         statusDetail: String?,
+        departureDate: Date,
         arrivalDate: Date,
         atStationCode: String?,
         lastPassedIndex: Int,

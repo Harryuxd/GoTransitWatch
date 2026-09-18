@@ -35,6 +35,9 @@ struct RootTabView: View {
         .onChange(of: settings.appearance) { _, _ in
             applyTabBarChrome()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .shellOpenUPExpress)) { _ in
+            appShellNavigation.presentUPExpress()
+        }
         .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.trackedTripDeepLinkNotification)) { notification in
             guard let pending = notification.userInfo?["deepLink"] as? PendingTripDeepLink else { return }
             let focus: AppSection = .myTrains

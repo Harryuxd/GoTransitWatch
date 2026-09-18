@@ -58,10 +58,18 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         transitV2Sections
     }
 
-    /// Tabs shown in the Transit V2 (Flighty) tab bar (after the Routes search tab).
-    /// Passport lives under More (Settings); order left→right: My Trains · Union · More.
+    /// Tabs shown in the Transit V2 tab bar (between Routes and UP Express / More).
     static var transitV2Sections: [AppSection] {
-        [.myTrains, .union, .settings]
+        transitV2SectionsBeforeUP + transitV2SectionsAfterUP
+    }
+
+    /// My Trains · Union (UP Express tab is inserted after Union in `ShellMainTabChrome`).
+    static var transitV2SectionsBeforeUP: [AppSection] {
+        [.myTrains, .union]
+    }
+
+    static var transitV2SectionsAfterUP: [AppSection] {
+        [.settings]
     }
 
     /// Tab-bar label in the V2 shell (e.g. Settings → “More”).
@@ -111,6 +119,14 @@ final class AppShellNavigationModel: ObservableObject {
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
     @Published var isPresentingSearchTab = false
 
+    /// True while the UP Express plan tab (`ShellTab.upExpress`) is active.
+    @Published var isPresentingUPExpressTab = false
+
+    /// Routes or UP Express — both use the taller plan-sheet detents.
+    var isPresentingExpandedPlanTab: Bool {
+        isPresentingSearchTab || isPresentingUPExpressTab
+    }
+
     /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
     @Published var prefersLargeHomeSheet = false
 
@@ -125,7 +141,19 @@ final class AppShellNavigationModel: ObservableObject {
 
     /// Selects the native search tab.
     func presentSearch() {
+        isPresentingUPExpressTab = false
         isPresentingSearchTab = true
+    }
+
+    func presentUPExpress() {
+        isPresentingSearchTab = false
+        isPresentingUPExpressTab = true
+        prefersLargeHomeSheet = true
+    }
+
+    func leavePlanTabs() {
+        isPresentingSearchTab = false
+        isPresentingUPExpressTab = false
     }
 
     func presentTripDetail(_ selection: TripDetailSelection) {
@@ -157,6 +185,7 @@ final class AppShellNavigationModel: ObservableObject {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
         selectedSection = .myTrains
+        isPresentingUPExpressTab = false
         isPresentingSearchTab = true
         settings.lastFromStopCode = from
         settings.lastToStopCode = to
@@ -207,7 +236,7 @@ final class AppShellNavigationModel: ObservableObject {
     /// Saves UX: jump to My Trains tab, expand sheet, show toast (detail opens from toast / saved row).
     func notifyAddedToMyTrains(selection: TripDetailSelection) {
         selectedSection = .myTrains
-        isPresentingSearchTab = false
+        leavePlanTabs()
         prefersMediumHomeSheet = true
         myTrainsAddedNotice = ShellMyTrainsAddedNotice(tripDetailSelection: selection)
     }

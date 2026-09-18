@@ -22,6 +22,7 @@ final class UPExpressViewModel: ObservableObject {
     @Published var error: String?
     @Published var isShowingCachedData = false
     @Published var lastUpdated: Date?
+    @Published var selectedServiceDate: Date = Calendar.current.startOfDay(for: Date())
 
     private let service = UPExpressService.shared
     private let goService = GOTransitService.shared
@@ -55,6 +56,15 @@ final class UPExpressViewModel: ObservableObject {
     func selectTo(_ station: UPStation) {
         toStation = station
         Task { await loadBoard() }
+    }
+
+    func setSelectedServiceDate(_ date: Date) {
+        selectedServiceDate = Calendar.current.startOfDay(for: date)
+        Task { await loadBoard(forceScheduleRefresh: false) }
+    }
+
+    var viewingToday: Bool {
+        Calendar.current.isDateInToday(selectedServiceDate)
     }
 
     func loadBoard(forceScheduleRefresh: Bool = false) async {
@@ -96,12 +106,14 @@ final class UPExpressViewModel: ObservableObject {
 
             var overlays: [String: UPLiveTripOverlay] = [:]
             var usedLive = false
-            do {
-                let feed = try await service.fetchTripUpdates()
-                overlays = service.overlays(from: feed)
-                usedLive = true
-            } catch {
-                print("[UPExpress] TripUpdates failed: \(error.localizedDescription)")
+            if viewingToday {
+                do {
+                    let feed = try await service.fetchTripUpdates()
+                    overlays = service.overlays(from: feed)
+                    usedLive = true
+                } catch {
+                    print("[UPExpress] TripUpdates failed: \(error.localizedDescription)")
+                }
             }
 
             if let alertsFeed = try? await service.fetchAlerts() {
@@ -114,11 +126,20 @@ final class UPExpressViewModel: ObservableObject {
 
             guard generation == loadGeneration else { return }
 
+            let calendar = Calendar.current
+            let evaluationNow: Date = {
+                if viewingToday { return Date() }
+                return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: selectedServiceDate))
+                    ?? selectedServiceDate
+            }()
+
             let board = service.boardTrips(
                 snapshot: snapshot,
                 fromStopID: fromStation.stopID,
                 toStopID: toStation.stopID,
-                overlays: overlays
+                overlays: overlays,
+                now: evaluationNow,
+                serviceDate: selectedServiceDate
             )
 
             boardTrips = board
@@ -147,6 +168,7 @@ final class UPExpressViewModel: ObservableObject {
     }
 
     func startLiveRefresh() {
+        guard viewingToday else { return }
         scheduleNextRefresh()
     }
 

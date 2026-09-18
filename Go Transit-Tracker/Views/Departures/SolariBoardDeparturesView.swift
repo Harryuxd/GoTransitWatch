@@ -12,7 +12,6 @@ struct SolariBoardDeparturesView: View {
     @State private var selectedCorridor: String? = "LW"
     @State private var onlyTrains: Bool = true
     @State private var expandedRowId: String? = nil
-    @State private var showDatePicker: Bool = false
     @State private var autoRefreshTimer: Timer?
 
     // Common GO rail lines
@@ -84,19 +83,8 @@ struct SolariBoardDeparturesView: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showDatePicker = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 12))
-                            Text(viewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day()))
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        }
-                        .foregroundColor(.amberLED)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                    GoCompactServiceDatePicker(viewModel: viewModel, tint: .amberLED) {
+                        GoSolariDateLabel(date: viewModel.selectedServiceDate, tint: .amberLED)
                     }
                 }
             }
@@ -118,15 +106,6 @@ struct SolariBoardDeparturesView: View {
                     excludeCode: viewModel.fromStation.stopCode,
                     lineScopeCode: selectedCorridor,
                     onSelect: viewModel.selectTo
-                )
-            }
-            .sheet(isPresented: $showDatePicker) {
-                ServiceDatePickerSheet(
-                    selectedDate: viewModel.selectedServiceDate,
-                    onSelect: { date in
-                        viewModel.selectedServiceDate = date
-                        Task { await viewModel.loadTrips() }
-                    }
                 )
             }
             .task {

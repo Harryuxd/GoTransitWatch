@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (Routes · My Trains · Union · More), not
+//  sheet. It is a native `TabView` (Routes · My Trains · Union · UP Express · More), not
 //  a full-screen root. Trip detail and Wrapped open as stacked `.sheet`s on this chrome.
 //
 
@@ -113,17 +113,28 @@ struct ShellMainTabChrome: View {
             }
             .accessibilityLabel("Routes")
 
-            ForEach(AppSection.transitV2Sections) { section in
-                if let customImage = section.customTabImageName {
-                    Tab(section.v2TabTitle, image: customImage, value: ShellTab.section(section)) {
-                        tabContent(for: section)
-                    }
-                } else {
-                    Tab(section.v2TabTitle, systemImage: section.v2TabSystemImage, value: ShellTab.section(section)) {
-                        tabContent(for: section)
-                    }
-                }
+            Tab(AppSection.myTrains.v2TabTitle, systemImage: AppSection.myTrains.v2TabSystemImage, value: ShellTab.section(.myTrains)) {
+                tabContent(for: .myTrains)
             }
+
+            Tab(AppSection.union.v2TabTitle, image: "UnionTower", value: ShellTab.section(.union)) {
+                tabContent(for: .union)
+            }
+
+            Tab("UP Express", systemImage: "airplane.departure", value: ShellTab.upExpress) {
+                upExpressTabRoot
+            }
+            .accessibilityLabel("UP Express")
+
+            Tab(AppSection.settings.v2TabTitle, systemImage: AppSection.settings.v2TabSystemImage, value: ShellTab.section(.settings)) {
+                tabContent(for: .settings)
+            }
+        }
+    }
+
+    private var upExpressTabRoot: some View {
+        NavigationStack {
+            ShellUPExpressView()
         }
     }
 
@@ -139,7 +150,26 @@ struct ShellMainTabChrome: View {
             .tag(ShellTab.search)
             .accessibilityLabel("Routes")
 
-            ForEach(AppSection.transitV2Sections) { section in
+            ForEach(AppSection.transitV2SectionsBeforeUP) { section in
+                tabContent(for: section)
+                    .tabItem {
+                        if let customImage = section.customTabImageName {
+                            Label(section.v2TabTitle, image: customImage)
+                        } else {
+                            Label(section.v2TabTitle, systemImage: section.v2TabSystemImage)
+                        }
+                    }
+                    .tag(ShellTab.section(section))
+            }
+
+            upExpressTabRoot
+                .tabItem {
+                    Label("UP Express", systemImage: "airplane.departure")
+                }
+                .tag(ShellTab.upExpress)
+                .accessibilityLabel("UP Express")
+
+            ForEach(AppSection.transitV2SectionsAfterUP) { section in
                 tabContent(for: section)
                     .tabItem {
                         if let customImage = section.customTabImageName {
@@ -157,16 +187,21 @@ struct ShellMainTabChrome: View {
         Binding(
             get: {
                 if appShellNavigation.isPresentingSearchTab { return .search }
+                if appShellNavigation.isPresentingUPExpressTab { return .upExpress }
                 let resolved = AppSection.transitV2Sections.contains(selection) ? selection : .myTrains
                 return .section(resolved)
             },
             set: { newValue in
                 switch newValue {
                 case .section(let section):
-                    appShellNavigation.isPresentingSearchTab = false
+                    appShellNavigation.leavePlanTabs()
                     selection = section
                 case .search:
+                    appShellNavigation.isPresentingUPExpressTab = false
                     appShellNavigation.isPresentingSearchTab = true
+                case .upExpress:
+                    appShellNavigation.isPresentingSearchTab = false
+                    appShellNavigation.isPresentingUPExpressTab = true
                 }
             }
         )

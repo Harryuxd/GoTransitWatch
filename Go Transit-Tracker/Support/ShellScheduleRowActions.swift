@@ -24,24 +24,29 @@ enum ShellScheduleRowActions {
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
 
-        if tracker.isSaved(tripID: trip.id) {
-            if entitlementManager.hasAccess(to: .tracking),
-               !tracker.isTracking(tripID: trip.id) {
-                Task { await tracker.track(payload) }
+        if tracker.isSaved(trip: trip, from: from, to: to) {
+            Task {
+                if entitlementManager.hasAccess(to: .tracking),
+                   !tracker.isTracking(tripID: payload.id) {
+                    await tracker.track(payload, entitlementManager: entitlementManager)
+                }
+                guard let selection = ShellTripFactory.selection(from: payload) else { return }
+                navigation.notifyAddedToMyTrains(selection: selection)
+                navigation.presentTripDetail(selection)
             }
-            guard let selection = ShellTripFactory.selection(from: payload) else { return }
-            navigation.presentTripDetail(selection)
             return
         }
 
-        Task { await tracker.saveToMyTrains(payload) }
-        settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
-        if let selection = ShellTripFactory.selection(from: payload) {
-            navigation.notifyAddedToMyTrains(selection: selection)
-        } else {
-            navigation.selectedSection = .myTrains
-            navigation.isPresentingSearchTab = false
-            navigation.prefersMediumHomeSheet = true
+        Task {
+            await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
+            settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
+            if let selection = ShellTripFactory.selection(from: payload) {
+                navigation.notifyAddedToMyTrains(selection: selection)
+            } else {
+                navigation.selectedSection = .myTrains
+                navigation.leavePlanTabs()
+                navigation.prefersMediumHomeSheet = true
+            }
         }
     }
 
@@ -61,10 +66,19 @@ enum ShellScheduleRowActions {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
-        Task { await TrainTrackingManager.shared.saveToMyTrains(payload) }
-        settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
-        if let selection = ShellTripFactory.selection(from: payload) {
-            navigation.notifyAddedToMyTrains(selection: selection)
+        Task {
+            await TrainTrackingManager.shared.saveToMyTrains(
+                payload,
+                entitlementManager: entitlementManager
+            )
+            settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
+            if let selection = ShellTripFactory.selection(from: payload) {
+                navigation.notifyAddedToMyTrains(selection: selection)
+            } else {
+                navigation.selectedSection = .myTrains
+                navigation.leavePlanTabs()
+                navigation.prefersMediumHomeSheet = true
+            }
         }
     }
 }

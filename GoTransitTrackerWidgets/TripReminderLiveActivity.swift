@@ -2517,6 +2517,12 @@ private func liveActivityJourneyPhase(
         return .boardingAtOrigin(station: originName, departureDate: state.departureDate)
     }
 
+    // Glance At=origin — never treat as upstream approach (GPS can lag km away).
+    if !hasLeft,
+       LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, fromCode) {
+        return .preDeparture(state.departureDate)
+    }
+
     if !hasLeft {
         let distanceLabel = state.trainDistanceToOriginLabel()
         let fallbackLabel = state.trainApproachingOriginFallbackLabel(

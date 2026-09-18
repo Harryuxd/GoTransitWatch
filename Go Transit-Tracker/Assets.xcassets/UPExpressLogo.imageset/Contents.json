@@ -1,16 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "go train 3d 1x.png",
+      "filename" : "UPExpressLogo.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "go train 3d.png",
+      "filename" : "UPExpressLogo@2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
+      "filename" : "UPExpressLogo@3x.png",
       "idiom" : "universal",
       "scale" : "3x"
     }
@@ -18,5 +19,8 @@
   "info" : {
     "author" : "xcode",
     "version" : 1
+  },
+  "properties" : {
+    "template-rendering-intent" : "template"
   }
 }
