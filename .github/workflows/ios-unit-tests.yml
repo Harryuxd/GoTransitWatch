@@ -11,22 +11,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # latest-stable on GHA can pick a new Xcode before simulators are CI-ready; 16.4 matches preinstalled runtimes.
       - name: Set up Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: "16.4"
 
-      - name: Prepare iOS Simulator runtime
-        run: |
-          sudo xcodebuild -runFirstLaunch
-          xcodebuild -downloadPlatform iOS
-
-      - name: Resolve test simulator
+      - name: Resolve and boot simulator
         id: sim
         run: |
+          xcodebuild -version
           chmod +x scripts/ios-test-destination.sh
-          echo "destination=$(./scripts/ios-test-destination.sh)" >> "$GITHUB_OUTPUT"
+          dest="$(./scripts/ios-test-destination.sh)"
+          echo "destination=${dest}" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices available | head -40
+          if [[ "${dest}" =~ id=([0-9A-Fa-f-]+) ]]; then
+            udid="${BASH_REMATCH[1]}"
+            xcrun simctl boot "${udid}" 2>/dev/null || true
+            xcrun simctl bootstatus "${udid}" -b
+          fi
 
       - name: Live Activity fixture
         run: npm run test:fixture
