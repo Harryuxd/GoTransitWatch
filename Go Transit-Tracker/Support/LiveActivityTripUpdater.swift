@@ -286,14 +286,19 @@ enum LiveActivityTripUpdater {
             }
         }
 
-        // Per-stop Computed only when glance did not publish a trip-level delay.
+        // Per-stop Computed only when we already know the trip is late — never shift an
+        // On Time countdown from a noisy Schedule/Trip Computed field (trip 1637).
         let glanceDelaySignificant = glance?.delaySeconds.map { abs($0) >= 60 } ?? false
         if !glanceDelaySignificant, let tracks {
-            if let computedDep = tracks.computedDeparture {
-                snapshot.departureDate = computedDep
-            }
-            if let computedArr = tracks.computedArrival {
-                snapshot.arrivalDate = computedArr
+            let showsDelay = DepartureStatus(fromString: snapshot.statusLabel) == .delayed
+                || (snapshot.statusDetail?.contains("+") == true)
+            if showsDelay {
+                if let computedDep = tracks.computedDeparture {
+                    snapshot.departureDate = computedDep
+                }
+                if let computedArr = tracks.computedArrival {
+                    snapshot.arrivalDate = computedArr
+                }
             }
         }
 

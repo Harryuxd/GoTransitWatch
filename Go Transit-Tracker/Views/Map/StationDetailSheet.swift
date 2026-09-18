@@ -933,7 +933,7 @@ struct StationDetailSheet: View {
         )
         guard !tracker.isSaved(tripID: item.trip.id) else { return }
         Task {
-            await tracker.saveToMyTrains(payload)
+            await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
         }
         if let selection = ShellTripFactory.selection(from: payload) {
             navigation.notifyAddedToMyTrains(selection: selection)

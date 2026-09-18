@@ -279,50 +279,6 @@ private struct ScheduleLineDropdown: View {
     }
 }
 
-struct ServiceDatePickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedDate: Date
-    let onSelect: (Date) -> Void
-
-    init(selectedDate: Date, onSelect: @escaping (Date) -> Void) {
-        _selectedDate = State(initialValue: selectedDate)
-        self.onSelect = onSelect
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                DatePicker(
-                    "Service Date",
-                    selection: $selectedDate,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .tint(Color.lime)
-                .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-            .navigationTitle("Choose Date")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        onSelect(Calendar.current.startOfDay(for: selectedDate))
-                        dismiss()
-                    }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.lime)
-                    .foregroundStyle(Color.ink)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Trip List
 ///
 /// Hub carousel scrolls with trip cards. TODAY'S SERVICE pins via ScrollView section headers

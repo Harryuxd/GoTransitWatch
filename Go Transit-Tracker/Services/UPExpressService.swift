@@ -120,13 +120,15 @@ final class UPExpressService {
         toStopID: String,
         overlays: [String: UPLiveTripOverlay],
         now: Date = Date(),
+        serviceDate: Date? = nil,
         calendar: Calendar = .current
     ) -> [UPBoardTrip] {
         guard let direction = UPStation.direction(from: fromStopID, to: toStopID) else {
             return []
         }
 
-        let dayKey = Self.dayKey(for: now, calendar: calendar)
+        let serviceDay = calendar.startOfDay(for: serviceDate ?? now)
+        let dayKey = Self.dayKey(for: serviceDay, calendar: calendar)
         let activeServices = Set(snapshot.serviceIDsByDate[dayKey] ?? [])
         guard !activeServices.isEmpty else { return [] }
 
@@ -141,12 +143,12 @@ final class UPExpressService {
                   boardStop.stopSequence < arriveStop.stopSequence else { continue }
 
             let scheduledDepart = Self.date(
-                on: now,
+                on: serviceDay,
                 secondsFromMidnight: boardStop.departureSeconds,
                 calendar: calendar
             )
             let scheduledArrive = Self.date(
-                on: now,
+                on: serviceDay,
                 secondsFromMidnight: arriveStop.arrivalSeconds,
                 calendar: calendar
             )
@@ -188,7 +190,7 @@ final class UPExpressService {
 
             let timeline = stopTimes.map { stopTime -> GoViewModel.TimelineStop in
                 let scheduled = Self.date(
-                    on: now,
+                    on: serviceDay,
                     secondsFromMidnight: stopTime.departureSeconds,
                     calendar: calendar
                 )

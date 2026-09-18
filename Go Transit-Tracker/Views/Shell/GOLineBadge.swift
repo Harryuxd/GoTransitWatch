@@ -25,6 +25,22 @@ struct ShellUnionTowerIcon: View {
     }
 }
 
+/// UP Express wordmark — template asset; use `ShellTheme.primaryText` (white on dark chrome).
+struct ShellUPExpressLogo: View {
+    var height: CGFloat = 28
+    var tint: Color = ShellTheme.primaryText
+
+    var body: some View {
+        Image("UPExpressLogo")
+            .renderingMode(.template)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(height: height)
+            .foregroundStyle(tint)
+            .accessibilityLabel("UP Express")
+    }
+}
+
 struct GOLineBadge: View {
     enum Layout {
         /// Logo and line code on one row (lists, corridor rows).

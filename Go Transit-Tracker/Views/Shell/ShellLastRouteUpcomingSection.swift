@@ -86,7 +86,7 @@ struct ShellLastRouteUpcomingSection: View {
                                 now: now,
                                 onTap: { onOpenTrip(trip, corridor.from, corridor.to) }
                             )
-                            .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                            .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: corridor.from, to: corridor.to)) {
                                 onAddTrip(trip, corridor.from, corridor.to)
                             }
                             .shellScheduleListRowChrome()

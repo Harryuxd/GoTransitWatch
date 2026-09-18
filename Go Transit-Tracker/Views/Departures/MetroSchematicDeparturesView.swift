@@ -12,8 +12,6 @@ struct MetroSchematicDeparturesView: View {
     @State private var selectedLineCode: String = "LW"
     @State private var selectedStationAction: GOStation? = nil
     @State private var showStationActionSheet: Bool = false
-    @State private var showDatePickerSheet: Bool = false
-
     private var activeLine: GOLine {
         GOLine.find(code: selectedLineCode) ?? GOLine.all[0]
     }
@@ -56,30 +54,10 @@ struct MetroSchematicDeparturesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showDatePickerSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 13))
-                            Text(viewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day()))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        }
-                        .foregroundColor(lineColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(lineColor.opacity(0.12), in: Capsule())
+                    GoCompactServiceDatePicker(viewModel: viewModel, tint: lineColor) {
+                        GoMetroLineDateLabel(date: viewModel.selectedServiceDate, tint: lineColor)
                     }
                 }
-            }
-            .sheet(isPresented: $showDatePickerSheet) {
-                ServiceDatePickerSheet(
-                    selectedDate: viewModel.selectedServiceDate,
-                    onSelect: { date in
-                        viewModel.selectedServiceDate = date
-                        Task { await viewModel.loadTrips() }
-                    }
-                )
             }
             .confirmationDialog(
                 selectedStationAction?.displayName ?? "Station",

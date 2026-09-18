@@ -12,11 +12,19 @@ Local in-app polling remains the primary path while the app is awake. **BGAppRef
 
 ## Deploy (Vercel)
 
+The Vercel project uses **Root Directory** `live-activity-server` (for GitHub). Run the CLI from the **repo root**, not from inside `live-activity-server/` — otherwise you get *Root Directory "live-activity-server" does not exist*.
+
 ```bash
-cd live-activity-server
-npm install
-npx vercel link
-npx vercel deploy --prod
+cd live-activity-server && npm install && cd ..
+npx vercel link          # once, at repo root — select go-tracker-live-activity
+./live-activity-server/scripts/deploy-production.sh
+```
+
+Or manually:
+
+```bash
+cd live-activity-server && npm run test:fixture && cd ..
+npx vercel deploy --prod --yes
 ```
 
 **Hobby plan:** Vercel cron is limited to once/day. This project uses an **external cron** (cron-job.org) to hit `/api/cron/poll` every minute; the handler then runs follow-ups at +15s / +30s / +45s. See `docs/go-live-live-activity-push.md`.

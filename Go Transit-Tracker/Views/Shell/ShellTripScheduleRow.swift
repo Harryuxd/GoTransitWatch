@@ -127,6 +127,8 @@ struct ShellTripListRow: View {
     let arriveDate: Date
     let platformText: String?
     let statusText: String
+    /// Second line under status (e.g. original schedule when delayed).
+    var statusSubtext: String? = nil
     let statusColor: Color
     let timeColor: Color
     var isCompleted: Bool = false
@@ -171,11 +173,20 @@ struct ShellTripListRow: View {
                             }
                         )
                         Spacer(minLength: 4)
-                        Text(statusText)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(statusColor)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(statusText)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(statusColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            if let statusSubtext {
+                                Text(statusSubtext)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(ShellTheme.tertiaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                        }
                     }
 
                     Text(title)
@@ -318,7 +329,8 @@ struct ShellTripScheduleRow: View {
                 likelyPlatform: trip.likelyPlatform,
                 hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
             ),
-            statusText: statusText,
+            statusText: delayStatusPresentation.primary,
+            statusSubtext: delayStatusPresentation.secondary,
             statusColor: statusColor,
             timeColor: timeColor,
             isCompleted: false,
@@ -342,15 +354,35 @@ struct ShellTripScheduleRow: View {
         )
     }
 
-    private var statusText: String {
+    private var delayStatusPresentation: (primary: String, secondary: String?) {
         switch trip.status {
         case .delayed:
-            return trip.statusDetail.map { "Delayed \($0)" } ?? "Delayed"
-        case .cancelled: return "Cancelled"
-        case .departed: return "Departed"
-        case .boarding: return "Boarding"
-        case .early: return trip.statusDetail.map { "Early \($0)" } ?? "Early"
-        default: return "On Time"
+            guard let detail = trip.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !detail.isEmpty else {
+                return ("Delayed", nil)
+            }
+            let wasMarker = " · was "
+            if let range = detail.range(of: wasMarker) {
+                let delayPart = String(detail[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+                let schedPart = String(detail[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+                let primary = delayPart.isEmpty ? "Delayed" : "Delayed \(delayPart)"
+                let secondary = schedPart.isEmpty ? nil : "Sched \(schedPart)"
+                return (primary, secondary)
+            }
+            return ("Delayed \(detail)", nil)
+        case .cancelled:
+            return ("Cancelled", nil)
+        case .departed:
+            return ("Departed", nil)
+        case .boarding:
+            return ("Boarding", nil)
+        case .early:
+            if let detail = trip.statusDetail, !detail.isEmpty {
+                return ("Early \(detail)", nil)
+            }
+            return ("Early", nil)
+        default:
+            return ("On Time", nil)
         }
     }
 

@@ -10,7 +10,6 @@ struct ModernCardDeparturesView: View {
     @StateObject private var viewModel = GoViewModel()
     @StateObject private var location = LocationManager()
     
-    @State private var showDatePickerSheet = false
     @State private var selectedLineFilter: String? = nil
     @State private var expandedTripId: String? = nil
     @State private var destinationQuickTarget: Bool = true // true = tap modifies TO, false = tap modifies FROM
@@ -54,21 +53,8 @@ struct ModernCardDeparturesView: View {
 
                         Spacer()
 
-                        Button {
-                            showDatePickerSheet = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "calendar")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(viewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day()))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color(UIColor.secondarySystemBackground), in: Capsule())
+                        GoCompactServiceDatePicker(viewModel: viewModel, tint: Color("GOGreen")) {
+                            GoModernCardDateLabel(date: viewModel.selectedServiceDate)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -161,15 +147,6 @@ struct ModernCardDeparturesView: View {
                     excludeCode: viewModel.fromStation.stopCode,
                     lineScopeCode: selectedLineFilter,
                     onSelect: viewModel.selectTo
-                )
-            }
-            .sheet(isPresented: $showDatePickerSheet) {
-                ServiceDatePickerSheet(
-                    selectedDate: viewModel.selectedServiceDate,
-                    onSelect: { date in
-                        viewModel.selectedServiceDate = date
-                        Task { await viewModel.loadTrips() }
-                    }
                 )
             }
             .task {

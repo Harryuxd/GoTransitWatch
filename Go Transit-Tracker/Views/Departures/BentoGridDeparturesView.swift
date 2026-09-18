@@ -20,7 +20,6 @@ struct BentoGridDeparturesView: View {
 
     @State private var selectedLineFilter: String? = nil
     @State private var expandedTripId: String? = nil
-    @State private var showDatePickerSheet: Bool = false
 
     @ScaledMetric(relativeTo: .body) private var bentoPadding: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var bentoSpacing: CGFloat = 12
@@ -79,23 +78,7 @@ struct BentoGridDeparturesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        triggerSelectionHaptic()
-                        showDatePickerSheet = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(viewModel.selectedServiceDate.formatted(.dateTime.month(.abbreviated).day()))
-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        }
-                        .foregroundColor(Color(UIColor.label))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color(UIColor.secondarySystemBackground), in: Capsule())
-                        .overlay(Capsule().stroke(Color(UIColor.separator).opacity(0.4), lineWidth: 1))
-                    }
-                    .accessibilityLabel("Select Date, currently \(viewModel.selectedServiceDate.formatted(date: .abbreviated, time: .omitted))")
+                    GoCompactServiceDatePicker(viewModel: viewModel)
                 }
             }
             .refreshable {
@@ -124,16 +107,6 @@ struct BentoGridDeparturesView: View {
                     onSelect: { station in
                         triggerSelectionHaptic()
                         viewModel.selectTo(station)
-                    }
-                )
-            }
-            .sheet(isPresented: $showDatePickerSheet) {
-                ServiceDatePickerSheet(
-                    selectedDate: viewModel.selectedServiceDate,
-                    onSelect: { date in
-                        triggerSelectionHaptic()
-                        viewModel.selectedServiceDate = date
-                        Task { await viewModel.loadTrips() }
                     }
                 )
             }

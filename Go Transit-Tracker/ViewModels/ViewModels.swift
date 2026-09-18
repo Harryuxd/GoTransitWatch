@@ -35,6 +35,10 @@ private enum CorridorScheduledTripsCache {
             fetchedAt: Date()
         )
     }
+
+    static func invalidate() {
+        entry = nil
+    }
 }
 
 private enum StopNameDirectory {
@@ -775,6 +779,10 @@ class GoViewModel: ObservableObject {
         let requestID = UUID()
         loadTripsRequestID = requestID
 
+        if forceScheduleRefresh {
+            CorridorScheduledTripsCache.invalidate()
+        }
+
         guard !sameStation else {
             trips = []
             routeFare = nil
@@ -1046,10 +1054,47 @@ class GoViewModel: ObservableObject {
             }
         }
 
-        return Array(merged.values)
+        let combined = Array(merged.values)
+        return dedupeMergedTripsByTripNumber(combined)
             .sorted { $0.departDate < $1.departDate }
             .prefix(40)
             .map { $0 }
+    }
+
+    /// One row per trip number — live/delayed beats a stale scheduled-only duplicate (different minute buckets).
+    private func dedupeMergedTripsByTripNumber(_ trips: [GoTrip]) -> [GoTrip] {
+        var bestByTripNumber: [String: GoTrip] = [:]
+        var withoutNumber: [GoTrip] = []
+
+        for trip in trips {
+            guard let raw = trip.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else {
+                withoutNumber.append(trip)
+                continue
+            }
+            let key = LiveActivityTripUpdater.normalizeTripNumber(raw).uppercased()
+            if let existing = bestByTripNumber[key] {
+                bestByTripNumber[key] = preferredMergedTrip(existing, trip)
+            } else {
+                bestByTripNumber[key] = trip
+            }
+        }
+
+        return Array(bestByTripNumber.values) + withoutNumber
+    }
+
+    private func preferredMergedTrip(_ lhs: GoTrip, _ rhs: GoTrip) -> GoTrip {
+        func rank(_ trip: GoTrip) -> Int {
+            switch trip.status {
+            case .delayed, .boarding, .departed, .early, .cancelled: return 2
+            case .onTime: return 1
+            case .scheduled: return 0
+            }
+        }
+        let leftRank = rank(lhs)
+        let rightRank = rank(rhs)
+        if leftRank != rightRank { return leftRank > rightRank ? lhs : rhs }
+        return lhs.departDate >= rhs.departDate ? lhs : rhs
     }
 
     func setSelectedServiceDate(_ date: Date) {
@@ -1248,7 +1293,11 @@ class GoViewModel: ObservableObject {
                 let statusDetail: String?
                 if status == .delayed, let delayMinutes = delayMinutesFromTimes {
                     if delayMinutes > 0 {
-                        statusDetail = "+\(delayMinutes)m"
+                        if let scheduledDate {
+                            statusDetail = "+\(delayMinutes)m · was \(scheduledDate.formattedTransitTime(using: settings.timeFormat))"
+                        } else {
+                            statusDetail = "+\(delayMinutes)m"
+                        }
                     } else if let computedDate {
                         statusDetail = "ETA \(computedDate.formattedTransitTime(using: settings.timeFormat))"
                     } else {
