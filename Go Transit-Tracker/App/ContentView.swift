@@ -10,6 +10,7 @@ import SwiftUI
 struct RootTabView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @State private var showsInvalidTripLink = false
     @StateObject private var appShellNavigation = AppShellNavigationModel()
 
     var body: some View {
@@ -54,7 +55,23 @@ struct RootTabView: View {
                 }
             }
         }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            guard let url = activity.webpageURL else { return }
+            if let pending = TripShareLink.pendingTrip(from: url) {
+                appShellNavigation.openTrip(pending)
+            } else {
+                showsInvalidTripLink = true
+            }
+        }
         .onOpenURL { url in
+            if let pending = TripShareLink.pendingTrip(from: url) {
+                appShellNavigation.openTrip(pending)
+                return
+            }
+            if url.host == TripShareLink.host || url.host == "shared-trip" {
+                showsInvalidTripLink = true
+                return
+            }
             guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
             switch deepLink {
             case .route(let fromCode, let toCode):
@@ -79,6 +96,11 @@ struct RootTabView: View {
                     bypassSessionLimit: source == .lockedWidget
                 )
             }
+        }
+        .alert("This trip link isn’t valid", isPresented: $showsInvalidTripLink) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Ask the sender to share the trip again.")
         }
     }
 

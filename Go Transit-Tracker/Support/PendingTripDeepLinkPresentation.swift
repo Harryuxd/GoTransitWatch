@@ -24,9 +24,9 @@ enum PendingTripDeepLinkPresentation {
             likelyPlatform: nil,
             likelyPlatformConfidence: nil,
             likelyPlatformSampleSize: nil,
-            status: .onTime,
+            status: pending.isSharedTrip ? .trackingUnavailable : .onTime,
             statusDetail: nil,
-            mode: .train,
+            mode: pending.serviceMode == "bus" ? .bus : .train,
             timelineStops: nil
         )
         return TripDetailSelection(

@@ -991,7 +991,7 @@ struct ShellTripDetailView: View {
     /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
     private var secondaryActionCluster: some View {
         HStack(spacing: 2) {
-            ShareLink(item: shareText) {
+            TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
                 clusterIcon("square.and.arrow.up")
             }
             .accessibilityLabel("Share trip")
@@ -1145,7 +1145,7 @@ struct ShellTripDetailView: View {
             }
         }
 
-        ShareLink(item: shareText) {
+        TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
             Label("Share", systemImage: "square.and.arrow.up")
         }
 
@@ -1364,10 +1364,6 @@ struct ShellTripDetailView: View {
         let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
         guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else { return }
         openURL(url)
-    }
-
-    private var shareText: String {
-        "\(from.displayName) → \(to.displayName) · \(trip.departDate.formattedTransitTime(using: settings.timeFormat)) · \(displayedDuration)"
     }
 
     private func openAlternateTrip(_ alternate: GoViewModel.GoTrip) {
