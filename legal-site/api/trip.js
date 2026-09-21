@@ -2,7 +2,7 @@ import { parseTrip, origin, title, description, time, day, dateKey, escapeHTML a
 
 export function renderTrip(trip, now = Date.now() / 1000) {
   const past = now > trip.arrive;
-  const image = new URL('/trip/preview.png', origin); image.search = trip.url.search;
+  const image = new URL('/trip/preview-v2.png', origin); image.search = trip.url.search;
   const arrivalDay = dateKey(trip.depart) === dateKey(trip.arrive) ? '' : `<span class="arrival-day">${e(day(trip.arrive))}</span>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>${e(title(trip))} · Go train watch</title><meta name="description" content="${e(description(trip))}">

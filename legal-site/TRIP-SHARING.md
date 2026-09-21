@@ -5,7 +5,7 @@ The iOS trip-details Share controls send a versioned HTTPS URL and a plain-text 
 ## Routes
 
 - `/trip?v=1&from=UN&to=OA&depart=1790025300&arrive=1790027820&mode=train&trip=1234&line=LW`: recipient page.
-- `/trip/preview.png` with the same query: cacheable PNG containing shared trip information, never a live status or platform.
+- `/trip/preview-v2.png` with the same query (the original image route remains supported): cacheable PNG containing shared trip information, never a live status or platform.
 - `/trip/status` with the same query: fresh GO departure check; fails to an explicit unavailable state.
 - `/.well-known/apple-app-site-association`: associates `/trip` with `JCYY9VGSY4.com.harryuxd.gotransittracker`.
 
@@ -34,3 +34,5 @@ There is no verified App Store listing URL in the repository, so the recipient p
 `npm test` covers server-rendered metadata, PNG dimensions, invalid/duplicate input, HTML escaping, old and overnight trips, live service matching, cancellations, missing estimates, nested feed formats, and upstream failures. `TripShareLinkTests` covers app URL generation/decoding, service mode, unknown initial status, malformed input, and compatibility with existing widget links. Browser inspection covers narrow mobile layout, light/dark appearance, console errors, and overflow. Public association and third-party crawler behavior require deployment and real-device verification.
 
 Native UX review: provisional 8/10. The feature reuses the system share sheet and existing navigation, gives the share action an accessible label, and adds clear invalid-link recovery. Verify the share flow with VoiceOver and the largest Dynamic Type sizes on a physical device before treating it as 10/10.
+
+The native and web previews follow the Lock Screen Live Activity composition: WidgetInk `#231F20`, WidgetLime `#B6DC79`, a centered white GO brand mark, opposing station-code/clock columns, a dotted route, and a flush lime footer. The footer says “Shared trip” rather than showing a frozen live status. The web image uses bundled Inter fonts; the native image uses system fonts. The new image URL lets preview clients fetch the revised design without reusing the original PNG cache.

@@ -7,7 +7,7 @@ import trip from './api/trip.js';
 import image from './api/trip-image.js';
 import status from './api/trip-status.js';
 const root = fileURLToPath(new URL('.', import.meta.url));
-const handlers = { '/trip': trip, '/trip/preview.png': image, '/trip/status': status };
+const handlers = { '/trip': trip, '/trip/preview.png': image, '/trip/preview-v2.png': image, '/trip/status': status };
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' };
 createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;

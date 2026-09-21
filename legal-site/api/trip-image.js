@@ -1,29 +1,54 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { ImageResponse } from '@vercel/og';
 import { parseTrip, origin, time, day, dateKey, headers } from '../lib/trip-share.mjs';
 
-const icon = `data:image/png;base64,${readFileSync(new URL('../assets/app-icon.png', import.meta.url)).toString('base64')}`;
-const el = (type, style, ...children) => ({ type, props: { style: { display: "flex", ...style }, children: children.flat() } });
+// Keep these in sync with LiveActivityTheme's WidgetInk / WidgetLime assets.
+const ink = '#231F20', lime = '#B6DC79', muted = '#A39FA0';
+const logo = `data:image/png;base64,${readFileSync(new URL('../assets/go-transit-white.png', import.meta.url)).toString('base64')}`;
+const require = createRequire(import.meta.url);
+const fonts = [400, 500, 600, 700].map(weight => ({
+  name: 'Inter', weight, style: 'normal',
+  data: readFileSync(require.resolve(`@fontsource/inter/files/inter-latin-${weight}-normal.woff`)),
+}));
+const el = (type, style, ...children) => ({ type, props: { style: { display: 'flex', ...style }, children: children.flat() } });
+const train = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="3" width="14" height="16" rx="4"/><path d="M5 12h14M12 4v8M8 19l-2 3M16 19l2 3"/><path d="M8 15h1m6 0h1"/></g></svg>').toString('base64')}`;
+const bus = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><g fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 12h16M12 4v8M7 19v2m10-2v2M7 15h2m6 0h2M2 7v4m20-4v4"/></g></svg>').toString('base64')}`;
+const arrow = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6h12v12" fill="none" stroke="#231F20" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString('base64')}`;
+const dots = () => Array.from({ length: 4 }, () => el('div', { width: 6, height: 6, borderRadius: 3, background: '#706C6D' }));
+
 export function tripImage(trip) {
-  const compact = name => name.length > 48 ? `${name.slice(0, 47)}…` : name;
-  const stationSize = Math.max(trip.fromName.length, trip.toName.length) > 28 ? 40 : 52;
   const nextDay = dateKey(trip.depart) !== dateKey(trip.arrive);
+  const station = (code, name, epoch, destination) => el('div', {
+    flexDirection: 'column', width: 352, alignItems: destination ? 'flex-end' : 'flex-start', gap: 14,
+  },
+    el('div', { alignItems: 'baseline', gap: 12, fontSize: code.length > 3 ? 38 : 46, whiteSpace: 'nowrap' },
+      ...(!destination ? [el('span', { fontWeight: 600 }, code.toUpperCase())] : []),
+      el('span', { fontWeight: 500 }, time(epoch).replace(/a\.m\./, 'AM').replace(/p\.m\./, 'PM')),
+      ...(destination ? [el('span', { fontWeight: 600 }, code.toUpperCase())] : [])),
+    el('div', { fontSize: 26, fontWeight: 500, color: muted, textAlign: destination ? 'right' : 'left', lineHeight: 1.3, height: 72, flexShrink: 0 }, name.replace(/ GO$/, '').slice(0, 50)),
+    ...(destination && nextDay ? [el('div', { fontSize: 22, color: muted }, day(trip.arrive))] : [])
+  );
   return new ImageResponse(
-    el('div', { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#f6f7f3', padding: '48px 64px', color: '#20241f', fontFamily: 'sans-serif' },
-      el('div', { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 28 },
-        el('div', { display: 'flex', fontWeight: 700, alignItems: 'center', gap: 16 }, { type: 'img', props: { src: icon, width: 44, height: 44, style: { borderRadius: 10 } } }, 'Go train watch'),
-        el('div', { display: 'flex', color: '#60675d', fontSize: 24 }, `${trip.lineName}${trip.trip ? ` · ${trip.trip}` : ''}`)),
-      el('div', { display: 'flex', height: 8, background: trip.color, marginTop: 28, marginBottom: 28, flexShrink: 0 }),
-      el('div', { display: 'flex', fontSize: 24, color: '#60675d', marginBottom: 24 }, day(trip.depart)),
-      el('div', { display: 'flex', flexDirection: 'column', flex: 1, gap: 8, fontSize: stationSize, fontWeight: 700, lineHeight: 1.15 },
-        el('div', { display: 'flex' }, compact(trip.fromName)),
-        el('div', { display: 'flex', alignItems: 'center', gap: 20 }, el('span', { color: trip.color }, '→'), el('span', {}, compact(trip.toName)))),
-      el('div', { display: 'flex', borderTop: '1px solid #d6dbd0', paddingTop: 24, alignItems: 'center', justifyContent: 'space-between' },
-        el('div', { display: 'flex', flexDirection: 'column', gap: 8 }, el('div', { color: '#60675d', fontSize: 20 }, 'Departure'), el('div', { fontSize: 44 }, time(trip.depart))),
-        el('div', { display: 'flex', fontSize: 32, color: '#60675d' }, '→'),
-        el('div', { display: 'flex', flexDirection: 'column', gap: 8 }, el('div', { color: '#60675d', fontSize: 20 }, nextDay ? `Arrival · ${day(trip.arrive)}` : 'Arrival'), el('div', { fontSize: 44 }, time(trip.arrive))),
-        el('div', { display: 'flex', flexDirection: 'column', fontSize: 20, color: '#60675d', gap: 8 }, el('div', {}, 'Toronto time'), el('div', {}, 'Open for updates')))
-    ), { width: 1200, height: 630 }
+    el('div', { width: '100%', height: '100%', flexDirection: 'column', background: ink, color: '#FFFFFF', fontFamily: 'Inter' },
+      el('div', { flexDirection: 'column', height: 474, padding: '56px 56px 40px', position: 'relative', alignItems: 'center' },
+        el('div', { position: 'absolute', top: 0, bottom: 0, left: 0, width: 12, background: trip.color }),
+        el('div', { alignItems: 'center', gap: 12, fontSize: 28, fontWeight: 600, color: muted },
+          { type: 'img', props: { src: logo, width: 56, height: 28, style: { objectFit: 'contain' } } }, 'Go train watch'),
+        el('div', { color: muted, fontSize: 26, fontWeight: 500, marginTop: 36 }, `${trip.lineName}${trip.trip ? ` · ${trip.trip}` : ''}`),
+        el('div', { width: '100%', justifyContent: 'space-between', marginTop: 48, gap: 24 },
+          station(trip.from, trip.fromName, trip.depart, false),
+          el('div', { flexDirection: 'column', width: 208, alignItems: 'center', paddingTop: 10, gap: 20 },
+            el('div', { alignItems: 'center', gap: 10 }, ...dots(), { type: 'img', props: { src: trip.mode === 'bus' ? bus : train, width: 36, height: 36 } }, ...dots()),
+            el('div', { color: muted, fontSize: 24, fontWeight: 500 }, `${Math.max(1, Math.round((trip.arrive - trip.depart) / 60))} min`)),
+          station(trip.to, trip.toName, trip.arrive, true)),
+        el('div', { marginTop: 'auto', color: muted, fontSize: 24, fontWeight: 500 }, `${day(trip.depart)} · Toronto time`)),
+      el('div', { height: 156, padding: '0 56px', background: lime, color: ink, alignItems: 'center', justifyContent: 'space-between' },
+        el('div', { flexDirection: 'column', gap: 10 },
+          el('div', { fontSize: 44, fontWeight: 700 }, 'Shared trip'),
+          el('div', { fontSize: 26, fontWeight: 500 }, 'Open for departure updates')),
+        { type: 'img', props: { src: arrow, width: 44, height: 44 } })
+    ), { width: 1200, height: 630, fonts }
   );
 }
 export default async function handler(req, res) {

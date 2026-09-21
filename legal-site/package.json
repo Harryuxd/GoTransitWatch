@@ -2,6 +2,12 @@
   "name": "go-train-watch-site",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test", "dev": "node serve.mjs" },
-  "dependencies": { "@vercel/og": "^0.8.5" }
+  "scripts": {
+    "test": "node --test",
+    "dev": "node serve.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@vercel/og": "^0.8.5"
+  }
 }

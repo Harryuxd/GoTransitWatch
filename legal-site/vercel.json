@@ -14,6 +14,10 @@
     {
       "source": "/trip/status",
       "destination": "/api/trip-status"
+    },
+    {
+      "source": "/trip/preview-v2.png",
+      "destination": "/api/trip-image"
     }
   ],
   "headers": [
