@@ -65,7 +65,9 @@ struct TransitMapsListView: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(TransitMapCatalog.all) { map in
-                    NavigationLink(value: map) {
+                    NavigationLink {
+                        TransitMapPDFInlineView(document: map)
+                    } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "map.fill")
                                 .font(.system(size: 18, weight: .semibold))
@@ -100,12 +102,9 @@ struct TransitMapsListView: View {
         }
         .scrollIndicators(.hidden)
         .background(ShellTheme.sheetBackground)
-        .shellPinnedHeader {
-            ShellSheetHeader(title: "Transit maps")
-        }
-        .navigationDestination(for: TransitMapDocument.self) { document in
-            TransitMapPDFInlineView(document: document)
-        }
+        .navigationTitle("Transit maps")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
 }
 
@@ -129,6 +128,7 @@ private struct TransitMapPDFInlineView: View {
         .background(ShellTheme.sheetBackground)
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             if let url = document.bundleURL {
                 ToolbarItem(placement: .primaryAction) {

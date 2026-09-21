@@ -305,7 +305,7 @@ final class ReminderManager: ObservableObject {
         }
         bodyParts.append(statusText)
         content.body = bodyParts.joined(separator: " • ")
-        content.sound = .default
+        content.sound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
         content.categoryIdentifier = ReminderNotificationCategory.leaveSoon
         // Time-sensitive + high relevance: one alert that surfaces promptly and remains
         // in Notification Center until the user clears it (or cancels the reminder).

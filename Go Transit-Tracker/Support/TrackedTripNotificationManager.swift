@@ -13,12 +13,27 @@
 import ActivityKit
 import Foundation
 import UserNotifications
+import CoreLocation
 
 @MainActor
 final class TrackedTripNotificationManager {
     static let shared = TrackedTripNotificationManager()
 
     private let center = UNUserNotificationCenter.current()
+
+    static let announcementSound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
+    static let serviceAlertSound = UNNotificationSound(named: UNNotificationSoundName("service_alert_sound.caf"))
+
+    static func sound(for type: String) -> UNNotificationSound {
+        switch type {
+        case "delay_update", "service_alert", "platform_changed":
+            return serviceAlertSound
+        case "platform_assigned", "arrived_origin", "departed", "approaching_stop", "reached_stop", "approaching_dest", "arrived_dest":
+            return announcementSound
+        default:
+            return announcementSound
+        }
+    }
 
     /// State tracked per active trip session to prevent duplicate notifications.
     struct TripNotificationState: Codable {
@@ -28,6 +43,24 @@ final class TrackedTripNotificationManager {
         var hasNotifiedDeparted: Bool = false
         var hasNotifiedApproachingDestination: Bool = false
         var hasNotifiedArrivedDestination: Bool = false
+        var notifiedApproachingStops: Set<String> = []
+        var notifiedArrivedStops: Set<String> = []
+        var notifiedAlertIDs: Set<String> = []
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            lastNotifiedPlatform = try container.decodeIfPresent(String.self, forKey: .lastNotifiedPlatform)
+            lastNotifiedDelayMinutes = try container.decodeIfPresent(Int.self, forKey: .lastNotifiedDelayMinutes)
+            hasNotifiedTrainArrivedAtOrigin = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedTrainArrivedAtOrigin) ?? false
+            hasNotifiedDeparted = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedDeparted) ?? false
+            hasNotifiedApproachingDestination = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedApproachingDestination) ?? false
+            hasNotifiedArrivedDestination = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedArrivedDestination) ?? false
+            notifiedApproachingStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedApproachingStops) ?? []
+            notifiedArrivedStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedArrivedStops) ?? []
+            notifiedAlertIDs = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedAlertIDs) ?? []
+        }
     }
 
     private var isEvaluating = false
@@ -196,15 +229,85 @@ final class TrackedTripNotificationManager {
             )
         }
 
-        // 5. Approaching Destination
+        // 5. Intermediate Stop-by-Stop Progress (Approaching and Reached each intermediate passenger stop)
+        let corridorStops = state.stopCodes.isEmpty ? (payload.stopCodes ?? snapshot.corridorStopCodes) : state.stopCodes
+        if (tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate), !corridorStops.isEmpty {
+            // Find intermediate passenger stops strictly between origin and destination
+            let intermediateStops: [String] = {
+                guard let fromIdx = corridorStops.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }),
+                      let toIdx = corridorStops.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, toCode) }) else {
+                    return corridorStops.filter {
+                        !LiveActivityStopProgress.passengerCodesMatch($0, fromCode) &&
+                        !LiveActivityStopProgress.passengerCodesMatch($0, toCode)
+                    }
+                }
+                let lower = min(fromIdx, toIdx)
+                let upper = max(fromIdx, toIdx)
+                guard upper > lower + 1 else { return [] }
+                return Array(corridorStops[(lower + 1)..<upper])
+            }()
+
+            // Helper to validate and resolve a passenger station (filtering out track interlockings like PAWE, BATHE, STWE)
+            func resolvePassengerStation(code: String?) -> (canonicalCode: String, name: String)? {
+                guard let raw = code?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+                    return nil
+                }
+                guard let matchedStop = intermediateStops.first(where: { LiveActivityStopProgress.passengerCodesMatch($0, raw) }) else {
+                    return nil
+                }
+                if let station = GOStation.station(forStopCode: matchedStop) {
+                    let name = station.contextMenuName
+                    if !GOStation.looksLikeInternalGlanceCode(name), !name.isEmpty {
+                        return (matchedStop, name)
+                    }
+                }
+                if let up = UPStation.bundledDefaults.first(where: { $0.stopID == matchedStop }) {
+                    return (matchedStop, up.shortName)
+                }
+                return nil
+            }
+
+            // Check next passenger stop being approached:
+            if let nextCode = snapshot.nextStopCode,
+               let (canonicalStop, stopName) = resolvePassengerStation(code: nextCode) {
+                if !tripState.notifiedApproachingStops.contains(canonicalStop) {
+                    tripState.notifiedApproachingStops.insert(canonicalStop)
+                    await postNotification(
+                        tripID: payload.id,
+                        type: "approaching_stop",
+                        title: "Approaching \(stopName)",
+                        body: "Next stop on the \(payload.lineName).",
+                        payload: payload
+                    )
+                }
+            }
+
+            // Check current stop reached/arrived:
+            if let atCode = snapshot.atStationCode,
+               let (canonicalStop, stopName) = resolvePassengerStation(code: atCode) {
+                if !tripState.notifiedArrivedStops.contains(canonicalStop) {
+                    tripState.notifiedArrivedStops.insert(canonicalStop)
+                    await postNotification(
+                        tripID: payload.id,
+                        type: "reached_stop",
+                        title: "Arrived at \(stopName)",
+                        body: "\(payload.lineName) train is now stopped at \(stopName).",
+                        payload: payload
+                    )
+                }
+            }
+        }
+
+        // 6. Approaching Destination
         let stopCount = state.stopCodes.count
         if !tripState.hasNotifiedApproachingDestination,
-           tripState.hasNotifiedDeparted,
+           (tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate),
            stopCount >= 2 {
             let isOneStopAway = state.lastPassedIndex == stopCount - 2
+            let isNextDest = snapshot.nextStopCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.nextStopCode, toCode)
             let isCloseByTime = snapshot.arrivalDate.timeIntervalSince(now) <= 5 * 60 && snapshot.arrivalDate.timeIntervalSince(now) > 0
 
-            if snapshot.arrivalDate > now && (isOneStopAway || isCloseByTime) {
+            if snapshot.arrivalDate > now && (isOneStopAway || isNextDest || isCloseByTime) {
                 tripState.hasNotifiedApproachingDestination = true
                 let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
                 let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
@@ -226,15 +329,24 @@ final class TrackedTripNotificationManager {
             }
         }
 
-        // 6. Arrived at Destination (Welcome + PRESTO / Card Tap-Off Reminder)
-        if !tripState.hasNotifiedArrivedDestination,
-           tripState.hasNotifiedDeparted {
+        // 7. Arrived at Destination (Welcome + PRESTO / Card Tap-Off Reminder)
+        if !tripState.hasNotifiedArrivedDestination {
             let isAtLastStop = state.lastPassedIndex >= 0 && state.lastPassedIndex == state.stopCodes.count - 1
             let isAtDestStation = snapshot.atStationCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, toCode)
-            let isPastScheduledArrival = now >= snapshot.arrivalDate && snapshot.isInMotion == false
+            let isPastScheduledArrival = now >= snapshot.arrivalDate
             let isArrivedStatus = snapshot.statusLabel.localizedCaseInsensitiveContains("arrived")
 
-            if isAtLastStop || isAtDestStation || isPastScheduledArrival || isArrivedStatus {
+            let isCloseToDest: Bool = {
+                guard let tLat = snapshot.trainLatitude, let tLon = snapshot.trainLongitude,
+                      let dest = GOStation.station(forStopCode: toCode) else { return false }
+                let trainLoc = CLLocation(latitude: tLat, longitude: tLon)
+                let destLoc = CLLocation(latitude: dest.latitude, longitude: dest.longitude)
+                return trainLoc.distance(from: destLoc) <= 600
+            }()
+
+            let hasDepartedOrPassedTime = tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate
+
+            if hasDepartedOrPassedTime && (isAtLastStop || isAtDestStation || isPastScheduledArrival || isArrivedStatus || isCloseToDest) {
                 tripState.hasNotifiedArrivedDestination = true
                 let destStation = GOStation.station(forStopCode: toCode)
                 let destName = destStation?.contextMenuName ?? payload.toName
@@ -289,6 +401,38 @@ final class TrackedTripNotificationManager {
             }
         }
 
+        // 8. Service Alerts (Only for rider's departure station, arrival station, or specific trip)
+        for alert in AlertsFeed.shared.allAlerts {
+            let fromMatch = alert.stops?.contains(where: {
+                $0.code?.caseInsensitiveCompare(fromCode) == .orderedSame
+            }) == true
+            let toMatch = alert.stops?.contains(where: {
+                $0.code?.caseInsensitiveCompare(toCode) == .orderedSame
+            }) == true
+            let tripMatch = payload.tripNumber != nil && alert.trips?.contains(where: {
+                $0.number?.caseInsensitiveCompare(payload.tripNumber!) == .orderedSame
+            }) == true
+
+            // Do NOT spam for general line-wide notices; only notify if the alert explicitly
+            // impacts the rider's departure station, arrival station, or specific trip.
+            if fromMatch || toMatch || tripMatch {
+                let alertID = alert.id
+                if !tripState.notifiedAlertIDs.contains(alertID) {
+                    tripState.notifiedAlertIDs.insert(alertID)
+                    let alertTitle = alert.alertTitle ?? alert.subjectEnglish ?? "Service Alert"
+                    let alertBody = alert.alertDescription ?? alert.bodyEnglish ?? "Service alert affecting your station."
+                    await postNotification(
+                        tripID: payload.id,
+                        type: "service_alert",
+                        title: alertTitle,
+                        body: alertBody,
+                        payload: payload,
+                        alertID: alertID
+                    )
+                }
+            }
+        }
+
         states[payload.id] = tripState
         persistHistory()
         if let alert = pendingIslandAlert {
@@ -313,29 +457,27 @@ final class TrackedTripNotificationManager {
         type: String,
         title: String,
         body: String,
-        payload: TripReminderPayload
+        payload: TripReminderPayload,
+        alertID: String? = nil
     ) async {
         guard TripNotificationPreferences.current.allows(type) else { return }
-        let islandEvents = ["platform_changed", "delay_update", "arrived_origin", "approaching_dest"]
-        if islandEvents.contains(type), Activity<TripReminderActivityAttributes>.activities.contains(where: {
-            $0.attributes.sessionID == "track-\(tripID)"
-        }) {
-            // One attention update per snapshot; do not also send a duplicate banner.
-            if pendingIslandAlert == nil { pendingIslandAlert = (title, body) }
-            return
-        }
-        if type == "arrived_dest" {
+
+        // Send attention alert to Dynamic Island / Live Activity if active
+        let islandEvents = ["platform_changed", "delay_update", "arrived_origin", "approaching_dest", "arrived_dest", "service_alert", "approaching_stop", "reached_stop"]
+        if islandEvents.contains(type) {
             if pendingIslandAlert == nil { pendingIslandAlert = (title, body) }
         }
+
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = Self.sound(for: type)
         content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
         content.interruptionLevel = .timeSensitive
         content.relevanceScore = 1.0
-        content.userInfo = [
+        var info: [String: Any] = [
             "tripID": tripID,
+            "type": type,
             "fromCode": payload.fromCode,
             "toCode": payload.toCode,
             "tripNumber": payload.tripNumber ?? "",
@@ -345,8 +487,12 @@ final class TrackedTripNotificationManager {
             "arrivalDate": payload.arrivalDate.timeIntervalSince1970,
             "platformText": payload.platformText ?? ""
         ]
+        if let alertID {
+            info["alertID"] = alertID
+        }
+        content.userInfo = info
 
-        let identifier = "track-\(tripID)-\(type)"
+        let identifier = "track-\(tripID)-\(type)-\(UUID().uuidString.prefix(6))"
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
 
@@ -376,7 +522,7 @@ final class TrackedTripNotificationManager {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = Self.sound(for: "arrived_dest")
         content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
         content.interruptionLevel = .timeSensitive
 

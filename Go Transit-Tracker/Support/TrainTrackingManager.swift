@@ -99,8 +99,94 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Routes / Union rows — match by trip number + corridor + service day, not minute-bucket `GoTrip.id`.
     func isSaved(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> Bool {
+        matchingSavedPayload(trip: trip, from: from, to: to) != nil
+    }
+
+    /// Saved row for this corridor trip, if any (stable `save|…` id or legacy `GoTrip.id`).
+    func matchingSavedPayload(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) -> TripReminderPayload? {
         let key = TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)
-        return savedTrips.contains { Self.savedTripIdentity(for: $0) == key }
+        if let saved = savedTrips.first { Self.savedTripIdentity(for: $0) == key } {
+            return saved
+        }
+        if let saved = savedTrips.first { $0.id == trip.id } {
+            return saved
+        }
+        return nil
+    }
+
+    /// Whether a tracking Live Activity is running for this trip (session id or corridor match).
+    func hasLiveActivity(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) -> Bool {
+        findTrackingActivity(trip: trip, from: from, to: to) != nil
+    }
+
+    /// End tracking + remove from My Trains for this corridor trip (resolves stable vs legacy ids).
+    func untrack(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) async {
+        let payload = TripPayloadFactory.makePayload(
+            trip: trip,
+            from: from,
+            to: to,
+            hasPlatformAccess: EntitlementManager.shared.hasAccess(to: .platformNumbers)
+        )
+        await untrack(matching: payload)
+    }
+
+    /// Remove saved row and end any tracking Live Activity for this payload (any session id).
+    func untrack(matching payload: TripReminderPayload) async {
+        let identity = Self.savedTripIdentity(for: payload)
+        if let saved = savedTrips.first { Self.savedTripIdentity(for: $0) == identity } {
+            await untrack(tripID: saved.id)
+        }
+        if let activity = findTrackingActivity(for: payload) {
+            if let embeddedID = tripID(fromSessionID: activity.attributes.sessionID) {
+                removeSaved(tripID: embeddedID)
+                await endLiveActivity(forTripID: embeddedID, clearError: true)
+            } else {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            reconcilePollingAfterSessionChange()
+        }
+    }
+
+    /// When opening trip detail from a Live Activity deep link, adopt the session into My Trains.
+    func reconcileVisibleTrip(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation,
+        hasPlatformAccess: Bool
+    ) async {
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else { return }
+        guard let activity = findTrackingActivity(trip: trip, from: from, to: to) else { return }
+
+        let payload = TripPayloadFactory.makePayload(
+            trip: trip,
+            from: from,
+            to: to,
+            hasPlatformAccess: hasPlatformAccess
+        )
+        upsertSaved(payload)
+        let sessionID = activity.attributes.sessionID
+        setLastKnownLastPassedIndex(activity.content.state.lastPassedIndex, sessionID: sessionID)
+        focusSession(sessionID: sessionID, payload: payload, activity: activity)
+        observePushTokenUpdates(
+            activity: activity,
+            sessionID: sessionID,
+            payload: payload,
+            attributes: activity.attributes,
+            contentState: activity.content.state
+        )
+        reconcilePollingAfterSessionChange()
     }
 
     /// When the user last starred this trip, if known (used by My Trains subtitle).
@@ -175,8 +261,9 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Star toggle: save + start LA, or untrack (remove star + end LA if active).
     func toggleTracking(for payload: TripReminderPayload) async throws {
-        if isSaved(tripID: payload.id) {
-            await untrack(tripID: payload.id)
+        let identity = Self.savedTripIdentity(for: payload)
+        if savedTrips.contains { Self.savedTripIdentity(for: $0) == identity } {
+            await untrack(matching: payload)
             return
         }
         guard EntitlementManager.shared.hasAccess(to: .tracking) else {
@@ -485,6 +572,62 @@ final class TrainTrackingManager: ObservableObject {
         return trackingKindActivities().first { $0.attributes.sessionID == sessionID }
     }
 
+    func findTrackingActivity(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) -> Activity<TripReminderActivityAttributes>? {
+        if let saved = matchingSavedPayload(trip: trip, from: from, to: to),
+           let activity = activity(forTripID: saved.id) {
+            return activity
+        }
+        if let activity = activity(forTripID: trip.id) {
+            return activity
+        }
+        let stableID = TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)
+        if let activity = activity(forTripID: stableID) {
+            return activity
+        }
+        return trackingKindActivities().first {
+            activityMatchesTrip($0, trip: trip, from: from, to: to)
+        }
+    }
+
+    private func findTrackingActivity(
+        for payload: TripReminderPayload
+    ) -> Activity<TripReminderActivityAttributes>? {
+        if let activity = activity(forTripID: payload.id) {
+            return activity
+        }
+        return trackingKindActivities().first {
+            activityMatchesPayload($0, payload: payload)
+        }
+    }
+
+    private func activityMatchesTrip(
+        _ activity: Activity<TripReminderActivityAttributes>,
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) -> Bool {
+        let attrs = activity.attributes
+        guard attrs.fromCode == from.stopCode, attrs.toCode == to.stopCode else { return false }
+        guard let activityTrip = attrs.tripNumber,
+              let boardTrip = trip.tripNumber else { return false }
+        return LiveActivityTripUpdater.tripNumbersMatch(activityTrip, boardTrip)
+    }
+
+    private func activityMatchesPayload(
+        _ activity: Activity<TripReminderActivityAttributes>,
+        payload: TripReminderPayload
+    ) -> Bool {
+        let attrs = activity.attributes
+        guard attrs.fromCode == payload.fromCode, attrs.toCode == payload.toCode else { return false }
+        guard let activityTrip = attrs.tripNumber,
+              let payloadTrip = payload.tripNumber else { return false }
+        return LiveActivityTripUpdater.tripNumbersMatch(activityTrip, payloadTrip)
+    }
+
     private func tripID(fromSessionID sessionID: String) -> String? {
         let prefix = "track-"
         guard sessionID.hasPrefix(prefix) else { return nil }
@@ -563,23 +706,26 @@ final class TrainTrackingManager: ObservableObject {
         let sessionID = trackingSessionID(for: payload.id)
 
         // Reattach instead of tear-down + second Activity.request (avoids duplicate LAs).
-        if let existing = Activity<TripReminderActivityAttributes>.activities.first(where: {
-            $0.attributes.sessionID == sessionID && $0.attributes.kind == .tracking
-        }) {
+        if let existing = findTrackingActivity(for: payload) {
+            let existingSessionID = existing.attributes.sessionID
             upsertSaved(payload)
-            setLastKnownLastPassedIndex(existing.content.state.lastPassedIndex, sessionID: sessionID)
-            focusSession(sessionID: sessionID, payload: payload, activity: existing)
+            setLastKnownLastPassedIndex(existing.content.state.lastPassedIndex, sessionID: existingSessionID)
+            focusSession(sessionID: existingSessionID, payload: payload, activity: existing)
             observePushTokenUpdates(
                 activity: existing,
-                sessionID: sessionID,
+                sessionID: existingSessionID,
                 payload: payload,
                 attributes: existing.attributes,
                 contentState: existing.content.state
             )
             reconcilePollingAfterSessionChange()
-            await refreshTrackingLiveActivity(sessionID: sessionID, payload: payload, activity: existing)
+            await refreshTrackingLiveActivity(
+                sessionID: existingSessionID,
+                payload: payload,
+                activity: existing
+            )
             LiveActivityDebugTrace.logSessionStart(
-                sessionID: sessionID,
+                sessionID: existingSessionID,
                 route: payload.routeLabel
             )
             return

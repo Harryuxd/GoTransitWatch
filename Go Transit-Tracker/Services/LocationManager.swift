@@ -18,18 +18,33 @@ final class LocationManager: NSObject, ObservableObject {
         manager.desiredAccuracy    = kCLLocationAccuracyHundredMeters
         manager.distanceFilter     = 200          // update every 200 m
         authorizationStatus        = manager.authorizationStatus
+
+        if authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways {
+            if let cached = manager.location {
+                userLocation = cached
+                nearestStation = GOStation.nearest(to: cached)
+            }
+        }
     }
 
-    // Call this from the view — triggers the system permission dialog
+    // Call this from the view — triggers the system permission dialog or starts updating
     func requestLocationIfNeeded() {
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
-            manager.requestLocation()
+            if let cached = manager.location {
+                userLocation = cached
+                updateNearest(from: cached)
+            }
+            manager.startUpdatingLocation()
         default:
             break
         }
+    }
+
+    func stopUpdating() {
+        manager.stopUpdatingLocation()
     }
 
     private func updateNearest(from location: CLLocation) {
@@ -45,14 +60,18 @@ extension LocationManager: CLLocationManagerDelegate {
             self.authorizationStatus = manager.authorizationStatus
             if manager.authorizationStatus == .authorizedWhenInUse ||
                manager.authorizationStatus == .authorizedAlways {
-                manager.requestLocation()
+                if let cached = manager.location {
+                    self.userLocation = cached
+                    self.updateNearest(from: cached)
+                }
+                manager.startUpdatingLocation()
             }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager,
                                       didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.first else { return }
+        guard let location = locations.last else { return }
         Task { @MainActor in
             self.userLocation = location
             self.updateNearest(from: location)

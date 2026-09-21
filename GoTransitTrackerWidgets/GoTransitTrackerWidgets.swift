@@ -188,8 +188,8 @@ struct NextDeparturesHomeWidgetView: View {
         return Color(hex: GOLine.find(code: lineCode)?.color ?? "#00853F")
     }
 
-    private var lime: Color { Color(hex: "#B6DC79") }
-    private var ink: Color { Color(hex: "#231F20") }
+    private var lime: Color { Color("WidgetLime") }
+    private var ink: Color { Color("WidgetInk") }
 
     var body: some View {
         if entry.snapshot.lockState == .premiumRequired {
@@ -331,7 +331,7 @@ private struct WidgetFlightyHeroDeparture: View {
                     .foregroundStyle(Color.black.opacity(0.88))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color(hex: "#F5C518"), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(Color("BadgeYellow"), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
         }
     }
@@ -372,7 +372,7 @@ private struct WidgetFlightyDepartureRow: View {
                     .foregroundStyle(Color.black.opacity(0.88))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color(hex: "#F5C518"), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(Color("BadgeYellow"), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .opacity(departure.usesPlatformPlaceholder ? 0.55 : 1)
             }
         }
@@ -392,7 +392,7 @@ struct SmallWidgetDepartureView: View {
     let departure: WidgetDepartureItem
 
     var body: some View {
-        WidgetFlightyHeroDeparture(entry: entry, departure: departure, lime: Color(hex: "#B6DC79"))
+        WidgetFlightyHeroDeparture(entry: entry, departure: departure, lime: Color("WidgetLime"))
     }
 }
 
@@ -401,14 +401,14 @@ struct HomeDepartureRow: View {
     let departure: WidgetDepartureItem
 
     var body: some View {
-        WidgetFlightyDepartureRow(entry: entry, departure: departure, lime: Color(hex: "#B6DC79"))
+        WidgetFlightyDepartureRow(entry: entry, departure: departure, lime: Color("WidgetLime"))
     }
 }
 
 struct NextDeparturesLockScreenView: View {
     let entry: NextDeparturesEntry
 
-    private var lime: Color { Color(hex: "#B6DC79") }
+    private var lime: Color { Color("WidgetLime") }
 
     var body: some View {
         Group {
@@ -536,7 +536,7 @@ struct WidgetPremiumLockedView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(for: .widget) {
             LinearGradient(
-                colors: [Color.black, Color(hex: "#00853F")],
+                colors: [Color.black, Color("TransitGreen")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

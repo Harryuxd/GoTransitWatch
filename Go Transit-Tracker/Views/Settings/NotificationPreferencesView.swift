@@ -6,18 +6,26 @@ struct TripNotificationPreferences: Codable {
     var platforms: Bool
     var delays: Bool
     var milestones: Bool
+    var stopAnnouncements: Bool = true
+    var serviceAlerts: Bool = true
 
     static var current: Self {
         let defaults = SharedDefaults.userDefaults()
-        return Self(platforms: defaults.object(forKey: "notifications.platforms") as? Bool ?? true,
-                    delays: defaults.object(forKey: "notifications.delays") as? Bool ?? true,
-                    milestones: defaults.object(forKey: "notifications.milestones") as? Bool ?? true)
+        return Self(
+            platforms: defaults.object(forKey: "notifications.platforms") as? Bool ?? true,
+            delays: defaults.object(forKey: "notifications.delays") as? Bool ?? true,
+            milestones: defaults.object(forKey: "notifications.milestones") as? Bool ?? true,
+            stopAnnouncements: defaults.object(forKey: "notifications.stopAnnouncements") as? Bool ?? true,
+            serviceAlerts: defaults.object(forKey: "notifications.serviceAlerts") as? Bool ?? true
+        )
     }
 
     func allows(_ type: String) -> Bool {
         switch type {
         case "platform_assigned", "platform_changed": return platforms
         case "delay_update": return delays
+        case "approaching_stop", "reached_stop": return stopAnnouncements
+        case "service_alert": return serviceAlerts
         default: return milestones
         }
     }
@@ -27,6 +35,8 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.platforms", store: SharedDefaults.userDefaults()) private var platforms = true
     @AppStorage("notifications.delays", store: SharedDefaults.userDefaults()) private var delays = true
     @AppStorage("notifications.milestones", store: SharedDefaults.userDefaults()) private var milestones = true
+    @AppStorage("notifications.stopAnnouncements", store: SharedDefaults.userDefaults()) private var stopAnnouncements = true
+    @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
     @Environment(\.openURL) private var openURL
     @State private var syncFailed = false
 
@@ -36,6 +46,8 @@ struct NotificationPreferencesView: View {
                 Toggle("Platform assignments and changes", isOn: $platforms)
                 Toggle("Delay updates", isOn: $delays)
                 Toggle("Boarding, departure and arrival", isOn: $milestones)
+                Toggle("Stop-by-stop announcements", isOn: $stopAnnouncements)
+                Toggle("Line & station service alerts", isOn: $serviceAlerts)
             } header: {
                 Text("Tracked trains")
             } footer: {

@@ -143,7 +143,7 @@ struct ShellMapLayer: View {
     @State private var hasSetInitialRegion = false
     @State private var shouldRecenterOnUser = false
 
-    private static let userLocationFill = Color(hex: "#006847")
+    private static let userLocationFill = Color("MapLocationGreen")
     private var hasFocusPath: Bool { controller.focusPath.count >= 2 }
 
     private var focusPathColor: Color {
@@ -151,7 +151,7 @@ struct ShellMapLayer: View {
            let line = GOLine.find(code: code) {
             return line.displayColor
         }
-        return (GOLine.find(code: "LW")?.displayColor ?? Color(hex: "#00853F"))
+        return (GOLine.find(code: "LW")?.displayColor ?? Color("TransitGreen"))
     }
 
     /// The MapKit style for the rider's chosen layer. Standard keeps the muted,

@@ -102,12 +102,7 @@ struct ServiceAlertRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(alert.affectedChipLabels, id: \.self) { label in
-                    Text(label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.paper, in: Capsule())
+                    AlertChipPill(label: label, isDarkBackground: true)
                 }
             }
         }
@@ -208,7 +203,18 @@ struct ServiceAlertDetailSheet: View {
     private var metadataSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lines = alert.affectedLines, !lines.isEmpty {
-                metadataRow(title: "Affected lines", value: lines)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("AFFECTED LINES")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.paper.opacity(0.38))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(lines.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }, id: \.self) { lineName in
+                                AlertChipPill(label: lineName, isDarkBackground: true)
+                            }
+                        }
+                    }
+                }
             }
             if let stops = alert.stops, !stops.isEmpty {
                 let names = stops.compactMap { $0.name ?? $0.code }.joined(separator: ", ")
@@ -216,18 +222,45 @@ struct ServiceAlertDetailSheet: View {
                     metadataRow(title: "Affected stops", value: names)
                 }
             }
-            if let start = alert.startDate, !start.isEmpty {
+            if let start = ServiceAlert.formatAlertDateString(alert.startDate) {
                 metadataRow(title: "Start", value: start)
             }
-            if let end = alert.endDate, !end.isEmpty, end != alert.startDate {
+            if let end = ServiceAlert.formatAlertDateString(alert.endDate),
+               end != ServiceAlert.formatAlertDateString(alert.startDate) {
                 metadataRow(title: "End", value: end)
             }
-            if !alert.relativeTimestamp.isEmpty {
+            if let posted = ServiceAlert.formatAlertDisplayDate(alert.postedDate) {
+                metadataRow(title: "Posted", value: posted)
+            } else if !alert.relativeTimestamp.isEmpty {
                 metadataRow(title: "Posted", value: alert.relativeTimestamp)
             }
-            metadataRow(title: "Source", value: "Metrolinx")
+            sourceSection
         }
         .padding(.horizontal, 20)
+    }
+
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("SOURCE")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.paper.opacity(0.38))
+            if let url = URL(string: "https://www.gotransit.com/en/service-updates/service-updates") {
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Text("Metrolinx Service Updates")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            } else {
+                Text("Metrolinx")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Color.paper.opacity(0.78))
+            }
+        }
     }
 
     private func metadataRow(title: String, value: String) -> some View {

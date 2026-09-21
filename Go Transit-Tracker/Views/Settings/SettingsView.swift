@@ -13,13 +13,20 @@ struct SettingsView: View {
 
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var alertsViewModel: AlertsViewModel
+    @Environment(\.shellBottomInset) private var bottomInset
     @StateObject private var locationManager = LocationManager()
+    @ObservedObject private var iconManager = AppIconManager.shared
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
+    @State private var isRestoring = false
+    @State private var showRestoreAlert = false
+    @State private var restoreAlertMessage = ""
 
     private var isPadLayout: Bool {
         isPadRegularLayout(horizontalSizeClass)
@@ -40,6 +47,7 @@ struct SettingsView: View {
             LegalDocumentView(document: document)
                 .presentationDetents(isPadLayout ? [.medium, .large] : [.large])
                 .presentationDragIndicator(.visible)
+                .presentationBackground(Color.white)
         }
         .sheet(isPresented: $showAlertsSheet) {
             ShellAlertsView()
@@ -47,194 +55,210 @@ struct SettingsView: View {
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
+        .alert("Restore Purchases", isPresented: $showRestoreAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreAlertMessage)
+        }
         .task { await AlertsFeed.ensureLoaded() }
     }
 
     private var content: some View {
         NavigationStack {
             ScrollView {
-                embeddedSettings
-                    .padding(.bottom, ShellTheme.chromeInset)
+                VStack(spacing: 0) {
+                    preferencesSection
+                    transitSection
+                    appAndDeviceSection
+                    subscriptionsSection
+                    supportSection
+
+                    #if DEBUG
+                    developerSection
+                    #endif
+
+                    metrolinxFooter
+                }
+                .padding(.top, 4)
+                .padding(.bottom, bottomInset + 24)
             }
             .scrollIndicators(.hidden)
             .background(ShellTheme.sheetBackground)
-            .shellPinnedHeader { ShellSheetHeader(title: sheetTitle) }
+            .shellPinnedHeader {
+                ShellSheetHeader(title: sheetTitle)
+            }
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(ShellTheme.accent)
     }
 
-    /// Flighty-style Pro entry pinned to the top of the embedded settings list.
-    private var proHeaderRow: some View {
-        Button {
-            if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
-                openURL(url)
-            } else {
-                entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Text("PRO")
-                    .font(.system(size: 11, weight: .heavy))
-                    .foregroundStyle(ShellTheme.accent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(ShellTheme.accentSoft, in: Capsule())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("GO Rider Pro")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ShellTheme.accent)
-                    Text(entitlementManager.isProActive ? "Manage your subscription" : "Plans for every rider")
-                        .font(.system(size: 13))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
-            }
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: - Sections (Matches reference UI)
 
-    // MARK: - Embedded (V2, Flighty-style) settings
-
-    private var embeddedSettings: some View {
-        VStack(spacing: 0) {
-            // Pro promo pinned to the top, framed by hairlines.
-            fullDivider
-            proHeaderRow
-                .padding(.horizontal, ShellTheme.horizontalPadding)
-                .padding(.vertical, 16)
-            fullDivider
-
-            // Appearance — bare cards, black ring on selection.
-            settingsSectionHeader("Appearance")
-            appearancePickerLight
-
-            settingsGroup("Your transit") {
-                navRow(icon: "wallet.pass.fill", title: "Passport") {
-                    PassportV2View()
-                }
-                insetDivider
-                navRow(icon: "map.fill", title: "Transit maps") {
-                    TransitMapsListView()
-                }
-            }
-
-            settingsGroup("Alerts") {
-                alertsRow
-                insetDivider
-                navRow(icon: "bell", title: "Notifications") {
+    private var preferencesSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Preferences", isFirst: true)
+            settingsCard {
+                navRow(icon: "bell", title: "Push notifications", value: "On") {
                     NotificationPreferencesView()
                 }
+                cardDivider
+                navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName) {
+                    AppIconSelectionView()
+                }
+                cardDivider
+                toggleRow(icon: "location", title: "Auto-select station", isOn: autoSwitchBinding)
+                cardDivider
+                toggleRow(icon: "mappin.and.ellipse", title: "Sort stations closest to me", isOn: nearbyStationsBinding)
             }
+        }
+    }
 
-            settingsGroup("Departures") {
-                toggleRow(icon: "location.fill", title: "Auto-select station", subtitle: "Use your location to choose the nearest departure station.", isOn: autoSwitchBinding)
-                insetDivider
-                toggleRow(icon: "arrow.clockwise", title: "Live departures", subtitle: "Refresh departure times automatically.", isOn: $settings.autoRefreshDepartures)
+    private var subscriptionsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Subscriptions & payments")
+            settingsCard {
+                actionRow(
+                    icon: "sparkles",
+                    title: "GO Rider Pro",
+                    value: entitlementManager.isProActive ? "Active" : "Get Pro"
+                ) {
+                    if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
+                        openURL(url)
+                    } else {
+                        entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
+                    }
+                }
+                cardDivider
+                actionRow(
+                    icon: "arrow.uturn.backward",
+                    title: "Restore purchase",
+                    showChevron: false
+                ) {
+                    handleRestorePurchases()
+                } trailingBadge: {
+                    if isRestoring {
+                        ProgressView()
+                            .scaleEffect(0.8)
+                    }
+                }
             }
+        }
+    }
 
-            settingsGroup("Stations") {
-                toggleRow(icon: "mappin.and.ellipse", title: "Sort stations by distance", subtitle: "Show nearby stations first in station lists.", isOn: nearbyStationsBinding)
-            }
-
-            settingsGroup("Time") {
-                timeFormatRow
-            }
-
-            settingsGroup("Reminders") {
-                navRow(icon: "bell.badge", title: "Trip Reminders") {
+    private var transitSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Transit & travel")
+            settingsCard {
+                actionRow(icon: "exclamationmark.triangle", title: "Service alerts") {
+                    showAlertsSheet = true
+                } trailingBadge: {
+                    if alertsUnread {
+                        Circle()
+                            .fill(ShellTheme.late)
+                            .frame(width: 8, height: 8)
+                    }
+                }
+                cardDivider
+                navRow(icon: "map", title: "Transit maps") {
+                    TransitMapsListView()
+                }
+                cardDivider
+                navRow(icon: "wallet.pass", title: "Passport") {
+                    PassportV2View()
+                }
+                cardDivider
+                navRow(icon: "clock.badge.checkmark", title: "Trip reminders") {
                     SavedRemindersView(reminderManager: ReminderManager.shared)
                 }
-
             }
+        }
+    }
 
-            settingsGroup("Privacy & Legal") {
-                actionRow(icon: "hand.raised", title: "Privacy Policy") {
-                    presentedLegalDocument = .privacyPolicy
-                }
-                insetDivider
-                actionRow(icon: "doc.text", title: "Terms & Support") {
+    private var appAndDeviceSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("App & device")
+            settingsCard {
+                appearanceRow
+                cardDivider
+                timeFormatRow
+            }
+        }
+    }
+
+    private var supportSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Support & feedback")
+            settingsCard {
+                actionRow(icon: "questionmark.circle", title: "Terms & Support") {
                     presentedLegalDocument = .termsAndSupport
                 }
-                insetDivider
-                actionRow(icon: "envelope", title: "Contact Us") {
+                cardDivider
+                actionRow(icon: "megaphone", title: "Send us feedback") {
                     openContactEmail()
                 }
+                cardDivider
+                actionRow(icon: "hand.raised", title: "Privacy policy") {
+                    presentedLegalDocument = .privacyPolicy
+                }
             }
+        }
+    }
 
-            #if DEBUG
-            settingsGroup("Developer") {
+    #if DEBUG
+    private var developerSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Developer")
+            settingsCard {
                 navRow(icon: "rectangle.bottomthird.inset.filled", title: "Live Activity phases") {
                     LiveActivityDebugPhasesView()
                 }
-                insetDivider
+                cardDivider
                 navRow(icon: "list.bullet.rectangle", title: "Live Activity trace") {
                     LiveActivityDebugTraceView()
                 }
-                insetDivider
-                toggleRow(
-                    icon: "lock.fill",
-                    title: "Force free tier",
-                    subtitle: "Preview non-Pro UI (ignores subscription + grace period)",
-                    isOn: $entitlementManager.debugForceFreeTier
-                )
-                insetDivider
-                toggleRow(
-                    icon: "lock.open.fill",
-                    title: "Grant Pro",
-                    subtitle: "Unlock full Pro UI without a subscription",
-                    isOn: $entitlementManager.debugGrantPro
-                )
+                cardDivider
+                toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
+                cardDivider
+                toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)
             }
-            #endif
-
-            metrolinxFooter
         }
     }
+    #endif
 
-    // MARK: Embedded building blocks
+    // MARK: - Card Building Blocks (Matches reference UI)
 
-    private var fullDivider: some View {
-        Rectangle()
-            .fill(ShellTheme.cardBorder)
-            .frame(height: 0.5)
-            .frame(maxWidth: .infinity)
-    }
-
-    /// Divider inset so it starts after the icon column, aligning with the title.
-    private var insetDivider: some View {
-        Rectangle()
-            .fill(ShellTheme.cardBorder)
-            .frame(height: 0.5)
-            .frame(maxWidth: .infinity)
-            .padding(.leading, ShellTheme.horizontalPadding + 40)
-    }
-
-    private func settingsSectionHeader(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 13, weight: .semibold))
-            .tracking(0.4)
-            .foregroundStyle(ShellTheme.tertiaryText)
+    private func sectionTitle(_ text: String, isFirst: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(ShellTheme.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.top, 26)
+            .padding(.horizontal, 20)
+            .padding(.top, isFirst ? 6 : 22)
             .padding(.bottom, 8)
     }
 
-    /// A titled group: uppercase header + full-width hairlines top and bottom.
-    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder _ rows: () -> Content) -> some View {
+    private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            settingsSectionHeader(title)
-            fullDivider
-            rows()
-            fullDivider
+            content()
         }
+        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 16)
     }
 
-    private func rowContent<Trailing: View>(
+    private var cardDivider: some View {
+        Rectangle()
+            .fill(ShellTheme.cardBorder)
+            .frame(height: 0.5)
+            .frame(maxWidth: .infinity)
+            .padding(.leading, 54)
+    }
+
+    private func cardRowContent<Trailing: View>(
         icon: String,
         title: String,
         subtitle: String? = nil,
@@ -242,12 +266,13 @@ struct SettingsView: View {
     ) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .regular))
+                .font(.system(size: 19, weight: .regular))
                 .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 26, height: 26, alignment: .center)
-            VStack(alignment: .leading, spacing: 4) {
+                .frame(width: 24, height: 24, alignment: .center)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 17))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(ShellTheme.primaryText)
                 if let subtitle {
                     Text(subtitle)
@@ -256,63 +281,117 @@ struct SettingsView: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(1)
+
             Spacer(minLength: 8)
+
             trailing()
         }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
     }
 
     private var chevron: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(ShellTheme.tertiaryText)
-    }
-
-    private func actionRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            rowContent(icon: icon, title: title) { chevron }
-        }
-        .buttonStyle(.plain)
     }
 
     private func navRow<Destination: View>(
         icon: String,
         title: String,
+        value: String? = nil,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
         NavigationLink {
             destination()
         } label: {
-            rowContent(icon: icon, title: title) { chevron }
+            cardRowContent(icon: icon, title: title) {
+                HStack(spacing: 6) {
+                    if let value {
+                        Text(value)
+                            .font(.system(size: 15))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                    chevron
+                }
+            }
         }
         .buttonStyle(.plain)
     }
 
-    private func toggleRow(icon: String, title: String, subtitle: String? = nil, isOn: Binding<Bool>) -> some View {
-        rowContent(icon: icon, title: title, subtitle: subtitle) {
+    private func actionRow<Badge: View>(
+        icon: String,
+        title: String,
+        value: String? = nil,
+        showChevron: Bool = true,
+        action: @escaping () -> Void,
+        @ViewBuilder trailingBadge: () -> Badge
+    ) -> some View {
+        Button(action: action) {
+            cardRowContent(icon: icon, title: title) {
+                HStack(spacing: 6) {
+                    trailingBadge()
+                    if let value {
+                        Text(value)
+                            .font(.system(size: 15))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                    if showChevron {
+                        chevron
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func actionRow(
+        icon: String,
+        title: String,
+        value: String? = nil,
+        showChevron: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        actionRow(icon: icon, title: title, value: value, showChevron: showChevron, action: action) {
+            EmptyView()
+        }
+    }
+
+    private func toggleRow(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        isOn: Binding<Bool>
+    ) -> some View {
+        cardRowContent(icon: icon, title: title, subtitle: subtitle) {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .fixedSize()
-                .accessibilityLabel(title)
                 .tint(ShellTheme.accent)
         }
     }
 
-    private var alertsRow: some View {
-        Button {
-            // Embedded (V2) always presents the white ShellAlertsView sheet.
-            showAlertsSheet = true
-        } label: {
-            rowContent(icon: "bell.badge", title: "Service Alerts") {
-                HStack(spacing: 8) {
-                    if alertsUnread {
-                        Circle()
-                            .fill(ShellTheme.late)
-                            .frame(width: 8, height: 8)
+    private var appearanceRow: some View {
+        Menu {
+            ForEach(AppSettings.AppAppearance.allCases) { option in
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    settings.appearance = option
+                } label: {
+                    if settings.appearance == option {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
                     }
+                }
+            }
+        } label: {
+            cardRowContent(icon: "sun.max", title: "Appearance") {
+                HStack(spacing: 6) {
+                    Text(settings.appearance.title)
+                        .font(.system(size: 15))
+                        .foregroundStyle(ShellTheme.secondaryText)
                     chevron
                 }
             }
@@ -334,62 +413,16 @@ struct SettingsView: View {
                 }
             }
         } label: {
-            rowContent(icon: "clock", title: "Time Format") {
+            cardRowContent(icon: "clock", title: "Time format") {
                 HStack(spacing: 6) {
                     Text(settings.timeFormat.title)
-                        .font(.system(size: 16))
+                        .font(.system(size: 15))
                         .foregroundStyle(ShellTheme.secondaryText)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
+                    chevron
                 }
             }
         }
         .buttonStyle(.plain)
-    }
-
-    private var appearancePickerLight: some View {
-        HStack(spacing: 12) {
-            ForEach(AppSettings.AppAppearance.allCases) { option in
-                let isSelected = settings.appearance == option
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                        settings.appearance = option
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Image(systemName: option.iconName)
-                            .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? ShellTheme.primaryText : ShellTheme.tertiaryText)
-                            .frame(width: 24, height: 24, alignment: .leading)
-
-                        Spacer(minLength: 22)
-
-                        Text(option.title)
-                            .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? ShellTheme.primaryText : ShellTheme.tertiaryText)
-                            .lineLimit(1)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: 92)
-                    // No fill, no border — only the selected card gets a black ring.
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(
-                                isSelected ? ShellTheme.primaryText : Color.clear,
-                                lineWidth: 2
-                            )
-                    }
-                }
-                .buttonStyle(AppearanceCardButtonStyle())
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityLabel("\(option.title) appearance")
-            }
-        }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.vertical, 4)
     }
 
     private var metrolinxFooter: some View {
@@ -412,13 +445,14 @@ struct SettingsView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(ShellTheme.cardBorder, lineWidth: 1)
         }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, 28)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
     }
 
     private var alertsUnread: Bool {
@@ -448,6 +482,22 @@ struct SettingsView: View {
                 }
             }
         )
+    }
+
+    private func handleRestorePurchases() {
+        guard !isRestoring else { return }
+        Task {
+            isRestoring = true
+            let result = await entitlementManager.restorePurchases()
+            isRestoring = false
+            switch result {
+            case .success:
+                restoreAlertMessage = "Purchases restored successfully."
+            case .failure(let error):
+                restoreAlertMessage = error.localizedDescription
+            }
+            showRestoreAlert = true
+        }
     }
 
     private func openContactEmail() {

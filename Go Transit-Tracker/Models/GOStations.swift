@@ -425,6 +425,13 @@ extension GOStation {
         return codes
     }
 
+    /// Stations sorted by distance to a given location (closest first).
+    static func sortedByDistance(_ stations: [GOStation], from location: CLLocation) -> [GOStation] {
+        stations.sorted {
+            $0.distance(from: location) < $1.distance(from: location)
+        }
+    }
+
     /// Full-network station menus (From, or To when many lines apply).
     static func sortedAlphabetically(_ stations: [GOStation]) -> [GOStation] {
         stations.sorted {
@@ -515,5 +522,132 @@ enum GORouteLineAlignment {
             return defaultToStation(forFrom: from, onLine: lineCode)
         }
         return to
+    }
+}
+
+// MARK: - Station Default Platforms
+
+public enum StationTravelDirection: Sendable {
+    case towardUnion
+    case awayFromUnion
+}
+
+public enum StationDefaultPlatforms: Sendable {
+    /// Infers travel direction (toward Union vs away from Union).
+    public static func travelDirection(
+        fromStop: String,
+        toStop: String? = nil,
+        lineCode: String? = nil,
+        destination: String? = nil
+    ) -> StationTravelDirection {
+        let canonicalFrom = GOStation.canonicalStopCode(for: fromStop) ?? fromStop.uppercased()
+        let canonicalTo = toStop.flatMap { GOStation.canonicalStopCode(for: $0) ?? $0.uppercased() }
+
+        if let canonicalTo {
+            if canonicalTo == "UN" { return .towardUnion }
+            if canonicalFrom == "UN" { return .awayFromUnion }
+
+            // If both stops are known on a line, compare their station order.
+            let effectiveLine = lineCode ?? GOStation.station(forStopCode: canonicalFrom)?.lines.first
+            if let effectiveLine {
+                let lineStations = GOStation.stations(forLine: effectiveLine)
+                if let fromIdx = lineStations.firstIndex(where: { $0.stopCode == canonicalFrom }),
+                   let toIdx = lineStations.firstIndex(where: { $0.stopCode == canonicalTo }) {
+                    // Union is index 0; smaller index is closer to Union
+                    return toIdx < fromIdx ? .towardUnion : .awayFromUnion
+                }
+            }
+        }
+
+        if let destination {
+            let upper = destination.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            if upper == "UN" || upper.contains("UNION") {
+                return .towardUnion
+            }
+        }
+
+        return .awayFromUnion
+    }
+
+    /// Returns the scheduled directional platform for a station if known (e.g. `"2 · Scheduled"`).
+    public static func defaultPlatform(
+        fromStop: String,
+        toStop: String? = nil,
+        lineCode: String? = nil,
+        destination: String? = nil
+    ) -> String? {
+        let canonicalFrom = GOStation.canonicalStopCode(for: fromStop) ?? fromStop.uppercased()
+        let direction = travelDirection(
+            fromStop: canonicalFrom,
+            toStop: toStop,
+            lineCode: lineCode,
+            destination: destination
+        )
+
+        let isTowardUnion = direction == .towardUnion
+
+        switch canonicalFrom {
+        // Kitchener Line
+        case "BR": // Brampton Innovation District
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "MO": // Mount Pleasant
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "MA": // Malton
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "ET": // Etobicoke North
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "WE": // Weston
+            if lineCode?.uppercased() == "UP" {
+                return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            }
+            return isTowardUnion ? "2 · Scheduled" : "3 · Scheduled"
+        case "BL": // Bloor
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+
+        // Lakeshore West
+        case "EX": // Exhibition (Track 1 is North track into Union)
+            return isTowardUnion ? "1 · Scheduled" : "2 · Scheduled"
+        case "MI": // Mimico
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "LO": // Long Branch
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "PO": // Port Credit
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "CL": // Clarkson
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "OA": // Oakville
+            return isTowardUnion ? "2 · Scheduled" : "3 · Scheduled"
+        case "BO": // Bronte
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "AP": // Appleby
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "BU": // Burlington
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+        case "AL": // Aldershot
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+
+        // Lakeshore East
+        case "DA", "SC", "EG", "GU", "RO", "PIN", "AJ", "WH":
+            return isTowardUnion ? "1 · Scheduled" : "2 · Scheduled"
+
+        // Barrie Line
+        case "DW", "RU", "MP", "KC", "AU":
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+
+        // Milton Line
+        case "DI", "CO", "SR", "ME", "LS":
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+
+        // Stouffville Line
+        case "UI", "CE", "ST":
+            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+
+        // UP Express
+        case "PA":
+            return "1 · Scheduled"
+
+        default:
+            return nil
+        }
     }
 }

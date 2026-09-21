@@ -43,6 +43,17 @@ struct RootTabView: View {
             let focus: AppSection = .myTrains
             appShellNavigation.openTrip(pending, focusSection: focus)
         }
+        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.serviceAlertDeepLinkNotification)) { notification in
+            guard let alertID = notification.userInfo?["alertID"] as? String, !alertID.isEmpty else { return }
+            Task { @MainActor in
+                if AlertsFeed.shared.allAlerts.isEmpty {
+                    await AlertsFeed.ensureLoaded(forceRefresh: false)
+                }
+                if let alert = AlertsFeed.shared.allAlerts.first(where: { $0.id == alertID }) {
+                    appShellNavigation.presentServiceAlert(alert)
+                }
+            }
+        }
         .onOpenURL { url in
             guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
             switch deepLink {

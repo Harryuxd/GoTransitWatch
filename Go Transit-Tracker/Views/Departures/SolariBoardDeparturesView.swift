@@ -32,7 +32,7 @@ struct SolariBoardDeparturesView: View {
         NavigationStack {
             ZStack {
                 // Digital Board Dark Background
-                Color(hex: "#0E1117")
+                Color("BoardCanvas")
                     .ignoresSafeArea()
 
                 ScrollView {
@@ -79,7 +79,7 @@ struct SolariBoardDeparturesView: View {
             }
             .navigationTitle("Live Board")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color(hex: "#0E1117"), for: .navigationBar)
+            .toolbarBackground(Color("BoardCanvas"), for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -173,7 +173,7 @@ struct SolariBoardDeparturesView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(
-                            selectedCorridor == nil ? Color.greenLED : Color(hex: "#1F2430"),
+                            selectedCorridor == nil ? Color.greenLED : Color("BoardChip"),
                             in: RoundedRectangle(cornerRadius: 6)
                         )
                 }
@@ -199,7 +199,7 @@ struct SolariBoardDeparturesView: View {
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
                         .background(
-                            isSelected ? lineColor : Color(hex: "#1F2430"),
+                            isSelected ? lineColor : Color("BoardChip"),
                             in: RoundedRectangle(cornerRadius: 6)
                         )
                         .overlay(
@@ -233,7 +233,7 @@ struct SolariBoardDeparturesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(Color(hex: "#171B24"), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color("BoardPanel"), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.greenLED.opacity(0.3), lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -258,7 +258,7 @@ struct SolariBoardDeparturesView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(Color(hex: "#171B24"), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color("BoardPanel"), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.amberLED.opacity(0.3), lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -289,7 +289,7 @@ struct SolariBoardDeparturesView: View {
         VStack(spacing: 6) {
             ForEach(0..<6, id: \.self) { _ in
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(hex: "#171B24"))
+                    .fill(Color("BoardPanel"))
                     .frame(height: 52)
                     .overlay(
                         HStack {
@@ -329,7 +329,7 @@ private struct SolariBoardRow: View {
     let onTap: () -> Void
 
     private var lineColor: Color {
-        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     var body: some View {
@@ -411,7 +411,7 @@ private struct SolariBoardRow: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 10)
-                .background(Color(hex: "#171B24"))
+                .background(Color("BoardPanel"))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -451,7 +451,7 @@ private struct SolariBoardRow: View {
                     }
                 }
                 .padding(12)
-                .background(Color(hex: "#11141B"))
+                .background(Color("BoardRow"))
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -502,6 +502,6 @@ private struct SolariBoardRow: View {
 
 // MARK: - LED Color Extensions
 private extension Color {
-    static let amberLED = Color(hex: "#FFAE19")
-    static let greenLED = Color(hex: "#00E676")
+    static let amberLED = Color("BoardAmberLED")
+    static let greenLED = Color("BoardGreenLED")
 }

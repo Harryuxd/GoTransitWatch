@@ -54,7 +54,6 @@ enum LiveActivityContentStateBuilder {
         }
 
         if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived")
-            || Date() >= snapshot.arrivalDate
             || LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, payload.toCode) {
             lastPassed = max(lastPassed, stopCodes.count - 1)
             glanceMatchedPassengerStop = true
@@ -258,12 +257,8 @@ enum LiveActivityContentStateBuilder {
         )
     }
 
-    /// Lock Screen / Island read `statusLabel` for platform chips — align with wall-clock arrival.
+    /// Lock Screen / Island read `statusLabel` for platform chips.
     private static func normalizedTrackingStatusLabel(snapshot: LiveActivityTripUpdater.Snapshot) -> String {
-        if Date() >= snapshot.arrivalDate,
-           !snapshot.statusLabel.localizedCaseInsensitiveContains("cancel") {
-            return "Arrived"
-        }
         return snapshot.statusLabel
     }
 }

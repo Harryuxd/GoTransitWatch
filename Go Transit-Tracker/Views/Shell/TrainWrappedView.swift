@@ -19,7 +19,7 @@ struct TrainWrappedView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: "#00251A"), Color(hex: "#006847"), Color(hex: "#3E8314")],
+                colors: [Color("WrappedDeepGreen"), Color("MapLocationGreen"), Color("BrandGreen")],
                 startPoint: .top,
                 endPoint: .bottom
             )

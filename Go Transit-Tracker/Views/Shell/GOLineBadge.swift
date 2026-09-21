@@ -54,26 +54,60 @@ struct GOLineBadge: View {
     var fontSize: CGFloat = 13
     var layout: Layout = .inline
 
+    private var normalizedCode: String {
+        (lineCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    }
+
+    private var isUPExpress: Bool {
+        normalizedCode == UPExpressBrand.routeID
+    }
+
     private var line: GOLine? { GOLine.find(code: lineCode) }
-    private var color: Color { (line?.displayColor ?? Color(hex: "#00853F")) }
+    private var color: Color { (line?.displayColor ?? Color("TransitGreen")) }
 
     var body: some View {
         Group {
-            switch layout {
-            case .inline:
-                HStack(spacing: 5) {
-                    logoMark
-                    lineAbbreviation
-                }
-            case .stacked:
-                VStack(spacing: 3) {
-                    logoMark
-                    lineAbbreviation
+            if isUPExpress {
+                upExpressBadge
+            } else {
+                switch layout {
+                case .inline:
+                    HStack(spacing: 5) {
+                        logoMark
+                        lineAbbreviation
+                    }
+                case .stacked:
+                    VStack(spacing: 3) {
+                        logoMark
+                        lineAbbreviation
+                    }
                 }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line.map { "\($0.name) line" } ?? "GO line")
+        .accessibilityLabel(accessibilityLabelText)
+    }
+
+    private var accessibilityLabelText: String {
+        if isUPExpress { return UPExpressBrand.displayName }
+        if let line { return "\(line.name) line" }
+        return "GO line"
+    }
+
+    @ViewBuilder
+    private var upExpressBadge: some View {
+        let markHeight = max(logoHeight, layout == .stacked ? logoHeight : 14)
+        switch layout {
+        case .inline:
+            ShellUPExpressLogo(height: markHeight, tint: Color.upBlue)
+        case .stacked:
+            VStack(spacing: 3) {
+                ShellUPExpressLogo(height: markHeight, tint: Color.upBlue)
+                Text("UP")
+                    .font(.system(size: fontSize, weight: .bold))
+                    .foregroundStyle(Color.upBlue)
+            }
+        }
     }
 
     private var logoMark: some View {
@@ -110,7 +144,7 @@ struct ShellPlatformChip: View {
     /// Train list rows (My Trains, Union, Home) — same size everywhere.
     var listRow: Bool = false
 
-    private static let fill = Color(hex: "#F5C518")
+    private static let fill = Color("BadgeYellow")
     private static let pendingFill = ShellTheme.fieldBackground
 
     private var iconSize: CGFloat {
@@ -263,10 +297,16 @@ struct ShellPlatformChip: View {
         if tokens.count >= 2 {
             return "Platform " + tokens.prefix(3).joined(separator: " | ")
         }
+        if first.lowercased().hasPrefix("platform ") {
+            return first
+        }
         return "Platform \(first)"
     }
 
     private static func stripLeadingPlatformLetter(_ value: String) -> String {
+        if value.lowercased().hasPrefix("platform ") {
+            return String(value.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+        }
         guard value.count > 1, value.uppercased().hasPrefix("P"),
               value.dropFirst().first?.isNumber == true else {
             return value

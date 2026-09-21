@@ -276,7 +276,7 @@ struct PassportV2View: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             LinearGradient(
-                colors: [Color(hex: "#0C7A3C"), Color(hex: "#0A5A2C")],
+                colors: [Color("PassportGreen"), Color("PassportDeepGreen")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),

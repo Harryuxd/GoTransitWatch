@@ -87,7 +87,7 @@ struct GoMetroLineDateLabel: View {
 
 struct GoSolariDateLabel: View {
     let date: Date
-    var tint: Color = Color(hex: "#FFAE19")
+    var tint: Color = Color("BoardAmberLED")
 
     var body: some View {
         HStack(spacing: 4) {

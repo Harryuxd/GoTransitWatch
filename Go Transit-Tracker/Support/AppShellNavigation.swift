@@ -95,11 +95,15 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 enum ShellOverlay: Identifiable, Hashable {
     case tripDetail(TripDetailSelection)
     case wrapped(year: Int)
+    case serviceAlert(ServiceAlert)
+    case transitMap(TransitMapDocument)
 
     var id: String {
         switch self {
         case .tripDetail(let selection): return "trip-\(selection.id)"
         case .wrapped(let year): return "wrapped-\(year)"
+        case .serviceAlert(let alert): return "alert-\(alert.id)"
+        case .transitMap(let map): return "map-\(map.id)"
         }
     }
 }
@@ -169,6 +173,16 @@ final class AppShellNavigationModel: ObservableObject {
         pushOverlay(.wrapped(year: year))
     }
 
+    func presentServiceAlert(_ alert: ServiceAlert) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.serviceAlert(alert))
+    }
+
+    func presentTransitMap(_ map: TransitMapDocument) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.transitMap(map))
+    }
+
     func pushOverlay(_ overlay: ShellOverlay) {
         if shellOverlays.last == overlay { return }
         shellOverlays.append(overlay)
@@ -218,6 +232,11 @@ final class AppShellNavigationModel: ObservableObject {
         selectedSection = focusSection
         // Trip detail resolves from/to from the pending payload — do not rewrite the Trips home route.
         pendingTripDeepLink = normalized
+        NotificationCenter.default.post(
+            name: .tripDetailDeepLinkOpened,
+            object: nil,
+            userInfo: ["tripNumber": normalized.tripNumber ?? ""]
+        )
     }
 
     func consumePendingTripDeepLink() -> PendingTripDeepLink? {

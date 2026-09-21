@@ -93,7 +93,7 @@ struct UPTripDetailView: View {
     private var reminderPayload: TripReminderPayload {
         let codes = (trip.timelineStops ?? []).map(\.code).filter { !$0.isEmpty }
         return TripReminderPayload(
-            id: trip.id,
+            id: TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to),
             routeLabel: "\(from.displayName) → \(to.displayName)",
             fromCode: from.stopCode,
             toCode: to.stopCode,

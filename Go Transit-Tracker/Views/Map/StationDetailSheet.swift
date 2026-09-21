@@ -1525,7 +1525,12 @@ final class StationDetailViewModel: ObservableObject {
             departDate: departDate,
             arrivalDate: arriveDate,
             duration: FlightyTheme.durationLabel(minutes: travelMinutes),
-            platform: trip.resolvedPlatform,
+            platform: trip.resolvedPlatform ?? StationDefaultPlatforms.defaultPlatform(
+                fromStop: originStopCode,
+                toStop: destination.stopCode,
+                lineCode: lineCode,
+                destination: destination.stopCode
+            ),
             likelyPlatform: nil,
             likelyPlatformConfidence: nil,
             likelyPlatformSampleSize: nil,

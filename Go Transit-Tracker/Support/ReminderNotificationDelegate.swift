@@ -47,6 +47,16 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
 
     @MainActor
     private func handleTrackedTripNotification(_ userInfo: [AnyHashable: Any]) {
+        if let type = userInfo["type"] as? String, type == "service_alert",
+           let alertID = userInfo["alertID"] as? String, !alertID.isEmpty {
+            NotificationCenter.default.post(
+                name: SharedDefaults.serviceAlertDeepLinkNotification,
+                object: nil,
+                userInfo: ["alertID": alertID]
+            )
+            return
+        }
+
         guard let fromCode = userInfo["fromCode"] as? String,
               let toCode = userInfo["toCode"] as? String,
               !fromCode.isEmpty, !toCode.isEmpty else {

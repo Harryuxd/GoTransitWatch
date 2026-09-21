@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import CoreLocation
 
 enum ShellRouteSearch {
     /// Metrolinx “most popular” GO train lines (2024 ridership story).
@@ -22,31 +23,54 @@ enum ShellRouteSearch {
             .map { "\($0.0)|\($0.1)" }
     }
 
-    static func sortedStations() -> [GOStation] {
-        GOStation.sortedAlphabetically(GOStation.all)
+    static func sortedStations(userLocation: CLLocation? = nil, preferNearby: Bool = false) -> [GOStation] {
+        if preferNearby, let userLocation {
+            return GOStation.sortedByDistance(GOStation.all, from: userLocation)
+        }
+        return GOStation.sortedAlphabetically(GOStation.all)
     }
 
-    /// FROM menu: all stations A–Z, or corridor order when a line is selected.
-    static func sortedFromStations(lineScopeCode: String?) -> [GOStation] {
-        guard let lineScopeCode else { return sortedStations() }
-        return GOStation.stationsAlongLine(lineScopeCode)
+    /// FROM menu: all stations A–Z (or closest first), or corridor order when a line is selected.
+    static func sortedFromStations(
+        lineScopeCode: String?,
+        userLocation: CLLocation? = nil,
+        preferNearby: Bool = false
+    ) -> [GOStation] {
+        guard let lineScopeCode else {
+            return sortedStations(userLocation: userLocation, preferNearby: preferNearby)
+        }
+        let list = GOStation.stationsAlongLine(lineScopeCode)
+        if preferNearby, let userLocation {
+            return GOStation.sortedByDistance(list, from: userLocation)
+        }
+        return list
     }
 
     /// TO stations that share a corridor with `from` (same rules as Trips / commute routine).
-    static func validDestinations(from: GOStation, lineScopeCode: String? = nil) -> [GOStation] {
+    static func validDestinations(
+        from: GOStation,
+        lineScopeCode: String? = nil,
+        userLocation: CLLocation? = nil,
+        preferNearby: Bool = false
+    ) -> [GOStation] {
+        var list: [GOStation]
         if let lineScopeCode {
-            return GOStation.stationsAlongLine(lineScopeCode)
+            list = GOStation.stationsAlongLine(lineScopeCode)
                 .filter { $0.stopCode != from.stopCode }
-        }
-        if let primaryLine = GORouteLineAlignment.primaryLine(for: from) {
-            return GOStation.stationsAlongLine(primaryLine)
+        } else if let primaryLine = GORouteLineAlignment.primaryLine(for: from) {
+            list = GOStation.stationsAlongLine(primaryLine)
                 .filter { $0.stopCode != from.stopCode }
+        } else {
+            let filtered = GOStation.all.filter { station in
+                guard station.stopCode != from.stopCode else { return false }
+                return !GORouteLineAlignment.sharedLines(between: from, and: station).isEmpty
+            }
+            list = GOStation.sortedAlphabetically(filtered)
         }
-        let filtered = GOStation.all.filter { station in
-            guard station.stopCode != from.stopCode else { return false }
-            return !GORouteLineAlignment.sharedLines(between: from, and: station).isEmpty
+        if preferNearby, let userLocation {
+            return GOStation.sortedByDistance(list, from: userLocation)
         }
-        return GOStation.sortedAlphabetically(filtered)
+        return list
     }
 
     /// Keeps TO on a line FROM serves when the rider changes origin.

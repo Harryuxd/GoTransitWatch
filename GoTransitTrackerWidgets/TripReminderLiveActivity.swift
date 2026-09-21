@@ -21,11 +21,11 @@ import UIKit
 // MARK: - Theme
 
 private enum LiveActivityTheme {
-    static let ink = Color(hex: "#231F20")
-    static let lime = Color(hex: "#B6DC79")
+    static let ink = Color("WidgetInk")
+    static let lime = Color("WidgetLime")
     static let paper = Color.white
     static let muted = Color.white.opacity(0.58)
-    static let platformBadge = Color(hex: "#F5C518")
+    static let platformBadge = Color("BadgeYellow")
     static let delayed = Color(hex: "#FE3C30")
 }
 
@@ -411,7 +411,8 @@ private func liveActivitySmallFamilyCommuteMode(
         return .cancelled
     }
     if state.kind == .reminder { return .reminder }
-    if now >= state.arrivalDate { return .arrived }
+    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") { return .arrived }
 
     let hasLeft = liveActivityHasLeftOrigin(
         state: state,
@@ -521,12 +522,6 @@ private struct TripLiveActivitySmallFamilyView: View {
                 toCode: attributes.toCode,
                 now: now
             )
-            let trainAlongArc: CGFloat? = (!hasDeparted && mode == .approachingOrigin)
-                ? state.trainApproachArcProgress(
-                    fromCode: attributes.fromCode,
-                    toCode: attributes.toCode
-                )
-                : nil
             LiveActivitySmallFamilyJourneyArc(
                 start: state.departureDate,
                 end: state.arrivalDate,
@@ -539,7 +534,9 @@ private struct TripLiveActivitySmallFamilyView: View {
                 ),
                 lastPassedIndex: state.lastPassedIndex,
                 hasDepartedOrigin: hasDeparted,
-                trainAlongArc: trainAlongArc
+                // Before departure, keep the route arc static. The live
+                // approach estimate must not look like trip progress.
+                trainAlongArc: nil
             )
             .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
         default:
@@ -869,9 +866,19 @@ private func liveActivitySmallFamilyCenterPhase(
         )
     }
 
-    if now >= state.arrivalDate {
+    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return LiveActivitySmallFamilyCenterPhase(
             label: "Arrived",
+            targetDate: state.arrivalDate,
+            showCountdown: false
+        )
+    }
+
+    if statusLower.contains("unavailable")
+        || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivitySmallFamilyCenterPhase(
+            label: "SCHEDULED",
             targetDate: state.arrivalDate,
             showCountdown: false
         )
@@ -1260,7 +1267,14 @@ private struct LiveActivityTripCardView: View {
     }
 
     private var hasArrived: Bool {
-        Date() >= state.arrivalDate
+        liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+            || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+    }
+
+    private var isUnavailableStatus: Bool {
+        let lower = state.statusLabel.lowercased()
+        return lower.contains("unavailable")
+            || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
     }
 
     private var isDelayedStatus: Bool {
@@ -1290,12 +1304,13 @@ private struct LiveActivityTripCardView: View {
 
     private var originDepartTimeColor: Color {
         if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
-        if hasLeftOrigin { return LiveActivityTheme.muted }
+        if hasLeftOrigin || isUnavailableStatus { return LiveActivityTheme.muted }
         return liveActivityDepartTimeColor(state, attributes: attributes)
     }
 
     private var originStatusUnderTimeLabel: String {
         if isCancelledStatus { return "Cancelled" }
+        if isUnavailableStatus { return "Scheduled" }
         if isBoardingAtOrigin {
             return "Boarding"
         }
@@ -1311,6 +1326,7 @@ private struct LiveActivityTripCardView: View {
 
     private var originStatusUnderTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
+        if isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
         if isBoardingAtOrigin {
             return LiveActivityTheme.lime.opacity(0.9)
         }
@@ -1321,7 +1337,7 @@ private struct LiveActivityTripCardView: View {
 
     private var destinationArriveTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
-        if hasArrived { return LiveActivityTheme.muted }
+        if hasArrived || isUnavailableStatus { return LiveActivityTheme.muted }
         if isDelayedStatus || destinationStatusUnderTimeLabel.contains("late") || destinationStatusUnderTimeLabel == "Delayed" {
             return LiveActivityTheme.delayed
         }
@@ -1338,11 +1354,12 @@ private struct LiveActivityTripCardView: View {
         ) {
             return "Arrived"
         }
-        if isStale || (hasArrived && !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode)) {
-            return "Last estimate"
-        }
         if isCancelledStatus { return "Cancelled" }
         if hasArrived { return "Arrived" }
+        if isUnavailableStatus { return "Scheduled" }
+        if isStale || (!LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode) && now >= state.arrivalDate) {
+            return "Last estimate"
+        }
         if isDelayedStatus {
             if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 return liveActivityFormatDelayDetail(detail)
@@ -1354,6 +1371,7 @@ private struct LiveActivityTripCardView: View {
 
     private var destinationStatusUnderTimeColor: Color {
         if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
+        if isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
         return liveActivityDestinationStatusUnderTimeColor(state: state, attributes: attributes)
     }
 }
@@ -1402,7 +1420,8 @@ private struct LiveActivityTripCardCenter: View {
     private var effectiveLastPassedIndex: Int {
         let codes = spineStopCodes
         guard !codes.isEmpty else { return state.lastPassedIndex }
-        if Date() >= state.arrivalDate {
+        if state.statusLabel.localizedCaseInsensitiveContains("arrived")
+            || liveActivityIsStoppedAtDestination(state: state, toCode: toCode) {
             return codes.count - 1
         }
         if !state.hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode),
@@ -2383,20 +2402,23 @@ private func liveActivityEffectivelyArrived(
     now: Date,
     isStale: Bool
 ) -> Bool {
-    if LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, toCode),
-       state.isInMotion != true {
+    if liveActivityIsStoppedAtDestination(state: state, toCode: toCode) {
         return true
     }
     if state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return true
     }
-    if now >= state.arrivalDate.addingTimeInterval(120) {
-        return true
-    }
-    if isStale, now >= state.arrivalDate {
-        return true
-    }
     return false
+}
+
+/// A stopped live position at the passenger's destination is an authoritative
+/// early arrival, even when the scheduled ETA has not elapsed yet.
+private func liveActivityIsStoppedAtDestination(
+    state: TripReminderActivityAttributes.ContentState,
+    toCode: String
+) -> Bool {
+    LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, toCode)
+        && state.isInMotion != true
 }
 
 /// Shared trip phase for the card center headline and the bottom status strip.
@@ -2406,6 +2428,7 @@ private enum LiveActivityJourneyPhase: Equatable {
     /// Boarding ended — train has left the rider’s origin (never “Arrived at” that stop).
     case justDepartedOrigin(station: String)
     case preDeparture(Date)
+    case trackingUnavailable(scheduledArrival: Date)
     case atStation(String)
     case nextStop(String)
     case arriving(String)
@@ -2498,14 +2521,25 @@ private func liveActivityJourneyPhase(
     now: Date
 ) -> LiveActivityJourneyPhase {
     // Trip complete — never keep advertising a mid-route next stop.
-    if now >= state.arrivalDate {
+    if liveActivityIsStoppedAtDestination(state: state, toCode: toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return .arrived
     }
+
+    let statusLower = state.statusLabel.lowercased()
+    let isCancelled = statusLower.contains("cancel")
+        || DepartureStatus(fromString: state.statusLabel) == .cancelled
+    let isUnavailable = statusLower.contains("unavailable")
+        || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
 
     let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
     let originLabel = liveActivityStopDisplayLabel(code: fromCode, name: fromName)
         ?? compactStationName(fromName)
     let originName = originLabel.isEmpty ? fromCode.uppercased() : originLabel
+
+    if isUnavailable || (!isCancelled && now >= state.departureDate && !hasLeft && state.isInMotion == nil && state.atStationCode == nil) {
+        return .trackingUnavailable(scheduledArrival: state.arrivalDate)
+    }
 
     if OriginBoardingState.isBoardingAtOrigin(
         fromCode: fromCode,
@@ -2630,6 +2664,11 @@ private func liveActivityInboundTrainStatusSubtext(
     fallbackLabel: String? = nil,
     isDelayed: Bool
 ) -> String? {
+    if DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
+        || state.statusLabel.localizedCaseInsensitiveContains("unavailable") {
+        return "Live tracking unavailable"
+    }
+
     let boardingStation = compactStationName(fromName)
     let dist = distanceLabel ?? state.trainDistanceToOriginLabel()
     let fallback = fallbackLabel ?? state.trainApproachingOriginFallbackLabel(fromCode: fromCode, toCode: toCode)
@@ -2666,6 +2705,10 @@ private func liveActivityInboundTrainStatusSubtext(
         return "Inbound train delayed"
     }
 
+    if Date() >= state.departureDate {
+        return "Live tracking unavailable"
+    }
+
     return "Inbound train on schedule"
 }
 
@@ -2681,6 +2724,8 @@ private func liveActivityBannerContent(
     let statusLower = state.statusLabel.lowercased()
     let isCancelled = statusLower.contains("cancel")
         || DepartureStatus(fromString: state.statusLabel) == .cancelled
+    let isUnavailable = statusLower.contains("unavailable")
+        || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
     if isCancelled {
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.delayed,
@@ -2702,7 +2747,7 @@ private func liveActivityBannerContent(
         now: now,
         isStale: isStale
     )
-    if (isStale || now >= state.arrivalDate) && !confirmedAtDestination && !effectivelyArrived {
+    if !isUnavailable && (isStale || now >= state.arrivalDate) && !confirmedAtDestination && !effectivelyArrived {
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.paper.opacity(0.85),
             primary: "Awaiting live update",
@@ -2728,6 +2773,19 @@ private func liveActivityBannerContent(
     )
 
     switch phase {
+    case .trackingUnavailable(let scheduledArrival):
+        let timeStr = scheduledArrival.formatted(date: .omitted, time: .shortened)
+        return LiveActivityBannerContent(
+            barColor: LiveActivityTheme.ink,
+            primary: "Live tracking unavailable",
+            emphasizedStation: nil,
+            secondary: "Scheduled arrival: \(timeStr)",
+            usesDelayedBarColor: false,
+            leadingIcon: .none,
+            platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
+            centersArrivedLayout: false
+        )
+
     case .trainApproachingOrigin(let distanceLabel, let fallbackLabel):
         let seconds = state.departureDate.timeIntervalSince(now)
         let primary: String
@@ -3236,7 +3294,7 @@ private func liveActivityIsConfirmedAtNextStop(
         toCode: toCode,
         now: now
     ) else {
-        return now >= state.arrivalDate
+        return liveActivityIsStoppedAtDestination(state: state, toCode: toCode)
     }
 
     // Sitting at / dwelling at the next stop.
@@ -3257,13 +3315,9 @@ private func liveActivityIsConfirmedAtNextStop(
         return true
     }
 
-    // Final destination with clock past arrival — still require glance At=dest when known.
-    if LiveActivityStopProgress.passengerCodesMatch(nextCode, toCode),
-       now >= state.arrivalDate {
-        if state.atStationCode == nil || state.atStationCode?.isEmpty == true {
-            return true
-        }
-        return LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, toCode)
+    // Final destination — require glance At=dest when known.
+    if LiveActivityStopProgress.passengerCodesMatch(nextCode, toCode) {
+        return liveActivityIsStoppedAtDestination(state: state, toCode: toCode)
     }
 
     return false
@@ -3398,7 +3452,8 @@ private func liveActivityEffectiveLastPassedIndex(
 ) -> Int {
     let codes = liveActivitySpineStopCodes(attributes: attributes, state: state)
     guard !codes.isEmpty else { return state.lastPassedIndex }
-    if Date() >= state.arrivalDate {
+    if state.statusLabel.localizedCaseInsensitiveContains("arrived")
+        || liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode) {
         return codes.count - 1
     }
     if !state.hasPassedBoardingOrigin(
@@ -3641,7 +3696,11 @@ private func liveActivityDestinationStatusUnderTimeColor(
     if lower.contains("cancel") || DepartureStatus(fromString: state.statusLabel) == .cancelled {
         return LiveActivityTheme.delayed
     }
-    if Date() >= state.arrivalDate {
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivityTheme.muted.opacity(0.85)
+    }
+    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return LiveActivityTheme.muted.opacity(0.85)
     }
     let destLabel = liveActivityDestinationStatusLabel(state: state, attributes: attributes)
@@ -3663,13 +3722,17 @@ private func liveActivityDestinationStatusLabel(
         || DepartureStatus(fromString: state.statusLabel) == .cancelled {
         return "Cancelled"
     }
-    if Date() >= state.arrivalDate {
+    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return "Arrived"
     }
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
         return "Arriving"
     }
     let status = DepartureStatus(fromString: state.statusLabel)
+    if status == .trackingUnavailable || lower.contains("unavailable") {
+        return "Scheduled"
+    }
     let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     // En route we keep statusLabel = Departed and put delay in statusDetail (+Nm).
     if status == .delayed
@@ -3682,6 +3745,9 @@ private func liveActivityDestinationStatusLabel(
     }
     if !detail.isEmpty, status == .early || detail.hasPrefix("−") || detail.hasPrefix("-") {
         return DepartureStatus.early.statusUnderTimeLabel(detail: detail)
+    }
+    if status == .scheduled {
+        return "Scheduled"
     }
     return "On Time"
 }
@@ -3697,10 +3763,13 @@ private func liveActivityDestinationStatusColor(
     if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivityTheme.muted.opacity(0.85)
+    }
     if lower.contains("early") {
         return LiveActivityTheme.lime.opacity(0.9)
     }
-    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" || lower.contains("scheduled") {
+    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" {
         return LiveActivityTheme.lime.opacity(0.9)
     }
     return LiveActivityTheme.muted.opacity(0.85)
@@ -3732,7 +3801,8 @@ private func liveActivityExpandedStatusMessage(
     state: TripReminderActivityAttributes.ContentState,
     now: Date
 ) -> String {
-    if now >= state.arrivalDate {
+    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         let status = liveActivityStatusUnderTimeLabel(state)
         if status.localizedCaseInsensitiveContains("early")
             || status.localizedCaseInsensitiveContains("late")
@@ -3740,6 +3810,11 @@ private func liveActivityExpandedStatusMessage(
             return "Arrived · \(status)"
         }
         return "Arrived"
+    }
+
+    if state.statusLabel.localizedCaseInsensitiveContains("unavailable")
+        || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return "Live tracking unavailable"
     }
 
     if !liveActivityHasLeftOrigin(
@@ -3971,6 +4046,9 @@ private func liveActivityDepartTimeColor(
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivityTheme.muted.opacity(0.85)
+    }
     return LiveActivityTheme.lime
 }
 
@@ -3985,10 +4063,13 @@ private func liveActivityStatusUnderTimeColor(
     if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivityTheme.muted.opacity(0.85)
+    }
     if lower.contains("early") {
         return LiveActivityTheme.lime.opacity(0.9)
     }
-    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" || lower.contains("scheduled") {
+    if lower.contains("on time") || lower.contains("on-time") || lower.contains("ontime") || lower == "s" {
         return LiveActivityTheme.lime.opacity(0.9)
     }
     return LiveActivityTheme.muted.opacity(0.85)
@@ -4005,6 +4086,9 @@ private func liveActivityIslandTimeColor(
     let lower = state.statusLabel.lowercased()
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
+    }
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+        return LiveActivityTheme.muted.opacity(0.85)
     }
     return LiveActivityTheme.lime
 }

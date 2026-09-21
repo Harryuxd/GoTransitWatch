@@ -129,12 +129,7 @@ struct ShellAlertsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(labels, id: \.self) { label in
-                    Text(label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(ShellTheme.fieldBackground, in: Capsule())
+                    AlertChipPill(label: label, isDarkBackground: false)
                 }
             }
         }
@@ -183,7 +178,7 @@ struct ShellAlertsView: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color(hex: "#FFB020"))
+                    .foregroundStyle(Color("StatusWarning"))
                 Text("Alerts unavailable")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
@@ -221,6 +216,10 @@ struct ShellAlertDetailSheet: View {
                     .foregroundStyle(ShellTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
+                if !alert.affectedChipLabels.isEmpty {
+                    chipRow(alert.affectedChipLabels)
+                }
+
                 if let detail = alert.alertDescription, !detail.isEmpty {
                     Text(detail)
                         .font(.system(size: 15))
@@ -246,11 +245,26 @@ struct ShellAlertDetailSheet: View {
         }
     }
 
+    private func chipRow(_ labels: [String]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(labels, id: \.self) { label in
+                    AlertChipPill(label: label, isDarkBackground: true)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var metadataSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let lines = alert.affectedLines, !lines.isEmpty {
-                metadataRow(title: "Affected lines", value: lines)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("AFFECTED LINES")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                    chipRow(lines.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+                }
             }
             if let stops = alert.stops, !stops.isEmpty {
                 let names = stops.compactMap { $0.name ?? $0.code }.joined(separator: ", ")
@@ -258,18 +272,45 @@ struct ShellAlertDetailSheet: View {
                     metadataRow(title: "Affected stops", value: names)
                 }
             }
-            if let start = alert.startDate, !start.isEmpty {
+            if let start = ServiceAlert.formatAlertDateString(alert.startDate) {
                 metadataRow(title: "Start", value: start)
             }
-            if let end = alert.endDate, !end.isEmpty, end != alert.startDate {
+            if let end = ServiceAlert.formatAlertDateString(alert.endDate),
+               end != ServiceAlert.formatAlertDateString(alert.startDate) {
                 metadataRow(title: "End", value: end)
             }
-            if !alert.relativeTimestamp.isEmpty {
+            if let posted = ServiceAlert.formatAlertDisplayDate(alert.postedDate) {
+                metadataRow(title: "Posted", value: posted)
+            } else if !alert.relativeTimestamp.isEmpty {
                 metadataRow(title: "Posted", value: alert.relativeTimestamp)
             }
-            metadataRow(title: "Source", value: "Metrolinx")
+            sourceSection
         }
         .padding(.top, 4)
+    }
+
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("SOURCE")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ShellTheme.tertiaryText)
+            if let url = URL(string: "https://www.gotransit.com/en/service-updates/service-updates") {
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Text("Metrolinx Service Updates")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(ShellTheme.accent)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(ShellTheme.accent)
+                    }
+                }
+            } else {
+                Text("Metrolinx")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(ShellTheme.primaryText)
+            }
+        }
     }
 
     private func metadataRow(title: String, value: String) -> some View {

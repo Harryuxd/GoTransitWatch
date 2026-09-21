@@ -65,37 +65,46 @@ struct LegalDocumentView: View {
             ScrollView {
                 HStack {
                     Spacer(minLength: 0)
-                    VStack(alignment: .leading, spacing: 18) {
-                        Text(document.title)
-                            .font(.system(size: 28, weight: .black, design: .rounded))
-                            .foregroundStyle(Color.lime)
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text("Last updated: September 2026")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color.black.opacity(0.5))
+                            .padding(.top, 4)
 
                         ForEach(document.sections) { section in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(section.heading)
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                                    .foregroundStyle(Color.black)
                                 Text(section.body)
                                     .font(.system(size: 15, weight: .regular))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.black.opacity(0.72))
+                                    .lineSpacing(3)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            .padding(.vertical, 4)
                         }
                     }
-                    .padding(20)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
                     .frame(maxWidth: isPadLayout ? 760 : .infinity, alignment: .leading)
                     Spacer(minLength: 0)
                 }
             }
-            .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .navigationTitle(document.title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(Color.white, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.black)
                 }
             }
         }
+        .preferredColorScheme(.light)
     }
 }
 
@@ -112,42 +121,46 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Overview",
-                    body: "\(AppBranding.displayName) helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the information needed to provide those features and to keep the app working reliably."
+                    body: "\(AppBranding.displayName) helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the minimum information needed to provide those features and keep the app running reliably."
                 ),
                 LegalSection(
-                    heading: "Data We Use",
-                    body: "Location is used only when you enable nearby station sorting or auto-switching your departure station. Calendar access is used only when you choose Add to Calendar. Notifications and Live Activities are used only when you create trip reminders. Subscription status is checked through Apple's StoreKit APIs to unlock GO Rider Pro features."
+                    heading: "What The App Accesses",
+                    body: "• Location — Used only when you enable nearby station sorting or auto-switching your departure station. Never tracked in the background without explicit user action.\n• Calendar — Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities — Used only when you create departure reminders or pin active train tracking.\n• Subscription Status — Verified securely through Apple's StoreKit APIs to unlock GO Train Watch Pro features."
                 ),
                 LegalSection(
-                    heading: "Tracking",
-                    body: "The app does not use an advertising SDK, does not show an App Tracking Transparency prompt, and does not intentionally track users across apps or websites for advertising."
+                    heading: "Zero Advertising & Zero Tracking",
+                    body: "The app contains no third-party advertising SDKs, does not display an App Tracking Transparency prompt, and never sells, rents, or shares personal data with data brokers or marketing networks."
                 ),
                 LegalSection(
-                    heading: "Data Sharing",
-                    body: "Transit data requests are sent to Metrolinx Open Data services so the app can load schedules, departures, and service updates. Subscription purchases are processed by Apple. Support emails are sent only when you choose to contact support."
+                    heading: "Data Sharing & Metrolinx Open Data",
+                    body: "Transit data requests connect directly to Metrolinx Open Data public services so the app can retrieve schedules, live vehicle positions, and service alerts. Subscription purchases are securely processed by Apple."
                 ),
                 LegalSection(
-                    heading: "Your Choices",
-                    body: "You can decline location, calendar, and notification access at any time in iOS Settings. You can manage or cancel your GO Rider Pro subscription in your Apple ID subscription settings. If you need help, contact harryux@outlook.com."
+                    heading: "Your Controls",
+                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can manage or cancel your GO Train Watch Pro subscription in your Apple ID subscription settings."
+                ),
+                LegalSection(
+                    heading: "Contact & Support",
+                    body: "For any questions regarding your data, privacy, or technical support, contact us directly at harryux@outlook.com."
                 ),
             ]
         case .termsAndSupport:
             return [
                 LegalSection(
                     heading: "Service Terms",
-                    body: "\(AppBranding.displayName) is provided as a transit companion tool for schedule lookup, route planning, live departures, widgets, and reminder features. Transit times, platforms, and service status depend on third-party data sources and may change without notice."
+                    body: "\(AppBranding.displayName) is provided as an independent companion tool for live schedule lookup, Union Station departures, Dynamic Island widgets, and commute notifications. Transit platform information, delays, and service updates depend on third-party Metrolinx Open Data services and are provided as-is without guarantee."
                 ),
                 LegalSection(
-                    heading: "GO Rider Pro",
-                    body: "GO Rider Pro Yearly is an auto-renewing subscription sold through Apple. It unlocks Home Screen widgets, platform numbers on departures and trip details, trip reminders and Live Activities, and train tracking on the Tracked tab. New installs receive full Pro access for the first 30 days automatically — no signup required. After that period, payment is charged to your Apple Account when you subscribe and renews each year unless cancelled at least 24 hours before the current period ends. GO Rider Pro Lifetime is a one-time purchase that permanently unlocks the same features."
+                    heading: "GO Train Watch Pro In-App Purchases",
+                    body: "• Included Features: Live Platform Numbers, Dynamic Island Live Activities, Lock Screen widgets, and unlimited train tracking.\n• Yearly Subscriptions: Billed through Apple App Store subscriptions. Subscriptions renew automatically unless cancelled in iOS Settings at least 24 hours before the end of the current period.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges."
                 ),
                 LegalSection(
-                    heading: "Managing Billing",
-                    body: "You can restore purchases in the paywall and manage or cancel your subscription from App Store subscription settings. Billing, refunds, and subscription management are handled by Apple under App Store terms."
+                    heading: "Managing Billing & Refunds",
+                    body: "You can restore purchases anytime via the in-app restore button and manage or cancel subscriptions in your Apple ID settings. All payments and refunds are handled directly by Apple under App Store terms."
                 ),
                 LegalSection(
-                    heading: "Support",
-                    body: "For support, bug reports, or subscription questions, contact harryux@outlook.com from the in-app support button. Include your route, device, iOS version, and what went wrong so we can help faster."
+                    heading: "Support & Feedback",
+                    body: "For technical assistance, bug reports, or feature requests, reach out to harryux@outlook.com from the in-app feedback button. Include your route, device model, and iOS version so we can assist promptly."
                 ),
             ]
         }

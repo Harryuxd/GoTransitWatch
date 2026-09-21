@@ -12,6 +12,7 @@ import Combine
 
 // MARK: - Go View
 struct GoRouteHeader: View {
+    @EnvironmentObject private var settings: AppSettings
     @ObservedObject var viewModel: GoViewModel
     @ObservedObject var location:  LocationManager
     @ObservedObject private var stationCatalog = StationCatalog.shared
@@ -58,24 +59,15 @@ struct GoRouteHeader: View {
                     viewModel.swapStations()
                 }
             } label: {
-                VStack(spacing: 6) {
-                    InterwovenPathMark(lineColor: Color.lime)
-                        .frame(width: 88, height: 24)
-                        // Y-axis flip reads as “turn around” when FROM/TO reverse.
-                        .rotation3DEffect(
-                            .degrees(pathFlipDegrees),
-                            axis: (x: 0, y: 1, z: 0),
-                            perspective: 0.55
-                        )
-                    Text("Switch")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.lime)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.lime)
+                    .rotationEffect(.degrees(pathFlipDegrees))
+                    .frame(width: 38, height: 38)
+                    .background(Color.elevatedInk, in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Switch direction")
+            .accessibilityLabel("Swap departure and destination stations")
 
             stationMenuCard(
                 title: "TO",
@@ -89,7 +81,8 @@ struct GoRouteHeader: View {
             )
             .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, FlightyTheme.horizontalPadding)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
         .padding(.bottom, 8)
     }
 
@@ -115,7 +108,10 @@ struct GoRouteHeader: View {
                 }
             )) {
                 ForEach(options, id: \.stopCode) { station in
-                    Text("\(station.stopCode) — \(station.contextMenuName)")
+                    let distanceSuffix = (settings.preferNearbyStations && location.userLocation != nil)
+                        ? (station.distanceString(from: location.userLocation).map { " (\($0))" } ?? "")
+                        : ""
+                    Text("\(station.stopCode) — \(station.contextMenuName)\(distanceSuffix)")
                         .tag(station.stopCode)
                 }
             }
@@ -173,6 +169,9 @@ struct GoRouteHeader: View {
             }
         }
         list = list.filter { $0.stopCode != excludeCode }
+        if settings.preferNearbyStations, let userLoc = location.userLocation {
+            return GOStation.sortedByDistance(list, from: userLoc)
+        }
         if let lineForCorridorOrder {
             return GOStation.sortedAlongLine(list, lineCode: lineForCorridorOrder)
         }
@@ -931,7 +930,7 @@ struct GoTripCard: View {
             // Neutral bus accent — buses are not tied to a GO rail line color.
             return Color.paper.opacity(0.35)
         }
-        return (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        return (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     private var cardSurfaceColor: Color {
@@ -1080,7 +1079,7 @@ struct GoTripCard: View {
             return ""
         case .cancelled:
             return "Cancelled"
-        case .delayed, .onTime, .early, .scheduled:
+        case .delayed, .onTime, .early, .scheduled, .trackingUnavailable:
             return isHero
                 ? FlightyTheme.countdownPhrase(until: trip.departDate, now: now)
                 : countdownText
@@ -1094,8 +1093,8 @@ struct GoTripCard: View {
         case .departed:
             return cardMutedTextColor
         case .cancelled:
-            return Color(hex: "#FFD6D6")
-        case .delayed, .onTime, .early, .scheduled:
+            return Color("StatusCancelledSoft")
+        case .delayed, .onTime, .early, .scheduled, .trackingUnavailable:
             return isHero ? Color.lime : cardSecondaryTextColor
         }
     }
@@ -1103,16 +1102,16 @@ struct GoTripCard: View {
     /// Maps-style clock tint: light orange when delayed, red when cancelled.
     private var departTimeColor: Color {
         switch trip.status {
-        case .delayed: return Color(hex: "#FFB020")
-        case .cancelled: return Color(hex: "#FF6B4A")
+        case .delayed: return Color("StatusWarning")
+        case .cancelled: return Color("StatusCancelled")
         default: return cardSecondaryTextColor
         }
     }
 
     private var statusUnderTimeColor: Color {
         switch trip.status {
-        case .delayed: return Color(hex: "#FFB020")
-        case .cancelled: return Color(hex: "#FF6B4A")
+        case .delayed: return Color("StatusWarning")
+        case .cancelled: return Color("StatusCancelled")
         case .early: return Color.lime.opacity(0.9)
         default: return Color.paper.opacity(0.45)
         }

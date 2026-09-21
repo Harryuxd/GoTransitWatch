@@ -11,9 +11,11 @@ import Combine
 
 struct MyTrainsV2View: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var tracker = TrainTrackingManager.shared
 
     @State private var now = Date()
+    @State private var showingHistory = false
 
     private var rows: [TripReminderPayload] {
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
@@ -62,7 +64,22 @@ struct MyTrainsV2View: View {
         }
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader {
-            ShellSheetHeader(title: "My Trains")
+            ShellSheetHeader(title: "My Trains") {
+                Button { showingHistory = true } label: {
+                    ShellHeaderCircleButton(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Trip History")
+            }
+        }
+        .sheet(isPresented: $showingHistory) {
+            MyTrainsHistoryView()
+                .environmentObject(navigation)
+                .environmentObject(settings)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
         }
         .onAppear {
             Task {
@@ -84,36 +101,35 @@ struct MyTrainsV2View: View {
     }
 
     private var emptyState: some View {
-        Button {
-            navigation.isPresentingSearchTab = true
-        } label: {
-            VStack(spacing: 10) {
-                Text("Let's ride somewhere")
+            VStack(spacing: 12) {
+                Text("Keep your next train handy")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
+                    .foregroundStyle(ShellTheme.primaryText)
 
-                HStack(spacing: 4) {
-                    Text("Tap")
-                    ZStack {
-                        Circle()
-                            .fill(ShellTheme.cardBorder)
-                        Image(systemName: "signpost.right.and.left.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(ShellTheme.secondaryText)
-                    }
-                    .frame(width: 24, height: 24)
-                    Text("Routes")
-                        .fontWeight(.semibold)
-                    Text("to add your next train")
-                }
+                Text("In Routes, choose your stations, then swipe left on a train and tap Add.")
                 .font(.system(size: 15))
-                .foregroundStyle(ShellTheme.tertiaryText)
+                .foregroundStyle(ShellTheme.secondaryText)
                 .multilineTextAlignment(.center)
+
+                Text("Find it here to check departure times and trip details without searching again.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+
+                Button {
+                    navigation.isPresentingUPExpressTab = false
+                    navigation.isPresentingSearchTab = true
+                } label: {
+                    Label("Find a train", systemImage: "signpost.right.and.left.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(ShellTheme.accent)
+                .accessibilityHint("Opens Routes to choose stations and add a train.")
             }
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Let's ride somewhere. Tap Routes to add your next train.")
     }
 
     private func openDetail(for payload: TripReminderPayload) {

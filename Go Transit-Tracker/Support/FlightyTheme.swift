@@ -10,46 +10,14 @@
 
 import SwiftUI
 
-extension UIColor {
-    static let dynamicInk = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0x23/255.0, green: 0x1F/255.0, blue: 0x20/255.0, alpha: 1.0)
-            : UIColor(red: 0xF2/255.0, green: 0xF4/255.0, blue: 0xF7/255.0, alpha: 1.0)
-    }
-
-    static let dynamicElevatedInk = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0x2C/255.0, green: 0x28/255.0, blue: 0x29/255.0, alpha: 1.0)
-            : UIColor.white
-    }
-
-    static let dynamicPaper = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor.white
-            : UIColor(red: 0x18/255.0, green: 0x18/255.0, blue: 0x1B/255.0, alpha: 1.0)
-    }
-
-    static let dynamicLime = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0xB6/255.0, green: 0xDC/255.0, blue: 0x79/255.0, alpha: 1.0)
-            : UIColor(red: 0x3E/255.0, green: 0x83/255.0, blue: 0x14/255.0, alpha: 1.0)
-    }
-
-    static let dynamicContrastTextOnLime = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0x23/255.0, green: 0x1F/255.0, blue: 0x20/255.0, alpha: 1.0)
-            : UIColor.white
-    }
-}
-
 extension Color {
-    static let ink = Color(uiColor: .dynamicInk)
-    static let elevatedInk = Color(uiColor: .dynamicElevatedInk)
-    static let lime = Color(uiColor: .dynamicLime)
-    static let paper = Color(uiColor: .dynamicPaper)
-    static let contrastTextOnLime = Color(uiColor: .dynamicContrastTextOnLime)
+    static let ink = Color("ThemeCanvas")
+    static let elevatedInk = Color("ThemeElevated")
+    static let lime = Color("ThemeAccent")
+    static let paper = Color("ThemePaper")
+    static let contrastTextOnLime = Color("ThemeOnAccent")
     /// Official UP Express brand blue from GTFS `route_color`.
-    static let upBlue = Color(hex: "#0075D2")
+    static let upBlue = Color("UPExpressBlue")
 }
 
 enum FlightyTheme {
@@ -435,7 +403,7 @@ struct TrackingNowHubCard: View {
     var isInMotion: Bool?
 
     private var lineChipColor: Color {
-        (GOLine.find(code: payload.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        (GOLine.find(code: payload.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     private var statusText: String {

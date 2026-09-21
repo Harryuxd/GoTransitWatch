@@ -3,56 +3,31 @@
 //  Go Transit-Tracker
 //
 //  Flighty-style tokens for the Transit V2 shell (map + sheet + floating chrome).
-//  Each color is a *dynamic* light/dark pair (same pattern as `FlightyTheme`'s
-//  dynamic UIColors) so the shell follows Settings → Appearance. Light stays the
+//  Named asset colors provide light/dark pairs so the shell follows
+//  Settings → Appearance. Light stays the
 //  original white Flighty look; dark mirrors the ink/elevated/paper surfaces.
 //
 
 import SwiftUI
 
 enum ShellTheme {
-    // MARK: Dynamic color helpers
-
-    /// A color that resolves to `light` or `dark` based on the trait style.
-    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
-    }
-
-    private static func hex(_ value: String) -> UIColor { UIColor(Color(hex: value)) }
-
-    // Dark surface set (mirrors FlightyTheme's dark ink / elevated).
-    private static let darkInk = UIColor(red: 0x23 / 255.0, green: 0x1F / 255.0, blue: 0x20 / 255.0, alpha: 1.0)
-    private static let darkElevated = UIColor(red: 0x2C / 255.0, green: 0x28 / 255.0, blue: 0x29 / 255.0, alpha: 1.0)
-
-    // Surfaces — white in light; ink/elevated in dark. Separation via hairline borders.
-    static let sheetBackground = adaptive(light: .white, dark: darkInk)
-    static let sheetSecondaryBackground = adaptive(light: .white, dark: darkElevated)
-    static let cardBackground = adaptive(light: .white, dark: darkElevated)
-    static let cardBorder = adaptive(light: hex("#E9E9EE"), dark: UIColor(white: 1.0, alpha: 0.10))
-    static let grabber = adaptive(light: hex("#C7C7CC"), dark: UIColor(white: 1.0, alpha: 0.30))
-    /// Grey field / chip pill (From/To menus, date chip, popular-station chips).
-    static let fieldBackground = adaptive(light: hex("#F1F1F4"), dark: UIColor(white: 1.0, alpha: 0.10))
-
-    // Text
-    static let primaryText = adaptive(light: hex("#111114"), dark: .white)
-    static let secondaryText = adaptive(light: hex("#6C6C70"), dark: UIColor(white: 1.0, alpha: 0.60))
-    static let tertiaryText = adaptive(light: hex("#8E8E93"), dark: UIColor(white: 1.0, alpha: 0.42))
-
-    // Accent — dark green on white (light), lime on ink (dark) to match dynamicLime.
-    static let accent = adaptive(light: hex("#3E8314"), dark: hex("#B6DC79"))
-    static let accentSoft = adaptive(
-        light: hex("#3E8314").withAlphaComponent(0.12),
-        dark: hex("#B6DC79").withAlphaComponent(0.20)
-    )
-    /// Foreground on a filled accent surface (selected chips, primary buttons).
-    static let onAccent = adaptive(light: .white, dark: darkInk)
-
-    // Status (readable on both surfaces)
-    static let onTime = Color(hex: "#1E9E4A")
-    static let late = Color(hex: "#D2453A")
-    static let early = Color(hex: "#1E9E4A")
-    /// Limited-stop / express trains in schedule lists.
-    static let express = Color(hex: "#C9A227")
+    // Named asset colors resolve their light/dark appearance automatically.
+    static let sheetBackground = Color("ThemeSheet")
+    static let sheetSecondaryBackground = Color("ThemeElevated")
+    static let cardBackground = Color("ThemeCard")
+    static let cardBorder = Color("ThemeCardBorder")
+    static let grabber = Color("ThemeGrabber")
+    static let fieldBackground = Color("ThemeField")
+    static let primaryText = Color("ThemePrimaryText")
+    static let secondaryText = Color("ThemeSecondaryText")
+    static let tertiaryText = Color("ThemeTertiaryText")
+    static let accent = Color("ThemeAccent")
+    static let accentSoft = Color("ThemeAccentSoft")
+    static let onAccent = Color("ThemeOnAccent")
+    static let onTime = Color("StatusOnTime")
+    static let late = Color("StatusLate")
+    static let early = Color("StatusOnTime")
+    static let express = Color("ServiceExpress")
 
     // Layout
     static let sheetCornerRadius: CGFloat = 44
