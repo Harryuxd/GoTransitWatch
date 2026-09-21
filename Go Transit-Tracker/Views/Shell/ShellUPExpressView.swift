@@ -165,10 +165,12 @@ private struct ShellUPHomeRouteSelectors: View, Equatable {
         ShellFromToSelectorRow(
             fromLabel: "From",
             fromFieldTitle: fromStation.shortName,
+            fromSelectedID: fromStation.stopID,
             fromOptions: menuOptions(excluding: toStation.stopID),
             onPickFrom: { pick($0, handler: onPickFrom) },
             toLabel: "To",
             toFieldTitle: toStation.shortName,
+            toSelectedID: toStation.stopID,
             toOptions: menuOptions(excluding: fromStation.stopID),
             onPickTo: { pick($0, handler: onPickTo) },
             canSwap: canSwap,

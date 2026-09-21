@@ -10,15 +10,18 @@ import SwiftUI
 import Combine
 
 struct ShellSearchView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var routeViewModel = GoViewModel()
+    @StateObject private var location = LocationManager()
 
     @State private var fromStation: GOStation = .union
     @State private var toStation: GOStation = GOStation.station(forStopCode: "KI") ?? .union
     @State private var selectedLineCode: String?
+    @State private var hasManuallyChangedFromThisSession: Bool = false
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
 
@@ -62,6 +65,7 @@ struct ShellSearchView: View {
         .navigationTitle("")
         .navigationBarHidden(true)
         .onAppear {
+            location.requestLocationIfNeeded()
             hydrateFromSettings()
             syncRouteViewModel()
             if settings.autoRefreshDepartures, viewingToday {
@@ -69,7 +73,35 @@ struct ShellSearchView: View {
             }
         }
         .onDisappear {
+            location.stopUpdating()
             routeViewModel.stopAutoRefresh()
+        }
+        .onChange(of: location.nearestStation) { _, nearest in
+            guard let nearest,
+                  settings.allowAutoSwitchFromStation,
+                  !hasManuallyChangedFromThisSession,
+                  nearest.stopCode != fromStation.stopCode else { return }
+            applyFromStationPick(nearest)
+        }
+        .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
+            if isEnabled {
+                hasManuallyChangedFromThisSession = false
+                location.requestLocationIfNeeded()
+                if let nearest = location.nearestStation, nearest.stopCode != fromStation.stopCode {
+                    applyFromStationPick(nearest)
+                }
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                location.requestLocationIfNeeded()
+                if settings.allowAutoSwitchFromStation,
+                   !hasManuallyChangedFromThisSession,
+                   let nearest = location.nearestStation,
+                   nearest.stopCode != fromStation.stopCode {
+                    applyFromStationPick(nearest)
+                }
+            }
         }
         .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
             if isEnabled, viewingToday {
@@ -80,6 +112,7 @@ struct ShellSearchView: View {
         }
         .onChange(of: navigation.isPresentingSearchTab) { _, presenting in
             if presenting {
+                location.requestLocationIfNeeded()
                 hydrateFromSettings()
                 syncRouteViewModel()
                 if settings.autoRefreshDepartures, viewingToday {
@@ -129,7 +162,10 @@ struct ShellSearchView: View {
                 fromStation: fromStation,
                 toStation: toStation,
                 lineScopeCode: selectedLineCode,
+                userLocation: location.userLocation,
+                preferNearby: settings.preferNearbyStations,
                 onPickFrom: { picked in
+                    hasManuallyChangedFromThisSession = true
                     applyFromStationPick(picked)
                 },
                 onPickTo: { picked in
@@ -137,12 +173,16 @@ struct ShellSearchView: View {
                     settings.recordShellHomeRouteChoice()
                     syncRouteViewModel()
                 },
-                onSwap: swapRoute
+                onSwap: {
+                    hasManuallyChangedFromThisSession = true
+                    swapRoute()
+                }
             )
             .equatable()
 
             if !settings.hasChosenShellHomeRoute {
                 ShellPopularStationsStrip(currentFromStopCode: fromStation.stopCode) {
+                    hasManuallyChangedFromThisSession = true
                     selectFromPopularStation($0)
                 }
                 .padding(.top, 4)
@@ -172,7 +212,11 @@ struct ShellSearchView: View {
     // MARK: - Actions
 
     private func hydrateFromSettings() {
-        if let from = GOStation.station(forStopCode: settings.lastFromStopCode) {
+        if settings.allowAutoSwitchFromStation,
+           !hasManuallyChangedFromThisSession,
+           let nearest = location.nearestStation {
+            fromStation = nearest
+        } else if let from = GOStation.station(forStopCode: settings.lastFromStopCode) {
             fromStation = from
         }
         if let to = GOStation.station(forStopCode: settings.lastToStopCode) {
@@ -189,6 +233,7 @@ struct ShellSearchView: View {
     }
 
     private func selectLineFilter(_ line: GOLine) {
+        hasManuallyChangedFromThisSession = true
         selectedLineCode = line.code
         let pair = ShellRouteSearch.routeAfterApplyingLineScope(
             lineCode: line.code,
@@ -278,6 +323,8 @@ private struct ShellHomeRouteSelectors: View, Equatable {
     let fromStation: GOStation
     let toStation: GOStation
     let lineScopeCode: String?
+    var userLocation: CLLocation? = nil
+    var preferNearby: Bool = false
     let onPickFrom: (GOStation) -> Void
     let onPickTo: (GOStation) -> Void
     let onSwap: () -> Void
@@ -286,6 +333,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
         lhs.fromStation.stopCode == rhs.fromStation.stopCode
             && lhs.toStation.stopCode == rhs.toStation.stopCode
             && lhs.lineScopeCode == rhs.lineScopeCode
+            && lhs.preferNearby == rhs.preferNearby
             && lhs.canSwap == rhs.canSwap
     }
 
@@ -300,8 +348,19 @@ private struct ShellHomeRouteSelectors: View, Equatable {
         ShellFromToSelectorRow(
             fromLabel: "From",
             fromFieldTitle: fromStation.contextMenuName,
-            fromOptions: ShellRouteSearch.sortedFromStations(lineScopeCode: lineScopeCode).map {
-                ShellRouteStationMenuOption(id: $0.stopCode, menuTitle: $0.contextMenuName, fieldTitle: $0.contextMenuName)
+            fromSelectedID: fromStation.stopCode,
+            fromOptions: ShellRouteSearch.sortedFromStations(
+                lineScopeCode: lineScopeCode,
+                userLocation: userLocation,
+                preferNearby: preferNearby
+            ).map { station in
+                let title: String
+                if preferNearby, let userLocation, let dist = station.distanceString(from: userLocation) {
+                    title = "\(station.contextMenuName) (\(dist))"
+                } else {
+                    title = station.contextMenuName
+                }
+                return ShellRouteStationMenuOption(id: station.stopCode, menuTitle: title, fieldTitle: station.contextMenuName)
             },
             onPickFrom: { option in
                 guard let station = GOStation.station(forStopCode: option.id) else { return }
@@ -309,8 +368,20 @@ private struct ShellHomeRouteSelectors: View, Equatable {
             },
             toLabel: "To",
             toFieldTitle: toStation.contextMenuName,
-            toOptions: ShellRouteSearch.validDestinations(from: fromStation, lineScopeCode: lineScopeCode).map {
-                ShellRouteStationMenuOption(id: $0.stopCode, menuTitle: $0.contextMenuName, fieldTitle: $0.contextMenuName)
+            toSelectedID: toStation.stopCode,
+            toOptions: ShellRouteSearch.validDestinations(
+                from: fromStation,
+                lineScopeCode: lineScopeCode,
+                userLocation: userLocation,
+                preferNearby: preferNearby
+            ).map { station in
+                let title: String
+                if preferNearby, let userLocation, let dist = station.distanceString(from: userLocation) {
+                    title = "\(station.contextMenuName) (\(dist))"
+                } else {
+                    title = station.contextMenuName
+                }
+                return ShellRouteStationMenuOption(id: station.stopCode, menuTitle: title, fieldTitle: station.contextMenuName)
             },
             onPickTo: { option in
                 guard let station = GOStation.station(forStopCode: option.id) else { return }

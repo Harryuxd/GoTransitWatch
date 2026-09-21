@@ -125,6 +125,7 @@ struct ShellTripListRow: View {
     let toCode: String
     let departDate: Date
     let arriveDate: Date
+    var countdownDate: Date? = nil
     let platformText: String?
     let statusText: String
     /// Second line under status (e.g. original schedule when delayed).
@@ -145,14 +146,17 @@ struct ShellTripListRow: View {
     let onTap: () -> Void
 
     private var lineColor: Color {
-        (GOLine.find(code: lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        if lineCode.uppercased() == UPExpressBrand.routeID {
+            return Color.upBlue
+        }
+        return GOLine.find(code: lineCode)?.displayColor ?? Color("TransitGreen")
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
                 ShellTripListCountdownColumn(
-                    departure: departDate,
+                    departure: countdownDate ?? departDate,
                     now: now,
                     isCompleted: isCompleted,
                     hasDeparted: hasDeparted
@@ -312,8 +316,23 @@ struct ShellTripScheduleRow: View {
         }
     }
 
+    private var isArrivalBoard: Bool {
+        titleStyle == .originOnly
+    }
+
+    private var countdownDate: Date {
+        isArrivalBoard ? trip.arrivalDate : trip.departDate
+    }
+
     private var inServiceFromOrigin: Bool {
         trip.departDate <= now && trip.arrivalDate > now && trip.status != .cancelled
+    }
+
+    private var hasDepartedOrArrived: Bool {
+        if isArrivalBoard {
+            return trip.arrivalDate <= now
+        }
+        return inServiceFromOrigin
     }
 
     var body: some View {
@@ -324,8 +343,14 @@ struct ShellTripScheduleRow: View {
             toCode: to.stopCode,
             departDate: trip.departDate,
             arriveDate: trip.arrivalDate,
+            countdownDate: countdownDate,
             platformText: ProFeatureGate.platformDetailValue(
-                platform: trip.platform,
+                platform: trip.platform ?? StationDefaultPlatforms.defaultPlatform(
+                    fromStop: from.stopCode,
+                    toStop: to.stopCode,
+                    lineCode: trip.lineCode,
+                    destination: to.stopCode
+                ),
                 likelyPlatform: trip.likelyPlatform,
                 hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
             ),
@@ -333,8 +358,8 @@ struct ShellTripScheduleRow: View {
             statusSubtext: delayStatusPresentation.secondary,
             statusColor: statusColor,
             timeColor: timeColor,
-            isCompleted: false,
-            hasDeparted: inServiceFromOrigin,
+            isCompleted: isArrivalBoard ? trip.arrivalDate <= now : false,
+            hasDeparted: hasDepartedOrArrived,
             isExpress: trip.isExpress,
             endsAtLabel: TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to),
             stopsSummary: ShellTripListStopData.stopsSummary(trip: trip, from: from, to: to),
@@ -381,6 +406,8 @@ struct ShellTripScheduleRow: View {
                 return ("Early \(detail)", nil)
             }
             return ("Early", nil)
+        case .trackingUnavailable:
+            return ("Live tracking unavailable", nil)
         default:
             return ("On Time", nil)
         }
@@ -389,14 +416,17 @@ struct ShellTripScheduleRow: View {
     private var statusColor: Color {
         switch trip.status {
         case .delayed, .cancelled: return ShellTheme.late
-        case .departed: return ShellTheme.tertiaryText
+        case .departed, .trackingUnavailable: return ShellTheme.tertiaryText
         case .boarding: return ShellTheme.onTime
         default: return ShellTheme.onTime
         }
     }
 
     private var timeColor: Color {
-        OriginBoardingState.shouldSurfaceDelayUI(
+        if trip.status == .trackingUnavailable {
+            return ShellTheme.tertiaryText
+        }
+        return OriginBoardingState.shouldSurfaceDelayUI(
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail
         ) ? ShellTheme.late : ShellTheme.onTime
@@ -443,10 +473,12 @@ struct ShellTripReminderRow: View {
     @State private var loadedStopItems: [ShellStopItem]?
 
     var body: some View {
-        let completed = now >= payload.arrivalDate
-        let hasDeparted = !completed && payload.departureDate <= now && now < payload.arrivalDate
+        let isUnavailable = payload.statusLabel.localizedCaseInsensitiveContains("unavailable")
+            || DepartureStatus(fromString: payload.statusLabel) == .trackingUnavailable
+        let completed = !isUnavailable && payload.statusLabel.localizedCaseInsensitiveContains("arrived")
+        let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < payload.arrivalDate
         let delayed = isDelayed
-        let timeColor: Color = completed
+        let timeColor: Color = (completed || isUnavailable)
             ? ShellTheme.tertiaryText
             : (delayed ? ShellTheme.late : ShellTheme.onTime)
         let placeholderItems = stopItems(from: payload, now: now)
@@ -458,7 +490,12 @@ struct ShellTripReminderRow: View {
             toCode: payload.toCode,
             departDate: payload.departureDate,
             arriveDate: payload.arrivalDate,
-            platformText: payload.platformText,
+            platformText: payload.platformText ?? StationDefaultPlatforms.defaultPlatform(
+                fromStop: payload.fromCode,
+                toStop: payload.toCode,
+                lineCode: payload.lineCode,
+                destination: payload.toCode
+            ),
             statusText: statusText(completed: completed, isActive: isActive, motionLabel: motionLabel),
             statusColor: statusColor(completed: completed, isActive: isActive),
             timeColor: timeColor,
@@ -494,10 +531,14 @@ struct ShellTripReminderRow: View {
     }
 
     private func statusText(completed: Bool, isActive: Bool, motionLabel: String?) -> String {
+        let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if label.localizedCaseInsensitiveContains("unavailable")
+            || DepartureStatus(fromString: label) == .trackingUnavailable {
+            return DepartureStatus.trackingUnavailable.label
+        }
         if completed { return "Arrived" }
         if isActive, let motionLabel, !motionLabel.isEmpty { return motionLabel }
         if isActive { return "Live Activity" }
-        let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if label.isEmpty { return "On Time" }
         if label.lowercased() == "boarding", now < payload.departureDate {
             return OriginBoardingState.departsSecondaryPhrase(until: payload.departureDate, now: now)
@@ -506,6 +547,11 @@ struct ShellTripReminderRow: View {
     }
 
     private func statusColor(completed: Bool, isActive: Bool) -> Color {
+        let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if label.localizedCaseInsensitiveContains("unavailable")
+            || DepartureStatus(fromString: label) == .trackingUnavailable {
+            return ShellTheme.tertiaryText
+        }
         if completed { return ShellTheme.tertiaryText }
         if isActive { return ShellTheme.accent }
         if isDelayed { return ShellTheme.late }

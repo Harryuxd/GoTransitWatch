@@ -61,6 +61,10 @@ struct ShellTripDetailView: View {
     /// Trip-detail route map experiment — `false` removes inline + expanded maps (CPU test).
     private static let showsRouteDetailMap = false
 
+    /// History entries intentionally carry no trip number and are static
+    /// records. They should not trigger live alert/network sections.
+    private var isHistoryTrip: Bool { trip.tripNumber?.isEmpty ?? true }
+
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to: GOStation
@@ -80,7 +84,7 @@ struct ShellTripDetailView: View {
     }
 
     private var lineColor: Color {
-        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     var body: some View {
@@ -93,7 +97,7 @@ struct ShellTripDetailView: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        if isStopSpineReady {
+                        if isStopSpineReady && !isHistoryTrip {
                             TripContextAlertsSection(
                                 trip: trip,
                                 from: from,
@@ -189,6 +193,13 @@ struct ShellTripDetailView: View {
             hasLoadedLive = false
             recomputeDerivedStops()
 
+            await tracker.reconcileVisibleTrip(
+                trip: trip,
+                from: from,
+                to: to,
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+            )
+
             async let stopsTask: Void = loadInitialStops()
             async let liveTask: Void = {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -212,9 +223,11 @@ struct ShellTripDetailView: View {
 
             await stopsTask
             await liveTask
-            Task(priority: .utility) {
-                try? await Task.sleep(for: .milliseconds(200))
-                await loadRouteFareIfNeeded()
+            if !isHistoryTrip {
+                Task(priority: .utility) {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    await loadRouteFareIfNeeded()
+                }
             }
         }
         .onChange(of: viewModel.stops.count) { _, _ in
@@ -237,6 +250,18 @@ struct ShellTripDetailView: View {
             guard Self.showsRouteDetailMap else { return }
             teardownTripMap()
             teardownExpandedMap()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tripDetailDeepLinkOpened)) { notification in
+            guard let number = notification.userInfo?["tripNumber"] as? String,
+                  number == trip.tripNumber else { return }
+            Task {
+                await viewModel.refreshAll()
+                await MainActor.run {
+                    now = Date()
+                    recomputeDerivedStops()
+                    tripContextRefresh = UUID()
+                }
+            }
         }
         .onReceive(Timer.publish(every: TimeInterval(Self.liveMapRefreshIntervalSeconds), on: .main, in: .common).autoconnect()) { value in
             guard isStopSpineReady else { return }
@@ -398,7 +423,12 @@ struct ShellTripDetailView: View {
                     scheduled: scheduledDepartDate,
                     event: .depart,
                     platform: ProFeatureGate.platformDetailValue(
-                        platform: trip.platform,
+                        platform: trip.platform ?? StationDefaultPlatforms.defaultPlatform(
+                            fromStop: from.stopCode,
+                            toStop: to.stopCode,
+                            lineCode: trip.lineCode,
+                            destination: to.stopCode
+                        ),
                         likelyPlatform: trip.likelyPlatform,
                         hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
                     ),
@@ -945,9 +975,14 @@ struct ShellTripDetailView: View {
 
     private var floatingActionBarContent: some View {
         HStack(spacing: 12) {
-            secondaryActionCluster
-            Spacer(minLength: 8)
-            primaryActionPill
+            if !entitlementManager.hasAccess(to: .tracking) {
+                secondaryActionCluster
+                Spacer(minLength: 8)
+                getProPill
+            } else {
+                secondaryActionCluster
+                Spacer()
+            }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 6)
@@ -998,7 +1033,11 @@ struct ShellTripDetailView: View {
     }
 
     private var isLiveActivityOn: Bool {
-        tracker.isTracking(tripID: trip.id)
+        tracker.hasLiveActivity(trip: trip, from: from, to: to)
+    }
+
+    private var isTrackedOnMyTrains: Bool {
+        tracker.isSaved(trip: trip, from: from, to: to)
     }
 
     private var activeReminder: PendingTripReminder? {
@@ -1046,32 +1085,33 @@ struct ShellTripDetailView: View {
 
     @ViewBuilder
     private var ellipsisMenuItems: some View {
-        if !entitlementManager.hasAccess(to: .tracking) {
-            Button {
-                entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
-            } label: {
-                Label("Get Pro", systemImage: "sparkles")
-            }
+        // Menu presents items in reverse declaration order — declare bottom-of-sheet rows first.
+        if isTrackedOnMyTrains {
+            deleteTrainMenuButton
         }
 
-        ShareLink(item: shareText) {
-            Label("Share", systemImage: "square.and.arrow.up")
+        Button {
+            reportDataIssue()
+        } label: {
+            Label("Report data issue", systemImage: "exclamationmark.bubble")
         }
 
         Section {
             Menu {
-                Button {
-                    callGOTransit()
-                } label: {
-                    Label("Call GO Transit", systemImage: "phone.fill")
-                }
-                Button {
-                    openGOContact()
-                } label: {
-                    Label("Visit gotransit.com", systemImage: "safari")
-                }
+                liveActivityToggleRow(enabled: true)
+                liveActivityToggleRow(enabled: false)
             } label: {
-                Label("Contact GO Transit", systemImage: "phone")
+                Text("Live Activity")
+                Text(isLiveActivityOn ? "On" : "Off")
+                Image(systemName: "bolt.fill")
+            }
+        }
+
+        Section {
+            Menu {
+                stopsInfoMenuButtons
+            } label: {
+                Label("Stops info", systemImage: "list.bullet.rectangle")
             }
 
             Menu {
@@ -1090,44 +1130,44 @@ struct ShellTripDetailView: View {
             }
 
             Menu {
-                tripDetailsMenuButtons
-            } label: {
-                Label("Trip details", systemImage: "list.bullet.rectangle")
-            }
-        }
-
-        Section {
-            Menu {
-                liveActivityToggleRow(enabled: true)
-                liveActivityToggleRow(enabled: false)
-            } label: {
-                Text("Live Activity")
-                Text(isLiveActivityOn ? "On" : "Off")
-                Image(systemName: "bolt.fill")
-            }
-        }
-
-        Section {
-            Button {
-                reportDataIssue()
-            } label: {
-                Label("Report data issue", systemImage: "exclamationmark.bubble")
-            }
-        }
-
-        if tracker.isSaved(tripID: trip.id) {
-            Section {
-                Button(role: .destructive) {
-                    removeTrip()
+                Button {
+                    callGOTransit()
                 } label: {
-                    Label("Delete train", systemImage: "trash")
+                    Label("Call GO Transit", systemImage: "phone.fill")
                 }
+                Button {
+                    openGOContact()
+                } label: {
+                    Label("Visit gotransit.com", systemImage: "safari")
+                }
+            } label: {
+                Label("Contact GO Transit", systemImage: "phone")
+            }
+        }
+
+        ShareLink(item: shareText) {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+
+        if !entitlementManager.hasAccess(to: .tracking) {
+            Button {
+                entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+            } label: {
+                Label("Get Pro", systemImage: "sparkles")
             }
         }
     }
 
+    private var deleteTrainMenuButton: some View {
+        Button(role: .destructive) {
+            removeTrip()
+        } label: {
+            Label("Delete train", systemImage: "trash")
+        }
+    }
+
     @ViewBuilder
-    private var tripDetailsMenuButtons: some View {
+    private var stopsInfoMenuButtons: some View {
         Button {
             stationDetailPoint = mapStationPoint(for: from)
         } label: {
@@ -1137,13 +1177,6 @@ struct ShellTripDetailView: View {
             stationDetailPoint = mapStationPoint(for: to)
         } label: {
             Label("Destination · \(to.routeHeadlineName)", systemImage: "flag.checkered")
-        }
-        if let number = trip.tripNumber, !number.isEmpty {
-            Button {
-                UIPasteboard.general.string = number
-            } label: {
-                Label("Trip \(number)", systemImage: "number")
-            }
         }
         ForEach(derivedStops.indices.filter { $0 > 0 && $0 < derivedStops.count - 1 }, id: \.self) { index in
             let stop = derivedStops[index]
@@ -1172,52 +1205,8 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Pro riders get the Track toggle; free riders get a Get Pro pill.
-    @ViewBuilder
-    private var primaryActionPill: some View {
-        if entitlementManager.hasAccess(to: .tracking) {
-            trackButton
-        } else {
-            getProPill
-        }
-    }
-
-    private var trackButton: some View {
-        let isSaved = tracker.isSaved(tripID: trip.id)
-        return Button {
-            Task {
-                do {
-                    try await tracker.toggleTracking(for: reminderPayload)
-                } catch {
-                    if let trackingError = error as? TrackingError, trackingError == .premiumRequired {
-                        entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isSaved ? "checkmark" : "plus")
-                    .font(.system(size: 16, weight: .bold))
-                Text(isSaved ? "Tracked" : "Track")
-                    .font(.system(size: 16, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isSaved ? ShellTheme.onAccent : ShellTheme.primaryText)
-            .padding(.horizontal, 24)
-            .frame(height: 56)
-            .background {
-                if isSaved {
-                    Capsule().fill(ShellTheme.accent)
-                }
-            }
-            .shellDetailGlassCapsule(disabled: isSaved)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isSaved ? "Untrack train" : "Track train")
-    }
-
     /// Green used for the Get Pro CTA (distinct from the app's default accent).
-    private var proTint: Color { Color(hex: "#2A9C64") }
+    private var proTint: Color { Color("ProGreen") }
 
     @ViewBuilder
     private var getProPill: some View {
@@ -1273,8 +1262,8 @@ struct ShellTripDetailView: View {
                     return
                 }
                 await tracker.track(reminderPayload)
-            } else if tracker.isTracking(tripID: trip.id) {
-                await tracker.stopTracking()
+            } else if tracker.hasLiveActivity(trip: trip, from: from, to: to) {
+                await tracker.untrack(trip: trip, from: from, to: to)
             }
         }
     }
@@ -1282,7 +1271,7 @@ struct ShellTripDetailView: View {
     /// Remove the trip from My Trains (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
-            await TrainTrackingManager.shared.untrack(tripID: trip.id)
+            await tracker.untrack(trip: trip, from: from, to: to)
             dismiss()
         }
     }
@@ -1603,7 +1592,7 @@ struct ShellTripDetailView: View {
         let codes = derivedStops.map(\.code).filter { !$0.isEmpty }
         let scheduled = viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
         return TripReminderPayload(
-            id: trip.id,
+            id: TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to),
             routeLabel: "\(from.displayName) → \(to.displayName)",
             fromCode: from.stopCode,
             toCode: to.stopCode,

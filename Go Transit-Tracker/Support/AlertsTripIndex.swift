@@ -8,37 +8,36 @@
 
 import Foundation
 
-@MainActor
-struct AlertsTripIndex {
-    private(set) static var shared = AlertsTripIndex()
+nonisolated struct AlertsTripIndex {
+    @MainActor static var shared = AlertsTripIndex()
 
     private var sorted: [ServiceAlert] = []
     private var byLine: [String: Set<String>] = [:]
     private var byStop: [String: Set<String>] = [:]
     private var byTrip: [String: Set<String>] = [:]
 
-    static func rebuild(sortedAlerts: [ServiceAlert]) {
+    static func build(sortedAlerts: [ServiceAlert], keys: [(id: String, lines: Set<String>, stops: Set<String>, trips: Set<String>)]) -> AlertsTripIndex {
         var index = AlertsTripIndex()
         index.sorted = sortedAlerts
 
-        for alert in sortedAlerts {
+        for alert in keys {
             let alertID = alert.id
-            for code in alert.indexedGOLineCodes() {
+            for code in alert.lines {
                 index.byLine[code, default: []].insert(alertID)
             }
-            for stop in alert.indexedStopCodes() {
+            for stop in alert.stops {
                 index.byStop[stop, default: []].insert(alertID)
             }
-            for tripNumber in alert.indexedTripNumbers() {
+            for tripNumber in alert.trips {
                 index.byTrip[tripNumber, default: []].insert(alertID)
             }
         }
 
-        shared = index
+        return index
     }
 
     /// Trip-detail banner list — union of line / stop / trip buckets, then precise `applies` on a small set.
-    func alerts(
+    @MainActor func alerts(
         for trip: GoViewModel.GoTrip,
         from: GOStation,
         to: GOStation

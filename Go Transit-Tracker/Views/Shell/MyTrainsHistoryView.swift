@@ -1,0 +1,203 @@
+//
+//  MyTrainsHistoryView.swift
+//  Go Transit-Tracker
+//
+//  History of all completed trips the rider has ever saved to My Trains.
+//  Opens as a sheet from the My Trains header. Sorted by date (newest first),
+//  deduplicated by stable trip ID.
+//
+
+import SwiftUI
+
+struct MyTrainsHistoryView: View {
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var historyStore = TransitHistoryStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    /// Deduplicated, sorted newest-first.
+    private var trips: [CompletedTrackedTrip] {
+        var seen = Set<String>()
+        return historyStore.completedTrips
+            .filter { seen.insert($0.id).inserted }
+            .sorted { $0.departureDate > $1.departureDate }
+    }
+
+    /// Group trips by month/year for section headers.
+    private var groupedTrips: [(key: String, trips: [CompletedTrackedTrip])] {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM yyyy"
+        let grouped = Dictionary(grouping: trips) { formatter.string(from: $0.departureDate) }
+        return grouped
+            .map { (key: $0.key, trips: $0.value) }
+            .sorted { ($0.trips.first?.departureDate ?? .distantPast) > ($1.trips.first?.departureDate ?? .distantPast) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if trips.isEmpty {
+                    emptyState
+                } else {
+                    tripList
+                }
+            }
+            .background(ShellTheme.sheetBackground)
+            .navigationTitle("Trip History")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(ShellTheme.accent)
+                }
+            }
+        }
+        .fontDesign(.rounded)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                .font(.system(size: 40))
+                .foregroundStyle(ShellTheme.tertiaryText)
+            Text("No trips yet")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(ShellTheme.secondaryText)
+            Text("Completed trips from My Trains will appear here.")
+                .font(.system(size: 14))
+                .foregroundStyle(ShellTheme.tertiaryText)
+                .multilineTextAlignment(.center)
+            Spacer()
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+    }
+
+    private var tripList: some View {
+        List {
+            ForEach(groupedTrips, id: \.key) { section in
+                Section {
+                    ForEach(section.trips) { trip in
+                        HistoryTripRow(trip: trip, settings: settings) {
+                            openDetail(for: trip)
+                        }
+                        .shellScheduleListRowChrome()
+                    }
+                } header: {
+                    Text(section.key.uppercased())
+                        .font(.system(size: 12, weight: .semibold))
+                        .tracking(ShellTheme.sectionLabelTracking)
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                        .textCase(nil)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.hidden)
+    }
+
+    private func openDetail(for trip: CompletedTrackedTrip) {
+        guard let from = GOStation.station(forStopCode: trip.fromCode),
+              let to = GOStation.station(forStopCode: trip.toCode) else { return }
+
+        let minutes = max(1, Int(round(trip.rideDuration / 60)))
+        let goTrip = GoViewModel.GoTrip(
+            tripNumber: "",
+            lineCode: trip.lineCode,
+            lineName: trip.lineName,
+            departDate: trip.departureDate,
+            arrivalDate: trip.arrivalDate,
+            duration: FlightyTheme.durationLabel(minutes: minutes),
+            platform: nil,
+            likelyPlatform: nil,
+            likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil,
+            status: .departed,
+            statusDetail: nil,
+            mode: .train,
+            timelineStops: nil,
+            isExpress: false
+        )
+        let selection = TripDetailSelection(id: trip.id, trip: goTrip, from: from, to: to)
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            navigation.presentTripDetail(selection)
+        }
+    }
+}
+
+// MARK: - History Trip Row
+
+private struct HistoryTripRow: View {
+    let trip: CompletedTrackedTrip
+    let settings: AppSettings
+    let onTap: () -> Void
+
+    private var line: GOLine? { GOLine.find(code: trip.lineCode) }
+    private var lineColor: Color { line?.displayColor ?? Color("TransitGreen") }
+
+    private var dateText: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = settings.timeFormat == .twentyFourHour ? "MMM d" : "MMM d"
+        return formatter.string(from: trip.departureDate)
+    }
+
+    private var timeText: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = settings.timeFormat == .twentyFourHour ? "HH:mm" : "h:mm a"
+        let depart = formatter.string(from: trip.departureDate)
+        let arrive = formatter.string(from: trip.arrivalDate)
+        return "\(depart) → \(arrive)"
+    }
+
+    private var durationText: String {
+        let minutes = max(1, Int(round(trip.rideDuration / 60)))
+        return FlightyTheme.durationLabel(minutes: minutes)
+    }
+
+    private var routeTitle: String {
+        trip.routeLabel
+            .replacingOccurrences(of: " → ", with: " – ")
+            .replacingOccurrences(of: "→", with: "–")
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(alignment: .center, spacing: 12) {
+                GOLineBadge(lineCode: trip.lineCode, logoHeight: 12, fontSize: 12)
+                    .frame(width: 48, alignment: .center)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(routeTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .lineLimit(1)
+
+                    HStack(spacing: 6) {
+                        Text(timeText)
+                            .font(.system(size: 13))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                        Text("·")
+                            .foregroundStyle(ShellTheme.tertiaryText)
+                        Text(durationText)
+                            .font(.system(size: 13))
+                            .foregroundStyle(ShellTheme.tertiaryText)
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                Text(dateText)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(routeTitle), \(dateText), \(timeText)")
+    }
+}

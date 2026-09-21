@@ -252,13 +252,41 @@ export function preferredPlatformText(existing: string | null, incoming: string 
   return incomingLabel;
 }
 
+const TRACK_SEGMENTS = new Set([
+  "SCOT", "KING", "HBCH", "CNDA", "BATH", "BATHE", "STWE", "PAWE", "CHEV", "SNDS", "HALS", "DON"
+]);
+
+export function canonicalPassengerCode(raw: string): string {
+  const code = raw.trim().toUpperCase();
+  if (!code || TRACK_SEGMENTS.has(code)) return "";
+  if (code === "DANF") return "DA";
+  const aliases: Record<string, string> = {
+    MM: "MI",
+    LB: "LO",
+    PC: "PO",
+    EL: "EG",
+    PI: "PIN",
+    UV: "UI",
+    LV: "LI",
+    KN: "KE",
+    CN: "CE",
+    SV: "ST",
+    DX: "DI",
+    CV: "CO",
+    SS: "SR",
+    MW: "ME",
+    LG: "LS",
+    BS: "BA",
+  };
+  return aliases[code] ?? code;
+}
+
 export function stopCodesMatch(lhs: string | null | undefined, rhs: string): boolean {
   if (!lhs) return false;
-  const a = lhs.trim().toUpperCase();
-  const b = rhs.trim().toUpperCase();
+  const a = canonicalPassengerCode(lhs);
+  const b = canonicalPassengerCode(rhs);
   if (!a || !b) return false;
-  if (a === b) return true;
-  return a.startsWith(b) || b.startsWith(a);
+  return a === b;
 }
 
 interface ActiveTrainRecord {

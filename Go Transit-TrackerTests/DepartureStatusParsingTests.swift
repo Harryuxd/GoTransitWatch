@@ -82,4 +82,54 @@ final class DepartureStatusParsingTests: XCTestCase {
         XCTAssertEqual(DepartureStatus(fromString: "running late"), .delayed)
     }
 
+    func testDepartureStatus_trackingUnavailable() {
+        XCTAssertEqual(DepartureStatus(fromString: "live tracking unavailable"), .trackingUnavailable)
+        XCTAssertEqual(DepartureStatus(fromString: "tracking unavailable"), .trackingUnavailable)
+        XCTAssertEqual(DepartureStatus(fromString: "unavailable"), .trackingUnavailable)
+        XCTAssertEqual(DepartureStatus.trackingUnavailable.label, "Live tracking unavailable")
+        XCTAssertEqual(DepartureStatus.trackingUnavailable.statusUnderTimeLabel(detail: nil), "Scheduled")
+    }
+
+    func testStationDefaultPlatforms_BramptonToUnion() {
+        // Brampton GO to Union Station -> Platform 2 · Scheduled
+        let platform = StationDefaultPlatforms.defaultPlatform(
+            fromStop: "BR",
+            toStop: "UN",
+            lineCode: "KI"
+        )
+        XCTAssertEqual(platform, "2 · Scheduled")
+
+        // Brampton GO away from Union (e.g. to Mount Pleasant) -> Platform 1 · Scheduled
+        let westboundPlatform = StationDefaultPlatforms.defaultPlatform(
+            fromStop: "BR",
+            toStop: "MO",
+            lineCode: "KI"
+        )
+        XCTAssertEqual(westboundPlatform, "1 · Scheduled")
+    }
+
+    func testStationDefaultPlatforms_DisplayLabelFormatting() {
+        // Raw "2 · Scheduled" should produce "Platform 2 · Scheduled"
+        XCTAssertEqual(ShellPlatformChip.displayLabel("2 · Scheduled"), "Platform 2 · Scheduled")
+
+        // Already prefixed "Platform 2 · Scheduled" must never duplicate prefix
+        XCTAssertEqual(ShellPlatformChip.displayLabel("Platform 2 · Scheduled"), "Platform 2 · Scheduled")
+
+        // ProFeatureGate platform detail value
+        let detail = ProFeatureGate.platformDetailValue(
+            platform: "2 · Scheduled",
+            likelyPlatform: nil,
+            hasPlatformAccess: true
+        )
+        XCTAssertEqual(detail, "2 · Scheduled")
+    }
+
+    func testStationDefaultPlatforms_OtherStations() {
+        // Port Credit to Union
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "PO", toStop: "UN", lineCode: "LW"), "2 · Scheduled")
+        // Exhibition to Union (Track 1 is eastbound)
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "UN", lineCode: "LW"), "1 · Scheduled")
+        // Exhibition away from Union (Track 2 is westbound)
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "LO", lineCode: "LW"), "2 · Scheduled")
+    }
 }

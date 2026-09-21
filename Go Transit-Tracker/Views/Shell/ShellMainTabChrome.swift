@@ -56,6 +56,21 @@ struct ShellMainTabChrome: View {
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
+        .sheet(item: serviceAlertOverlayBinding) { alert in
+            ShellAlertDetailSheet(alert: alert)
+                .fontDesign(.rounded)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
+        .sheet(item: transitMapOverlayBinding) { map in
+            TransitMapPDFView(document: map)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
         }
@@ -127,8 +142,11 @@ struct ShellMainTabChrome: View {
             }
             .accessibilityLabel("UP Express")
 
-            Tab(AppSection.settings.v2TabTitle, systemImage: AppSection.settings.v2TabSystemImage, value: ShellTab.section(.settings)) {
+            Tab(value: ShellTab.section(.settings)) {
                 tabContent(for: .settings)
+            } label: {
+                Label(AppSection.settings.v2TabTitle, systemImage: AppSection.settings.v2TabSystemImage)
+                    .environment(\.symbolVariants, .none)
             }
         }
     }
@@ -158,6 +176,7 @@ struct ShellMainTabChrome: View {
                             Label(section.v2TabTitle, image: customImage)
                         } else {
                             Label(section.v2TabTitle, systemImage: section.v2TabSystemImage)
+                                .environment(\.symbolVariants, section == .settings ? .none : .fill)
                         }
                     }
                     .tag(ShellTab.section(section))
@@ -177,6 +196,7 @@ struct ShellMainTabChrome: View {
                             Label(section.v2TabTitle, image: customImage)
                         } else {
                             Label(section.v2TabTitle, systemImage: section.v2TabSystemImage)
+                                .environment(\.symbolVariants, section == .settings ? .none : .fill)
                         }
                     }
                     .tag(ShellTab.section(section))
@@ -224,7 +244,7 @@ struct ShellMainTabChrome: View {
         case .map:
             mapTabHint
         case .settings:
-            SettingsView(sheetTitle: "More")
+            SettingsView(sheetTitle: "Settings")
         }
     }
 
@@ -271,6 +291,38 @@ struct ShellMainTabChrome: View {
             },
             set: { newValue in
                 if newValue == nil, case .wrapped = appShellNavigation.shellOverlays.last {
+                    appShellNavigation.popOverlay()
+                }
+            }
+        )
+    }
+
+    private var serviceAlertOverlayBinding: Binding<ServiceAlert?> {
+        Binding(
+            get: {
+                if case .serviceAlert(let alert) = appShellNavigation.shellOverlays.last {
+                    return alert
+                }
+                return nil
+            },
+            set: { newValue in
+                if newValue == nil, case .serviceAlert = appShellNavigation.shellOverlays.last {
+                    appShellNavigation.popOverlay()
+                }
+            }
+        )
+    }
+
+    private var transitMapOverlayBinding: Binding<TransitMapDocument?> {
+        Binding(
+            get: {
+                if case .transitMap(let map) = appShellNavigation.shellOverlays.last {
+                    return map
+                }
+                return nil
+            },
+            set: { newValue in
+                if newValue == nil, case .transitMap = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
             }

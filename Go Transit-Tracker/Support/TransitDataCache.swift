@@ -393,6 +393,7 @@ enum TransitDataCache {
         case .boarding: return "boarding"
         case .departed: return "departed"
         case .scheduled: return "scheduled"
+        case .trackingUnavailable: return "unavailable"
         }
     }
 

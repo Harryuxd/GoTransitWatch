@@ -75,6 +75,7 @@ struct ProPaywallView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .sheet(item: $presentedLegalDocument) { document in
             LegalDocumentView(document: document)
+                .presentationBackground(Color.white)
         }
         .onAppear {
             if entitlementManager.hasLifetimePurchase {
@@ -434,19 +435,19 @@ struct ProPaywallView: View {
     }
 
     private var heroTitleColor: Color {
-        selectedPlan == .lifetime ? Color(red: 1.0, green: 0.97, blue: 0.88) : .white
+        selectedPlan == .lifetime ? Color("LifetimeTitle") : .white
     }
 
     private var heroSubtitleColor: Color {
-        selectedPlan == .lifetime ? Color(red: 0.98, green: 0.9, blue: 0.72) : .white.opacity(0.82)
+        selectedPlan == .lifetime ? Color("LifetimeSubtitle") : .white.opacity(0.82)
     }
 
     private var sectionTitleColor: Color {
-        selectedPlan == .lifetime ? Color(red: 1.0, green: 0.96, blue: 0.87) : .white
+        selectedPlan == .lifetime ? Color("LifetimePrice") : .white
     }
 
     private var bodyTextColor: Color {
-        selectedPlan == .lifetime ? Color(red: 0.96, green: 0.88, blue: 0.68) : .white.opacity(0.78)
+        selectedPlan == .lifetime ? Color("LifetimeDetail") : .white.opacity(0.78)
     }
 
     private var benefitCardFill: Color {
@@ -458,7 +459,7 @@ struct ProPaywallView: View {
     }
 
     private var restoreAccentColor: Color {
-        selectedPlan == .lifetime ? Color(red: 1.0, green: 0.95, blue: 0.84) : .white
+        selectedPlan == .lifetime ? Color("LifetimeButtonText") : .white
     }
 
     private var selectedBadgeFill: LinearGradient {
@@ -502,8 +503,8 @@ struct ProPaywallView: View {
     private var lifetimeButtonFill: LinearGradient {
         LinearGradient(
             colors: [
-                Color(red: 0.99, green: 0.88, blue: 0.54),
-                Color(red: 0.94, green: 0.74, blue: 0.3)
+                Color("LifetimeGradientLight"),
+                Color("LifetimeGradientDark")
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -511,26 +512,26 @@ struct ProPaywallView: View {
     }
 
     private var lifetimeBackgroundTop: Color {
-        Color(red: 0.16, green: 0.09, blue: 0.03)
+        Color("LifetimeInk")
     }
 
     private var lifetimeBackgroundStart: Color {
-        Color(red: 0.37, green: 0.2, blue: 0.06)
+        Color("LifetimeDeepBrown")
     }
 
     private var lifetimeBackgroundEnd: Color {
-        Color(red: 0.63, green: 0.39, blue: 0.12)
+        Color("LifetimeBronze")
     }
 
     private var lifetimeAccent: Color {
-        Color(red: 0.84, green: 0.58, blue: 0.18)
+        Color("LifetimeGold")
     }
 
     private var lifetimeHighlight: Color {
-        Color(red: 0.98, green: 0.84, blue: 0.49)
+        Color("LifetimeHighlight")
     }
 
     private var lifetimeButtonText: Color {
-        Color(red: 0.23, green: 0.12, blue: 0.02)
+        Color("LifetimeShadow")
     }
 }

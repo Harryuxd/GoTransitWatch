@@ -14,10 +14,18 @@ import Foundation
 enum ServiceAlertsStore {
     /// In-flight network refresh — shared across all alert call sites.
     private static var inFlightRefresh: Task<TransitDataCache.AlertsPayload, Error>?
+    private static var memoryPayload: TransitDataCache.AlertsPayload?
+    private static var didReadDisk = false
 
     /// Returns the on-device snapshot when present and within offline retention.
     static func cachedPayload(now: Date = Date()) -> TransitDataCache.AlertsPayload? {
-        TransitDataCache.loadAlerts(now: now)
+        if !didReadDisk {
+            memoryPayload = TransitDataCache.loadAlerts(now: now)
+            didReadDisk = true
+        }
+        guard let payload = memoryPayload,
+              now.timeIntervalSince(payload.savedAt) <= TransitDataCache.alertsOfflineRetention else { return nil }
+        return payload
     }
 
     /// True when the device snapshot is new enough that a network reload is unnecessary.
@@ -64,6 +72,9 @@ enum ServiceAlertsStore {
 
         inFlightRefresh = task
         defer { inFlightRefresh = nil }
-        return try await task.value
+        let payload = try await task.value
+        memoryPayload = payload
+        didReadDisk = true
+        return payload
     }
 }

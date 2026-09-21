@@ -85,7 +85,7 @@ struct ShellHeaderAlertsButton: View {
     var onAlerts: (() -> Void)?
     var alertsUnread: Bool = false
 
-    private static let warningYellow = Color(hex: "#FFB020")
+    private static let warningYellow = Color("StatusWarning")
 
     var body: some View {
         if let onAlerts {

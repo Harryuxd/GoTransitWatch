@@ -38,7 +38,6 @@ struct TransitV2RootView: View {
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
     @State private var lineModeBeforeUnion: ShellMapLineMode?
-    @State private var presentedTransitMap: TransitMapDocument?
 
     // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
     private static let smallDetent: PresentationDetent = .height(250)
@@ -77,10 +76,6 @@ struct TransitV2RootView: View {
                 .presentationContentInteraction(.resizes)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .interactiveDismissDisabled()
-                .appPreferredColorScheme()
-        }
-        .fullScreenCover(item: $presentedTransitMap) { document in
-            TransitMapPDFView(document: document)
                 .appPreferredColorScheme()
         }
         .onChange(of: selection) { _, newValue in
@@ -264,13 +259,13 @@ struct TransitV2RootView: View {
         .buttonStyle(.plain)
     }
 
-    /// PDF reference maps (menu only — root already presents the home chrome sheet).
+    /// PDF reference maps (presented via appShellNavigation on the chrome sheet).
     private var transitMapsControl: some View {
         Menu {
             Section("Transit maps") {
                 ForEach(TransitMapCatalog.all) { map in
                     Button {
-                        presentedTransitMap = map
+                        appShellNavigation.presentTransitMap(map)
                     } label: {
                         Text(map.title)
                     }

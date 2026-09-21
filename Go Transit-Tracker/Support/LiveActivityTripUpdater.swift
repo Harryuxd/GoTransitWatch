@@ -195,9 +195,9 @@ enum LiveActivityTripUpdater {
             } else if next.statusLabel == DepartureStatus.delayed.label,
                       let detail = next.statusDetail {
                 snapshot.statusDetail = detail
-                snapshot.statusLabel = DepartureStatus.departed.label
-            } else {
-                snapshot.statusLabel = DepartureStatus.departed.label
+                snapshot.statusLabel = DepartureStatus.delayed.label
+            } else if let label = next.statusLabel {
+                snapshot.statusLabel = label
                 snapshot.statusDetail = nil
             }
             // Only apply NextService platform when it came from an exact trip-number match.
@@ -211,13 +211,22 @@ enum LiveActivityTripUpdater {
 
         if let glance {
             snapshot.isInMotion = glance.isInMotion
-            snapshot.atStationCode = glance.atStationCode
-            snapshot.atStationName = glance.atStationName
+            let validStops = payload.resolvedStopCodes
+            if let at = glance.atStationCode?.trimmingCharacters(in: .whitespacesAndNewlines), !at.isEmpty {
+                if validStops.contains(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }) {
+                    snapshot.atStationCode = at
+                    snapshot.atStationName = glance.atStationName
+                }
+            }
             if let prev = glance.prevStopCode?.trimmingCharacters(in: .whitespacesAndNewlines), !prev.isEmpty {
-                snapshot.prevStopCode = prev
+                if validStops.contains(where: { LiveActivityStopProgress.passengerCodesMatch($0, prev) }) {
+                    snapshot.prevStopCode = prev
+                }
             }
             if let next = glance.nextStopCode?.trimmingCharacters(in: .whitespacesAndNewlines), !next.isEmpty {
-                snapshot.nextStopCode = next
+                if validStops.contains(where: { LiveActivityStopProgress.passengerCodesMatch($0, next) }) {
+                    snapshot.nextStopCode = next
+                }
             }
             if let lat = glance.trainLatitude, let lon = glance.trainLongitude,
                abs(lat) > 0.01, abs(lon) > 0.01 {
@@ -227,7 +236,7 @@ enum LiveActivityTripUpdater {
 
             let atDestination = Self.stopCodesMatch(glance.atStationCode, payload.toCode)
 
-            if atDestination || now >= snapshot.arrivalDate {
+            if atDestination && glance.isInMotion != true {
                 snapshot.statusLabel = "Arrived"
                 snapshot.statusDetail = nil
                 snapshot.isInMotion = false
@@ -242,8 +251,9 @@ enum LiveActivityTripUpdater {
                         snapshot.statusLabel = DepartureStatus.delayed.label
                         snapshot.statusDetail = "+\(minutes)m"
                     } else {
-                        // En route: origin is Departed; delay belongs on the destination clock.
-                        snapshot.statusLabel = DepartureStatus.departed.label
+                        // En route: delay belongs on the destination clock.
+                        let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                        snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.delayed.label
                         snapshot.statusDetail = "+\(minutes)m"
                     }
                 } else {
@@ -268,7 +278,8 @@ enum LiveActivityTripUpdater {
                     snapshot.statusLabel = DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 } else {
-                    snapshot.statusLabel = DepartureStatus.departed.label
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 }
             } else if let status = glance.statusLabel, !status.isEmpty,
@@ -279,10 +290,27 @@ enum LiveActivityTripUpdater {
                     snapshot.statusDetail = detail
                 }
             } else if scheduledDeparture <= now {
-                snapshot.statusLabel = DepartureStatus.departed.label
-                if glance.statusDetail == nil {
-                    snapshot.statusDetail = nil
+                let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                if leftOrigin {
+                    snapshot.statusLabel = DepartureStatus.departed.label
+                    if glance.statusDetail == nil {
+                        snapshot.statusDetail = nil
+                    }
                 }
+            }
+        }
+
+        // When scheduled departure has passed and neither NextService nor ActiveTrains contains this trip,
+        // live tracking is unavailable. Do not falsely claim "On Time" or "Departed".
+        if glance == nil && next == nil {
+            let isCancelled = snapshot.statusLabel.localizedCaseInsensitiveContains("cancel")
+                || DepartureStatus(fromString: snapshot.statusLabel) == .cancelled
+            if !preDeparture && !isCancelled {
+                snapshot.statusLabel = DepartureStatus.trackingUnavailable.label
+                snapshot.statusDetail = nil
+                snapshot.isInMotion = nil
+                snapshot.atStationCode = nil
+                snapshot.atStationName = nil
             }
         }
 
@@ -318,27 +346,48 @@ enum LiveActivityTripUpdater {
                       isInMotion: snapshot.isInMotion
                   ) {
             // Stale NextService “Boarding” without glance At=origin — don’t keep advertising it.
-            snapshot.statusLabel = scheduledDeparture <= now
+            let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+            snapshot.statusLabel = leftOrigin
                 ? DepartureStatus.departed.label
                 : DepartureStatus.onTime.label
             snapshot.statusDetail = nil
         }
 
         applyTrainDistanceToOrigin(snapshot: &snapshot, fromCode: payload.fromCode, preDeparture: preDeparture)
-        applyClockArrivedIfNeeded(snapshot: &snapshot, now: now)
+        applyClockArrivedIfNeeded(snapshot: &snapshot, toCode: payload.toCode)
 
         storeSnapshot(snapshot, for: payload.id)
         return snapshot
     }
 
-    /// After scheduled arrival, mark complete even when the train dropped off ServiceataGlance.
-    private static func applyClockArrivedIfNeeded(snapshot: inout Snapshot, now: Date) {
-        guard now >= snapshot.arrivalDate else { return }
+    /// Mark arrived only when physically confirmed at the destination station.
+    /// Never claim Arrived solely on wall clock elapsed.
+    private static func applyClockArrivedIfNeeded(snapshot: inout Snapshot, toCode: String) {
+        guard Self.stopCodesMatch(snapshot.atStationCode, toCode) && snapshot.isInMotion != true else { return }
         let lower = snapshot.statusLabel.lowercased()
         if lower.contains("cancel") { return }
         snapshot.statusLabel = "Arrived"
         snapshot.statusDetail = nil
         snapshot.isInMotion = false
+    }
+
+    private static func glanceHasEvidenceLeftOrigin(
+        snapshot: Snapshot,
+        fromCode: String
+    ) -> Bool {
+        let codes = snapshot.corridorStopCodes
+        if let fromIndex = codes.firstIndex(where: { stopCodesMatch($0, fromCode) }),
+           let at = snapshot.atStationCode,
+           let atIndex = codes.firstIndex(where: { stopCodesMatch($0, at) }),
+           atIndex > fromIndex {
+            return true
+        }
+        if snapshot.isInMotion == true,
+           stopCodesMatch(snapshot.prevStopCode, fromCode),
+           !stopCodesMatch(snapshot.atStationCode, fromCode) {
+            return true
+        }
+        return false
     }
 
     // MARK: - UP Express (GTFS-RT)
@@ -365,7 +414,8 @@ enum LiveActivityTripUpdater {
         async let vehicleFeed = fetchUPVehiclePositions()
         let (updates, vehicles) = await (tripUpdatesFeed, vehicleFeed)
 
-        if let overlay = matchUPTripOverlay(in: updates, payload: payload) {
+        let overlay = matchUPTripOverlay(in: updates, payload: payload)
+        if let overlay {
             if overlay.isCancelled {
                 snapshot.statusLabel = DepartureStatus.cancelled.label
                 snapshot.statusDetail = nil
@@ -398,7 +448,8 @@ enum LiveActivityTripUpdater {
             }
         }
 
-        if let motion = matchUPVehicleMotion(in: vehicles, payload: payload) {
+        let motion = matchUPVehicleMotion(in: vehicles, payload: payload)
+        if let motion {
             snapshot.isInMotion = motion.isInMotion
             snapshot.atStationCode = motion.atStationCode
             snapshot.atStationName = motion.atStationName
@@ -406,7 +457,19 @@ enum LiveActivityTripUpdater {
             snapshot.nextStopCode = motion.nextStopCode
         }
 
-        applyClockArrivedIfNeeded(snapshot: &snapshot, now: Date())
+        if overlay == nil && motion == nil {
+            let isCancelled = snapshot.statusLabel.localizedCaseInsensitiveContains("cancel")
+                || DepartureStatus(fromString: snapshot.statusLabel) == .cancelled
+            if snapshot.departureDate <= Date() && !isCancelled {
+                snapshot.statusLabel = DepartureStatus.trackingUnavailable.label
+                snapshot.statusDetail = nil
+                snapshot.isInMotion = nil
+                snapshot.atStationCode = nil
+                snapshot.atStationName = nil
+            }
+        }
+
+        applyClockArrivedIfNeeded(snapshot: &snapshot, toCode: payload.toCode)
         storeSnapshot(snapshot, for: payload.id)
         return snapshot
     }
@@ -478,14 +541,18 @@ enum LiveActivityTripUpdater {
         var motion = UPVehicleMotion()
         if status == "STOPPED_AT", let stopID, !stopID.isEmpty {
             motion.isInMotion = false
-            motion.atStationCode = stopID
-            motion.atStationName = stationName(forUPStopCode: stopID)
+            if let matched = stopCodes.first(where: { LiveActivityStopProgress.passengerCodesMatch($0, stopID) }) {
+                motion.atStationCode = matched
+                motion.atStationName = stationName(forUPStopCode: matched)
+            }
         } else if let stopID, !stopID.isEmpty {
             // IN_TRANSIT_TO / INCOMING_AT — approaching `stop_id`.
             motion.isInMotion = true
-            motion.nextStopCode = stopID
-            if let index = stopCodes.firstIndex(of: stopID), index > 0 {
-                motion.prevStopCode = stopCodes[index - 1]
+            if let matched = stopCodes.first(where: { LiveActivityStopProgress.passengerCodesMatch($0, stopID) }) {
+                motion.nextStopCode = matched
+                if let index = stopCodes.firstIndex(of: matched), index > 0 {
+                    motion.prevStopCode = stopCodes[index - 1]
+                }
             }
         } else if let speed = vehicle.position?.speed {
             motion.isInMotion = speed > 0.5
@@ -584,6 +651,8 @@ enum LiveActivityTripUpdater {
         let stripped = raw
             .replacingOccurrences(of: "Scheduled platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Predicted platform ", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: " · Scheduled", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: " · scheduled", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Plat ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: " and ", with: "&", options: .caseInsensitive)

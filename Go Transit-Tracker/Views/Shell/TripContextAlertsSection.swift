@@ -39,24 +39,24 @@ struct TripContextAlertsSection: View {
     }
 
     private var bannerAccent: Color {
-        colorScheme == .dark ? Color(hex: "#FFB020") : Color(hex: "#E6960A")
+        colorScheme == .dark ? Color("StatusWarning") : Color("AlertAmber")
     }
 
     private var bannerFill: Color {
         colorScheme == .dark
-            ? Color(hex: "#E6960A").opacity(0.22)
-            : Color(hex: "#E6960A").opacity(0.07)
+            ? Color("AlertAmber").opacity(0.22)
+            : Color("AlertAmber").opacity(0.07)
     }
 
     private var bannerBorder: Color {
         colorScheme == .dark
-            ? Color(hex: "#FFB020").opacity(0.35)
-            : Color(hex: "#E6960A").opacity(0.16)
+            ? Color("StatusWarning").opacity(0.35)
+            : Color("AlertAmber").opacity(0.16)
     }
 
     /// Title + body — brighter in dark mode for contrast on the amber strip.
     private var bannerText: Color {
-        colorScheme == .dark ? Color(hex: "#FFE8A8") : Color(hex: "#8A5C12")
+        colorScheme == .dark ? Color("AlertTextLight") : Color("AlertTextDark")
     }
 
     private var tripCorrelationID: String {
@@ -83,9 +83,6 @@ struct TripContextAlertsSection: View {
                 }
             }
         }
-        .onAppear {
-            AlertsFeed.hydrateFromDisk()
-        }
         .task(id: tripCorrelationID) {
             if layout == .section {
                 guard loadWhenReady else { return }
@@ -93,7 +90,6 @@ struct TripContextAlertsSection: View {
                 return
             }
             // Banner: show indexed matches from memory/disk immediately; refresh in background.
-            AlertsFeed.hydrateFromDisk()
             Task(priority: .utility) {
                 await AlertsFeed.ensureLoaded(forceRefresh: false)
             }
@@ -319,7 +315,7 @@ struct TripContextAlertsSection: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(hex: "#FFB020"))
+                    .foregroundStyle(Color("StatusWarning"))
                     .padding(.top, 2)
 
                 VStack(alignment: .leading, spacing: 6) {

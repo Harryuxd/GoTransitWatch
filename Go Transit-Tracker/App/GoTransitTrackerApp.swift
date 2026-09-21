@@ -14,7 +14,6 @@ struct GoTransitTrackerApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var entitlementManager = EntitlementManager.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isShowingSplash = true
 
     init() {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
@@ -25,36 +24,19 @@ struct GoTransitTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                RootTabView()
-                    .environmentObject(settings)
-                    .environmentObject(entitlementManager)
-                    .environmentObject(StationCatalog.shared)
-                    .environmentObject(AlertsFeed.shared)
-                    .appPreferredColorScheme()
-                    .fontDesign(.default)
-
-                if isShowingSplash {
-                    SplashView()
-                        .transition(.opacity)
-                        .zIndex(1)
-                }
-            }
+            RootTabView()
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(StationCatalog.shared)
+                .environmentObject(AlertsFeed.shared)
+                .appPreferredColorScheme()
+                .fontDesign(.default)
                 .onAppear {
                     let isUITest = ProcessInfo.processInfo.arguments.contains("-UITesting")
                     if isUITest {
                         settings.prepareForUITesting()
-                        isShowingSplash = false
                     } else {
                         settings.completeOnboarding()
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.35))
-                            await MainActor.run {
-                                withAnimation(.easeOut(duration: 0.35)) {
-                                    isShowingSplash = false
-                                }
-                            }
-                        }
                     }
                     entitlementManager.configure()
                     AlertsFeed.warmOnLaunch()

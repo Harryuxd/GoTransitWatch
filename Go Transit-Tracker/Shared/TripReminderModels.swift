@@ -520,12 +520,16 @@ nonisolated enum LiveActivityStopProgress {
     }
 
     /// Passenger stop identity: GO canonical codes plus a few glance aliases.
-    /// Track segments (`SCOT`, `KING`, `HBCH`, `CNDA`, `BATH`) stay unmatched.
+    /// Track segments (`SCOT`, `KING`, `HBCH`, `CNDA`, `BATH`, `BATHE`, `STWE`, `PAWE`, etc.) stay unmatched.
     /// Uses `GOStationStopCodes` (nonisolated) — not `GOStation.canonicalStopCode`,
     /// which stays MainActor because the app target defaults types to MainActor.
+    private static let nonPassengerTrackSegments: Set<String> = [
+        "SCOT", "KING", "HBCH", "CNDA", "BATH", "BATHE", "STWE", "PAWE", "CHEV", "SNDS", "HALS", "DON"
+    ]
+
     private static func canonicalPassengerCode(_ raw: String) -> String {
         let code = normalize(raw)
-        guard !code.isEmpty else { return "" }
+        guard !code.isEmpty, !nonPassengerTrackSegments.contains(code) else { return "" }
         switch code {
         case "DANF": return "DA"
         default:

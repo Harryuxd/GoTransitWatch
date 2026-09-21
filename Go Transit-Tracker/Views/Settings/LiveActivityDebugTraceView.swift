@@ -28,7 +28,7 @@ struct LiveActivityDebugTraceView: View {
                 if let issue = LiveActivityPushConfig.configurationIssue {
                     Text(issue)
                         .font(.footnote)
-                        .foregroundStyle(Color(hex: "#FFB020"))
+                        .foregroundStyle(Color("StatusWarning"))
                         .textSelection(.enabled)
                 }
             }

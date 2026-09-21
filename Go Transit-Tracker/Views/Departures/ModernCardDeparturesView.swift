@@ -477,7 +477,7 @@ private struct NextTripHeroCard: View {
     let toStation: GOStation
 
     private var lineColor: Color {
-        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     private var countdownMinutes: Int {
@@ -606,7 +606,7 @@ private struct ModernTripCard: View {
     let onToggleExpand: () -> Void
 
     private var lineColor: Color {
-        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color(hex: "#00853F"))
+        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
     var body: some View {

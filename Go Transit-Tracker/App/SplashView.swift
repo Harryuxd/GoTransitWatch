@@ -10,20 +10,32 @@ import SwiftUI
 struct SplashView: View {
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color("SplashBackground").ignoresSafeArea()
 
-            VStack(spacing: 20) {
-                Image("GoWatchLogo")
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let height = proxy.size.height
+
+                Image("SplashTrain")
                     .resizable()
                     .scaledToFit()
-                    .frame(maxWidth: 200)
+                    .frame(width: 71, height: 288)
+                    .position(x: width / 2, y: height * 0.711)
                     .accessibilityHidden(true)
 
-                Text(AppBranding.displayName)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                Image("SplashBottomIllustration")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width + 4, height: 109)
+                    .clipped()
+                    .position(x: width / 2, y: height - 52.5)
+                    .accessibilityHidden(true)
+
+                Text("Go Train Watch")
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.black.opacity(0.22))
+                    .position(x: width / 2, y: height * 0.46)
             }
-            .padding(.horizontal, 40)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(AppBranding.displayName) loading")

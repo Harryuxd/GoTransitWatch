@@ -160,25 +160,27 @@ enum UnionDepartureMode {
 }
 
 enum DepartureStatus {
-    case onTime, early, delayed, cancelled, boarding, departed, scheduled
+    case onTime, early, delayed, cancelled, boarding, departed, scheduled, trackingUnavailable
 
     /// Light orange for delays (Maps-style traffic), red for cancelled.
     var clockTimeColor: Color {
         switch self {
-        case .delayed: return Color(hex: "#FFB020")
-        case .cancelled: return Color(hex: "#FF6B4A")
+        case .delayed: return Color("StatusWarning")
+        case .cancelled: return Color("StatusCancelled")
+        case .trackingUnavailable: return Color.white.opacity(0.65)
         default: return Color.white.opacity(0.82)
         }
     }
 
     var color: Color {
         switch self {
-        case .onTime, .early: return Color(hex: "#00853F")
+        case .onTime, .early: return Color("TransitGreen")
         case .delayed:  return Color.orange
         case .cancelled:return Color.red
-        case .boarding: return Color(hex: "#00853F")
+        case .boarding: return Color("TransitGreen")
         case .departed: return Color.gray
         case .scheduled:return Color.blue
+        case .trackingUnavailable: return Color.gray
         }
     }
 
@@ -189,6 +191,7 @@ enum DepartureStatus {
         case .cancelled: return "xmark.circle.fill"
         case .boarding: return "figure.walk.circle.fill"
         case .departed: return "arrowshape.forward.circle.fill"
+        case .trackingUnavailable: return "antenna.radiowaves.left.and.right.slash"
         }
     }
 
@@ -201,11 +204,15 @@ enum DepartureStatus {
         case .boarding: return "Boarding"
         case .departed: return "Departed"
         case .scheduled:return "On Time"
+        case .trackingUnavailable: return "Live tracking unavailable"
         }
     }
 
-    /// Plain status under a clock time — e.g. "Delayed · +5m", "Early 1m".
+    /// Plain status under a clock time — e.g. "Delayed · +5m", "Early 1m", "Scheduled".
     func statusUnderTimeLabel(detail: String?) -> String {
+        if self == .trackingUnavailable {
+            return "Scheduled"
+        }
         let base = label
         guard self == .delayed || self == .early,
               let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -246,8 +253,12 @@ enum DepartureStatus {
             self = .boarding
         case "x", "departed":
             self = .departed
+        case "live tracking unavailable", "tracking unavailable", "unavailable":
+            self = .trackingUnavailable
         default:
-            if raw.contains("early") {
+            if raw.contains("unavailable") {
+                self = .trackingUnavailable
+            } else if raw.contains("early") {
                 self = .early
             } else if raw.contains("delay") || raw.contains("late") {
                 self = .delayed
@@ -524,6 +535,12 @@ struct TripService: Codable, Identifiable {
             return false
         }
 
+        // Allow scheduled platform tokens like "2 · Scheduled"
+        if let scheduledRange = token.range(of: " · Scheduled", options: .caseInsensitive) {
+            let base = String(token[..<scheduledRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+            return isPlausiblePlatform(base)
+        }
+
         // Real platforms are short: digits, optional letters, or dual `5&6` style.
         if token.count > 8 { return false }
         // Lone letters like "S" are noise from mangled " · was S" tails — not platforms.
@@ -560,7 +577,7 @@ struct AlertsResponse: Codable {
     }
 }
 
-struct ServiceAlert: Codable, Identifiable {
+struct ServiceAlert: Codable, Identifiable, Hashable {
     let code:             String?
     let parentCode:       String?
     let status:           String?
@@ -698,7 +715,7 @@ struct ServiceAlert: Codable, Identifiable {
     }
 
     /// Best-effort parse of Metrolinx posted/start timestamps.
-    var postedDate: Date? {
+    nonisolated var postedDate: Date? {
         Self.parseAlertDate(postedDateTime)
             ?? Self.parseAlertDate(startDate)
     }
@@ -774,7 +791,7 @@ struct ServiceAlert: Codable, Identifiable {
         return labels
     }
 
-    private static func parseAlertDate(_ raw: String?) -> Date? {
+    nonisolated private static func parseAlertDate(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
@@ -799,6 +816,38 @@ struct ServiceAlert: Codable, Identifiable {
             if let date = formatter.date(from: raw) { return date }
         }
         return nil
+    }
+
+    /// Formatted display string for alert start/end/posted dates in "Monday, Sep 10 7:30am" style.
+    nonisolated static func formatAlertDisplayDate(_ date: Date?) -> String? {
+        guard let date else { return nil }
+        let dayFormatter = DateFormatter()
+        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dayFormatter.dateFormat = "EEEE, MMM d"
+        let dayPart = dayFormatter.string(from: date)
+
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
+        timeFormatter.dateFormat = "h:mma"
+        let timePart = timeFormatter.string(from: date).lowercased()
+
+        return "\(dayPart) \(timePart)"
+    }
+
+    nonisolated static func formatAlertDateString(_ raw: String?) -> String? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        if let date = parseAlertDate(raw) {
+            if !raw.contains(":") {
+                let dayFormatter = DateFormatter()
+                dayFormatter.locale = Locale(identifier: "en_US_POSIX")
+                dayFormatter.dateFormat = "EEEE, MMM d"
+                return dayFormatter.string(from: date)
+            }
+            return formatAlertDisplayDate(date)
+        }
+        return raw
     }
 }
 
@@ -905,11 +954,49 @@ struct GOLine {
 
     /// Preserve the official navy in light mode; brighten Barrie on dark surfaces.
     var displayColor: Color {
-        code == "BR" ? Color("BarrieLine") : Color(hex: color)
+        switch code {
+        case "UP": return Color(hex: "#0075D2")
+        case "LW": return Color("LakeshoreWestLine")
+        case "LE": return Color("LakeshoreEastLine")
+        case "KI": return Color("KitchenerLine")
+        case "BR": return Color("BarrieLine")
+        case "RH": return Color("RichmondHillLine")
+        case "ST": return Color("StouffvilleLine")
+        case "MI": return Color("MiltonLine")
+        default: return Color(hex: color)
+        }
     }
 
     static func find(code: String?) -> GOLine? {
         all.first { $0.code == code }
+    }
+
+    static func match(text: String) -> GOLine? {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty { return nil }
+        if cleaned.caseInsensitiveCompare("UP") == .orderedSame ||
+           cleaned.caseInsensitiveCompare("UP Express") == .orderedSame ||
+           cleaned.caseInsensitiveCompare("UP Express Line") == .orderedSame {
+            return GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
+        }
+        if let direct = all.first(where: {
+            $0.code.caseInsensitiveCompare(cleaned) == .orderedSame ||
+            $0.shortName.caseInsensitiveCompare(cleaned) == .orderedSame ||
+            $0.name.caseInsensitiveCompare(cleaned) == .orderedSame ||
+            "\($0.name) Line".caseInsensitiveCompare(cleaned) == .orderedSame
+        }) {
+            return direct
+        }
+        if GOStation.bundled.contains(where: {
+            $0.name.caseInsensitiveCompare(cleaned) == .orderedSame ||
+            $0.displayName.caseInsensitiveCompare(cleaned) == .orderedSame ||
+            $0.stopCode.caseInsensitiveCompare(cleaned) == .orderedSame
+        }) {
+            return nil
+        }
+        return all.first {
+            cleaned.localizedCaseInsensitiveContains($0.name)
+        }
     }
 }
 

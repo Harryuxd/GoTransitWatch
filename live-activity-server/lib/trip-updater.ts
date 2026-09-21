@@ -38,6 +38,7 @@ const DEPARTURE = {
   cancelled: "Cancelled",
   boarding: "Boarding",
   departed: "Departed",
+  trackingUnavailable: "Live tracking unavailable",
 } as const;
 
 function resolvedStopCodes(payload: TripReminderPayload): string[] {
@@ -45,10 +46,14 @@ function resolvedStopCodes(payload: TripReminderPayload): string[] {
   return [payload.fromCode, payload.toCode];
 }
 
+const TRACK_SEGMENTS = new Set([
+  "SCOT", "KING", "HBCH", "CNDA", "BATH", "BATHE", "STWE", "PAWE", "CHEV", "SNDS", "HALS", "DON"
+]);
+
 function canonicalPassengerCode(raw: string): string {
   const code = raw.trim().toUpperCase();
-  if (!code) return "";
-  // Glance 4-letter passenger aliases. Track segments (SCOT, KING, HBCH, CNDA, BATH) stay unmatched.
+  if (!code || TRACK_SEGMENTS.has(code)) return "";
+  // Glance 4-letter passenger aliases. Track segments stay unmatched.
   if (code === "DANF") return "DA";
   const aliases: Record<string, string> = {
     MM: "MI",
@@ -533,8 +538,6 @@ async function refreshGO(
         } else if (["C", "B", "L", "E"].includes(status.toUpperCase())) {
           snapshot.statusLabel = mapStatusLetter(status);
           snapshot.statusDetail = null;
-        } else if (payload.departureDate < now) {
-          snapshot.statusLabel = DEPARTURE.departed;
         } else {
           snapshot.statusLabel = DEPARTURE.onTime;
           snapshot.statusDetail = null;
@@ -553,10 +556,7 @@ async function refreshGO(
       const detail =
         delayMinutes !== null && delayMinutes > 0 ? `+${delayMinutes}m` : snapshot.statusDetail;
       snapshot.statusDetail = detail;
-      snapshot.statusLabel = DEPARTURE.departed;
-    } else {
-      snapshot.statusLabel = DEPARTURE.departed;
-      snapshot.statusDetail = null;
+      snapshot.statusLabel = DEPARTURE.delayed;
     }
   }
 
@@ -578,8 +578,8 @@ async function refreshGO(
       }
     }
 
-    const atDestination = stopCodesMatch(snapshot.atStationCode, payload.toCode);
-    if (atDestination || now >= snapshot.arrivalDate) {
+    const atDestination = stopCodesMatch(snapshot.atStationCode, payload.toCode) && train.IsInMotion !== true;
+    if (atDestination) {
       snapshot.statusLabel = "Arrived";
       snapshot.statusDetail = null;
       snapshot.isInMotion = false;
@@ -592,7 +592,7 @@ async function refreshGO(
           snapshot.statusLabel = DEPARTURE.delayed;
           snapshot.statusDetail = `+${minutes}m`;
         } else {
-          snapshot.statusLabel = DEPARTURE.departed;
+          snapshot.statusLabel = DEPARTURE.delayed;
           snapshot.statusDetail = `+${minutes}m`;
         }
       } else {
@@ -610,13 +610,20 @@ async function refreshGO(
         }
         snapshot.statusLabel = DEPARTURE.onTime;
         snapshot.statusDetail = null;
-      } else {
-        snapshot.statusLabel = DEPARTURE.departed;
-        snapshot.statusDetail = null;
       }
-    } else if (scheduledDeparture <= now) {
-      snapshot.statusLabel = DEPARTURE.departed;
+    }
+  }
+
+  // When scheduled departure has passed and neither NextService nor ActiveTrains contains this trip,
+  // live tracking is unavailable.
+  if (train == null && nextMatch.trip == null) {
+    const isCancelled = snapshot.statusLabel.toLowerCase().includes("cancel");
+    if (scheduledDeparture <= now && !isCancelled) {
+      snapshot.statusLabel = DEPARTURE.trackingUnavailable;
       snapshot.statusDetail = null;
+      snapshot.isInMotion = null;
+      snapshot.atStationCode = null;
+      snapshot.atStationName = null;
     }
   }
 
@@ -639,24 +646,21 @@ async function refreshGO(
   }
 
   applyTrainDistanceToOrigin(snapshot, payload.fromCode, preDeparture);
-  applyClockArrivedIfNeeded(snapshot, now);
+  applyClockArrivedIfNeeded(snapshot, payload.toCode);
 
   return snapshot;
 }
 
-function applyClockArrivedIfNeeded(snapshot: TripSnapshot, now: number): void {
-  if (now < snapshot.arrivalDate) return;
-  if (snapshot.statusLabel.toLowerCase().includes("cancel")) return;
-  snapshot.statusLabel = "Arrived";
-  snapshot.statusDetail = null;
-  snapshot.isInMotion = false;
+function applyClockArrivedIfNeeded(snapshot: TripSnapshot, payloadToCode: string): void {
+  if (stopCodesMatch(snapshot.atStationCode, payloadToCode) && snapshot.isInMotion !== true) {
+    if (snapshot.statusLabel.toLowerCase().includes("cancel")) return;
+    snapshot.statusLabel = "Arrived";
+    snapshot.statusDetail = null;
+    snapshot.isInMotion = false;
+  }
 }
 
 function normalizedTrackingStatusLabel(snapshot: TripSnapshot): string {
-  const now = nowSwiftDate();
-  if (now >= snapshot.arrivalDate && !snapshot.statusLabel.toLowerCase().includes("cancel")) {
-    return "Arrived";
-  }
   return snapshot.statusLabel;
 }
 
@@ -857,13 +861,19 @@ function matchUPVehicleMotion(
 
   if (status === "STOPPED_AT" && stopID) {
     motion.isInMotion = false;
-    motion.atStationCode = stopID;
-    motion.atStationName = stopID;
+    const matched = stopCodes.find((c) => stopCodesMatch(c, stopID));
+    if (matched) {
+      motion.atStationCode = matched;
+      motion.atStationName = matched;
+    }
   } else if (stopID) {
     motion.isInMotion = true;
-    motion.nextStopCode = stopID;
-    const index = stopCodes.indexOf(stopID);
-    if (index > 0) motion.prevStopCode = stopCodes[index - 1];
+    const matched = stopCodes.find((c) => stopCodesMatch(c, stopID));
+    if (matched) {
+      motion.nextStopCode = matched;
+      const index = stopCodes.indexOf(matched);
+      if (index > 0) motion.prevStopCode = stopCodes[index - 1];
+    }
   } else {
     const position = vehicle.position as Record<string, unknown> | undefined;
     if (typeof position?.speed === "number") {

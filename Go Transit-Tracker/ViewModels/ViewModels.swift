@@ -541,9 +541,9 @@ class GoViewModel: ObservableObject {
                 departDate: departDate,
                 arrivalDate: adjustedArrivalDate,
                 duration: adjustedDuration,
-                platform: platform,
+                platform: platform ?? scheduled.platform,
                 // Confirmed platform wins — don't keep a stale prediction beside it.
-                likelyPlatform: platform == nil ? (likelyPlatform ?? scheduled.likelyPlatform) : nil,
+                likelyPlatform: (platform ?? scheduled.platform) == nil ? (likelyPlatform ?? scheduled.likelyPlatform) : nil,
                 likelyPlatformConfidence: platform == nil
                     ? (likelyPlatformConfidence ?? scheduled.likelyPlatformConfidence)
                     : nil,
@@ -1150,7 +1150,7 @@ class GoViewModel: ObservableObject {
             switch trip.status {
             case .delayed, .boarding, .departed, .early, .cancelled: return 2
             case .onTime: return 1
-            case .scheduled: return 0
+            case .scheduled, .trackingUnavailable: return 0
             }
         }
         let leftRank = rank(lhs)
@@ -1376,7 +1376,12 @@ class GoViewModel: ObservableObject {
                     departDate: departDate,
                     arrivalDate: arriveDate,
                     duration: formattedDuration(minutes: travelMin),
-                    platform: trip.resolvedPlatform,
+                    platform: trip.resolvedPlatform ?? StationDefaultPlatforms.defaultPlatform(
+                        fromStop: fromStation.stopCode,
+                        toStop: toStation.stopCode,
+                        lineCode: lineCode,
+                        destination: trip.destinationCode ?? line.directionName
+                    ),
                     likelyPlatform: nil,
                     likelyPlatformConfidence: nil,
                     likelyPlatformSampleSize: nil,
@@ -1636,6 +1641,12 @@ class GoViewModel: ObservableObject {
                     guard seenKeys.insert(key).inserted else { continue }
 
                     let travelMinutes = max(1, Int(boardArriveDate.timeIntervalSince(boardDepartDate) / 60))
+                    let defaultPlatform = StationDefaultPlatforms.defaultPlatform(
+                        fromStop: fromCode,
+                        toStop: toCode,
+                        lineCode: lineCode,
+                        destination: toCode
+                    )
                     scheduledCandidates.append((
                         GoTrip(
                             tripNumber: preferredTrip.number,
@@ -1644,7 +1655,7 @@ class GoViewModel: ObservableObject {
                             departDate: boardDepartDate,
                             arrivalDate: boardArriveDate,
                             duration: formattedDuration(minutes: travelMinutes),
-                            platform: nil,
+                            platform: defaultPlatform,
                             likelyPlatform: nil,
                             likelyPlatformConfidence: nil,
                             likelyPlatformSampleSize: nil,
@@ -1681,10 +1692,10 @@ class GoViewModel: ObservableObject {
                     departDate: trip.departDate,
                     arrivalDate: trip.arrivalDate,
                     duration: trip.duration,
-                    platform: nil,
-                    likelyPlatform: prediction.platform,
-                    likelyPlatformConfidence: prediction.confidence,
-                    likelyPlatformSampleSize: prediction.sampleSize,
+                    platform: trip.platform,
+                    likelyPlatform: trip.platform == nil ? prediction.platform : nil,
+                    likelyPlatformConfidence: trip.platform == nil ? prediction.confidence : nil,
+                    likelyPlatformSampleSize: trip.platform == nil ? prediction.sampleSize : nil,
                     status: trip.status,
                     statusDetail: trip.statusDetail,
                     mode: trip.mode,
@@ -2795,20 +2806,45 @@ class AlertsViewModel: ObservableObject {
 
     var allAlerts: [ServiceAlert] { serviceAlerts + infoAlerts }
 
+    private var preparationTask: Task<Void, Never>?
+    private var preparationRevision = 0
+
     private func recomputeSortedAlerts() {
-        sortedAlerts = allAlerts.sorted { lhs, rhs in
-            switch (lhs.postedDate, rhs.postedDate) {
-            case let (left?, right?):
-                return left > right
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            default:
-                return (lhs.alertTitle ?? "") < (rhs.alertTitle ?? "")
+        preparationTask?.cancel()
+        preparationRevision += 1
+        let revision = preparationRevision
+        preparationTask = Task { [weak self] in
+            // Both feed assignments in the same actor turn become one snapshot.
+            await Task.yield()
+            guard !Task.isCancelled, let self else { return }
+            let alerts = self.allAlerts
+            var keys: [(id: String, lines: Set<String>, stops: Set<String>, trips: Set<String>)] = []
+            for alert in alerts {
+                guard !Task.isCancelled else { return }
+                keys.append((alert.id, alert.indexedGOLineCodes(), alert.indexedStopCodes(), alert.indexedTripNumbers()))
+                // Matching uses the main-actor station directory; yield between
+                // records so a full feed never monopolizes the UI thread.
+                await Task.yield()
             }
+            let prepared = await Task.detached(priority: .utility) {
+                let sorted = alerts.map { (alert: $0, date: $0.postedDate) }.sorted { lhs, rhs in
+                    switch (lhs.date, rhs.date) {
+                    case let (left?, right?):
+                        return left > right
+                    case (_?, nil):
+                        return true
+                    case (nil, _?):
+                        return false
+                    default:
+                        return (lhs.alert.alertTitle ?? "") < (rhs.alert.alertTitle ?? "")
+                    }
+                }.map(\.alert)
+                return (sorted, AlertsTripIndex.build(sortedAlerts: sorted, keys: keys))
+            }.value
+            guard !Task.isCancelled, revision == self.preparationRevision else { return }
+            AlertsTripIndex.shared = prepared.1
+            self.sortedAlerts = prepared.0
         }
-        AlertsTripIndex.rebuild(sortedAlerts: sortedAlerts)
     }
 
     init() {
@@ -2816,6 +2852,7 @@ class AlertsViewModel: ObservableObject {
             serviceAlerts = cached.serviceAlerts
             infoAlerts = cached.infoAlerts
         }
+        recomputeSortedAlerts()
     }
 
     func filteredAlerts(for filter: AlertsFilter) -> [ServiceAlert] {
@@ -2873,6 +2910,7 @@ class AlertsViewModel: ObservableObject {
 
     /// Paints from device cache only — no Metrolinx round-trip (trip-detail banner).
     func hydrateFromCacheOnly() {
+        guard allAlerts.isEmpty else { return }
         if let cached = ServiceAlertsStore.cachedPayload() {
             serviceAlerts = cached.serviceAlerts
             infoAlerts = cached.infoAlerts
@@ -3417,11 +3455,12 @@ final class UnionViewModel: ObservableObject {
             .filter { $0.mode == .train }
     }
 
-    func loadDepartures(forceRefresh: Bool = false) async {
+    func loadDepartures(requestID: UUID? = nil, forceRefresh: Bool = false) async {
+        let currentRequestID = requestID ?? boardRequestID
         let cachedPayload = forceRefresh ? nil : TransitDataCache.loadUnion()
         var paintedFromCache = false
         // First paint only — avoid resetting lastUpdated on every live poll.
-        if !forceRefresh, trips.isEmpty, departures.isEmpty, let cached = cachedPayload {
+        if !forceRefresh, trips.isEmpty, departures.isEmpty, let cached = cachedPayload, isLiveDeparturesPath {
             applyUnionCache(cached)
             paintedFromCache = true
         }
@@ -3432,6 +3471,7 @@ final class UnionViewModel: ObservableObject {
 
         do {
             let response = try await service.getUnionDepartures()
+            guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
             let unionTrips = response.allDepartures?.trip ?? []
             let mapped = unionTrips
                 .compactMap(Self.mapUnionTrip(_:))
@@ -3446,6 +3486,7 @@ final class UnionViewModel: ObservableObject {
             error = nil
 
             let enriched = await enrichTripsWithSchedule(mapped)
+            guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
             applyUnionEntries(enriched, preserveResolvedDestinations: false)
             lastUpdated = Date()
             TransitDataCache.saveUnion(
@@ -3459,6 +3500,7 @@ final class UnionViewModel: ObservableObject {
                 )
             )
         } catch {
+            guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
             if paintedFromCache || cachedPayload != nil {
                 if let cached = cachedPayload ?? TransitDataCache.loadUnion() {
                     applyUnionCache(cached)
@@ -3476,6 +3518,7 @@ final class UnionViewModel: ObservableObject {
             }
         }
 
+        guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
         isLoading = false
     }
 
@@ -3489,8 +3532,8 @@ final class UnionViewModel: ObservableObject {
         boardRequestID = requestID
 
         if isLiveDeparturesPath {
-            await loadDepartures(forceRefresh: forceRefresh)
-            guard boardRequestID == requestID else { return }
+            await loadDepartures(requestID: requestID, forceRefresh: forceRefresh)
+            guard boardRequestID == requestID, isLiveDeparturesPath else { return }
 
             let now = Date()
             if hasSoonUnionDeparture(now: now) {
@@ -3501,7 +3544,7 @@ final class UnionViewModel: ObservableObject {
                 // Overnight / between trains: live Union feed is empty — use the same
                 // full-day Journey sweep as a picked future date (not a sparse preview).
                 await loadScheduleBoard(requestID: requestID, forceRefresh: forceRefresh)
-                guard boardRequestID == requestID else { return }
+                guard boardRequestID == requestID, isLiveDeparturesPath else { return }
                 if boardDirection == .departures {
                     isPreviewingNextService = !trips.isEmpty
                     boardNotice = todayQuietPeriodDeparturesNotice(now: now)
@@ -3555,7 +3598,13 @@ final class UnionViewModel: ObservableObject {
         case .departures:
             return (from: .union, to: destinationStation(for: trip))
         case .arrivals:
-            return (from: originStations[trip.id] ?? GOStation.union, to: .union)
+            let origin = originStations[trip.id]
+                ?? trip.tripNumber.flatMap { originStations[$0] }
+                ?? trip.timelineStops?.first.flatMap { GOStation.station(forStopCode: $0.code) }
+                ?? Self.lineTerminus(for: trip.lineCode)
+                ?? GOStation.stations(forLine: trip.lineCode ?? "").first(where: { $0.stopCode != GOStation.union.stopCode })
+                ?? GOStation.union
+            return (from: origin, to: .union)
         }
     }
 
@@ -3581,9 +3630,11 @@ final class UnionViewModel: ObservableObject {
         trips.contains { isSoonUnionDeparture($0, now: now) }
     }
 
-    // MARK: - Schedule sweep
+    // MARK: - Schedule sweep with progressive window loading
 
     /// Full-day board for a non-live context (future/past day, or arrivals).
+    /// Loads the most relevant time window first for instant rendering, then
+    /// progressively streams in remaining windows in the background.
     private func loadScheduleBoard(requestID: UUID, forceRefresh: Bool) async {
         isLoading = trips.isEmpty
         error = nil
@@ -3593,32 +3644,69 @@ final class UnionViewModel: ObservableObject {
         let day = calendar.startOfDay(for: selectedServiceDate)
         let cacheKey = "\(Int(day.timeIntervalSince1970))|\(boardDirection.rawValue)"
 
-        let result: BoardSweepResult
         if !forceRefresh,
            let cached = scheduleBoardCache[cacheKey],
            Date().timeIntervalSince(cached.fetchedAt) < Self.scheduleBoardCacheTTL {
-            result = BoardSweepResult(trips: cached.trips, endpoints: cached.endpoints)
-        } else {
-            let windowStarts: [Date] = stride(from: 0, through: 23, by: 3).compactMap {
-                calendar.date(byAdding: .hour, value: $0, to: day)
-            }
-            let swept = await sweepJourneyBoard(direction: boardDirection, windowStarts: windowStarts)
-            guard boardRequestID == requestID else { return }
-            scheduleBoardCache[cacheKey] = BoardCacheEntry(
-                trips: swept.trips,
-                endpoints: swept.endpoints,
-                fetchedAt: Date()
-            )
-            result = swept
+            applySweptResult(cached.trips, endpoints: cached.endpoints, day: day, requestID: requestID)
+            return
         }
-        guard boardRequestID == requestID else { return }
 
         let now = Date()
         let isToday = calendar.isDateInToday(day)
-        let sorted = result.trips
+        let windows = orderedWindowStarts(for: day, isToday: isToday, calendar: calendar, now: now)
+        let termini = lineTermini()
+
+        var accumulatedTrips: [GoViewModel.GoTrip] = []
+        var accumulatedEndpoints: [String: GOStation] = [:]
+        var seenKeys = Set<String>()
+
+        for window in windows {
+            guard boardRequestID == requestID else { return }
+            let swept = await sweepJourneyWindow(direction: boardDirection, windowStart: window, lineTermini: termini)
+            guard boardRequestID == requestID else { return }
+
+            var hasNewTrips = false
+            for trip in swept.trips {
+                let refDate = boardSortDate(for: trip)
+                let bucket = Int(refDate.timeIntervalSince1970 / 60)
+                let key = "\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(bucket)"
+                if seenKeys.insert(key).inserted {
+                    accumulatedTrips.append(trip)
+                    hasNewTrips = true
+                }
+            }
+            for (k, v) in swept.endpoints {
+                accumulatedEndpoints[k] = v
+            }
+
+            if hasNewTrips {
+                applySweptResult(accumulatedTrips, endpoints: accumulatedEndpoints, day: day, requestID: requestID)
+            }
+        }
+
+        guard boardRequestID == requestID else { return }
+        scheduleBoardCache[cacheKey] = BoardCacheEntry(
+            trips: accumulatedTrips,
+            endpoints: accumulatedEndpoints,
+            fetchedAt: Date()
+        )
+        isLoading = false
+    }
+
+    private func applySweptResult(
+        _ allTrips: [GoViewModel.GoTrip],
+        endpoints: [String: GOStation],
+        day: Date,
+        requestID: UUID
+    ) {
+        guard boardRequestID == requestID else { return }
+        let calendar = Calendar.current
+        let now = Date()
+        let isToday = calendar.isDateInToday(day)
+
+        let sorted = allTrips
             .filter { calendar.isDate(boardSortDate(for: $0), inSameDayAs: day) }
             .filter { trip in
-                // On today's schedule board, drop trains that already left / arrived a while ago.
                 guard isToday else { return true }
                 return boardSortDate(for: trip) > now.addingTimeInterval(-15 * 60)
             }
@@ -3627,10 +3715,10 @@ final class UnionViewModel: ObservableObject {
         trips = sorted
         departures = []
         if boardDirection == .arrivals {
-            originStations = result.endpoints
+            originStations = endpoints
             destinationStations = [:]
         } else {
-            destinationStations = result.endpoints
+            destinationStations = endpoints
             originStations = [:]
         }
         isPreviewingNextService = false
@@ -3640,38 +3728,42 @@ final class UnionViewModel: ObservableObject {
         if !availableFilters.contains(filter) { filter = .all }
     }
 
-    private struct JourneyWindowRequest {
-        let line: GOLine
-        let terminus: GOStation
-        let fromStop: String
-        let toStop: String
-        let windowStart: Date
-    }
-
-    /// Fetches Journey-derived board rows across the given windows for every line terminus.
-    /// Raw payloads are fetched concurrently (capturing only the service, mirroring
-    /// `loadScheduledTrips`); decoding + row building happen back on the main actor.
-    private func sweepJourneyBoard(direction: BoardDirection, windowStarts: [Date]) async -> BoardSweepResult {
-        let unionCode = normalizedScheduleStopCode(GOStation.union.stopCode)
-        var requests: [JourneyWindowRequest] = []
-        for entry in lineTermini() {
-            let terminusCode = normalizedScheduleStopCode(entry.terminus.stopCode)
-            let fromStop = direction == .departures ? unionCode : terminusCode
-            let toStop = direction == .departures ? terminusCode : unionCode
-            for windowStart in windowStarts {
-                requests.append(
-                    JourneyWindowRequest(
-                        line: entry.line,
-                        terminus: entry.terminus,
-                        fromStop: fromStop,
-                        toStop: toStop,
-                        windowStart: windowStart
-                    )
-                )
+    private func orderedWindowStarts(for day: Date, isToday: Bool, calendar: Calendar, now: Date) -> [Date] {
+        let allStarts: [Date] = stride(from: 0, through: 23, by: 3).compactMap {
+            calendar.date(byAdding: .hour, value: $0, to: day)
+        }
+        guard isToday else {
+            return allStarts.sorted { a, b in
+                let hourA = calendar.component(.hour, from: a)
+                let hourB = calendar.component(.hour, from: b)
+                let prioA = hourA >= 6 ? hourA : hourA + 24
+                let prioB = hourB >= 6 ? hourB : hourB + 24
+                return prioA < prioB
             }
         }
-        guard !requests.isEmpty else { return BoardSweepResult(trips: [], endpoints: [:]) }
+        let cutoff = now.addingTimeInterval(-3 * 3600)
+        let relevant = allStarts.filter { window in
+            let windowEnd = window.addingTimeInterval(3 * 3600)
+            return windowEnd >= cutoff
+        }
+        return relevant.sorted { a, b in
+            let diffA = abs(a.timeIntervalSince(now))
+            let diffB = abs(b.timeIntervalSince(now))
+            let aIsPast = a.addingTimeInterval(3 * 3600) < now
+            let bIsPast = b.addingTimeInterval(3 * 3600) < now
+            if aIsPast != bIsPast {
+                return !aIsPast
+            }
+            return diffA < diffB
+        }
+    }
 
+    private func sweepJourneyWindow(
+        direction: BoardDirection,
+        windowStart: Date,
+        lineTermini: [(line: GOLine, terminus: GOStation)]
+    ) async -> BoardSweepResult {
+        let unionCode = normalizedScheduleStopCode(GOStation.union.stopCode)
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_CA_POSIX")
         dateFormatter.dateFormat = "yyyyMMdd"
@@ -3679,13 +3771,15 @@ final class UnionViewModel: ObservableObject {
         timeFormatter.locale = Locale(identifier: "en_CA_POSIX")
         timeFormatter.dateFormat = "HHmm"
 
+        let dateString = dateFormatter.string(from: windowStart)
+        let timeString = timeFormatter.string(from: windowStart)
         let journeyService = service
+
         let payloads: [Data?] = await withTaskGroup(of: (Int, Data?).self) { group in
-            for (index, request) in requests.enumerated() {
-                let dateString = dateFormatter.string(from: request.windowStart)
-                let timeString = timeFormatter.string(from: request.windowStart)
-                let fromStop = request.fromStop
-                let toStop = request.toStop
+            for (index, entry) in lineTermini.enumerated() {
+                let terminusCode = normalizedScheduleStopCode(entry.terminus.stopCode)
+                let fromStop = direction == .departures ? unionCode : terminusCode
+                let toStop = direction == .departures ? terminusCode : unionCode
                 group.addTask {
                     let data = try? await journeyService.getJourney(
                         date: dateString,
@@ -3697,12 +3791,11 @@ final class UnionViewModel: ObservableObject {
                     return (index, data)
                 }
             }
-            var out = [Data?](repeating: nil, count: requests.count)
+            var out = [Data?](repeating: nil, count: lineTermini.count)
             for await (index, data) in group { out[index] = data }
             return out
         }
 
-        var seen = Set<String>()
         var trips: [GoViewModel.GoTrip] = []
         var endpoints: [String: GOStation] = [:]
         for (index, data) in payloads.enumerated() {
@@ -3710,21 +3803,20 @@ final class UnionViewModel: ObservableObject {
                   let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data) else {
                 continue
             }
-            let request = requests[index]
+            let entry = lineTermini[index]
             for service in response.schJourneys?.flatMap({ $0.services ?? [] }) ?? [] {
                 guard let (trip, endpoint) = boardTrip(
                     from: service,
                     direction: direction,
-                    terminus: request.terminus,
-                    line: request.line
+                    terminus: entry.terminus,
+                    line: entry.line
                 ) else { continue }
 
-                let refDate = direction == .departures ? trip.departDate : trip.arrivalDate
-                let bucket = Int(refDate.timeIntervalSince1970 / 60)
-                let key = "\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(bucket)"
-                guard seen.insert(key).inserted else { continue }
                 trips.append(trip)
                 endpoints[trip.id] = endpoint
+                if let num = trip.tripNumber {
+                    endpoints[num] = endpoint
+                }
             }
         }
         return BoardSweepResult(trips: trips, endpoints: endpoints)
@@ -3746,8 +3838,28 @@ final class UnionViewModel: ObservableObject {
         let mode: GoViewModel.ServiceMode = GOLine.find(code: lineCode) != nil ? .train : .bus
         guard mode == .train else { return nil }
 
-        let fromCode = direction == .departures ? GOStation.union.stopCode : terminus.stopCode
-        let toCode = direction == .departures ? terminus.stopCode : GOStation.union.stopCode
+        let stopsList = matched?.stops?.stop ?? []
+        let endpointStation: GOStation
+        if direction == .arrivals {
+            if let firstCode = stopsList.first?.code,
+               let st = GOStation.station(forStopCode: firstCode),
+               st.stopCode != GOStation.union.stopCode {
+                endpointStation = st
+            } else {
+                endpointStation = terminus
+            }
+        } else {
+            if let lastCode = stopsList.last?.code,
+               let st = GOStation.station(forStopCode: lastCode),
+               st.stopCode != GOStation.union.stopCode {
+                endpointStation = st
+            } else {
+                endpointStation = terminus
+            }
+        }
+
+        let fromCode = direction == .departures ? GOStation.union.stopCode : endpointStation.stopCode
+        let toCode = direction == .departures ? endpointStation.stopCode : GOStation.union.stopCode
         let travelMinutes = max(1, Int(arriveDate.timeIntervalSince(departDate) / 60))
 
         let goTrip = GoViewModel.GoTrip(
@@ -3765,15 +3877,15 @@ final class UnionViewModel: ObservableObject {
             statusDetail: nil,
             mode: .train,
             timelineStops: buildTimelineStops(
-                from: matched?.stops?.stop,
+                from: stopsList,
                 referenceDate: departDate,
                 fromCode: fromCode,
                 toCode: toCode
             ),
             isExpress: false
         )
-        // Endpoint = the non-Union station (destination for departures, origin for arrivals).
-        return (goTrip, terminus)
+        // Endpoint = origin for arrivals, destination for departures.
+        return (goTrip, endpointStation)
     }
 
     /// One representative terminus per GO line (the corridor station farthest from Union).
@@ -3790,6 +3902,19 @@ final class UnionViewModel: ObservableObject {
             }) else { return nil }
             return (line, terminus)
         }
+    }
+
+    static func lineTerminus(for lineCode: String?) -> GOStation? {
+        guard let lineCode else { return nil }
+        let unionLocation = CLLocation(
+            latitude: GOStation.union.latitude,
+            longitude: GOStation.union.longitude
+        )
+        let stations = GOStation.stations(forLine: lineCode)
+            .filter { $0.stopCode != GOStation.union.stopCode }
+        return stations.max(by: {
+            $0.distance(from: unionLocation) < $1.distance(from: unionLocation)
+        })
     }
 
     private func scheduleBoardNotice(day: Date, direction: BoardDirection, isEmpty: Bool) -> UnionBoardBanner? {
@@ -3942,7 +4067,12 @@ final class UnionViewModel: ObservableObject {
         if let stored = destinationStations[trip.id], !Self.isPlaceholderDestination(stored) {
             return stored
         }
-        return tripSpecificDestination(for: trip) ?? GOStation.union
+        if let num = trip.tripNumber, let stored = destinationStations[num], !Self.isPlaceholderDestination(stored) {
+            return stored
+        }
+        return tripSpecificDestination(for: trip)
+            ?? Self.lineTerminus(for: trip.lineCode)
+            ?? GOStation.union
     }
 
     private func enrichTripsWithSchedule(

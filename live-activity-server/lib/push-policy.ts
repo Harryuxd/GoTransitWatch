@@ -65,6 +65,7 @@ export function decidePush(previous: ContentState | null, next: ContentState): P
     next.statusLabel.toLowerCase().includes("arrived") ||
     next.statusLabel.toLowerCase().includes("delayed") ||
     next.statusLabel.toLowerCase().includes("cancelled") ||
+    next.statusLabel.toLowerCase().includes("unavailable") ||
     (previous.atStationCode !== next.atStationCode && next.atStationCode !== null);
 
   return {
