@@ -38,6 +38,7 @@ struct TransitV2RootView: View {
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
     @State private var lineModeBeforeUnion: ShellMapLineMode?
+    @State private var isPresentingAskGOSheet = false
 
     // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
     private static let smallDetent: PresentationDetent = .height(250)
@@ -108,6 +109,31 @@ struct TransitV2RootView: View {
             }
             applyDetent(for: selection)
             applyMapContext(for: selection)
+        }
+        .sheet(isPresented: $isPresentingAskGOSheet) {
+            AskGOSheet(context: GOAssistantIntentContext.make())
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .fontDesign(.rounded)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .appPreferredColorScheme()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openAskNotification)) { _ in
+            isPresentingAskGOSheet = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openAlertsNotification)) { _ in
+            selection = .settings
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openTransitMapNotification)) { _ in
+            if let map = TransitMapCatalog.all.first {
+                appShellNavigation.presentTransitMap(map)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openStationNotification)) { notification in
+            if let stopCode = notification.userInfo?["stopCode"] as? String {
+                appShellNavigation.openRoute(fromCode: stopCode, toCode: "UN", settings: settings)
+            }
         }
         .onChange(of: focusSignature) { _, _ in
             // Union shows the whole network; don't override it with a trip path.

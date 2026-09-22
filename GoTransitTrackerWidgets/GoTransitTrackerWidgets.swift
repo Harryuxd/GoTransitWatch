@@ -586,11 +586,70 @@ struct NextDeparturesLockScreenWidget: Widget {
     }
 }
 
+@available(iOS 18.0, *)
+struct CommuteControlWidget: ControlWidget {
+    static let kind = "com.harryuxd.gotransittracker.CommuteControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: LaunchCommuteControlIntent()) {
+                Label("Commute", systemImage: "tram.fill")
+            }
+        }
+        .displayName("Check Commute")
+        .description("Quickly open the app to your commute departures.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct LaunchCommuteControlIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Commute"
+    static var description = IntentDescription("Opens the app to your commute departures.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        return .result()
+    }
+}
+
+@available(iOS 18.0, *)
+struct AskGOControlWidget: ControlWidget {
+    static let kind = "com.harryuxd.gotransittracker.AskGOControl"
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: LaunchAskGOControlIntent()) {
+                Label("Ask GO", systemImage: "bubble.left.and.text.bubble.right.fill")
+            }
+        }
+        .displayName("Ask GO")
+        .description("Quickly open Ask GO in the app.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct LaunchAskGOControlIntent: AppIntent {
+    static var title: LocalizedStringResource = "Ask GO"
+    static var description = IntentDescription("Opens Ask GO in the app.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        NotificationCenter.default.post(name: Notification.Name("goassistant.openAsk"), object: nil)
+        return .result()
+    }
+}
+
 @main
 struct GoTransitTrackerWidgetsBundle: WidgetBundle {
     var body: some Widget {
         NextDeparturesWidget()
         NextDeparturesLockScreenWidget()
         TripReminderLiveActivityWidget()
+        if #available(iOS 18.0, *) {
+            CommuteControlWidget()
+            AskGOControlWidget()
+        }
     }
 }

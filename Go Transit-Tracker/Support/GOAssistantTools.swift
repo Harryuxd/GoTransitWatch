@@ -46,27 +46,38 @@ enum GOAssistantTools {
         toCode: String,
         limit: Int = 3
     ) async -> String {
+        let (dialog, _) = await nextTripsDetailed(fromCode: fromCode, toCode: toCode, limit: limit)
+        return dialog
+    }
+
+    static func nextTripsDetailed(
+        fromCode: String,
+        toCode: String,
+        limit: Int = 3
+    ) async -> (dialog: String, items: [GOAssistantDepartureItem]) {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
-        guard GOStation.station(forStopCode: from) != nil,
-              GOStation.station(forStopCode: to) != nil else {
-            return "I couldn't match those station codes. Try names like Union or Brampton."
+        guard let fromStation = GOStation.station(forStopCode: from),
+              let toStation = GOStation.station(forStopCode: to) else {
+            return ("I couldn't match those station codes. Try names like Union or Brampton.", [])
         }
 
         do {
             let response = try await service.getNextService(stopCode: from)
             let items = flattenNextService(response.nextService, destinationHint: to)
             if items.isEmpty {
-                return "No upcoming departures found from \(from) toward \(to) right now."
+                return ("No upcoming departures found from \(fromStation.contextMenuName) toward \(toStation.contextMenuName) right now.", [])
             }
-            let lines = items.prefix(max(1, min(limit, 5))).enumerated().map { index, item in
+            let topItems = Array(items.prefix(max(1, min(limit, 5))))
+            let lines = topItems.enumerated().map { index, item in
                 let platform = item.platform.map { " · P\($0)" } ?? ""
                 let status = item.status.isEmpty ? "" : " · \(item.status)"
-                return "\(index + 1). \(item.time) \(item.line) → \(item.destination)\(platform)\(status)"
+                return "\(index + 1). \(item.time) \(item.lineName) → \(item.destination)\(platform)\(status)"
             }
-            return "Next from \(from) (filtered toward \(to) when possible):\n" + lines.joined(separator: "\n")
+            let dialog = "Next from \(fromStation.contextMenuName) toward \(toStation.contextMenuName):\n" + lines.joined(separator: "\n")
+            return (dialog, topItems)
         } catch {
-            return "Couldn't load live departures: \(error.localizedDescription)"
+            return ("Couldn't load live departures: \(error.localizedDescription)", [])
         }
     }
 
@@ -118,6 +129,14 @@ enum GOAssistantTools {
     // MARK: - Alerts for a line / station
 
     static func alertsSummary(lineCode: String? = nil, stopCode: String? = nil) async -> String {
+        let (dialog, _) = await alertsDetailed(lineCode: lineCode, stopCode: stopCode)
+        return dialog
+    }
+
+    static func alertsDetailed(
+        lineCode: String? = nil,
+        stopCode: String? = nil
+    ) async -> (dialog: String, titles: [String]) {
         do {
             let payload = try await ServiceAlertsStore.load(forceRefresh: false)
             var alerts = payload.serviceAlerts + payload.infoAlerts
@@ -141,16 +160,70 @@ enum GOAssistantTools {
                 }
             }
             if alerts.isEmpty {
-                return "No matching service alerts right now."
+                let targetName = lineCode.flatMap { GOLine.find(code: $0)?.name }
+                    ?? stopCode.flatMap { GOStation.station(forStopCode: $0)?.contextMenuName }
+                    ?? "GO Transit"
+                return ("No active service alerts for \(targetName) right now. Everything is running normally.", [])
             }
-            let lines = alerts.prefix(5).map { alert in
-                let title = alert.alertTitle ?? alert.subjectEnglish ?? "Alert"
-                return "• \(title)"
+            let titles = alerts.prefix(5).map { alert in
+                alert.alertTitle ?? alert.subjectEnglish ?? "Service Alert"
             }
-            return lines.joined(separator: "\n")
+            let lines = titles.map { "• \($0)" }
+            return (lines.joined(separator: "\n"), titles)
         } catch {
-            return "Couldn't load alerts: \(error.localizedDescription)"
+            return ("Couldn't load alerts: \(error.localizedDescription)", [])
         }
+    }
+
+    // MARK: - Platform lookup
+
+    static func platformLookup(
+        destinationCode: String,
+        atStationCode: String = "UN"
+    ) async -> (dialog: String, platform: String?, departureTime: String?, lineName: String?) {
+        let at = GOStation.canonicalStopCode(for: atStationCode) ?? atStationCode.uppercased()
+        let dest = GOStation.canonicalStopCode(for: destinationCode) ?? destinationCode.uppercased()
+        guard let atStation = GOStation.station(forStopCode: at),
+              let destStation = GOStation.station(forStopCode: dest) else {
+            return ("I couldn't identify the station. Please check the station name.", nil, nil, nil)
+        }
+
+        do {
+            let response = try await service.getNextService(stopCode: at)
+            let items = flattenNextService(response.nextService, destinationHint: dest)
+            guard let first = items.first else {
+                return ("No upcoming departures found toward \(destStation.contextMenuName) from \(atStation.contextMenuName) right now.", nil, nil, nil)
+            }
+            if let plat = first.platform, !plat.isEmpty, plat != "-" {
+                let dialog = "The next \(first.lineName) train to \(destStation.contextMenuName) departs from Platform \(plat) at \(first.time)."
+                return (dialog, plat, first.time, first.lineName)
+            } else {
+                let dialog = "The next train to \(destStation.contextMenuName) departs at \(first.time). Platform has not been posted yet (usually 10 minutes prior to departure)."
+                return (dialog, nil, first.time, first.lineName)
+            }
+        } catch {
+            return ("Couldn't check platform: \(error.localizedDescription)", nil, nil, nil)
+        }
+    }
+
+    // MARK: - UP Express
+
+    static func nextUPExpress(toPearson: Bool) async -> (dialog: String, departureTime: String?, status: String?) {
+        let destination = toPearson ? "Pearson Airport" : "Union Station"
+        let from = toPearson ? "Union" : "Pearson"
+        let vm = UPExpressViewModel()
+        vm.fromStation = toPearson ? .union : .pearson
+        vm.toStation = toPearson ? .pearson : .union
+        await vm.loadBoard()
+        if let first = vm.boardTrips.first {
+            let formatter = DateFormatter()
+            formatter.dateFormat = AppSettings.shared.timeFormat == .twentyFourHour ? "HH:mm" : "h:mm a"
+            let time = formatter.string(from: first.predictedDepart)
+            let status = first.status.label
+            let dialog = "The next UP Express to \(destination) departs \(from) at \(time) (\(status))."
+            return (dialog, time, status)
+        }
+        return ("No upcoming UP Express departures found right now.", nil, nil)
     }
 
     // MARK: - Line membership
@@ -389,22 +462,14 @@ enum GOAssistantTools {
         return line
     }
 
-    private struct DepartureSummary {
-        let time: String
-        let line: String
-        let destination: String
-        let platform: String?
-        let status: String
-    }
-
-    private static func flattenNextService(
+    static func flattenNextService(
         _ data: NextServiceData?,
         destinationHint: String
-    ) -> [DepartureSummary] {
+    ) -> [GOAssistantDepartureItem] {
         guard let lines = data?.lines else { return [] }
         let hint = destinationHint.uppercased()
         let hintName = GOStation.station(forStopCode: hint)?.name.lowercased() ?? ""
-        var results: [DepartureSummary] = []
+        var results: [GOAssistantDepartureItem] = []
 
         for line in lines {
             let lineCode = line.lineCode ?? "GO"
@@ -420,12 +485,16 @@ enum GOAssistantTools {
                 let time = trip.departureTimeRaw ?? "—"
                 let platform = trip.resolvedPlatform
                 let status = trip.status ?? ""
-                let summary = DepartureSummary(
+                let isDelayed = status.lowercased().contains("delay") || status.lowercased().contains("late")
+                let summary = GOAssistantDepartureItem(
+                    id: "\(lineCode)-\(time)-\(dest)-\(trip.tripNumber ?? UUID().uuidString)",
                     time: time,
-                    line: lineName,
+                    lineCode: lineCode,
+                    lineName: lineName,
                     destination: dest.isEmpty ? "—" : dest,
                     platform: platform,
-                    status: status
+                    status: status,
+                    isDelayed: isDelayed
                 )
                 if matchesHint {
                     results.insert(summary, at: 0)
@@ -436,4 +505,16 @@ enum GOAssistantTools {
         }
         return results
     }
+}
+
+/// Structured departure item for App Intents & Shortcuts snippet views.
+struct GOAssistantDepartureItem: Identifiable, Sendable {
+    let id: String
+    let time: String
+    let lineCode: String
+    let lineName: String
+    let destination: String
+    let platform: String?
+    let status: String
+    let isDelayed: Bool
 }
