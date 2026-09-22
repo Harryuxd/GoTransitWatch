@@ -1,0 +1,8 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Capture App Store and showcase screenshots using fastlane snapshot"
+  lane :screenshots do
+    snapshot
+  end
+end

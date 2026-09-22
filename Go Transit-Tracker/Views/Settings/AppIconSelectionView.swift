@@ -2,7 +2,7 @@
 //  AppIconSelectionView.swift
 //  Go Transit-Tracker
 //
-//  Screen matching Meetup-style custom App Icon selector.
+//  Screen matching Meetup-style custom App Icon selector with automatic seasonal support.
 //
 
 import SwiftUI
@@ -14,15 +14,24 @@ struct AppIconSelectionView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 0) {
+                VStack(spacing: 20) {
                     headerBar
                         .padding(.horizontal, ShellTheme.horizontalPadding)
                         .padding(.top, 16)
-                        .padding(.bottom, 24)
 
-                    iconListCard
+                    autoSeasonalCard
                         .padding(.horizontal, ShellTheme.horizontalPadding)
-                        .padding(.bottom, 32)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("ALL ICONS")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .padding(.horizontal, 4)
+
+                        iconListCard
+                    }
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.bottom, 32)
                 }
             }
             .background(ShellTheme.sheetBackground.ignoresSafeArea())
@@ -68,6 +77,54 @@ struct AppIconSelectionView: View {
         }
     }
 
+    // MARK: - Auto Seasonal Toggle Card
+
+    private var autoSeasonalCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Automatic (Seasonal)")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(ShellTheme.primaryText)
+
+                    Text("Automatically updates your icon to match the season in Ontario.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: Binding(
+                    get: { iconManager.isAutoSeasonalEnabled },
+                    set: { iconManager.setAutoSeasonalEnabled($0) }
+                ))
+                .labelsHidden()
+                .tint(Color(red: 0.15, green: 0.58, blue: 0.32))
+            }
+
+            if iconManager.isAutoSeasonalEnabled {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Active: \(AppIconManager.seasonalIcon().displayName) season")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .foregroundStyle(Color(red: 0.15, green: 0.58, blue: 0.32))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color(red: 0.15, green: 0.58, blue: 0.32).opacity(0.1))
+                .clipShape(Capsule())
+            }
+        }
+        .padding(16)
+        .background(ShellTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+        )
+    }
+
     // MARK: - Icon List Card
 
     private var iconListCard: some View {
@@ -92,9 +149,10 @@ struct AppIconSelectionView: View {
 
     private func iconRow(option: AppIconManager.AppIconOption) -> some View {
         let isSelected = iconManager.currentIcon == option
+        let isCurrentSeason = AppIconManager.seasonalIcon() == option
 
         return Button {
-            iconManager.selectIcon(option)
+            iconManager.selectIcon(option, disableAutoSeasonal: true)
         } label: {
             HStack(spacing: 16) {
                 Image(option.previewAssetName)
@@ -108,9 +166,27 @@ struct AppIconSelectionView: View {
                     )
                     .shadow(color: Color.black.opacity(0.06), radius: 4, x: 0, y: 2)
 
-                Text(option.displayName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(option.displayName)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+
+                        if isCurrentSeason {
+                            Text("Current season")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color(red: 0.15, green: 0.58, blue: 0.32))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color(red: 0.15, green: 0.58, blue: 0.32).opacity(0.12))
+                                .clipShape(Capsule())
+                        }
+                    }
+
+                    Text(option.seasonMonthsDescription)
+                        .font(.system(size: 13))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
 
                 Spacer()
 
@@ -122,7 +198,7 @@ struct AppIconSelectionView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(option.displayName) app icon")
+        .accessibilityLabel("\(option.displayName) app icon, \(option.seasonMonthsDescription)")
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
     }
 

@@ -2,7 +2,7 @@
 //  AppIconManager.swift
 //  Go Transit-Tracker
 //
-//  Manages primary and alternate app icon switching via UIApplication.
+//  Manages primary, seasonal, and alternate app icon switching via UIApplication.
 //
 
 import UIKit
@@ -13,9 +13,13 @@ import Combine
 final class AppIconManager: ObservableObject {
     static let shared = AppIconManager()
 
+    private static let autoSeasonalKey = "AppIcon_IsAutoSeasonalEnabled"
+
     enum AppIconOption: String, CaseIterable, Identifiable {
         case primary = "Default"
         case fall = "AppIcon-Fall"
+        case winter = "AppIcon-Winter"
+        case spring = "AppIcon-Spring"
 
         var id: String { rawValue }
 
@@ -23,6 +27,31 @@ final class AppIconManager: ObservableObject {
             switch self {
             case .primary: return "Default"
             case .fall: return "Fall"
+            case .winter: return "Winter"
+            case .spring: return "Spring"
+            }
+        }
+
+        var seasonName: String {
+            switch self {
+            case .primary: return "Summer"
+            case .fall: return "Fall"
+            case .winter: return "Winter"
+            case .spring: return "Spring"
+            }
+        }
+
+        var seasonMonthsDescription: String {
+            let currentYear = Calendar.current.component(.year, from: Date())
+            switch self {
+            case .primary:
+                return currentYear <= 2026 ? "Jun – Sep (Summer)" : "Jun – Aug (Summer)"
+            case .fall:
+                return currentYear <= 2026 ? "Oct – Nov (Fall)" : "Sep – Nov (Fall)"
+            case .winter:
+                return "Dec – Mar (Winter)"
+            case .spring:
+                return "Apr – May (Spring)"
             }
         }
 
@@ -30,6 +59,8 @@ final class AppIconManager: ObservableObject {
             switch self {
             case .primary: return "AppIconPreview-Default"
             case .fall: return "AppIconPreview-Fall"
+            case .winter: return "AppIconPreview-Winter"
+            case .spring: return "AppIconPreview-Spring"
             }
         }
 
@@ -39,14 +70,48 @@ final class AppIconManager: ObservableObject {
             switch self {
             case .primary: return nil
             case .fall: return "AppIcon-Fall"
+            case .winter: return "AppIcon-Winter"
+            case .spring: return "AppIcon-Spring"
             }
         }
     }
 
     @Published private(set) var currentIcon: AppIconOption = .primary
+    @Published private(set) var isAutoSeasonalEnabled: Bool
 
     init() {
+        if let stored = UserDefaults.standard.object(forKey: Self.autoSeasonalKey) as? Bool {
+            self.isAutoSeasonalEnabled = stored
+        } else {
+            self.isAutoSeasonalEnabled = true
+        }
         refreshCurrentIcon()
+    }
+
+    static func seasonalIcon(for date: Date = Date(), calendar: Calendar = .current) -> AppIconOption {
+        let year = calendar.component(.year, from: date)
+        let month = calendar.component(.month, from: date)
+
+        switch month {
+        case 12, 1, 2, 3:
+            // Winter runs through March
+            return .winter
+        case 4, 5:
+            // Spring runs April through May
+            return .spring
+        case 6, 7, 8:
+            // Summer
+            return .primary
+        case 9:
+            // For 2026 only, Fall starts in October so September remains Default (Summer).
+            // In 2027 and later, Fall starts in September.
+            return (year <= 2026) ? .primary : .fall
+        case 10, 11:
+            // Fall
+            return .fall
+        default:
+            return .primary
+        }
     }
 
     func refreshCurrentIcon() {
@@ -62,17 +127,45 @@ final class AppIconManager: ObservableObject {
         }
     }
 
-    func selectIcon(_ option: AppIconOption) {
+    func setAutoSeasonalEnabled(_ enabled: Bool) {
+        guard isAutoSeasonalEnabled != enabled else { return }
+        isAutoSeasonalEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.autoSeasonalKey)
+
+        if enabled {
+            let target = Self.seasonalIcon()
+            if currentIcon != target {
+                selectIcon(target, disableAutoSeasonal: false)
+            }
+        }
+    }
+
+    func selectIcon(_ option: AppIconOption, disableAutoSeasonal: Bool = true) {
+        if disableAutoSeasonal {
+            isAutoSeasonalEnabled = false
+            UserDefaults.standard.set(false, forKey: Self.autoSeasonalKey)
+        }
+
         guard UIApplication.shared.supportsAlternateIcons else { return }
         guard option != currentIcon else { return }
 
-        UIApplication.shared.setAlternateIconName(option.alternateIconName) { [weak self] error in
+        UIApplication.shared.setAlternateIconName(option.alternateIconName) { error in
             Task { @MainActor in
                 if let error {
                     print("[AppIconManager] Failed to set alternate icon: \(error.localizedDescription)")
                 }
-                self?.refreshCurrentIcon()
+                AppIconManager.shared.refreshCurrentIcon()
             }
+        }
+    }
+
+    /// Checks if the season changed while auto-seasonal is active, and applies the new icon if needed.
+    func checkAndApplySeasonalIconIfNeeded() {
+        guard isAutoSeasonalEnabled else { return }
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        let target = Self.seasonalIcon()
+        if currentIcon != target {
+            selectIcon(target, disableAutoSeasonal: false)
         }
     }
 }

@@ -2,37 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "trailingSlash": false,
-  "rewrites": [
+  "redirects": [
     {
-      "source": "/trip",
-      "destination": "/api/trip"
-    },
-    {
-      "source": "/trip/preview.png",
-      "destination": "/api/trip-image"
-    },
-    {
-      "source": "/trip/status",
-      "destination": "/api/trip-status"
-    },
-    {
-      "source": "/trip/preview-v2.png",
-      "destination": "/api/trip-image"
-    }
-  ],
-  "headers": [
-    {
-      "source": "/.well-known/apple-app-site-association",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/json"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=3600"
-        }
-      ]
+      "source": "/:path*",
+      "destination": "https://gotrainwatch.ca/:path*",
+      "permanent": true
     }
   ]
 }

@@ -109,10 +109,10 @@ final class TrainTrackingManager: ObservableObject {
         to: GOStation
     ) -> TripReminderPayload? {
         let key = TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)
-        if let saved = savedTrips.first { Self.savedTripIdentity(for: $0) == key } {
+        if let saved = savedTrips.first(where: { Self.savedTripIdentity(for: $0) == key }) {
             return saved
         }
-        if let saved = savedTrips.first { $0.id == trip.id } {
+        if let saved = savedTrips.first(where: { $0.id == trip.id }) {
             return saved
         }
         return nil
@@ -145,7 +145,7 @@ final class TrainTrackingManager: ObservableObject {
     /// Remove saved row and end any tracking Live Activity for this payload (any session id).
     func untrack(matching payload: TripReminderPayload) async {
         let identity = Self.savedTripIdentity(for: payload)
-        if let saved = savedTrips.first { Self.savedTripIdentity(for: $0) == identity } {
+        if let saved = savedTrips.first(where: { Self.savedTripIdentity(for: $0) == identity }) {
             await untrack(tripID: saved.id)
         }
         if let activity = findTrackingActivity(for: payload) {
@@ -262,7 +262,7 @@ final class TrainTrackingManager: ObservableObject {
     /// Star toggle: save + start LA, or untrack (remove star + end LA if active).
     func toggleTracking(for payload: TripReminderPayload) async throws {
         let identity = Self.savedTripIdentity(for: payload)
-        if savedTrips.contains { Self.savedTripIdentity(for: $0) == identity } {
+        if savedTrips.contains(where: { Self.savedTripIdentity(for: $0) == identity }) {
             await untrack(matching: payload)
             return
         }
@@ -273,13 +273,14 @@ final class TrainTrackingManager: ObservableObject {
     }
 
     /// Add to Tracked list and start / replace the Live Activity when possible.
-    func track(_ payload: TripReminderPayload, entitlementManager: EntitlementManager = .shared) async {
-        guard entitlementManager.hasAccess(to: .tracking) else {
+    func track(_ payload: TripReminderPayload, entitlementManager: EntitlementManager? = nil) async {
+        let manager = entitlementManager ?? .shared
+        guard manager.hasAccess(to: .tracking) else {
             lastError = TrackingError.premiumRequired.localizedDescription
             return
         }
         upsertSaved(payload)
-        await ensureTrackingLiveActivity(for: payload, entitlementManager: entitlementManager)
+        await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
     }
 
     /// Remove from Tracked permanently and end Live Activity if this trip is active.
@@ -380,11 +381,12 @@ final class TrainTrackingManager: ObservableObject {
     /// Saves to My Trains; Pro riders also get a tracking Live Activity when possible.
     func saveToMyTrains(
         _ payload: TripReminderPayload,
-        entitlementManager: EntitlementManager = .shared
+        entitlementManager: EntitlementManager? = nil
     ) async {
+        let manager = entitlementManager ?? .shared
         upsertSaved(payload)
-        guard entitlementManager.hasAccess(to: .tracking) else { return }
-        await ensureTrackingLiveActivity(for: payload, entitlementManager: entitlementManager)
+        guard manager.hasAccess(to: .tracking) else { return }
+        await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
     }
 
@@ -478,9 +480,10 @@ final class TrainTrackingManager: ObservableObject {
     /// Start (or replace) the tracking Live Activity for this saved trip.
     private func ensureTrackingLiveActivity(
         for payload: TripReminderPayload,
-        entitlementManager: EntitlementManager = .shared
+        entitlementManager: EntitlementManager? = nil
     ) async {
-        guard entitlementManager.hasAccess(to: .tracking) else { return }
+        let manager = entitlementManager ?? .shared
+        guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
         if trackingKindActivities().count >= Self.maxConcurrentTrackingLiveActivities { return }
 
@@ -1240,7 +1243,7 @@ enum TrackingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .premiumRequired:
-            return "GO Rider Pro is required to track trains."
+            return "GO Train Watch Pro is required to track trains."
         }
     }
 }

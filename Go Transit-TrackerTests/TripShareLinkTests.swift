@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class TripShareLinkTests: XCTestCase {
     private func link(_ query: String = "") -> URL {
-        URL(string: "https://legal-site-azure.vercel.app/trip?v=1&from=UN&to=OA&depart=1790025300&arrive=1790027820&mode=bus&trip=1234&line=LW" + query)!
+        URL(string: "https://gotrainwatch.ca/trip?v=1&from=UN&to=OA&depart=1790025300&arrive=1790027820&mode=bus&trip=1234&line=LW" + query)!
     }
 
     func testSharedLinkPreservesDepartureAndModeWithoutPlatform() throws {
@@ -31,10 +31,15 @@ final class TripShareLinkTests: XCTestCase {
         XCTAssertFalse(shared.absoluteString.contains("platform="))
     }
 
+    func testLegacyVercelHostStillDecodes() {
+        let legacy = link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca", with: "https://legal-site-azure.vercel.app")
+        XCTAssertNotNil(TripShareLink.pendingTrip(from: URL(string: legacy)!))
+    }
+
     func testRejectsDuplicateFieldsAndUntrustedHosts() {
         XCTAssertNil(TripShareLink.pendingTrip(from: link("&from=KI")))
-        for replacement in ["https://evil.example/trip", "http://legal-site-azure.vercel.app/trip", "https://legal-site-azure.vercel.app/other"] {
-            let raw = link().absoluteString.replacingOccurrences(of: "https://legal-site-azure.vercel.app/trip", with: replacement)
+        for replacement in ["https://evil.example/trip", "http://gotrainwatch.ca/trip", "https://gotrainwatch.ca/other"] {
+            let raw = link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: replacement)
             XCTAssertNil(TripShareLink.pendingTrip(from: URL(string: raw)!))
         }
     }
@@ -46,7 +51,7 @@ final class TripShareLinkTests: XCTestCase {
     }
 
     func testBrowserOpenButtonUsesSameValidatedPayload() {
-        let custom = URL(string: link().absoluteString.replacingOccurrences(of: "https://legal-site-azure.vercel.app/trip", with: "gotransittracker://shared-trip"))!
+        let custom = URL(string: link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: "gotransittracker://shared-trip"))!
         XCTAssertEqual(TripShareLink.pendingTrip(from: custom), TripShareLink.pendingTrip(from: link()))
     }
 

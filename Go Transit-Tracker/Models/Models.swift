@@ -1855,7 +1855,7 @@ struct FareQuote: Codable, Identifiable, Hashable {
 }
 
 // MARK: - Schedule Journey
-struct ScheduleJourneyResponse: Codable {
+nonisolated struct ScheduleJourneyResponse: Codable, Sendable {
     let schJourneys: [SchJourney]?
 
     enum CodingKeys: String, CodingKey {
@@ -1863,7 +1863,7 @@ struct ScheduleJourneyResponse: Codable {
     }
 }
 
-struct SchJourney: Codable {
+nonisolated struct SchJourney: Codable, Sendable {
     let date: String?
     let time: String?
     let to: String?
@@ -1879,7 +1879,7 @@ struct SchJourney: Codable {
     }
 }
 
-struct JourneyService: Codable {
+nonisolated struct JourneyService: Codable, Sendable {
     let colour: String?
     let type: String?
     let direction: String?
@@ -1903,7 +1903,7 @@ struct JourneyService: Codable {
     }
 }
 
-struct JourneyTripsContainer: Codable {
+nonisolated struct JourneyTripsContainer: Codable, Sendable {
     let trip: [JourneyTrip]?
 
     enum CodingKeys: String, CodingKey {
@@ -1911,7 +1911,7 @@ struct JourneyTripsContainer: Codable {
     }
 }
 
-struct JourneyTrip: Codable {
+nonisolated struct JourneyTrip: Codable, Sendable {
     let number: String?
     let display: String?
     let line: String?
@@ -1931,7 +1931,7 @@ struct JourneyTrip: Codable {
     }
 }
 
-struct JourneyStopsContainer: Codable {
+nonisolated struct JourneyStopsContainer: Codable, Sendable {
     let stop: [JourneyStop]?
 
     enum CodingKeys: String, CodingKey {
@@ -1939,7 +1939,7 @@ struct JourneyStopsContainer: Codable {
     }
 }
 
-struct JourneyStop: Codable {
+nonisolated struct JourneyStop: Codable, Sendable {
     let code: String?
     let stopName: String?
     let publicStopName: String?

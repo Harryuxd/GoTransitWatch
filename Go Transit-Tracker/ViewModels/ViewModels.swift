@@ -3054,9 +3054,7 @@ final class TripDetailViewModel: ObservableObject {
                 async let directoryLoad: Void = StopNameDirectory.loadIfNeeded(service: apiService)
                 let data = try await apiService.getTripSchedule(date: dayKey, tripNumber: tripNumber)
                 _ = await directoryLoad
-                return try await Task.detached(priority: .utility) {
-                    try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
-                }.value
+                return try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
             }
             let sliced = sliceTimelineStops(parsed, fromCode: fromStopCode, toCode: toStopCode)
             stops = sliced

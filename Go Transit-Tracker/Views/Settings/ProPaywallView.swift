@@ -3,13 +3,13 @@ import StoreKit
 
 //
 //  ProPaywallView.swift
-//  Ink canvas, benefit list, yearly/lifetime plans, and one lime purchase CTA.
+//  Ink canvas, benefit list, monthly/lifetime plans, and one lime purchase CTA.
 //  Debug StoreKit diagnostics are DEBUG-only and never shown in release builds.
 //
 
 struct ProPaywallView: View {
     private enum SelectedPlan {
-        case yearly
+        case monthly
         case lifetime
     }
 
@@ -22,7 +22,7 @@ struct ProPaywallView: View {
     @State private var message: String?
     @State private var isRestoring = false
     @State private var presentedLegalDocument: LegalDocument?
-    @State private var selectedPlan: SelectedPlan = .yearly
+    @State private var selectedPlan: SelectedPlan = .monthly
 
     var body: some View {
         NavigationStack {
@@ -64,7 +64,7 @@ struct ProPaywallView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text("GO Rider Pro")
+                    Text("GO Train Watch Pro")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
                         .foregroundStyle(sectionTitleColor)
                 }
@@ -93,7 +93,7 @@ struct ProPaywallView: View {
                 .frame(maxWidth: .infinity)
                 .shadow(color: selectedPlan == .lifetime ? lifetimeAccent.opacity(0.35) : Color.black.opacity(0.18), radius: 30, y: 12)
 
-            Text("Unlock GO Rider Pro")
+            Text("Unlock GO Train Watch Pro")
                 .font(.system(size: 32, weight: .black, design: .rounded))
                 .foregroundStyle(heroTitleColor)
 
@@ -111,9 +111,9 @@ struct ProPaywallView: View {
         }
         if entitlementManager.isInGracePeriod, let end = entitlementManager.gracePeriodEndsAt {
             let endText = end.formatted(date: .abbreviated, time: .omitted)
-            return "Your first month of full access ends \(endText). Subscribe yearly or unlock lifetime to keep Pro features."
+            return "Your first month of full access ends \(endText). Subscribe monthly or unlock lifetime to keep Pro features."
         }
-        return "Subscribe yearly or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
+        return "Subscribe monthly or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
     }
 
     private var benefitsSection: some View {
@@ -133,15 +133,15 @@ struct ProPaywallView: View {
 
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                    selectedPlan = .yearly
+                    selectedPlan = .monthly
                 }
             } label: {
                 planCard(
-                    title: "GO Rider Pro Yearly",
-                    subtitle: "Auto-renews each year. Cancel anytime in Settings.",
-                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$10/year",
+                    title: "GO Train Watch Pro Monthly",
+                    subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
+                    priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
                     badge: "Best value",
-                    isSelected: selectedPlan == .yearly
+                    isSelected: selectedPlan == .monthly
                 )
             }
             .buttonStyle(.plain)
@@ -153,9 +153,9 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO Rider Pro Lifetime",
+                    title: "GO Train Watch Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
-                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$30",
+                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$49.99",
                     badge: "Gold tier",
                     isSelected: selectedPlan == .lifetime
                 )
@@ -175,7 +175,7 @@ struct ProPaywallView: View {
                 if selectedPlan == .lifetime {
                     await purchaseLifetime()
                 } else {
-                    await purchaseYearly()
+                    await purchaseMonthly()
                 }
             }
         } label: {
@@ -186,7 +186,7 @@ struct ProPaywallView: View {
                         ProgressView()
                             .tint(selectedPlan == .lifetime ? lifetimeBackgroundStart : Color.lime)
                     }
-                    Text(selectedPlan == .lifetime ? entitlementManager.lifetimePurchaseButtonTitle : entitlementManager.yearlyPurchaseButtonTitle)
+                    Text(selectedPlan == .lifetime ? entitlementManager.lifetimePurchaseButtonTitle : entitlementManager.monthlyPurchaseButtonTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .multilineTextAlignment(.center)
                 }
@@ -253,7 +253,7 @@ struct ProPaywallView: View {
             }
 
             if entitlementManager.hasLifetimePurchase {
-                Text("GO Rider Pro Lifetime is active on this Apple Account.")
+                Text("GO Train Watch Pro Lifetime is active on this Apple Account.")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(bodyTextColor)
             }
@@ -368,8 +368,8 @@ struct ProPaywallView: View {
     }
 
     @MainActor
-    private func purchaseYearly() async {
-        switch await entitlementManager.purchaseYearlyPro() {
+    private func purchaseMonthly() async {
+        switch await entitlementManager.purchaseMonthlyPro() {
         case .success:
             entitlementManager.dismissPaywall()
             dismiss()
@@ -407,9 +407,9 @@ struct ProPaywallView: View {
     }
 
     private var subscriptionDisclosureText: String {
-        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$10"
-        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$30"
-        return "GO Rider Pro Yearly is an auto-renewing subscription. Your Apple Account will be charged \(yearlyPrice) each year unless you cancel at least 24 hours before renewal. GO Rider Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
+        let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
+        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$49.99"
+        return "GO Train Watch Pro Monthly is an auto-renewing subscription. Your Apple Account will be charged \(monthlyPrice) each month unless you cancel at least 24 hours before renewal. GO Train Watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 
     private var paywallBackground: some ShapeStyle {

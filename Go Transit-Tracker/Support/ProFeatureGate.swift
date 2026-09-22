@@ -2,7 +2,7 @@
 //  ProFeatureGate.swift
 //  Go Transit-Tracker
 //
-//  Central helpers for GO Rider Pro gating: platform numbers, tracking,
+//  Central helpers for GO Train Watch Pro gating: platform numbers, tracking,
 //  reminders, and widgets. Free riders see schedules without platform numbers.
 //  Platform chips stay short (`Platform 2`) — never dump raw Metrolinx
 //  “Scheduled platform: 1 · WAS S” strings into the badge.

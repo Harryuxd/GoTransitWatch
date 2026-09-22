@@ -272,7 +272,7 @@ final class GOAssistantSession: ObservableObject {
             messages.append(
                 GOAssistantMessage(
                     role: .assistant,
-                    text: "Cloud Ask GO is included with GO Rider Pro when Apple Intelligence isn’t available on this device.",
+                    text: "Cloud Ask GO is included with GO Train Watch Pro when Apple Intelligence isn’t available on this device.",
                     trips: gathered.trips
                 )
             )

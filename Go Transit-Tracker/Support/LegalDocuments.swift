@@ -2,25 +2,25 @@
 //  LegalDocuments.swift
 //  Go Transit-Tracker
 //
-//  In-app Privacy Policy and Terms & Support sheets, plus the public Vercel
-//  URLs used for App Store Connect once legal-site/ is deployed.
+//  In-app Privacy Policy and Terms & Support sheets, plus public Framer URLs
+//  on gotrainwatch.ca for App Store Connect.
 //
 
 import SwiftUI
 
-/// Hosted legal pages from `legal-site/` after Vercel deploy.
+/// Public legal pages on https://gotrainwatch.ca (Framer).
 /// Replace `baseURL` with your production domain, then App Store Connect can
 /// point at `/privacy` and `/terms`.
 enum LegalWebLinks {
     /// Root of the legal site (no trailing slash).
-    static let baseURL = URL(string: "https://legal-site-azure.vercel.app")!
+    static let baseURL = URL(string: "https://gotrainwatch.ca")!
 
     static var privacyPolicy: URL {
-        baseURL.appendingPathComponent("privacy")
+        baseURL.appendingPathComponent("legal/privacy")
     }
 
     static var termsAndSupport: URL {
-        baseURL.appendingPathComponent("terms")
+        baseURL.appendingPathComponent("legal/terms")
     }
 }
 

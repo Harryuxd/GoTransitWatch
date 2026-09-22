@@ -18,7 +18,7 @@ export function renderTrip(trip, now = Date.now() / 1000) {
 <section class="status" aria-labelledby="status-heading"><h2 id="status-heading" aria-live="polite">${past ? 'This trip’s arrival time has passed' : 'Checking departure updates…'}</h2><p id="status-detail">${past ? 'These are the shared trip times. Find another departure to plan your next trip.' : 'Shared times may change. Check station displays before boarding.'}</p><p id="status-updated"></p><button id="refresh" type="button"${past ? ' hidden' : ''}>Refresh status</button></section>
 <div class="actions"><a class="primary" href="${e(appURL(trip, past))}">${past ? 'Find another departure in the app' : 'Open trip in Go train watch'}<span aria-hidden="true"> ↗</span></a><a class="secondary" href="https://www.gotransit.com/en/plan-your-trip">Plan with GO Transit ↗</a></div>
 <p class="privacy-note">This shares a train or bus service, never someone’s location.</p><noscript><p>Live updates need JavaScript. You can still view the shared times and open this trip in the app.</p></noscript>
-</main><footer><a href="/">About Go train watch</a><a href="/privacy">Privacy</a><span>Independent app. Not affiliated with Metrolinx.</span></footer></body></html>`;
+</main><footer><a href="https://gotrainwatch.ca/">About Go train watch</a><a href="https://gotrainwatch.ca/legal/privacy">Privacy</a><span>Independent app. Not affiliated with Metrolinx.</span></footer></body></html>`;
 }
 export default function handler(req, res) {
   headers(res, 'text/html; charset=utf-8');

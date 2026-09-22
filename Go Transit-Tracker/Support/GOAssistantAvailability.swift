@@ -45,13 +45,13 @@ enum GOAssistantAvailability {
         case .availableOnDevice:
             return "Answers on this device via Apple Intelligence. Live times come from GO tools."
         case .deviceNotEligible:
-            return "Apple Intelligence isn’t available on this device. GO Rider Pro unlocks cloud Ask GO (monthly limit)."
+            return "Apple Intelligence isn’t available on this device. GO Train Watch Pro unlocks cloud Ask GO (monthly limit)."
         case .appleIntelligenceDisabled:
             return "Turn on Apple Intelligence in Settings for on-device answers, or use Pro cloud Ask GO."
         case .modelNotReady:
             return "Apple Intelligence is still downloading. Try again shortly, or use Pro cloud Ask GO."
         case .unknownUnavailable:
-            return "On-device AI isn’t ready. GO Rider Pro unlocks cloud Ask GO (monthly limit)."
+            return "On-device AI isn’t ready. GO Train Watch Pro unlocks cloud Ask GO (monthly limit)."
         }
     }
 

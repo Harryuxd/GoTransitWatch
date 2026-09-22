@@ -1,0 +1,11 @@
+name = "gotrainwatch-trip-og"
+main = "src/index.ts"
+compatibility_date = "2024-09-01"
+
+[vars]
+ORIGIN = "https://gotrainwatch.ca"
+FRAMER_ORIGIN = "https://alive-orchid-139333.framer.app"
+
+[[routes]]
+pattern = "gotrainwatch.ca/trip*"
+zone_name = "gotrainwatch.ca"

@@ -77,8 +77,8 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 ## Privacy Policy URL
 
-https://legal-site-azure.vercel.app/privacy
+https://gotrainwatch.ca/legal/privacy
 
 ## Terms URL
 
-https://legal-site-azure.vercel.app/terms
+https://gotrainwatch.ca/legal/terms

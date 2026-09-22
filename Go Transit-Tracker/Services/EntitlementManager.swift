@@ -2,8 +2,7 @@
 //  EntitlementManager.swift
 //  Go train watch
 //
-//  GO Rider Pro: 30-day automatic full access from first launch, then paywall.
-//  Purchases: annual subscription ($10/yr) or lifetime ($30) via StoreKit.
+//  GO Train Watch Pro: one-month introductory access, then StoreKit subscription or lifetime purchase.
 //
 
 import Foundation
@@ -16,14 +15,12 @@ final class EntitlementManager: ObservableObject {
     static let shared = EntitlementManager()
 
     enum MonetizationConfig {
+        static let monthlyProductID = "go_transit_rider_pro_monthly"
         static let yearlyProductID = "go_train_watch_pro_yearly"
-        static let lifetimeProductID = "go_train_watch_pro_lifetime"
+        static let lifetimeProductID = "go_transit_rider_pro_lifetime"
         // Legacy ASC / StoreKit IDs kept so older builds and migrations still resolve.
-        static let yearlyFallbackProductIDs = [
-            "go_transit_rider_pro_yearly",
-            "go_transit_rider_pro_monthly",
-            "go_rider_pro_monthly",
-        ]
+        static let monthlyFallbackProductIDs = ["go_rider_pro_monthly"]
+        static let yearlyFallbackProductIDs = ["go_transit_rider_pro_yearly", "go_train_watch_pro_yearly"]
         static let lifetimeFallbackProductIDs = [
             "go_transit_rider_pro_lifetime",
             "go_rider_pro_lifetime",
@@ -31,6 +28,10 @@ final class EntitlementManager: ObservableObject {
         static let weeklyUpsellInterval: TimeInterval = 7 * 24 * 60 * 60
         /// First calendar month after install — full Pro with no StoreKit trial signup.
         static let gracePeriod: TimeInterval = 30 * 24 * 60 * 60
+
+        static var monthlyProductIDs: [String] {
+            [monthlyProductID] + monthlyFallbackProductIDs
+        }
 
         static var yearlyProductIDs: [String] {
             [yearlyProductID] + yearlyFallbackProductIDs
@@ -41,7 +42,7 @@ final class EntitlementManager: ObservableObject {
         }
 
         static var allProductIDs: [String] {
-            yearlyProductIDs + lifetimeProductIDs
+            monthlyProductIDs + yearlyProductIDs + lifetimeProductIDs
         }
     }
 
@@ -184,6 +185,10 @@ final class EntitlementManager: ObservableObject {
     }
     #endif
 
+    var monthlyProduct: Product? {
+        availableProducts.first(where: { MonetizationConfig.monthlyProductIDs.contains($0.id) })
+    }
+
     var yearlyProduct: Product? {
         availableProducts.first(where: { MonetizationConfig.yearlyProductIDs.contains($0.id) })
     }
@@ -192,11 +197,9 @@ final class EntitlementManager: ObservableObject {
         availableProducts.first(where: { MonetizationConfig.lifetimeProductIDs.contains($0.id) })
     }
 
-    var yearlyPurchaseButtonTitle: String {
-        if let product = yearlyProduct {
-            return "Subscribe for \(product.displayPrice)/year"
-        }
-        return "Subscribe yearly"
+    var monthlyPurchaseButtonTitle: String {
+        if let product = monthlyProduct { return "Subscribe for \(product.displayPrice)/month" }
+        return "Subscribe monthly"
     }
 
     var lifetimePurchaseButtonTitle: String {
@@ -251,10 +254,10 @@ final class EntitlementManager: ObservableObject {
         hasDismissedUpsellThisSession = true
     }
 
-    func purchaseYearlyPro() async -> Result<Void, Error> {
-        guard let product = yearlyProduct else {
+    func purchaseMonthlyPro() async -> Result<Void, Error> {
+        guard let product = monthlyProduct else {
             await loadProducts()
-            guard let product = yearlyProduct else {
+            guard let product = monthlyProduct else {
                 return .failure(StoreKitPurchaseError.productUnavailable)
             }
             return await purchase(product: product)
@@ -293,7 +296,7 @@ final class EntitlementManager: ObservableObject {
             guard case .verified(let transaction) = result else { continue }
             guard transaction.revocationDate == nil else { continue }
 
-            if MonetizationConfig.yearlyProductIDs.contains(transaction.productID) {
+            if MonetizationConfig.monthlyProductIDs.contains(transaction.productID) || MonetizationConfig.yearlyProductIDs.contains(transaction.productID) {
                 if let expirationDate = transaction.expirationDate, expirationDate > Date() {
                     hasActiveSubscription = true
                 } else if transaction.expirationDate == nil {
@@ -403,9 +406,9 @@ enum StoreKitPurchaseError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .productUnavailable:
-            return "GO Rider Pro Yearly is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
+            return "GO Train Watch Pro subscription is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
         case .lifetimeProductUnavailable:
-            return "GO Rider Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
+            return "GO Train Watch Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
         case .cancelled:
             return "Purchase cancelled."
         case .pending:

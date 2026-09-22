@@ -1226,7 +1226,7 @@ struct ShellTripDetailView: View {
             .controlSize(.large)
             .tint(proTint)
             .frame(height: 56)
-            .accessibilityLabel("Get GO Rider Pro")
+            .accessibilityLabel("Get GO Train Watch Pro")
         } else {
             legacyGetProPill
         }
@@ -1250,7 +1250,7 @@ struct ShellTripDetailView: View {
             .shadow(color: proTint.opacity(0.35), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Get GO Rider Pro")
+        .accessibilityLabel("Get GO Train Watch Pro")
     }
 
     /// Toggle the Live Activity / tracking state from the More menu.

@@ -578,7 +578,7 @@ enum LiveActivityTripUpdater {
         return normalizeTripNumber(a).caseInsensitiveCompare(normalizeTripNumber(b)) == .orderedSame
     }
 
-    static func normalizeTripNumber(_ value: String) -> String {
+    nonisolated static func normalizeTripNumber(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let stripped = trimmed.drop(while: { $0 == "0" })
         return stripped.isEmpty ? "0" : String(stripped)
