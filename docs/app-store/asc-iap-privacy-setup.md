@@ -58,8 +58,8 @@ Publish when complete. Full notes: `docs/app-store/app-privacy-questionnaire.md`
 
 ## 4. Version metadata checklist
 
-- Privacy Policy URL: `https://legal-site-azure.vercel.app/privacy`
-- Terms URL (support): `https://legal-site-azure.vercel.app/terms`
+- Privacy Policy URL: `https://gotrainwatch.ca/legal/privacy`
+- Terms URL (support): `https://gotrainwatch.ca/legal/terms`
 - Review notes: paste from `docs/app-store/review-notes.md`
 - Mention 30-day in-app grace (not StoreKit trial) in review notes
 

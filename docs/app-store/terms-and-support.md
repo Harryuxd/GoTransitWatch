@@ -2,7 +2,7 @@
 
 Last updated: August 26, 2026
 
-Public web copy also lives in `legal-site/terms.html` for Vercel / App Store Connect.
+Public web copy: https://gotrainwatch.ca/legal/terms (Framer).
 
 ## Service terms
 

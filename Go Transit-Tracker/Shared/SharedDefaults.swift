@@ -91,6 +91,8 @@ struct PendingTripDeepLink: Hashable {
     let lineCode: String?
     let lineName: String?
     let platformText: String?
+    var serviceMode: String = "train"
+    var isSharedTrip: Bool = false
 }
 
 enum SharedDefaults {

@@ -991,7 +991,7 @@ struct ShellTripDetailView: View {
     /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
     private var secondaryActionCluster: some View {
         HStack(spacing: 2) {
-            ShareLink(item: shareText) {
+            TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
                 clusterIcon("square.and.arrow.up")
             }
             .accessibilityLabel("Share trip")
@@ -1145,7 +1145,7 @@ struct ShellTripDetailView: View {
             }
         }
 
-        ShareLink(item: shareText) {
+        TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
             Label("Share", systemImage: "square.and.arrow.up")
         }
 
@@ -1226,7 +1226,7 @@ struct ShellTripDetailView: View {
             .controlSize(.large)
             .tint(proTint)
             .frame(height: 56)
-            .accessibilityLabel("Get GO Rider Pro")
+            .accessibilityLabel("Get GO Train Watch Pro")
         } else {
             legacyGetProPill
         }
@@ -1250,7 +1250,7 @@ struct ShellTripDetailView: View {
             .shadow(color: proTint.opacity(0.35), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Get GO Rider Pro")
+        .accessibilityLabel("Get GO Train Watch Pro")
     }
 
     /// Toggle the Live Activity / tracking state from the More menu.
@@ -1364,10 +1364,6 @@ struct ShellTripDetailView: View {
         let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
         guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else { return }
         openURL(url)
-    }
-
-    private var shareText: String {
-        "\(from.displayName) → \(to.displayName) · \(trip.departDate.formattedTransitTime(using: settings.timeFormat)) · \(displayedDuration)"
     }
 
     private func openAlternateTrip(_ alternate: GoViewModel.GoTrip) {

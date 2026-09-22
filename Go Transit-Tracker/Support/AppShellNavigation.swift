@@ -227,7 +227,9 @@ final class AppShellNavigationModel: ObservableObject {
             arrivalDate: pending.arrivalDate,
             lineCode: pending.lineCode,
             lineName: pending.lineName,
-            platformText: pending.platformText
+            platformText: pending.platformText,
+            serviceMode: pending.serviceMode,
+            isSharedTrip: pending.isSharedTrip
         )
         selectedSection = focusSection
         // Trip detail resolves from/to from the pending payload — do not rewrite the Trips home route.

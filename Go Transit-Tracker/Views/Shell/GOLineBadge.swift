@@ -261,7 +261,7 @@ struct ShellPlatformChip: View {
                 label: ProFeatureGate.lockedPlatformBadge,
                 isKnown: false,
                 isLocked: true,
-                accessibilityLabel: "Platform numbers require GO Rider Pro"
+                accessibilityLabel: "Platform numbers require GO Train Watch Pro"
             )
         }
 

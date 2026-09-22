@@ -36,7 +36,7 @@
 - Stack: SwiftUI, WidgetKit/ActivityKit, StoreKit, Metrolinx Open Data (+ UP Express service)
 - Primary app: `Go Transit-Tracker/`; widgets: `GoTransitTrackerWidgets/`
 - Live Activity push: `live-activity-server/` (Vercel)
-- Legal web: `legal-site/`
+- Public web: Framer → `gotrainwatch.ca` (`framer-components/`, `docs/gotrainwatch-hosting.md`). `legal-site/` archived.
 - Branch focus: `codex-app-store-readiness`
 - No Storybook; no separate design repo in tree
 

@@ -5,7 +5,7 @@
 //  Stars a train onto the Tracked tab (persists until untracked) and starts /
 //  stops the in-trip Live Activity when Activities are allowed. Circle style
 //  sits beside “Remind me”; capsule style fills that row after departure.
-//  New tracking requires GO Rider Pro; untrack stays available for saved trips.
+//  New tracking requires GO Train Watch Pro; untrack stays available for saved trips.
 //
 
 import SwiftUI

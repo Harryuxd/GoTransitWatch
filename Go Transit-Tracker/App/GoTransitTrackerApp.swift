@@ -41,6 +41,7 @@ struct GoTransitTrackerApp: App {
                     entitlementManager.configure()
                     AlertsFeed.warmOnLaunch()
                     ReminderManager.shared.cleanupExpiredReminders()
+                    AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
                     Task {
                         await RetiredCommuteCleanup.run()
                         await StationCatalog.shared.refreshIfNeeded()
@@ -57,6 +58,7 @@ struct GoTransitTrackerApp: App {
                         }
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()
+                        AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
                     case .background:
                         TrainTrackingManager.shared.handleSceneEnteredBackground()
                     default:

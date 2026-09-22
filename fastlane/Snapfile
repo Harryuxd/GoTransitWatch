@@ -1,0 +1,36 @@
+# Snapshot configuration for Go Transit-Tracker
+# Documentation: https://docs.fastlane.tools/actions/snapshot/
+
+# A list of devices to capture screenshots from on the latest iOS runtime
+devices([
+  "iPhone 18 Pro"
+])
+
+# Simulator iOS version (matches the latest OS runtime in Xcode 27)
+ios_version("27.0")
+
+# Languages to capture
+languages([
+  "en-US"
+])
+
+# Xcode scheme containing the UI Tests
+scheme("Go Transit-Tracker")
+
+# Target directory to save the captured screenshots
+output_directory("./screenshots")
+
+# Clean previously generated screenshots before capturing
+clear_previous_screenshots(true)
+
+# Arguments passed to the app on launch
+launch_arguments(["-UITesting"])
+
+# Standardize status bar to 9:41 AM, full battery, and full reception
+override_status_bar(true)
+
+# Only run our dedicated screenshot UI test
+only_testing(["Go Transit-TrackerUITests/SnapshotUITests"])
+
+# Do not auto-launch browser for summary in automated runs
+skip_open_summary(true)

@@ -2,6 +2,7 @@
 .swift-module-cache/
 tmp/
 .cursor/
+.DS_Store
 *.xcuserstate
 xcuserdata/
 Config/LocalSecrets.xcconfig
@@ -16,3 +17,10 @@ Config/LocalSecrets.xcconfig
 **/* 2.sh
 **/* 2.mjs
 # Note: do not ignore "* 2.png" / "* 2.svg" — @3x assets use names like "go train 3d 2.png"
+
+# Website dependencies
+legal-site/node_modules/
+workers/trip-og/node_modules/
+workers/trip-og/.wrangler/
+.playwright-cli/
+output/playwright/

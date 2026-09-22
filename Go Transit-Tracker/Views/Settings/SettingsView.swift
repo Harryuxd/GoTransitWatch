@@ -1,6 +1,6 @@
 //
 //  SettingsView.swift
-//  Grouped settings on ink, with a lime GO Rider Pro row.
+//  Grouped settings on ink, with a lime GO Train Watch Pro row.
 //  Alerts card: latest alert preview (2-line body), posted time + View all,
 //  unread indicated by count — no header dot.
 //
@@ -119,7 +119,7 @@ struct SettingsView: View {
             settingsCard {
                 actionRow(
                     icon: "sparkles",
-                    title: "GO Rider Pro",
+                    title: "GO Train Watch Pro",
                     value: entitlementManager.isProActive ? "Active" : "Get Pro"
                 ) {
                     if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
@@ -554,12 +554,12 @@ struct SavedRemindersView: View {
             if !entitlementManager.hasAccess(to: .reminders) {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("GO Rider Pro unlocks new trip reminders.")
+                        Text("GO Train Watch Pro unlocks new trip reminders.")
                             .font(.system(size: 15, weight: .bold))
                         Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.secondary)
-                        Button("Unlock GO Rider Pro") {
+                        Button("Unlock GO Train Watch Pro") {
                             entitlementManager.presentPaywall(source: .reminders)
                         }
                         .font(.system(size: 14, weight: .bold))

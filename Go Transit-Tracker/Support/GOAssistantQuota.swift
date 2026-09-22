@@ -2,7 +2,7 @@
 //  GOAssistantQuota.swift
 //  Go Transit-Tracker
 //
-//  Monthly cloud Ask GO limits for GO Rider Pro. Protects a fixed Gemini
+//  Monthly cloud Ask GO limits for GO Train Watch Pro. Protects a fixed Gemini
 //  API budget (~$20/mo) alongside the server’s global Redis cap. On-device
 //  Apple Intelligence does not consume this quota.
 //

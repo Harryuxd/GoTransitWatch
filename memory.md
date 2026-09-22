@@ -3,13 +3,13 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-21 (am120)
+**Last updated:** 2026-09-21 (pm124)
 **Branch focus:** `v2` and **`main`** aligned at `origin/main` (V2 shell + CI fixes). **`main` was reset to match `v2`** at `beba48e` before pm90 gitignore commit.
 **App Store name:** Go train watch
 
 ## Product summary
 
-Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspired dark UI. Optional UP Express. Monetization via **GO Rider Pro** (StoreKit).
+Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspired dark UI. Optional UP Express. Monetization via **GO Train Watch Pro** (StoreKit): $1.99 CAD/month, $19.99 CAD/year planned, or $49.99 CAD lifetime; one-month introductory offer configured in App Store Connect.
 
 ## Tabs / shell
 
@@ -36,7 +36,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 **Free:** schedules, live departures, map, Union-style boards / alerts, favorite routes; **on-device Ask GO** when Apple Intelligence is available.
 
-**GO Rider Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine, **cloud Ask GO** (`EntitledFeature.assistantCloud`).
+**GO Train Watch Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine, **cloud Ask GO** (`EntitledFeature.assistantCloud`).
 
 ## Key features (current)
 
@@ -68,7 +68,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 | LA push server | `live-activity-server/` |
 | Unit tests | `Go Transit-TrackerTests/` — API JSON fixtures + Live Activity spine/push; `scripts/run-ios-tests.sh`; CI `.github/workflows/ios-unit-tests.yml` |
 | UI tests | `Go Transit-TrackerUITests/` — launch + tabs + DEBUG Live Activity phases screen (`-UITesting` skips onboarding) |
-| Legal site | `legal-site/` |
+| Public web | Framer → `gotrainwatch.ca`; trip OG/crawler via `workers/trip-og/` (Cloudflare); `legal-site/` archived |
 
 ## Known product gaps / UX notes
 
@@ -80,6 +80,9 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-21 (pm123):** **Trip link previews** — Cloudflare Worker `workers/trip-og/` serves dynamic `/trip/preview-v2.png` + crawler HTML for `/trip`; browsers proxy to Framer.
+- **2026-09-21 (pm122):** **Framer-only web** — `gotrainwatch.ca` is the sole public site (no Vercel `legal-site`); `/trip` on Framer (shared schedule + open in app); AASA via Framer well-known upload (`site/framer/apple-app-site-association`); `applinks:gotrainwatch.ca` only.
+- **2026-09-21 (pm121):** **gotrainwatch.ca split** — Framer site (`/legal/privacy`, `/legal/terms`, `/trip` UI via code components) + Vercel `legal-site/` for `/trip` SSR/OG PNG/status/AASA; canonical host `gotrainwatch.ca` in app (`TripShareLink`, `LegalWebLinks`); routing doc `docs/gotrainwatch-hosting.md`.
 - **2026-09-21 (am120):** **Trip detail ↔ Live Activity** — stable `save|…` payload id in `ShellTripDetailView`; LA on/off + Track use corridor/trip# matching (not minute-bucket `GoTrip.id`); LA off calls `untrack(trip:)` not `stopTracking()`; `reconcileVisibleTrip` adopts orphan LAs into My Trains on detail open.
 - **2026-09-21 (am119):** **UP Express list rows** — `GOLineBadge` treats `lineCode` **UP** as UP Express (`ShellUPExpressLogo` + UP blue), not fallback green GO shield.
 - **2026-09-18 (am118):** **iOS CI simulators (2)** — dropped `xcodebuild -runFirstLaunch` / `-downloadPlatform` (exit 70 on GHA); CI **Xcode 26.3** (16.4 fails compile); boot simulator by UDID from `ios-test-destination.sh`.
@@ -191,8 +194,8 @@ Keep newest first. One bullet per meaningful ship or decision.
 - **2026-09-15 (pm5):** Trip-row + alerts polish. Added **`ShellPlatformChip`** (yellow `#F5C518` capsule, `figure.walk` + `P#`, mirrors the Live Activity pill) under the duration column in My Trains + Union rows (uses `payload.platformText` / `trip.platform`). Row **times now color by status** — red (`ShellTheme.late`) when delayed/late, green (`ShellTheme.onTime`) when on time (completed = gray). Sheet-header alerts button swapped **bell → yellow `exclamationmark.triangle.fill`** (`#FFB020`, old-UI style) keeping the red unread dot. New **`ShellAlertsView`** (+ `ShellAlertDetailSheet`) = white, `ShellSheetHeader("Alerts")`, light rows/section headers/states, reuses `AlertsViewModel`; the classic dark `AlertsView` is untouched. All V2 bell entry points (My Trains, Union, Passport, embedded Settings) now present `ShellAlertsView`.
 - **2026-09-15 (pm4):** Map/controls polish. **Network fit** now zooms out more and biases the whole network into the upper half when the sheet is up (`regionForNetwork` uses `controller.isMapForward`: sheet-up → larger span + south-shifted center) so the Union all-lines view isn't cut off by the medium sheet. Floating map controls are **Liquid Glass** (`glassEffect(.regular.interactive())` via `shellGlassCircle()`, iOS 26+, material fallback). **Line-picker sheet now stacks above the main sheet** instead of replacing it — moved the `.sheet(isPresented: showLineSheet)` from the root into `ShellMainTabChrome` (chrome now takes `showLineSheet` binding + `mapController`).
 - **2026-09-15 (pm3):** Map now reacts to the selected tab. On the **Union** tab the persistent map switches to the **whole GO network** (`lineMode = .all` — every corridor radiates from Union), clears the single trip highlight, and fits the network; leaving Union **restores** the prior line mode and re-highlights the focused My Trains path. Driven by `TransitV2RootView.applyMapContext(for:)` (replaces `updateMapFocus()`) on selection/appear/focus changes; `lineModeBeforeUnion` remembers the pre-Union mode.
-- **2026-09-15 (pm2):** V2 list + Settings polish. **List line badge:** new reusable **`GOLineBadge`** (Views/Shell) = `GO_Transit_white` logo rendered as a **template tinted to the line color** + the **line abbreviation** (`GOLine.shortName`, e.g. LW/KI/LE) — replaces the old colored dot + "GO 1234" in My Trains, Union, and Search rows. Bumped the tiny "MINUTES" caption 10→12pt. **Settings (embedded) fully redesigned** to the Flighty reference: custom white `ScrollView` (not `Form`) with uppercase section headers, full-bleed hairline separators (inset after the icon column), icon + title + chevron rows, `Menu` for Time Format, toggles for departures/stations/dev. GO Rider Pro promo pinned at top between hairlines; **Metrolinx footer card kept** (`ShellCard`-style, `Metrolinx_black`, forced light). New **appearance picker** = bare cards (no fill/stroke); selected card gets a **black ring + black icon/text**, unselected gray. Classic (non-embedded) `Form` settings + dark appearance picker untouched. Build green.
-- **2026-09-15 (pm):** V2 consistency pass — **Union** now uses new white **`UnionV2View`** (ShellSheetHeader + My-Trains-style rows; tap opens the shared trip-detail sheet) instead of embedded dark `UnionView`. **Settings** gained an `embedded` mode (`SettingsView(embedded:true)`): `ShellSheetHeader("Settings")` + white background + Flighty-style **GO Rider Pro** row pinned at the top (NavigationStack kept for pushes; root bar hidden). Persistent map now **follows My Trains lines only** by default (`ShellMapController.lineMode`/`visibleLineCodes`; filters line overlays + station markers); a floating top-right **line-filter button** opens **`ShellMapLinesSheet`** to switch My Trains lines ↔ all lines or toggle individual lines.
+- **2026-09-15 (pm2):** V2 list + Settings polish. **List line badge:** new reusable **`GOLineBadge`** (Views/Shell) = `GO_Transit_white` logo rendered as a **template tinted to the line color** + the **line abbreviation** (`GOLine.shortName`, e.g. LW/KI/LE) — replaces the old colored dot + "GO 1234" in My Trains, Union, and Search rows. Bumped the tiny "MINUTES" caption 10→12pt. **Settings (embedded) fully redesigned** to the Flighty reference: custom white `ScrollView` (not `Form`) with uppercase section headers, full-bleed hairline separators (inset after the icon column), icon + title + chevron rows, `Menu` for Time Format, toggles for departures/stations/dev. GO Train Watch Pro promo pinned at top between hairlines; **Metrolinx footer card kept** (`ShellCard`-style, `Metrolinx_black`, forced light). New **appearance picker** = bare cards (no fill/stroke); selected card gets a **black ring + black icon/text**, unselected gray. Classic (non-embedded) `Form` settings + dark appearance picker untouched. Build green.
+- **2026-09-15 (pm):** V2 consistency pass — **Union** now uses new white **`UnionV2View`** (ShellSheetHeader + My-Trains-style rows; tap opens the shared trip-detail sheet) instead of embedded dark `UnionView`. **Settings** gained an `embedded` mode (`SettingsView(embedded:true)`): `ShellSheetHeader("Settings")` + white background + Flighty-style **GO Train Watch Pro** row pinned at the top (NavigationStack kept for pushes; root bar hidden). Persistent map now **follows My Trains lines only** by default (`ShellMapController.lineMode`/`visibleLineCodes`; filters line overlays + station markers); a floating top-right **line-filter button** opens **`ShellMapLinesSheet`** to switch My Trains lines ↔ all lines or toggle individual lines.
 - **2026-09-15:** V2 shell UX pass — persistent background map now **highlights the focused My Trains path** (`ShellMapController.setFocusPath`; blue casing polyline + origin/destination dots; camera fits the path, biased above the sheet). Focused trip = active tracked train else most-recent saved (`TransitV2RootView.updateMapFocus`). My Trains rows are now a real **`List`** with **swipe-to-delete** (`onDelete` → `tracker.untrack`). **Search sheet** got a fixed `ShellSheetHeader("Search")`. Whole V2 shell + its sheets set to **SF Pro Rounded** (`.fontDesign(.rounded)`). Native sheet **corner radius 28 → 44** across all V2 sheets.
 - **2026-09-15:** V2 tab overhaul — tabs now **My Trains · Union · Passport · Settings** + search. **Trips tab removed**, replaced by embedded `UnionView` (departures board); new **`PassportV2View`** (scope All-Time/year, GO passport stat card, Year in Transit entry — moved out of My Trains). New **`ShellSheetHeader`** = fixed big-title header + **alerts bell** (opens `AlertsView` sheet) used by My Trains + Passport; header stays pinned while content scrolls. My Trains rows restyled Flighty-style (plain rows + hairline dividers, big "1h/28 MINUTES" duration, "From to To"). Sheet grabbers **removed** (`presentationDragIndicator(.hidden)` on chrome + stacked sheets); sheet now **resizes on drag anywhere** (`presentationContentInteraction(.resizes)`). Search now shows **live Union departures** matching the query; tapping a result **adds it to My Trains** (`TrainTrackingManager.saveToMyTrains`, non-Pro, no Live Activity) and opens its detail (Flighty add-flight). `tabSelection` coerces non-V2 sections to My Trains. Build green.
 - **2026-09-14 (late):** V2 polish — tab bar trimmed to **My Trains · Trips · Settings** + search; Tracking merged into My Trains, Map tab hidden. Search wired at TabView level (`.searchable` + `.tabViewSearchActivation(.searchTabSelection)`, iOS 26 guarded). Sheet surfaces made **all white**; top spacing above sheet headers.
@@ -252,6 +255,8 @@ Keep newest first. One bullet per meaningful ship or decision.
 - **2026-08-26:** Pushed large App Store-readiness drop — Flighty trips UX, UP Express, onboarding, tracking/LA, caching, StoreKit, ads/planner removal, brand assets (coach consists, Metrolinx, CN Tower)
 - **2026-08:** Trips load performance — paint NextService first, parallel Journeys, schedule TTL cache, adaptive poll
 - **2026-08:** GO buses toggle; fare priority fix; trip stops parser fix
+
+- **2026-09-21 (pm124):** Renamed Pro branding to **GO Train Watch Pro**. StoreKit now prioritizes the existing App Store product IDs `go_transit_rider_pro_monthly` and `go_transit_rider_pro_lifetime`; paywall copy uses monthly pricing and lifetime pricing. App Store Connect monthly price is $1.99 CAD with a one-month introductory offer. Annual $19.99 product still needs to be created/configured before enabling the annual plan.
 
 ## Agent update rules
 

@@ -4,7 +4,7 @@ Last updated: August 26, 2026
 
 Go train watch is a transit companion app for GO Transit schedules, route planning, Union departures, widgets, and trip reminders.
 
-Public web copy also lives in `legal-site/privacy.html` for Vercel / App Store Connect.
+Public web copy: https://gotrainwatch.ca/legal/privacy (Framer).
 
 ## What the app accesses
 
