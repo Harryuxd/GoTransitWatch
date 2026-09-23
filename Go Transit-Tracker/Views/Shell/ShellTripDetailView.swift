@@ -965,11 +965,53 @@ struct ShellTripDetailView: View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             GlassEffectContainer(spacing: 12) { floatingActionBarContent }
+                .padding(.top, 16)
+                .background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: ShellTheme.sheetBackground.opacity(0), location: 0),
+                            .init(color: ShellTheme.sheetBackground.opacity(0.85), location: 0.35),
+                            .init(color: ShellTheme.sheetBackground, location: 0.75)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+                }
         } else {
             floatingActionBarContent
+                .padding(.top, 16)
+                .background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: ShellTheme.sheetBackground.opacity(0), location: 0),
+                            .init(color: ShellTheme.sheetBackground.opacity(0.85), location: 0.35),
+                            .init(color: ShellTheme.sheetBackground, location: 0.75)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+                }
         }
         #else
         floatingActionBarContent
+            .padding(.top, 16)
+            .background {
+                LinearGradient(
+                    stops: [
+                        .init(color: ShellTheme.sheetBackground.opacity(0), location: 0),
+                        .init(color: ShellTheme.sheetBackground.opacity(0.85), location: 0.35),
+                        .init(color: ShellTheme.sheetBackground, location: 0.75)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+            }
         #endif
     }
 
