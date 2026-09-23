@@ -408,7 +408,7 @@ struct OpenStationDeparturesIntent: AppIntent {
 
 struct OpenAlertsIntent: AppIntent {
     static var title: LocalizedStringResource = "Show Service Alerts"
-    static var description = IntentDescription("Open active service alerts in \(AppBranding.displayName).")
+    static var description = IntentDescription("Open active GO Transit service alerts.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
