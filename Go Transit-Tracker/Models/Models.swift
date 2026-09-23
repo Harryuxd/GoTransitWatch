@@ -482,6 +482,15 @@ struct TripService: Codable, Identifiable {
         estimatedTime ?? computedDepartureTime ?? scheduledTime ?? scheduledDepartureTime
     }
 
+    /// Parsed departure date from the raw Metrolinx timestamp (yyyy-MM-dd HH:mm:ss), if present.
+    var departureDate: Date? {
+        guard let raw = departureTimeRaw else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.date(from: raw)
+    }
+
     /// Prefer live/actual platform; when it differs from scheduled, keep both so UI can show the change.
     var resolvedPlatform: String? {
         let actual = Self.normalizedPlatform(actualPlatform)

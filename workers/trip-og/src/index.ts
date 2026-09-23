@@ -66,6 +66,9 @@ export default {
     }
 
     if (url.pathname === '/trip') {
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
       if (isLinkPreviewCrawler(request)) {
         try {
           const trip = parseTrip(new URL(url.pathname + url.search, siteOrigin));
