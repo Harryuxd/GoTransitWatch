@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-21 (pm124)
+**Last updated:** 2026-09-22 (am128)
 **Branch focus:** `v2` and **`main`** aligned at `origin/main` (V2 shell + CI fixes). **`main` was reset to match `v2`** at `beba48e` before pm90 gitignore commit.
 **App Store name:** Go train watch
 
@@ -34,9 +34,11 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 ## Free vs Pro
 
-**Free:** schedules, live departures, map, Union-style boards / alerts, favorite routes; **on-device Ask GO** when Apple Intelligence is available.
+**Free:** schedules, live departures, map, Union-style boards / alerts, favorite routes.
 
-**GO Train Watch Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine, **cloud Ask GO** (`EntitledFeature.assistantCloud`).
+**GO Train Watch Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine.
+
+> **Ask GO (AI assistant) removed 2026-09-22 (am128).** All on-device (Apple FoundationModels) + cloud (Gemini) chat code deleted. Deterministic Siri/Shortcuts departure/alert/platform cards (`GOAssistantTools` + `GOAssistantIntents`) were kept. The Vercel `/api/assistant` route + Gemini key still exist server-side but are now unused.
 
 ## Key features (current)
 
@@ -80,6 +82,10 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-22 (am128):** **Removed the Ask GO AI assistant** (Apple Intelligence on-device + Gemini cloud). Deleted `AskGOSheet`, `GOAssistantSession`, `GOAssistantFoundationTools`, `GOAssistantCloudClient`, `GOAssistantQuota`, `GOAssistantAvailability`, `GOAssistantStore`, `GOAssistantAccess`, `GOAssistantTripAttachment`, `GOAssistantFactPack`. Dropped `EntitledFeature.assistantCloud` + `PurchaseSource.assistantCloud`, the `OpenAskGOIntent` + "Ask GO" App Shortcut, the `AskGOControlWidget` Control Center control, the Ask GO sheet in `TransitV2RootView`, and the `askGO`/`ask` deep link. **Kept** deterministic Siri/Shortcuts data (`GOAssistantTools`, `GOAssistantIntents` entities + intents, `AppIntentSnippetViews`). Xcode 16 synchronized folders → no `.pbxproj` edits needed. Server `/api/assistant` (Gemini) left in place, now unused.
+- **2026-09-22 (am127):** **Siri / Shortcuts departure cards cleaned up.** `GOAssistantTools.flattenNextService` now emits app-quality fields: clock times (`trip.displayTime`, not `2026-09-22 21:52:50`), clean station names (`GOStation.contextMenuName`, strips `GT - ` headsigns), mapped status labels (`DepartureStatus(fromString:).label` — `M`→On Time), and primary-only platform tokens. It also filters to the requested direction (no more Kitchener-bound trains for a "toward Union" query). `nextTripsDetailed` dialog rewritten to natural copy ("The next train from … leaves at 9:52 PM"). `TripDepartureSnippetView` hides the per-row terminus when it repeats the header destination.
+- **2026-09-22 (am126):** **Control Center controls now actually open the app.** `LaunchCommuteControlIntent` / `LaunchAskGOControlIntent` ran in the widget-extension process, so their `NotificationCenter.post` never reached the app (Ask GO control did nothing; Commute just cold-opened). Both now stash a `gotransittracker://` deep link in the App Group (`SharedDefaults.setPendingControlDeepLink`), and `RootTabView` drains it on `.onAppear` + `scenePhase == .active`, routing through the shared `handleIncomingURL` (new `AppDeepLink.askGO` + `ask` host → `openAskNotification`; Commute → `route` URL from live `settings.lastFrom/ToStopCode`).
+- **2026-09-22 (am125):** **Live Activity copy + push reliability fixes.** (1) Widget platform labels strip trailing `· Scheduled`/`· Predicted`/`· was N` before compacting so `"2 · Scheduled"` renders `P2`/`Plat 2` instead of the glued `P2SCHEDULED` (`TripReminderLiveActivity.swift` `liveActivityCompactPlatformLabel` + `platformLabel`). (2) "Inbound train en route from …" now only names a stop when it resolves to a real passenger station (new `liveActivityResolvedStationName`) — internal segment codes like `WICE` no longer leak as copy. (3) `TrainTrackingManager.observePushTokenUpdates` keeps an already-running token observer instead of cancel+recreate on every reattach — stops the `Push register skipped/cancelled` bursts that were aborting token registration and stalling closed-app push updates (stale departure times). Stale/orphan LAs still swept by `endOrphanActivitiesIfNeeded` on launch.
 - **2026-09-21 (pm123):** **Trip link previews** — Cloudflare Worker `workers/trip-og/` serves dynamic `/trip/preview-v2.png` + crawler HTML for `/trip`; browsers proxy to Framer.
 - **2026-09-21 (pm122):** **Framer-only web** — `gotrainwatch.ca` is the sole public site (no Vercel `legal-site`); `/trip` on Framer (shared schedule + open in app); AASA via Framer well-known upload (`site/framer/apple-app-site-association`); `applinks:gotrainwatch.ca` only.
 - **2026-09-21 (pm121):** **gotrainwatch.ca split** — Framer site (`/legal/privacy`, `/legal/terms`, `/trip` UI via code components) + Vercel `legal-site/` for `/trip` SSR/OG PNG/status/AASA; canonical host `gotrainwatch.ca` in app (`TripShareLink`, `LegalWebLinks`); routing doc `docs/gotrainwatch-hosting.md`.

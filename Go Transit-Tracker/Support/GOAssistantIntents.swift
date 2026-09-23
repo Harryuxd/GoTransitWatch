@@ -2,7 +2,7 @@
 //  GOAssistantIntents.swift
 //  Go Transit-Tracker
 //
-//  App Intents + Shortcuts phrases for Ask GO concrete actions and commuter workflows.
+//  App Intents + Shortcuts phrases for concrete GO actions and commuter workflows.
 //  Reuses GOAssistantTools for live facts; provides rich Siri & Shortcuts card snippets.
 //
 
@@ -12,7 +12,6 @@ import SwiftUI
 
 /// Shared notifications so the app can present specific surfaces from Shortcuts / Siri.
 enum GOAssistantIntentsBridge {
-    static let openAskNotification = Notification.Name("goassistant.openAsk")
     static let openAlertsNotification = Notification.Name("goassistant.openAlerts")
     static let openTransitMapNotification = Notification.Name("goassistant.openTransitMap")
     static let openStationNotification = Notification.Name("goassistant.openStation")
@@ -387,18 +386,6 @@ struct GOStationAmenitiesIntent: AppIntent {
     }
 }
 
-struct OpenAskGOIntent: AppIntent {
-    static var title: LocalizedStringResource = "Ask GO"
-    static var description = IntentDescription("Open Ask GO in Go train watch.")
-    static var openAppWhenRun: Bool = true
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        NotificationCenter.default.post(name: GOAssistantIntentsBridge.openAskNotification, object: nil)
-        return .result(dialog: IntentDialog("Opening Ask GO."))
-    }
-}
-
 struct OpenStationDeparturesIntent: AppIntent {
     static var title: LocalizedStringResource = "Show Station Departures"
     static var description = IntentDescription("Open the app to departures at a specific GO Station.")
@@ -522,15 +509,6 @@ struct GOAssistantShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Station amenities",
             systemImageName: "parkingsign"
-        )
-        AppShortcut(
-            intent: OpenAskGOIntent(),
-            phrases: [
-                "Ask GO in \(.applicationName)",
-                "Open Ask GO in \(.applicationName)",
-            ],
-            shortTitle: "Ask GO",
-            systemImageName: "bubble.left.and.text.bubble.right.fill"
         )
         AppShortcut(
             intent: OpenAlertsIntent(),

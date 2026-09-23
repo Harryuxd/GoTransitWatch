@@ -49,10 +49,13 @@ struct TripDepartureSnippetView: View {
                                 HStack(spacing: 6) {
                                     Text(item.time)
                                         .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    Text(item.destination)
-                                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                    // Only show the terminus when it adds info beyond the header route.
+                                    if shouldShowDestination(item.destination) {
+                                        Text("to \(item.destination)")
+                                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 HStack(spacing: 6) {
                                     Text(item.lineName)
@@ -86,6 +89,16 @@ struct TripDepartureSnippetView: View {
         .padding(14)
         .background(Color(UIColor.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Hide the per-row terminus when it just repeats the header destination.
+    private func shouldShowDestination(_ destination: String) -> Bool {
+        let dest = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !dest.isEmpty, dest != "—" else { return false }
+        let to = toName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if to.isEmpty { return true }
+        return !dest.localizedCaseInsensitiveContains(to)
+            && !to.localizedCaseInsensitiveContains(dest)
     }
 }
 
