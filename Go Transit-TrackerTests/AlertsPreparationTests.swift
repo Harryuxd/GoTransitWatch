@@ -34,4 +34,28 @@ final class AlertsPreparationTests: XCTestCase {
         XCTAssertEqual(model.sortedAlerts.map(\.id), ["replacement"])
         withExtendedLifetime(subscription) {}
     }
+
+    func testGTLineCodeNormalizesToKitchener() {
+        XCTAssertEqual(GOLine.find(code: "GT")?.code, "KI")
+        XCTAssertEqual(GOLine.find(code: "gt")?.code, "KI")
+        XCTAssertEqual(GOLine.find(code: "GT")?.name, "Kitchener")
+        XCTAssertEqual(GOLine.match(text: "GT")?.code, "KI")
+        XCTAssertEqual(GOLine.match(text: "Georgetown")?.code, "KI")
+        XCTAssertEqual(GOLine.match(text: "Georgetown Line")?.code, "KI")
+
+        let alertWithLines = ServiceAlert(
+            code: "test-gt",
+            lines: [AlertLine(code: "GT")]
+        )
+        XCTAssertEqual(alertWithLines.lines?.first?.code, "KI")
+        XCTAssertEqual(alertWithLines.primaryLine?.code, "KI")
+        XCTAssertEqual(alertWithLines.affectedChipLabels, ["Kitchener"])
+
+        let alertWithAffectedLines = ServiceAlert(
+            code: "test-gt-affected",
+            affectedLines: "GT"
+        )
+        XCTAssertEqual(alertWithAffectedLines.primaryLine?.code, "KI")
+        XCTAssertEqual(alertWithAffectedLines.affectedChipLabels, ["Kitchener"])
+    }
 }

@@ -36,7 +36,7 @@ struct AlertChipPill: View {
                     .foregroundStyle(line.displayColor)
             }
 
-            Text(label)
+            Text(line.name)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(line.displayColor)
         }
