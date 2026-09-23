@@ -12,6 +12,7 @@
 import SwiftUI
 
 struct ShellAlertsView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var viewModel: AlertsViewModel
     @State private var selectedAlert: ServiceAlert?
 
@@ -21,7 +22,7 @@ struct ShellAlertsView: View {
         content
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                ShellSheetHeader(title: "Alerts")
+                ShellSubpageHeader(title: "Service alerts")
             }
         .fontDesign(.rounded)
         .task { await AlertsFeed.ensureLoaded() }

@@ -12,15 +12,14 @@ struct AppIconSelectionView: View {
     @StateObject private var iconManager = AppIconManager.shared
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            ShellSubpageHeader(title: "App icon")
+
             ScrollView {
                 VStack(spacing: 20) {
-                    headerBar
-                        .padding(.horizontal, ShellTheme.horizontalPadding)
-                        .padding(.top, 16)
-
                     autoSeasonalCard
                         .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.top, 4)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("ALL ICONS")
@@ -34,46 +33,13 @@ struct AppIconSelectionView: View {
                     .padding(.bottom, 32)
                 }
             }
-            .background(ShellTheme.sheetBackground.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .scrollIndicators(.hidden)
         }
+        .background(ShellTheme.sheetBackground.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
         .tint(ShellTheme.accent)
         .onAppear {
             iconManager.refreshCurrentIcon()
-        }
-    }
-
-    // MARK: - Header Bar
-
-    private var headerBar: some View {
-        HStack {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .frame(width: 40, height: 40)
-                    .background(ShellTheme.cardBackground, in: Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(ShellTheme.cardBorder, lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-
-            Spacer()
-
-            Text("App icon")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(ShellTheme.primaryText)
-
-            Spacer()
-
-            Color.clear
-                .frame(width: 40, height: 40)
         }
     }
 
@@ -99,21 +65,7 @@ struct AppIconSelectionView: View {
                     set: { iconManager.setAutoSeasonalEnabled($0) }
                 ))
                 .labelsHidden()
-                .tint(Color(red: 0.15, green: 0.58, blue: 0.32))
-            }
-
-            if iconManager.isAutoSeasonalEnabled {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Active: \(AppIconManager.seasonalIcon().displayName) season")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(Color(red: 0.15, green: 0.58, blue: 0.32))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.15, green: 0.58, blue: 0.32).opacity(0.1))
-                .clipShape(Capsule())
+                .tint(ShellTheme.accent)
             }
         }
         .padding(16)
@@ -152,6 +104,7 @@ struct AppIconSelectionView: View {
         let isCurrentSeason = AppIconManager.seasonalIcon() == option
 
         return Button {
+            ShellHaptics.heavyImpact()
             iconManager.selectIcon(option, disableAutoSeasonal: true)
         } label: {
             HStack(spacing: 16) {
@@ -175,10 +128,10 @@ struct AppIconSelectionView: View {
                         if isCurrentSeason {
                             Text("Current season")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color(red: 0.15, green: 0.58, blue: 0.32))
+                                .foregroundStyle(ShellTheme.accent)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color(red: 0.15, green: 0.58, blue: 0.32).opacity(0.12))
+                                .background(ShellTheme.accent.opacity(0.12))
                                 .clipShape(Capsule())
                         }
                     }
@@ -206,14 +159,14 @@ struct AppIconSelectionView: View {
         ZStack {
             Circle()
                 .stroke(
-                    isSelected ? Color(red: 0.45, green: 0.38, blue: 0.85) : ShellTheme.cardBorder.opacity(0.9),
+                    isSelected ? ShellTheme.accent : ShellTheme.cardBorder.opacity(0.9),
                     lineWidth: 2
                 )
                 .frame(width: 22, height: 22)
 
             if isSelected {
                 Circle()
-                    .fill(Color(red: 0.45, green: 0.38, blue: 0.85))
+                    .fill(ShellTheme.accent)
                     .frame(width: 12, height: 12)
             }
         }

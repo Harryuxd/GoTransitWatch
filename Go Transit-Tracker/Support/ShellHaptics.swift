@@ -3,6 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Centralized tactile feedback engine for crisp, native interactions.
+//  Configured uniformly to use heavy impact as requested for prominent tactile feedback.
 //
 
 import UIKit
@@ -14,101 +15,71 @@ enum ShellHaptics {
         SharedDefaults.userDefaults().object(forKey: "settings.hapticsEnabled") as? Bool ?? true
     }
 
-    // MARK: - Core Impacts
+    // MARK: - Core Heavy Impact
 
-    /// Subtle physical tap for small buttons, quick taps, and info pills.
-    static func lightImpact() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
-
-    /// Crisp tactile feedback for station swap, primary actions, and sheet detent snaps.
-    static func mediumImpact() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    }
-
-    /// Solid tactile thud for significant state changes (e.g. tracking train, starting Live Activity).
+    /// Solid tactile impact used uniformly across interactions.
     static func heavyImpact() {
         guard isEnabled else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
     }
 
-    /// Sharp, precise click for picker wheels, line filters, and segmented buttons.
+    // MARK: - Aliased Feedbacks (All Route to Heavy Impact)
+
+    static func lightImpact() {
+        heavyImpact()
+    }
+
+    static func mediumImpact() {
+        heavyImpact()
+    }
+
     static func rigidImpact() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        heavyImpact()
     }
 
-    /// Soft cushioned feel for dragging, dismissals, or gentle sheet actions.
     static func softImpact() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        heavyImpact()
     }
 
-    // MARK: - Selection
-
-    /// Light discrete click for tab switching and list selection changes.
     static func selection() {
-        guard isEnabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        heavyImpact()
     }
 
-    // MARK: - Notifications
-
-    /// Rewarding success feedback for saving a train, completing refresh, or setting a reminder.
     static func success() {
-        guard isEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        heavyImpact()
     }
 
-    /// Warning feedback (e.g. train delayed, service alert).
     static func warning() {
-        guard isEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        heavyImpact()
     }
 
-    /// Error feedback (e.g. route not found, network failure).
     static func error() {
-        guard isEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        heavyImpact()
     }
 
-    // MARK: - Domain-Specific Haptics
+    // MARK: - Domain-Specific Actions
 
-    /// Turnaround sensation when swapping From and To stations.
     static func swap() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        heavyImpact()
     }
 
-    /// Celebratory sensation when bookmarking/adding a train to My Trains.
     static func trainAdded() {
-        guard isEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        heavyImpact()
     }
 
-    /// Clean removal sensation when untracking/deleting a train.
     static func trainRemoved() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        heavyImpact()
     }
 
-    /// Live Activity started sensation.
     static func liveActivityStarted() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        heavyImpact()
     }
 
-    /// Live Activity stopped sensation.
     static func liveActivityStopped() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        heavyImpact()
     }
 
-    /// Gratifying completion sensation when pull-to-refresh completes.
     static func refreshCompleted() {
-        guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        heavyImpact()
     }
 }

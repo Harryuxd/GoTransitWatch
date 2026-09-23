@@ -61,7 +61,9 @@ struct LegalDocumentView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            ShellSubpageHeader(title: document.title)
+
             ScrollView {
                 HStack {
                     Spacer(minLength: 0)
@@ -91,19 +93,8 @@ struct LegalDocumentView: View {
                     Spacer(minLength: 0)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
-            .navigationTitle(document.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(Color.white, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.black)
-                }
-            }
         }
+        .background(Color.white.ignoresSafeArea())
         .preferredColorScheme(.light)
     }
 }
