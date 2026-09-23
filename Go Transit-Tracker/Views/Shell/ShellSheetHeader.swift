@@ -52,6 +52,9 @@ struct ShellSheetHeader<Trailing: View>: View {
             if showsBottomFade {
                 ShellSheetChromeFadeBackground()
                     .ignoresSafeArea(edges: .top)
+            } else {
+                ShellTheme.sheetBackground
+                    .ignoresSafeArea(edges: .top)
             }
         }
     }
