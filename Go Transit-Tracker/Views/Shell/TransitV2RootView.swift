@@ -38,8 +38,6 @@ struct TransitV2RootView: View {
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
     @State private var lineModeBeforeUnion: ShellMapLineMode?
-    @State private var isPresentingAskGOSheet = false
-
     // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
     private static let smallDetent: PresentationDetent = .height(250)
     private static let mediumDetent: PresentationDetent = .fraction(0.52)
@@ -109,18 +107,6 @@ struct TransitV2RootView: View {
             }
             applyDetent(for: selection)
             applyMapContext(for: selection)
-        }
-        .sheet(isPresented: $isPresentingAskGOSheet) {
-            AskGOSheet(context: GOAssistantIntentContext.make())
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .fontDesign(.rounded)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .appPreferredColorScheme()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openAskNotification)) { _ in
-            isPresentingAskGOSheet = true
         }
         .onReceive(NotificationCenter.default.publisher(for: GOAssistantIntentsBridge.openAlertsNotification)) { _ in
             selection = .settings

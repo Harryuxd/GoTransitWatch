@@ -5,8 +5,6 @@ enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case reminders
     case tracking
     case platformNumbers
-    /// Cloud Ask GO (Gemini) when on-device Apple Intelligence isn’t available.
-    case assistantCloud
 }
 
 enum SubscriptionState: String, Codable {
@@ -33,8 +31,6 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case lockedWidget
     case managePro
     case commuteRoutine
-    /// Paywall opened from Ask GO when cloud fallback requires Pro.
-    case assistantCloud
 
     var id: String { rawValue }
 
@@ -106,6 +102,10 @@ enum SharedDefaults {
     static let widgetRouteURLHost = "route"
     static let tripDetailURLHost = "trip"
     static let paywallURLHost = "paywall"
+    /// Deep link a Control Center control wants the app to open once it launches.
+    /// Controls run in the widget-extension process, so they can't post app-side
+    /// NotificationCenter events — they stash a URL here and the app drains it on activate.
+    static let pendingControlDeepLinkKey = "control.pendingDeepLink.v1"
     static let platformPatternsKey = "platform.patterns.v1"
     static let stopNameDirectoryCacheKey = "stop.nameDirectory.cache.v1"
     static let widgetInitialFromStopCodeKey = "widget.initialFromStopCode"
@@ -174,6 +174,20 @@ enum SharedDefaults {
         }
         components.queryItems = items
         return components.url
+    }
+
+    /// Stash a deep link a Control Center control wants opened after the app launches.
+    static func setPendingControlDeepLink(_ url: URL) {
+        userDefaults().set(url.absoluteString, forKey: pendingControlDeepLinkKey)
+    }
+
+    /// Read + clear the pending control deep link (call when the app becomes active).
+    static func consumePendingControlDeepLink() -> URL? {
+        let defaults = userDefaults()
+        guard let raw = defaults.string(forKey: pendingControlDeepLinkKey),
+              let url = URL(string: raw) else { return nil }
+        defaults.removeObject(forKey: pendingControlDeepLinkKey)
+        return url
     }
 
     static func paywallURL(source: PurchaseSource) -> URL? {

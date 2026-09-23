@@ -69,12 +69,18 @@ enum GOAssistantTools {
                 return ("No upcoming departures found from \(fromStation.contextMenuName) toward \(toStation.contextMenuName) right now.", [])
             }
             let topItems = Array(items.prefix(max(1, min(limit, 5))))
-            let lines = topItems.enumerated().map { index, item in
-                let platform = item.platform.map { " · P\($0)" } ?? ""
-                let status = item.status.isEmpty ? "" : " · \(item.status)"
-                return "\(index + 1). \(item.time) \(item.lineName) → \(item.destination)\(platform)\(status)"
+            let phrases = topItems.map { item -> String in
+                let onTime = item.status.isEmpty
+                    || item.status.caseInsensitiveCompare("On Time") == .orderedSame
+                return onTime ? item.time : "\(item.time) (\(item.status.lowercased()))"
             }
-            let dialog = "Next from \(fromStation.contextMenuName) toward \(toStation.contextMenuName):\n" + lines.joined(separator: "\n")
+            let dialog: String
+            if phrases.count == 1 {
+                dialog = "The next train from \(fromStation.contextMenuName) to \(toStation.contextMenuName) leaves at \(phrases[0])."
+            } else {
+                dialog = "Next trains from \(fromStation.contextMenuName) to \(toStation.contextMenuName): "
+                    + phrases.joined(separator: ", ") + "."
+            }
             return (dialog, topItems)
         } catch {
             return ("Couldn't load live departures: \(error.localizedDescription)", [])
@@ -469,41 +475,67 @@ enum GOAssistantTools {
         guard let lines = data?.lines else { return [] }
         let hint = destinationHint.uppercased()
         let hintName = GOStation.station(forStopCode: hint)?.name.lowercased() ?? ""
-        var results: [GOAssistantDepartureItem] = []
+        // Keep schedule order; only fall back to opposite-direction trips when nothing
+        // matches the requested destination (avoids showing Kitchener-bound trains for a
+        // "toward Union" query).
+        var matched: [GOAssistantDepartureItem] = []
+        var others: [GOAssistantDepartureItem] = []
 
         for line in lines {
             let lineCode = line.lineCode ?? "GO"
             let lineName = line.lineName ?? GOLine.find(code: lineCode)?.name ?? lineCode
             for trip in line.extractedTrips.prefix(8) {
-                let dest = (trip.destinationName ?? trip.destinationCode ?? line.directionName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let rawDest = (trip.destinationName ?? trip.destinationCode ?? line.directionName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let destCode = (trip.destinationCode ?? "").uppercased()
                 let matchesHint = destCode == hint
-                    || dest.uppercased().contains(hint)
-                    || (!hintName.isEmpty && dest.lowercased().contains(hintName))
-                    || hint == "UN" && dest.lowercased().contains("union")
-                    || hint == "EX" && dest.lowercased().contains("exhibition")
-                let time = trip.departureTimeRaw ?? "—"
-                let platform = trip.resolvedPlatform
-                let status = trip.status ?? ""
-                let isDelayed = status.lowercased().contains("delay") || status.lowercased().contains("late")
+                    || rawDest.uppercased().contains(hint)
+                    || (!hintName.isEmpty && rawDest.lowercased().contains(hintName))
+                    || hint == "UN" && rawDest.lowercased().contains("union")
+                    || hint == "EX" && rawDest.lowercased().contains("exhibition")
+                let statusEnum = DepartureStatus(fromString: trip.status)
                 let summary = GOAssistantDepartureItem(
-                    id: "\(lineCode)-\(time)-\(dest)-\(trip.tripNumber ?? UUID().uuidString)",
-                    time: time,
+                    id: "\(lineCode)-\(trip.departureTimeRaw ?? "—")-\(destCode)-\(trip.tripNumber ?? UUID().uuidString)",
+                    time: trip.displayTime,
                     lineCode: lineCode,
                     lineName: lineName,
-                    destination: dest.isEmpty ? "—" : dest,
-                    platform: platform,
-                    status: status,
-                    isDelayed: isDelayed
+                    destination: cleanDestinationName(code: destCode, raw: rawDest),
+                    platform: displayPlatform(trip.resolvedPlatform),
+                    status: statusEnum.label,
+                    isDelayed: statusEnum == .delayed || statusEnum == .cancelled
                 )
                 if matchesHint {
-                    results.insert(summary, at: 0)
+                    matched.append(summary)
                 } else {
-                    results.append(summary)
+                    others.append(summary)
                 }
             }
         }
-        return results
+        return matched.isEmpty ? others : matched
+    }
+
+    /// Clean, human station name for a trip terminus (drops raw "GT - " headsign prefixes).
+    private static func cleanDestinationName(code: String, raw: String) -> String {
+        if !code.isEmpty, let station = GOStation.station(forStopCode: code) {
+            return station.contextMenuName
+        }
+        var name = raw
+        for prefix in ["GT - ", "GT- ", "GT -", "GT-"] {
+            if name.uppercased().hasPrefix(prefix.uppercased()) {
+                name = String(name.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
+        return name.isEmpty ? "—" : name
+    }
+
+    /// Primary platform token only — drops "· was N" / "· Scheduled" tails for card display.
+    private static func displayPlatform(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let dotRange = text.range(of: "·") {
+            text = String(text[..<dotRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+        }
+        return text.isEmpty ? nil : text
     }
 }
 

@@ -10,6 +10,7 @@ import SwiftUI
 struct RootTabView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showsInvalidTripLink = false
     @StateObject private var appShellNavigation = AppShellNavigationModel()
 
@@ -32,6 +33,7 @@ struct RootTabView: View {
                 || !AppSection.transitV2Sections.contains(appShellNavigation.selectedSection!) {
                 appShellNavigation.selectedSection = .myTrains
             }
+            drainPendingControlDeepLink()
         }
         .onChange(of: settings.appearance) { _, _ in
             applyTabBarChrome()
@@ -64,38 +66,10 @@ struct RootTabView: View {
             }
         }
         .onOpenURL { url in
-            if let pending = TripShareLink.pendingTrip(from: url) {
-                appShellNavigation.openTrip(pending)
-                return
-            }
-            if url.host == TripShareLink.host || url.host == "shared-trip" {
-                showsInvalidTripLink = true
-                return
-            }
-            guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
-            switch deepLink {
-            case .route(let fromCode, let toCode):
-                appShellNavigation.openRoute(fromCode: fromCode, toCode: toCode, settings: settings)
-            case .trip(let fromCode, let toCode, let tripNumber, let departDate, let arrivalDate, let lineCode, let lineName, let platformText):
-                appShellNavigation.openTrip(
-                    PendingTripDeepLink(
-                        fromCode: fromCode,
-                        toCode: toCode,
-                        tripNumber: tripNumber,
-                        departDate: departDate,
-                        arrivalDate: arrivalDate,
-                        lineCode: lineCode,
-                        lineName: lineName,
-                        platformText: platformText
-                    )
-                )
-            case .paywall(let source):
-                appShellNavigation.focusSchedule()
-                entitlementManager.presentPaywall(
-                    source: source,
-                    bypassSessionLimit: source == .lockedWidget
-                )
-            }
+            handleIncomingURL(url)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { drainPendingControlDeepLink() }
         }
         .alert("This trip link isn’t valid", isPresented: $showsInvalidTripLink) {
             Button("OK", role: .cancel) { }
@@ -114,5 +88,46 @@ struct RootTabView: View {
     private func applyTabBarChrome() {
         UITabBar.appearance().standardAppearance = UITabBarAppearance()
         UITabBar.appearance().scrollEdgeAppearance = UITabBarAppearance()
+    }
+
+    /// Opens any deep link stashed by a Control Center control before it launched us.
+    private func drainPendingControlDeepLink() {
+        guard let url = SharedDefaults.consumePendingControlDeepLink() else { return }
+        handleIncomingURL(url)
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        if let pending = TripShareLink.pendingTrip(from: url) {
+            appShellNavigation.openTrip(pending)
+            return
+        }
+        if url.host == TripShareLink.host || url.host == "shared-trip" {
+            showsInvalidTripLink = true
+            return
+        }
+        guard let deepLink = SharedDefaults.deepLink(from: url) else { return }
+        switch deepLink {
+        case .route(let fromCode, let toCode):
+            appShellNavigation.openRoute(fromCode: fromCode, toCode: toCode, settings: settings)
+        case .trip(let fromCode, let toCode, let tripNumber, let departDate, let arrivalDate, let lineCode, let lineName, let platformText):
+            appShellNavigation.openTrip(
+                PendingTripDeepLink(
+                    fromCode: fromCode,
+                    toCode: toCode,
+                    tripNumber: tripNumber,
+                    departDate: departDate,
+                    arrivalDate: arrivalDate,
+                    lineCode: lineCode,
+                    lineName: lineName,
+                    platformText: platformText
+                )
+            )
+        case .paywall(let source):
+            appShellNavigation.focusSchedule()
+            entitlementManager.presentPaywall(
+                source: source,
+                bypassSessionLimit: source == .lockedWidget
+            )
+        }
     }
 }

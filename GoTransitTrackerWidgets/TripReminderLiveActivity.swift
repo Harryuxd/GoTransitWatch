@@ -1661,6 +1661,25 @@ private struct LiveActivityStatusStripPlatformChip: View {
 }
 
 /// Station label for Live Activity headlines — prefer a readable name over a code (KE → Kennedy).
+/// Resolves a stop code to a real passenger-station name, or `nil` when the code
+/// is unknown / an internal track segment. Unlike `liveActivityStopDisplayLabel`
+/// it never echoes the raw code back, so bad copy like "en route from WICE" can't leak.
+private func liveActivityResolvedStationName(code: String?) -> String? {
+    guard let code else { return nil }
+    let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if let station = GOStation.station(forStopCode: trimmed) {
+        return compactStationName(station.displayName)
+    }
+    if let bundled = GOStation.bundled.first(where: {
+        $0.stopCode.caseInsensitiveCompare(trimmed) == .orderedSame
+            || GOStation.canonicalStopCode(for: trimmed) == $0.stopCode
+    }) {
+        return compactStationName(bundled.displayName)
+    }
+    return nil
+}
+
 private func liveActivityStopDisplayLabel(code: String?, name: String?) -> String? {
     if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         let compact = compactStationName(name)
@@ -1835,11 +1854,18 @@ private struct LiveActivityRouteRow: View {
     }
 
     private func platformLabel(_ raw: String) -> String {
-        let trimmed = raw
+        var trimmed = raw
             .replacingOccurrences(of: "Platform ", with: "Plat ")
             .replacingOccurrences(of: "Scheduled platform ", with: "Plat ")
             .replacingOccurrences(of: "Predicted platform ", with: "Plat ")
             .replacingOccurrences(of: "Track ", with: "Plat ")
+        // Strip trailing "· Scheduled" / "· Predicted" / "· was N" qualifiers so
+        // the column label reads "Plat 2" instead of "Plat 2 · Scheduled".
+        if let dotRange = trimmed.range(of: "·") {
+            trimmed = String(trimmed[..<dotRange.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        trimmed = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.lowercased().hasPrefix("plat") { return trimmed }
         return "Plat \(trimmed)"
     }
@@ -2691,8 +2717,10 @@ private func liveActivityInboundTrainStatusSubtext(
     }
 
     if let prev = state.prevStopCode, !prev.isEmpty,
-       !LiveActivityStopProgress.passengerCodesMatch(prev, fromCode) {
-        let prevName = liveActivityStopDisplayLabel(code: prev, name: nil) ?? prev.uppercased()
+       !LiveActivityStopProgress.passengerCodesMatch(prev, fromCode),
+       let prevName = liveActivityResolvedStationName(code: prev) {
+        // Only name the origin when the code maps to a real passenger station.
+        // Internal track/segment codes (e.g. "WICE") must never surface as copy.
         let base = "Inbound train en route from \(prevName)"
         return isDelayed ? "\(base) · Delayed" : base
     }
@@ -3519,11 +3547,21 @@ private func liveActivityCompactPlatformLabel(_ raw: String?) -> String {
         return "P–"
     }
 
-    // Drop "· was N" suffixes from track-change copy before compacting.
-    if let wasRange = text.range(of: "· was", options: .caseInsensitive)
-        ?? text.range(of: " was ", options: .caseInsensitive) {
+    // Drop "· was N" / "· Scheduled" / "· Predicted" suffixes before compacting.
+    // Otherwise "2 · Scheduled" glues into the ugly "P2SCHEDULED".
+    if let dotRange = text.range(of: "·") {
+        text = String(text[..<dotRange.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    if let wasRange = text.range(of: " was ", options: .caseInsensitive) {
         text = String(text[..<wasRange.lowerBound])
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    for suffix in [" Scheduled", " Predicted"] {
+        if text.lowercased().hasSuffix(suffix.lowercased()) {
+            text = String(text.dropLast(suffix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     let tokens = liveActivityPlatformTokens(from: text)

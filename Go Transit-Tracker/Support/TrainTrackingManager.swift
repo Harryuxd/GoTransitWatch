@@ -836,6 +836,13 @@ final class TrainTrackingManager: ObservableObject {
         attributes: TripReminderActivityAttributes,
         contentState: TripReminderActivityAttributes.ContentState
     ) {
+        // Keep an already-running observer alive. Cancelling + recreating it on
+        // every reattach aborts `activity.pushTokenUpdates` mid-flight (logged as
+        // "Push register skipped / cancelled") and can drop the token before it
+        // registers with the server — which stalls closed-app push updates.
+        if let existing = pushTokenTasksBySession[sessionID], !existing.isCancelled {
+            return
+        }
         pushTokenTasksBySession[sessionID]?.cancel()
         pushTokenTasksBySession[sessionID] = Task { [weak self] in
             for await tokenData in activity.pushTokenUpdates {
