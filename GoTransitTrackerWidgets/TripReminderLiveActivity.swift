@@ -697,6 +697,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(departed ? 0.38 : 1.0)
     }
 
     /// Driving to station — dep platform + countdown (no train-location status line).
@@ -1187,6 +1188,7 @@ private struct LiveActivityTripCardView: View {
                 }
                 .frame(minWidth: 64, alignment: .leading)
                 .layoutPriority(1)
+                .opacity(hasLeftOrigin ? 0.38 : 1.0)
 
                 LiveActivityTripCardCenter(
                     state: state,
@@ -1303,14 +1305,16 @@ private struct LiveActivityTripCardView: View {
     }
 
     private var originDepartTimeColor: Color {
+        if hasLeftOrigin { return LiveActivityTheme.muted }
         if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
-        if hasLeftOrigin || isUnavailableStatus { return LiveActivityTheme.muted }
+        if isUnavailableStatus { return LiveActivityTheme.muted }
         return liveActivityDepartTimeColor(state, attributes: attributes)
     }
 
     private var originStatusUnderTimeLabel: String {
         if isCancelledStatus { return "Cancelled" }
         if isUnavailableStatus { return "Scheduled" }
+        if hasLeftOrigin { return "Departed" }
         if isBoardingAtOrigin {
             return "Boarding"
         }
@@ -1318,20 +1322,18 @@ private struct LiveActivityTripCardView: View {
             if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 return liveActivityFormatDelayDetail(detail)
             }
-            return hasLeftOrigin ? "Departed" : "Delayed"
+            return "Delayed"
         }
-        if hasLeftOrigin { return "Departed" }
         return liveActivityStatusUnderTimeLabel(state)
     }
 
     private var originStatusUnderTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
-        if isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
+        if hasLeftOrigin || isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
         if isBoardingAtOrigin {
             return LiveActivityTheme.lime.opacity(0.9)
         }
         if isDelayedStatus { return LiveActivityTheme.delayed }
-        if hasLeftOrigin { return LiveActivityTheme.muted.opacity(0.85) }
         return liveActivityStatusUnderTimeColor(state, attributes: attributes)
     }
 
@@ -1780,11 +1782,12 @@ private struct LiveActivityRouteRow: View {
     let compact: Bool
 
     var body: some View {
+        let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode, toCode: attributes.toCode)
         HStack(alignment: .top, spacing: compact ? 6 : 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(attributes.fromCode.uppercased())
                     .font(.system(size: compact ? 16 : 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(LiveActivityTheme.paper)
+                    .foregroundStyle(hasLeft ? LiveActivityTheme.muted : LiveActivityTheme.paper)
                 Text(compactStationName(attributes.fromName))
                     .font(.system(size: compact ? 9 : 11, weight: .medium))
                     .foregroundStyle(LiveActivityTheme.muted)
@@ -1792,7 +1795,7 @@ private struct LiveActivityRouteRow: View {
                 if state.kind == .tracking {
                     Text(state.departureDate, format: .dateTime.hour().minute())
                         .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) ? LiveActivityTheme.delayed : LiveActivityTheme.lime)
+                        .foregroundStyle(hasLeft ? LiveActivityTheme.muted : (liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) ? LiveActivityTheme.delayed : LiveActivityTheme.lime))
                         .monospacedDigit()
                 }
                 if let fromPlatform = nonEmptyPlatform(state.fromPlatformText) {
@@ -1803,6 +1806,7 @@ private struct LiveActivityRouteRow: View {
                 }
             }
             .frame(minWidth: compact ? 44 : 64, alignment: .leading)
+            .opacity(hasLeft ? 0.38 : 1.0)
 
             LiveActivityRouteConnector(
                 stopCodes: spineStopCodes,
@@ -3116,27 +3120,31 @@ private struct LiveActivityExpandedOriginColumn: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
 
+    private var hasLeftOrigin: Bool {
+        liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode, toCode: attributes.toCode)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(attributes.fromCode.uppercased())
                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(LiveActivityTheme.paper)
+                    .foregroundStyle(hasLeftOrigin ? LiveActivityTheme.muted : LiveActivityTheme.paper)
                 Text(state.departureDate, format: .dateTime.hour().minute())
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(liveActivityIslandTimeColor(state, attributes: attributes))
+                    .foregroundStyle(hasLeftOrigin ? LiveActivityTheme.muted : liveActivityIslandTimeColor(state, attributes: attributes))
                     .monospacedDigit()
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
 
-            Text(liveActivityStatusUnderTimeLabel(state))
+            Text(hasLeftOrigin ? "Departed" : liveActivityStatusUnderTimeLabel(state))
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(liveActivityStatusUnderTimeColor(state, attributes: attributes))
+                .foregroundStyle(hasLeftOrigin ? LiveActivityTheme.muted.opacity(0.85) : liveActivityStatusUnderTimeColor(state, attributes: attributes))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
 
-            if !liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode, toCode: attributes.toCode),
+            if !hasLeftOrigin,
                let fromPlatform = state.fromPlatformText,
                liveActivityHasKnownPlatform(fromPlatform) {
                 Text(liveActivityCompactPlatformLabel(fromPlatform))
@@ -3147,6 +3155,7 @@ private struct LiveActivityExpandedOriginColumn: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(hasLeftOrigin ? 0.38 : 1.0)
     }
 }
 
