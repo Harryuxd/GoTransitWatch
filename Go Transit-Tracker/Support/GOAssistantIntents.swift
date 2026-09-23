@@ -59,7 +59,7 @@ struct GOStationEntityQuery: EntityQuery, EntityStringQuery {
             "PIN", "AJ", "WH", "OS",
             "BR", "BE", "MO", "GL", "KI",
             "RU", "AU", "BA",
-            "UI", "MJ", "MI", "LS"
+            "UI", "MI", "LS"
         ]
         return codes.compactMap { code in
             GOStation.station(forStopCode: code).map(GOStationEntity.init(station:))
@@ -315,11 +315,11 @@ struct StartCommuteTrackingIntent: AppIntent {
 
         guard let fromStation = GOStation.station(forStopCode: fromCode),
               let toStation = GOStation.station(forStopCode: toCode) else {
-            return .result(dialog: IntentDialog("Could not determine your commute stations. Open Go Transit to set your route."))
+            return .result(dialog: IntentDialog("Could not determine your commute stations. Open \(AppBranding.displayName) to set your route."))
         }
 
         guard EntitlementManager.shared.hasAccess(to: .tracking) else {
-            return .result(dialog: IntentDialog("Live train tracking requires GO Rider Pro. Open Go Transit to start your trial."))
+            return .result(dialog: IntentDialog("Live train tracking requires GO Rider Pro. Open \(AppBranding.displayName) to start your trial."))
         }
 
         do {
@@ -330,6 +330,7 @@ struct StartCommuteTrackingIntent: AppIntent {
             }
 
             let now = Date()
+            let departureDate = first.departureDate ?? now.addingTimeInterval(300)
             let payload = TripReminderPayload(
                 id: "intent-\(first.id)-\(Int(now.timeIntervalSince1970))",
                 routeLabel: "\(fromStation.contextMenuName) → \(toStation.contextMenuName)",
@@ -337,11 +338,11 @@ struct StartCommuteTrackingIntent: AppIntent {
                 toCode: toStation.stopCode,
                 fromName: fromStation.displayName,
                 toName: toStation.displayName,
-                departureDate: now.addingTimeInterval(300),
-                arrivalDate: now.addingTimeInterval(2700),
+                departureDate: departureDate,
+                arrivalDate: departureDate.addingTimeInterval(2400),
                 lineName: first.lineName,
                 lineCode: first.lineCode,
-                tripNumber: nil,
+                tripNumber: first.tripNumber,
                 platformText: first.platform,
                 statusLabel: first.status.isEmpty ? "On time" : first.status,
                 statusDetail: nil,
@@ -407,7 +408,7 @@ struct OpenStationDeparturesIntent: AppIntent {
 
 struct OpenAlertsIntent: AppIntent {
     static var title: LocalizedStringResource = "Show Service Alerts"
-    static var description = IntentDescription("Open active service alerts in Go Transit.")
+    static var description = IntentDescription("Open active service alerts in \(AppBranding.displayName).")
     static var openAppWhenRun: Bool = true
 
     @MainActor
