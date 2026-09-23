@@ -1056,23 +1056,22 @@ final class TrainTrackingManager: ObservableObject {
                     trackedActivity = resolvedActivity
                 }
             }
+            LiveActivityDebugTrace.logLocalRefresh(
+                sessionID: sessionID,
+                statusLabel: snapshot.statusLabel,
+                statusDetail: snapshot.statusDetail,
+                departureDate: snapshot.departureDate,
+                arrivalDate: snapshot.arrivalDate,
+                atStationCode: snapshot.atStationCode,
+                lastPassedIndex: state.lastPassedIndex,
+                isInMotion: snapshot.isInMotion
+            )
         }
 
         await TrackedTripNotificationManager.shared.evaluate(
             snapshot: snapshot,
             payload: refreshedPayload,
             state: state
-        )
-
-        LiveActivityDebugTrace.logLocalRefresh(
-            sessionID: sessionID,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
-            atStationCode: snapshot.atStationCode,
-            lastPassedIndex: state.lastPassedIndex,
-            isInMotion: snapshot.isInMotion
         )
 
         await dismissDuplicateTrackingActivities(for: sessionID)

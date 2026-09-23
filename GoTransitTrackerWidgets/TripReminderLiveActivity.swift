@@ -1572,7 +1572,16 @@ private struct LiveActivityStatusStrip: View {
     @ViewBuilder
     private func stripPrimaryText(_ content: LiveActivityBannerContent) -> some View {
         let primaryColor = content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink
-        if let station = content.emphasizedStation, !station.isEmpty {
+        if let target = content.countdownTargetDate {
+            (
+                Text(content.primary)
+                    .font(.system(size: stripPrimarySize, weight: .semibold))
+                + Text(target, style: .relative)
+                    .font(.system(size: stripPrimarySize, weight: .heavy))
+            )
+            .foregroundStyle(primaryColor)
+            .lineLimit(1)
+        } else if let station = content.emphasizedStation, !station.isEmpty {
             (
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
@@ -2669,6 +2678,7 @@ private struct LiveActivityBannerContent {
     let platformStyle: LiveActivityStripPlatformStyle
     /// Arrived: center station name with “Arrived” underneath.
     let centersArrivedLayout: Bool
+    var countdownTargetDate: Date? = nil
 }
 
 private enum LiveActivityStripLeadingIcon {
@@ -2821,12 +2831,16 @@ private func liveActivityBannerContent(
     case .trainApproachingOrigin(let distanceLabel, let fallbackLabel):
         let seconds = state.departureDate.timeIntervalSince(now)
         let primary: String
+        let countdownTarget: Date?
         if seconds <= 0 {
             primary = "Awaiting live update"
+            countdownTarget = nil
         } else if seconds <= 120 {
             primary = "Platform departure shortly"
+            countdownTarget = nil
         } else {
-            primary = "Platform departure in \(liveActivityCountdownPhrase(until: state.departureDate, now: now))"
+            primary = "Platform departure in "
+            countdownTarget = state.departureDate
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
             state: state,
@@ -2845,7 +2859,8 @@ private func liveActivityBannerContent(
             usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: countdownTarget
         )
 
     case .boardingAtOrigin(let station, let departureDate):
@@ -2881,13 +2896,16 @@ private func liveActivityBannerContent(
     case .preDeparture(let target):
         let seconds = target.timeIntervalSince(now)
         let primary: String
+        let countdownTarget: Date?
         if seconds <= 0 {
             primary = "Awaiting live update"
+            countdownTarget = nil
         } else if seconds <= 120 {
             primary = "Platform departure shortly"
+            countdownTarget = nil
         } else {
-            let phrase = liveActivityCountdownPhrase(until: target, now: now)
-            primary = "Platform departure in \(phrase)"
+            primary = "Platform departure in "
+            countdownTarget = target
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
             state: state,
@@ -2906,7 +2924,8 @@ private func liveActivityBannerContent(
             usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: countdownTarget
         )
 
     case .atStation(let label):
@@ -2979,10 +2998,22 @@ private func liveActivityBannerContent(
         )
 
     case .enRouteFallback:
-        let phrase = liveActivityCountdownPhrase(until: state.arrivalDate, now: now)
+        let seconds = state.arrivalDate.timeIntervalSince(now)
+        let primary: String
+        let countdownTarget: Date?
+        if seconds <= 0 {
+            primary = "Arrived"
+            countdownTarget = nil
+        } else if seconds <= 120 {
+            primary = "Arriving shortly"
+            countdownTarget = nil
+        } else {
+            primary = "Arrives in "
+            countdownTarget = state.arrivalDate
+        }
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Arrives in \(phrase)",
+            primary: primary,
             emphasizedStation: nil,
             secondary: liveActivityStripSecondary(
                 state: state,
@@ -2993,7 +3024,8 @@ private func liveActivityBannerContent(
             usesDelayedBarColor: isDelayed,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: countdownTarget
         )
     }
 }
