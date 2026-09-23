@@ -501,7 +501,9 @@ enum GOAssistantTools {
                     destination: cleanDestinationName(code: destCode, raw: rawDest),
                     platform: displayPlatform(trip.resolvedPlatform),
                     status: statusEnum.label,
-                    isDelayed: statusEnum == .delayed || statusEnum == .cancelled
+                    isDelayed: statusEnum == .delayed || statusEnum == .cancelled,
+                    tripNumber: trip.tripNumber,
+                    departureDate: trip.departureDate
                 )
                 if matchesHint {
                     matched.append(summary)
@@ -549,4 +551,6 @@ struct GOAssistantDepartureItem: Identifiable, Sendable {
     let platform: String?
     let status: String
     let isDelayed: Bool
+    let tripNumber: String?
+    let departureDate: Date?
 }
