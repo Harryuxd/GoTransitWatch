@@ -48,17 +48,15 @@ stamp_plist() {
     fi
 }
 
-# 1. Main app built Info.plist
+# 1. Target's own built Info.plist
 if [ -n "${TARGET_BUILD_DIR:-}" ] && [ -n "${INFOPLIST_PATH:-}" ]; then
     stamp_plist "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
 fi
 
-# 2. Widget extension built Info.plists
-if [ -n "${TARGET_BUILD_DIR:-}" ]; then
-    stamp_plist "${TARGET_BUILD_DIR}/Go Transit-Tracker Widgets.appex/Info.plist"
-    if [ -n "${CONTENTS_FOLDER_PATH:-}" ]; then
-        stamp_plist "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/PlugIns/Go Transit-Tracker Widgets.appex/Info.plist"
-    fi
+# 2. Widget extension built Info.plist in BUILT_PRODUCTS_DIR (stamped before embed)
+BUILD_DIR_ROOT="${BUILT_PRODUCTS_DIR:-${TARGET_BUILD_DIR:-}}"
+if [ -n "${BUILD_DIR_ROOT}" ] && [ -f "${BUILD_DIR_ROOT}/Go Transit-Tracker Widgets.appex/Info.plist" ]; then
+    stamp_plist "${BUILD_DIR_ROOT}/Go Transit-Tracker Widgets.appex/Info.plist"
 fi
 
 # 3. dSYM Info.plist (if present)
