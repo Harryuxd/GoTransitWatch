@@ -47,10 +47,31 @@ enum LiveActivityContentStateBuilder {
             glanceMatchedPassengerStop = true
         }
 
+        let fromIndex = stopCodes.firstIndex(where: {
+            LiveActivityStopProgress.passengerCodesMatch($0, payload.fromCode)
+        })
+        let hasLeft = (fromIndex != nil) && hasEvidenceLeftBoardingOrigin(
+            stopCodes: stopCodes,
+            fromIndex: fromIndex!,
+            fromCode: payload.fromCode,
+            atStationCode: snapshot.atStationCode,
+            prevStopCode: snapshot.prevStopCode,
+            isInMotion: snapshot.isInMotion,
+            departureDate: snapshot.departureDate,
+            trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm,
+            statusLabel: snapshot.statusLabel
+        )
+
         // At origin means nothing has been passed — don't keep a dest-as-Next jump (1017).
+        // But if the train has left origin, it has passed origin (station 0).
         if LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, payload.fromCode) {
-            lastPassed = -1
-            glanceMatchedPassengerStop = true
+            if !hasLeft {
+                lastPassed = -1
+                glanceMatchedPassengerStop = true
+            } else if let fromIdx = fromIndex {
+                lastPassed = max(lastPassed, fromIdx)
+                glanceMatchedPassengerStop = true
+            }
         }
 
         if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived")
@@ -62,23 +83,14 @@ enum LiveActivityContentStateBuilder {
         // Trip 1037 flap: glance briefly publishes Next=Appleby while still pre-board at Union,
         // which advances lastPassed and flips the strip to “Next stop Appleby” for ~15s.
         // Until we have real leave evidence, never let the spine past the boarding stop.
-        if let fromIndex = stopCodes.firstIndex(where: {
-            LiveActivityStopProgress.passengerCodesMatch($0, payload.fromCode)
-        }),
-           !hasEvidenceLeftBoardingOrigin(
-               stopCodes: stopCodes,
-               fromIndex: fromIndex,
-               fromCode: payload.fromCode,
-               atStationCode: snapshot.atStationCode,
-               prevStopCode: snapshot.prevStopCode,
-               isInMotion: snapshot.isInMotion,
-               departureDate: snapshot.departureDate,
-               trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm,
-               statusLabel: snapshot.statusLabel
-           ) {
-            lastPassed = min(lastPassed, fromIndex - 1)
-            if lastPassed < 0 {
-                glanceMatchedPassengerStop = true
+        if let fromIndex {
+            if !hasLeft {
+                lastPassed = min(lastPassed, fromIndex - 1)
+                if lastPassed < 0 {
+                    glanceMatchedPassengerStop = true
+                }
+            } else {
+                lastPassed = max(lastPassed, fromIndex)
             }
         }
 
@@ -92,21 +104,12 @@ enum LiveActivityContentStateBuilder {
         )
 
         // Re-clamp after monotonic floor — a stale previous Appleby jump must not stick.
-        if let fromIndex = stopCodes.firstIndex(where: {
-            LiveActivityStopProgress.passengerCodesMatch($0, payload.fromCode)
-        }),
-           !hasEvidenceLeftBoardingOrigin(
-               stopCodes: stopCodes,
-               fromIndex: fromIndex,
-               fromCode: payload.fromCode,
-               atStationCode: snapshot.atStationCode,
-               prevStopCode: snapshot.prevStopCode,
-               isInMotion: snapshot.isInMotion,
-               departureDate: snapshot.departureDate,
-               trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm,
-               statusLabel: snapshot.statusLabel
-           ) {
-            lastPassed = min(lastPassed, fromIndex - 1)
+        if let fromIndex {
+            if !hasLeft {
+                lastPassed = min(lastPassed, fromIndex - 1)
+            } else {
+                lastPassed = max(lastPassed, fromIndex)
+            }
         }
 
         let arrivedStatus = normalizedTrackingStatusLabel(snapshot: snapshot)
@@ -190,6 +193,16 @@ enum LiveActivityContentStateBuilder {
         if isInMotion == true,
            LiveActivityStopProgress.passengerCodesMatch(prevStopCode, fromCode),
            !LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode) {
+            return true
+        }
+
+        // Train is in motion at or past departure time (even if Metrolinx still reports atStationCode == fromCode in the terminal corridor)
+        if isInMotion == true, now >= departureDate.addingTimeInterval(-30) {
+            return true
+        }
+
+        // GPS distance shows train has rolled away from origin station
+        if let km = trainDistanceToOriginKm, km > 0.8, now >= departureDate.addingTimeInterval(-60) {
             return true
         }
 

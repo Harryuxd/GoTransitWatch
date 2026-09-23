@@ -689,6 +689,17 @@ extension TripReminderActivityAttributes.ContentState {
             return true
         }
 
+        // Train is in motion at or past departure time
+        if isInMotion == true, now >= departureDate.addingTimeInterval(-30) {
+            return true
+        }
+
+        // Train GPS distance shows train has rolled away from origin
+        if let km = trainDistanceToOriginKm, km > Self.trainAtOriginDistanceThresholdKm,
+           now >= departureDate.addingTimeInterval(-60) {
+            return true
+        }
+
         // Spine index is clamped upstream until leave evidence — safe to trust here.
         if lastPassedIndex >= originIndex {
             return true

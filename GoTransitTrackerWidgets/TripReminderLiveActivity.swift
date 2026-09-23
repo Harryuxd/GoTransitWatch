@@ -1138,6 +1138,7 @@ private struct LiveActivityTripCardView: View {
                 Rectangle()
                     .fill(isDelayedStatus ? LiveActivityTheme.delayed : lineAccent)
                     .frame(width: 6)
+                    .opacity(hasLeftOrigin ? 0.35 : 1.0)
             }
 
             VStack(spacing: expandedIsland ? 4 : 11) {
@@ -1188,7 +1189,7 @@ private struct LiveActivityTripCardView: View {
                 }
                 .frame(minWidth: 64, alignment: .leading)
                 .layoutPriority(1)
-                .opacity(hasLeftOrigin ? 0.38 : 1.0)
+                .opacity(hasLeftOrigin ? 0.35 : 1.0)
 
                 LiveActivityTripCardCenter(
                     state: state,

@@ -133,4 +133,23 @@ final class LiveActivityContentStateBuilderTests: XCTestCase {
         let heading = state.headingStopCode(fromCode: "UN", toCode: "BR", now: Date(timeIntervalSince1970: 1_000_000_000))
         XCTAssertEqual(heading, "UN")
     }
+
+    func testTracking_atOriginInMotionPastDeparture_departsOrigin() {
+        let depart = Date().addingTimeInterval(-60)
+        let snap = snapshot(
+            at: "UN",
+            prev: nil,
+            next: "ET",
+            inMotion: true,
+            departure: depart,
+            corridor: ["UN", "ET", "BR"]
+        )
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snap,
+            payload: samplePayload()
+        )
+        XCTAssertGreaterThanOrEqual(state.lastPassedIndex, 0)
+        XCTAssertTrue(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
+        XCTAssertEqual(state.nextPassengerStopCode(fromCode: "UN", toCode: "BR"), "ET")
+    }
 }

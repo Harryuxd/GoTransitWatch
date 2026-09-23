@@ -387,6 +387,14 @@ enum LiveActivityTripUpdater {
            !stopCodesMatch(snapshot.atStationCode, fromCode) {
             return true
         }
+        if snapshot.isInMotion == true,
+           Date() >= snapshot.departureDate.addingTimeInterval(-30) {
+            return true
+        }
+        if let km = snapshot.trainDistanceToOriginKm, km > 0.8,
+           Date() >= snapshot.departureDate.addingTimeInterval(-60) {
+            return true
+        }
         return false
     }
 
@@ -1097,11 +1105,6 @@ enum LiveActivityTripUpdater {
         fromCode: String,
         preDeparture: Bool
     ) {
-        guard preDeparture else {
-            snapshot.trainDistanceToOriginKm = nil
-            return
-        }
-
         if OriginBoardingState.isStoppedAtOrigin(
             fromCode: fromCode,
             atStationCode: snapshot.atStationCode,
