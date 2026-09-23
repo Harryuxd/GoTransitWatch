@@ -452,7 +452,7 @@ struct StationDetailSheet: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    LazyVStack(spacing: 0) {
                         ForEach(viewModel.alertSections) { section in
                             Section {
                                 ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in

@@ -47,7 +47,7 @@ struct ShellAlertsView: View {
             emptyState
         } else {
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(spacing: 0) {
                     ForEach(viewModel.groupedSections(for: .all)) { section in
                         Section {
                             ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
@@ -144,8 +144,8 @@ struct ShellAlertsView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-        .background(ShellTheme.sheetBackground)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
     }
 
     // MARK: - States
