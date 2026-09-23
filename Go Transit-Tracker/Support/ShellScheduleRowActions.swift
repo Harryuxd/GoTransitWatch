@@ -39,6 +39,7 @@ enum ShellScheduleRowActions {
 
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
+            ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {
                 navigation.notifyAddedToMyTrains(selection: selection)
@@ -71,6 +72,7 @@ enum ShellScheduleRowActions {
                 payload,
                 entitlementManager: entitlementManager
             )
+            ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {
                 navigation.notifyAddedToMyTrains(selection: selection)

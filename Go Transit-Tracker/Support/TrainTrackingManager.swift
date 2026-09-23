@@ -33,7 +33,8 @@ final class TrainTrackingManager: ObservableObject {
     private static let persistedPayloadKey = "trainTracking.persistedPayload.v1"
     private static let persistedSessionKey = "trainTracking.persistedSession.v1"
     /// Rider-added list for My Trains / Tracked tab (pruned after arrival).
-    private static let savedTripsKey = "trainTracking.savedTrips.v1"
+    /// Shared key so the My Trains widget reads the same saved list.
+    private static let savedTripsKey = SharedDefaults.savedTrainsKey
     /// Parallel map of tripID → when the user last starred / saved that trip.
     private static let savedTrackedAtKey = "trainTracking.savedTrackedAt.v1"
 

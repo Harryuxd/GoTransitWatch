@@ -59,13 +59,17 @@ struct MyTrainsV2View: View {
                 .refreshable {
                     now = Date()
                     await tracker.refreshFromUserPull(now: now)
+                    ShellHaptics.refreshCompleted()
                 }
             }
         }
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader {
             ShellSheetHeader(title: "My Trains") {
-                Button { showingHistory = true } label: {
+                Button {
+                    ShellHaptics.selection()
+                    showingHistory = true
+                } label: {
                     ShellHeaderCircleButton(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                 }
                 .buttonStyle(.plain)
@@ -95,6 +99,7 @@ struct MyTrainsV2View: View {
 
     private func deleteRows(_ offsets: IndexSet) {
         let ids = offsets.map { rows[$0].id }
+        ShellHaptics.trainRemoved()
         for id in ids {
             Task { await tracker.untrack(tripID: id) }
         }
@@ -117,6 +122,7 @@ struct MyTrainsV2View: View {
                     .multilineTextAlignment(.center)
 
                 Button {
+                    ShellHaptics.selection()
                     navigation.isPresentingUPExpressTab = false
                     navigation.isPresentingSearchTab = true
                 } label: {
@@ -134,6 +140,7 @@ struct MyTrainsV2View: View {
 
     private func openDetail(for payload: TripReminderPayload) {
         guard let selection = ShellTripFactory.selection(from: payload, now: now) else { return }
+        ShellHaptics.lightImpact()
         navigation.presentTripDetail(selection)
     }
 }

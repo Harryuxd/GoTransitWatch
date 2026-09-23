@@ -411,6 +411,7 @@ struct GoTripList: View {
         }
         .refreshable {
             await onRefresh?()
+            ShellHaptics.refreshCompleted()
         }
         .sheet(item: $tripDetailSelection) { selection in
             ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
@@ -2252,6 +2253,7 @@ struct StationPickerSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 Button {
+                    ShellHaptics.lightImpact()
                     selectNearestStationNearMe()
                 } label: {
                     HStack(spacing: 8) {
@@ -2307,6 +2309,7 @@ struct StationPickerSheet: View {
                             HStack(spacing: 8) {
                                 StationLinePill(code: "All", label: "All Stations",
                                                 color: Color.lime, isSelected: lineFilter == nil) {
+                                    ShellHaptics.selection()
                                     lineFilter = nil
                                 }
                                 .id("ALL")
@@ -2316,6 +2319,7 @@ struct StationPickerSheet: View {
                                         color: line.displayColor,
                                         isSelected: lineFilter == line.code
                                     ) {
+                                        ShellHaptics.selection()
                                         lineFilter = (lineFilter == line.code) ? nil : line.code
                                     }
                                     .id(line.code)
@@ -2344,6 +2348,7 @@ struct StationPickerSheet: View {
                     )
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        ShellHaptics.selection()
                         onSelect(station)
                         dismiss()
                     }

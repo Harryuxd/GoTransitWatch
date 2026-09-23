@@ -116,6 +116,18 @@ enum SharedDefaults {
     static let lastAlertsOpenedAtKey = "alerts.lastOpenedAt"
     static let commuteRoutinesKey = "commute.routines"
     static let commuteLastProcessedKey = "commute.lastProcessed.v1"
+    /// Saved / starred My Trains payloads, shared so the My Trains widget can read them.
+    nonisolated static let savedTrainsKey = "trainTracking.savedTrips.v1"
+
+    /// Saved My Trains still relevant now (arrival in the future), soonest-departure first.
+    /// Read by the My Trains widget; the app owns writes via `TrainTrackingManager`.
+    nonisolated static func savedTrainsForWidget(now: Date = Date()) -> [TripReminderPayload] {
+        guard let data = userDefaults().data(forKey: savedTrainsKey) else { return [] }
+        let all = (try? JSONDecoder().decode([TripReminderPayload].self, from: data)) ?? []
+        return all
+            .filter { $0.arrivalDate > now }
+            .sorted { $0.departureDate < $1.departureDate }
+    }
 
     nonisolated static func userDefaults() -> UserDefaults {
         UserDefaults(suiteName: appGroupID) ?? .standard

@@ -183,6 +183,13 @@ struct SettingsView: View {
                 cardDivider
                 timeFormatRow
                 cardDivider
+                toggleRow(
+                    icon: "iphone.radiowaves.left.and.right",
+                    title: "Haptic feedback",
+                    subtitle: "Tactile responses when interacting with trains, tabs, and routes",
+                    isOn: hapticsBinding
+                )
+                cardDivider
                 versionRow
             }
         }
@@ -511,6 +518,18 @@ struct SettingsView: View {
                 settings.preferNearbyStations = newValue
                 if newValue {
                     locationManager.requestLocationIfNeeded()
+                }
+            }
+        )
+    }
+
+    private var hapticsBinding: Binding<Bool> {
+        Binding(
+            get: { settings.hapticsEnabled },
+            set: { newValue in
+                settings.hapticsEnabled = newValue
+                if newValue {
+                    ShellHaptics.mediumImpact()
                 }
             }
         )

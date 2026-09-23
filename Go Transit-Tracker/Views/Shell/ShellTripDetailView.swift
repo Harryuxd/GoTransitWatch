@@ -1073,6 +1073,7 @@ struct ShellTripDetailView: View {
     @MainActor
     private func cancelActiveReminder(_ reminder: PendingTripReminder) async {
         await reminderManager.cancelReminder(id: reminder.id)
+        ShellHaptics.lightImpact()
         reminderToast = ReminderToast(message: "Reminder cancelled", style: .success)
     }
 
@@ -1261,8 +1262,10 @@ struct ShellTripDetailView: View {
                     entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
                     return
                 }
+                ShellHaptics.liveActivityStarted()
                 await tracker.track(reminderPayload)
             } else if tracker.hasLiveActivity(trip: trip, from: from, to: to) {
+                ShellHaptics.liveActivityStopped()
                 await tracker.untrack(trip: trip, from: from, to: to)
             }
         }
@@ -1271,6 +1274,7 @@ struct ShellTripDetailView: View {
     /// Remove the trip from My Trains (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
+            ShellHaptics.trainRemoved()
             await tracker.untrack(trip: trip, from: from, to: to)
             dismiss()
         }
@@ -1668,11 +1672,13 @@ struct ShellTripDetailView: View {
     private func scheduleReminder(_ leadTime: ReminderLeadTime) async {
         do {
             let message = try await ReminderManager.shared.scheduleReminder(for: reminderPayload, leadTime: leadTime)
+            ShellHaptics.success()
             reminderToast = ReminderToast(message: message, style: .success)
         } catch {
             if let reminderError = error as? ReminderError, reminderError == .premiumRequired {
                 entitlementManager.presentPaywall(source: .reminders)
             }
+            ShellHaptics.error()
             reminderToast = ReminderToast(message: error.localizedDescription, style: .error)
         }
     }

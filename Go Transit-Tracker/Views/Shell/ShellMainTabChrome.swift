@@ -213,6 +213,7 @@ struct ShellMainTabChrome: View {
                 return .section(resolved)
             },
             set: { newValue in
+                ShellHaptics.selection()
                 switch newValue {
                 case .section(let section):
                     appShellNavigation.leavePlanTabs()

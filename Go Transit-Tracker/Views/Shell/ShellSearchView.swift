@@ -32,7 +32,12 @@ struct ShellSearchView: View {
     private var serviceDateSelection: Binding<Date> {
         Binding(
             get: { routeViewModel.selectedServiceDate },
-            set: { routeViewModel.setSelectedServiceDate($0) }
+            set: {
+                if !Calendar.current.isDate(routeViewModel.selectedServiceDate, inSameDayAs: $0) {
+                    ShellHaptics.selection()
+                }
+                routeViewModel.setSelectedServiceDate($0)
+            }
         )
     }
 
@@ -59,7 +64,9 @@ struct ShellSearchView: View {
             Color.clear.frame(height: ShellTheme.chromeInset)
         }
         .refreshable {
+            ShellHaptics.lightImpact()
             await routeViewModel.loadTrips(forceScheduleRefresh: true)
+            ShellHaptics.refreshCompleted()
         }
         .background(ShellTheme.sheetBackground)
         .navigationTitle("")
@@ -251,6 +258,7 @@ struct ShellSearchView: View {
     }
 
     private func applyFromStationPick(_ picked: GOStation) {
+        ShellHaptics.selection()
         selectedLineCode = ShellRouteSearch.inferredLineScopeAfterPickingFrom(
             station: picked,
             currentTo: toStation,
@@ -268,6 +276,7 @@ struct ShellSearchView: View {
 
     private func swapRoute() {
         guard canSwap else { return }
+        ShellHaptics.swap()
         let newFrom = toStation
         let newTo = fromStation
         fromStation = newFrom
@@ -385,6 +394,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
             },
             onPickTo: { option in
                 guard let station = GOStation.station(forStopCode: option.id) else { return }
+                ShellHaptics.selection()
                 onPickTo(station)
             },
             canSwap: canSwap,
