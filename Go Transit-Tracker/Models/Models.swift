@@ -702,7 +702,9 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
     }
 
     private static func formatLineCodes(_ lines: [AlertLine]?) -> String? {
-        let codes = lines?.compactMap(\.code).filter { !$0.isEmpty } ?? []
+        let codes = lines?.compactMap(\.code).filter { !$0.isEmpty }.map { code in
+            code.uppercased() == "GT" ? "KI" : code
+        } ?? []
         return codes.isEmpty ? nil : codes.joined(separator: ", ")
     }
 
@@ -744,9 +746,10 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
             return GOLine.find(code: code)
         }
         if let affectedLines {
-            return GOLine.all.first { line in
+            return GOLine.match(text: affectedLines) ?? GOLine.all.first { line in
                 affectedLines.localizedCaseInsensitiveContains(line.name)
                     || affectedLines.localizedCaseInsensitiveContains(line.code)
+                    || (line.code == "KI" && (affectedLines.localizedCaseInsensitiveContains("GT") || affectedLines.localizedCaseInsensitiveContains("Georgetown")))
             }
         }
         return nil
@@ -786,6 +789,12 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
                 .split(separator: ",")
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
+                .map { raw in
+                    if let goLine = GOLine.find(code: raw) ?? GOLine.match(text: raw) {
+                        return goLine.name
+                    }
+                    return raw
+                }
         }
 
         return labels
@@ -890,10 +899,30 @@ struct AlertMessages: Codable {
 }
 
 struct AlertLine: Codable, Hashable {
-    let code: String?
+    let rawCode: String?
+
+    var code: String? {
+        guard let rawCode else { return nil }
+        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.uppercased() == "GT" ? "KI" : trimmed
+    }
+
+    init(code: String?) {
+        self.rawCode = code
+    }
 
     enum CodingKeys: String, CodingKey {
-        case code = "Code"
+        case rawCode = "Code"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        rawCode = try container.decodeIfPresent(String.self, forKey: .rawCode)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(rawCode, forKey: .rawCode)
     }
 }
 
@@ -968,7 +997,12 @@ struct GOLine {
     }
 
     static func find(code: String?) -> GOLine? {
-        all.first { $0.code == code }
+        guard let code else { return nil }
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.caseInsensitiveCompare("GT") == .orderedSame {
+            return all.first { $0.code == "KI" }
+        }
+        return all.first { $0.code.caseInsensitiveCompare(trimmed) == .orderedSame }
     }
 
     static func match(text: String) -> GOLine? {
@@ -978,6 +1012,11 @@ struct GOLine {
            cleaned.caseInsensitiveCompare("UP Express") == .orderedSame ||
            cleaned.caseInsensitiveCompare("UP Express Line") == .orderedSame {
             return GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
+        }
+        if cleaned.caseInsensitiveCompare("GT") == .orderedSame ||
+           cleaned.caseInsensitiveCompare("Georgetown") == .orderedSame ||
+           cleaned.caseInsensitiveCompare("Georgetown Line") == .orderedSame {
+            return all.first { $0.code == "KI" }
         }
         if let direct = all.first(where: {
             $0.code.caseInsensitiveCompare(cleaned) == .orderedSame ||
