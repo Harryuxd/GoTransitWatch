@@ -82,7 +82,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var v2TabSystemImage: String {
         switch self {
-        case .settings: return "ellipsis.circle"
+        case .settings: return "ellipsis"
         default: return systemImage
         }
     }
