@@ -28,7 +28,7 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         waitForMainShell()
         tapTab(named: "More")
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "More"))
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Settings"))
                 .firstMatch
                 .waitForExistence(timeout: 8)
         )

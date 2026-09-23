@@ -78,6 +78,7 @@ struct SettingsView: View {
                     #endif
 
                     metrolinxFooter
+                    versionFooter
                 }
                 .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
@@ -181,6 +182,8 @@ struct SettingsView: View {
                 appearanceRow
                 cardDivider
                 timeFormatRow
+                cardDivider
+                versionRow
             }
         }
     }
@@ -425,6 +428,27 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    private var versionRow: some View {
+        Button {
+            UIPasteboard.general.string = "\(AppBranding.displayName) \(AppBranding.versionAndBuild)"
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            cardRowContent(icon: "info.circle", title: "Version") {
+                Text(AppBranding.versionAndBuild)
+                    .font(.system(size: 15))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = "\(AppBranding.displayName) \(AppBranding.versionAndBuild)"
+            } label: {
+                Label("Copy Version", systemImage: "doc.on.doc")
+            }
+        }
+    }
+
     private var metrolinxFooter: some View {
         VStack(alignment: .center, spacing: 14) {
             HStack(spacing: 20) {
@@ -453,6 +477,14 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.top, 24)
+    }
+
+    private var versionFooter: some View {
+        Text("\(AppBranding.displayName) \(AppBranding.versionAndBuild)")
+            .font(.footnote)
+            .foregroundStyle(ShellTheme.tertiaryText)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 16)
     }
 
     private var alertsUnread: Bool {
@@ -529,14 +561,12 @@ struct SettingsView: View {
 
     private func supportEmailContext() -> SupportEmailContext {
         let bundle = Bundle.main
-        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
-        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
         let bundleID = bundle.bundleIdentifier ?? "Unknown"
         let device = UIDevice.current
 
         return SupportEmailContext(
-            appVersion: version,
-            buildNumber: build,
+            appVersion: AppBranding.appVersion,
+            buildNumber: AppBranding.buildNumber,
             bundleIdentifier: bundleID,
             deviceModel: device.model,
             systemVersion: device.systemVersion
