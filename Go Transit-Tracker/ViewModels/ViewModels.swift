@@ -3054,7 +3054,11 @@ final class TripDetailViewModel: ObservableObject {
                 async let directoryLoad: Void = StopNameDirectory.loadIfNeeded(service: apiService)
                 let data = try await apiService.getTripSchedule(date: dayKey, tripNumber: tripNumber)
                 _ = await directoryLoad
-                return try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
+                // Parser + StopNameDirectory read main-actor cache state, so parse on
+                // the main actor (fixes Swift 6 actor-isolation error + latent race).
+                return try await MainActor.run {
+                    try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
+                }
             }
             let sliced = sliceTimelineStops(parsed, fromCode: fromStopCode, toCode: toStopCode)
             stops = sliced
