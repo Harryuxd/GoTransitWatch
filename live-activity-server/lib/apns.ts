@@ -64,14 +64,17 @@ export async function sendLiveActivityUpdate(params: {
   const authority = apnsAuthority(params.environment);
   const path = `/3/device/${params.pushToken}`;
 
-  const payload = JSON.stringify({
-    aps: {
-      timestamp: Math.floor(Date.now() / 1000),
-      event: params.event,
-      "content-state": params.contentState,
-      ...(params.alert ? { alert: params.alert } : {}),
-    },
-  });
+  const aps: Record<string, unknown> = {
+    timestamp: Math.floor(Date.now() / 1000),
+    event: params.event,
+    "content-state": params.contentState,
+    ...(params.alert ? { alert: params.alert } : {}),
+  };
+  if (params.event === "end") {
+    aps["dismissal-date"] = params.dismissalDate ?? Math.floor(Date.now() / 1000) + 120;
+  }
+
+  const payload = JSON.stringify({ aps });
 
   const { status, body } = await http2PostJSON({
     authority,

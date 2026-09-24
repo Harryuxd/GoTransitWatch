@@ -1189,6 +1189,7 @@ final class TrainTrackingManager: ObservableObject {
 
         let refreshWork = Task { @MainActor in
             await self.restoreIfNeeded()
+            await self.endOrphanActivitiesIfNeeded()
             if self.isTracking {
                 await self.refreshAllTrackingLiveActivities()
             }

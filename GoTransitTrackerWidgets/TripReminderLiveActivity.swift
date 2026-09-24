@@ -532,7 +532,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                     fromCode: attributes.fromCode,
                     toCode: attributes.toCode
                 ),
-                lastPassedIndex: state.lastPassedIndex,
+                lastPassedIndex: state.effectiveLastPassedIndex(fromCode: attributes.fromCode, toCode: attributes.toCode, now: now),
                 hasDepartedOrigin: hasDeparted,
                 // Before departure, keep the route arc static. The live
                 // approach estimate must not look like trip progress.
@@ -556,7 +556,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                     fromCode: attributes.fromCode,
                     toCode: attributes.toCode
                 ),
-                lastPassedIndex: state.lastPassedIndex,
+                lastPassedIndex: state.effectiveLastPassedIndex(fromCode: attributes.fromCode, toCode: attributes.toCode, now: now),
                 hasDepartedOrigin: hasDeparted
             )
             .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
@@ -1418,22 +1418,8 @@ private struct LiveActivityTripCardCenter: View {
         }
     }
 
-    /// Spine fill: use stored progress, but force full when arrived (stale glance often leaves -1).
-    /// Clamp before leave so a Next=Appleby flap can't paint mid-corridor dashes (1037).
     private var effectiveLastPassedIndex: Int {
-        let codes = spineStopCodes
-        guard !codes.isEmpty else { return state.lastPassedIndex }
-        if state.statusLabel.localizedCaseInsensitiveContains("arrived")
-            || liveActivityIsStoppedAtDestination(state: state, toCode: toCode) {
-            return codes.count - 1
-        }
-        if !state.hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode),
-           let fromIndex = codes.firstIndex(where: {
-               LiveActivityStopProgress.passengerCodesMatch($0, fromCode)
-           }) {
-            return min(state.lastPassedIndex, fromIndex - 1)
-        }
-        return state.lastPassedIndex
+        state.effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: Date())
     }
 
     /// "Union – Brampton" under the stop spine dashes.
@@ -1820,7 +1806,7 @@ private struct LiveActivityRouteRow: View {
 
             LiveActivityRouteConnector(
                 stopCodes: spineStopCodes,
-                lastPassedIndex: state.lastPassedIndex,
+                lastPassedIndex: state.effectiveLastPassedIndex(fromCode: attributes.fromCode, toCode: attributes.toCode, now: Date()),
                 centerTime: state.kind == .tracking ? nil : state.arrivalDate,
                 centerDurationUntil: state.kind == .tracking ? state.arrivalDate : nil,
                 compact: compact,
@@ -2448,6 +2434,9 @@ private func liveActivityEffectivelyArrived(
     if state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         return true
     }
+    if now >= state.arrivalDate {
+        return true
+    }
     return false
 }
 
@@ -2510,9 +2499,10 @@ private func liveActivityPassengerCorridorIsNonstop(
 private func liveActivityNextStopDisplayLabel(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
-    toCode: String
+    toCode: String,
+    now: Date = Date()
 ) -> String? {
-    guard let code = state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode) else {
+    guard let code = state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode, now: now) else {
         return nil
     }
     return liveActivityStopDisplayLabel(code: code, name: nil)
@@ -2522,9 +2512,10 @@ private func liveActivityNextStopDisplayLabel(
 private func liveActivityNextStopArrivalDate(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
-    toCode: String
+    toCode: String,
+    now: Date = Date()
 ) -> Date {
-    guard let nextCode = state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode) else {
+    guard let nextCode = state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode, now: now) else {
         return state.arrivalDate
     }
     return state.estimatedArrivalDate(forStopCode: nextCode, fromCode: fromCode, toCode: toCode)
@@ -2546,8 +2537,9 @@ private func liveActivityStopsRemaining(
 
     let codes = liveActivitySpineStopCodes(state: state, fromCode: fromCode, toCode: toCode)
     guard codes.count >= 2 else { return nil }
-    let passed = state.lastPassedIndex >= 0 ? state.lastPassedIndex : 0
-    let remaining = codes.count - 1 - passed
+    let passed = state.effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: now)
+    let clampedPassed = passed >= 0 ? passed : 0
+    let remaining = codes.count - 1 - clampedPassed
     return remaining > 0 ? remaining : nil
 }
 
@@ -2562,7 +2554,8 @@ private func liveActivityJourneyPhase(
 ) -> LiveActivityJourneyPhase {
     // Trip complete — never keep advertising a mid-route next stop.
     if liveActivityIsStoppedAtDestination(state: state, toCode: toCode)
-        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+        || now >= state.arrivalDate {
         return .arrived
     }
 
@@ -2620,7 +2613,8 @@ private func liveActivityJourneyPhase(
     if liveActivityIsApproachingDestination(
         state: state,
         toCode: toCode,
-        fromCode: fromCode
+        fromCode: fromCode,
+        now: now
     ) {
         let label = liveActivityStopDisplayLabel(code: toCode, name: toName)
             ?? compactStationName(toName)
@@ -2634,10 +2628,11 @@ private func liveActivityJourneyPhase(
            let nextLabel = liveActivityNextStopDisplayLabel(
             state: state,
             fromCode: fromCode,
-            toCode: toCode
+            toCode: toCode,
+            now: now
            ),
            !LiveActivityStopProgress.passengerCodesMatch(
-            state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode),
+            state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode, now: now),
             fromCode
            ) {
             return .nextStop(nextLabel)
@@ -2657,7 +2652,8 @@ private func liveActivityJourneyPhase(
     if let nextLabel = liveActivityNextStopDisplayLabel(
         state: state,
         fromCode: fromCode,
-        toCode: toCode
+        toCode: toCode,
+        now: now
     ) {
         return .nextStop(nextLabel)
     }
@@ -2790,7 +2786,7 @@ private func liveActivityBannerContent(
         now: now,
         isStale: isStale
     )
-    if !isUnavailable && (isStale || now >= state.arrivalDate) && !confirmedAtDestination && !effectivelyArrived {
+    if !isUnavailable && isStale && !confirmedAtDestination && !effectivelyArrived {
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.paper.opacity(0.85),
             primary: "Awaiting live update",
@@ -3515,27 +3511,12 @@ private func liveActivitySpineStopCodes(
 }
 
 /// Fill the whole spine once the clock says we've arrived (glance often freezes at -1).
-/// Clamp before leave so a Next=Appleby flap can't paint mid-corridor dashes (1037).
 private func liveActivityEffectiveLastPassedIndex(
     state: TripReminderActivityAttributes.ContentState,
-    attributes: TripReminderActivityAttributes
+    attributes: TripReminderActivityAttributes,
+    now: Date = Date()
 ) -> Int {
-    let codes = liveActivitySpineStopCodes(attributes: attributes, state: state)
-    guard !codes.isEmpty else { return state.lastPassedIndex }
-    if state.statusLabel.localizedCaseInsensitiveContains("arrived")
-        || liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode) {
-        return codes.count - 1
-    }
-    if !state.hasPassedBoardingOrigin(
-        fromCode: attributes.fromCode,
-        toCode: attributes.toCode
-    ),
-       let fromIndex = codes.firstIndex(where: {
-           LiveActivityStopProgress.passengerCodesMatch($0, attributes.fromCode)
-       }) {
-        return min(state.lastPassedIndex, fromIndex - 1)
-    }
-    return state.lastPassedIndex
+    state.effectiveLastPassedIndex(fromCode: attributes.fromCode, toCode: attributes.toCode, now: now)
 }
 
 /// Left header: trip number when present, otherwise line code / short name.
@@ -3664,25 +3645,29 @@ private func liveActivityPlatformTokens(from raw: String) -> [String] {
 /// forced `nextIndex` onto the destination — trip 1013’s LA bug.
 private func liveActivityIsApproachingDestination(
     state: TripReminderActivityAttributes.ContentState,
-    attributes: TripReminderActivityAttributes
+    attributes: TripReminderActivityAttributes,
+    now: Date = Date()
 ) -> Bool {
     liveActivityIsApproachingDestination(
         state: state,
         toCode: attributes.toCode,
-        fromCode: attributes.fromCode
+        fromCode: attributes.fromCode,
+        now: now
     )
 }
 
 private func liveActivityIsApproachingDestination(
     state: TripReminderActivityAttributes.ContentState,
     toCode: String,
-    fromCode: String = ""
+    fromCode: String = "",
+    now: Date = Date()
 ) -> Bool {
     let destination = toCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     guard !destination.isEmpty else { return false }
 
+    let passedIndex = state.effectiveLastPassedIndex(fromCode: fromCode, toCode: destination, now: now)
     // Still sitting at / before the origin — destination is not “Arriving”.
-    if state.lastPassedIndex < 0 {
+    if passedIndex < 0 {
         return false
     }
 
@@ -3705,11 +3690,11 @@ private func liveActivityIsApproachingDestination(
 
     // Next spine stop is dest. A 2-stop `[UN, AL]` seed flips here as soon as
     // Union is passed — that's the whole trip (1017). Require a close ETA.
-    let nextIndex = state.lastPassedIndex + 1
+    let nextIndex = passedIndex + 1
     if nextIndex >= 0,
        nextIndex < codes.count,
        liveActivityStopCodesMatch(codes[nextIndex], destination) {
-        return liveActivityIsWithinArrivingWindow(arrivalDate: state.arrivalDate)
+        return liveActivityIsWithinArrivingWindow(arrivalDate: state.arrivalDate, now: now)
     }
 
     return false
@@ -3780,7 +3765,8 @@ private func liveActivityDestinationStatusUnderTimeColor(
         return LiveActivityTheme.muted.opacity(0.85)
     }
     if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
-        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+        || Date() >= state.arrivalDate {
         return LiveActivityTheme.muted.opacity(0.85)
     }
     let destLabel = liveActivityDestinationStatusLabel(state: state, attributes: attributes)
@@ -3803,7 +3789,8 @@ private func liveActivityDestinationStatusLabel(
         return "Cancelled"
     }
     if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
-        || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+        || Date() >= state.arrivalDate {
         return "Arrived"
     }
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {

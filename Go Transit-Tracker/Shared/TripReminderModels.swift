@@ -574,7 +574,8 @@ extension TripReminderActivityAttributes.ContentState {
             return codes[atIndex + 1]
         }
 
-        let nextIndex = lastPassedIndex >= 0 ? lastPassedIndex + 1 : min(1, max(codes.count - 1, 0))
+        let effectiveIndex = effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: now)
+        let nextIndex = effectiveIndex >= 0 ? effectiveIndex + 1 : min(1, max(codes.count - 1, 0))
         if nextIndex >= 0, nextIndex < codes.count {
             return codes[nextIndex]
         }
@@ -708,6 +709,56 @@ extension TripReminderActivityAttributes.ContentState {
         return false
     }
 
+    /// Conservative timetable progress floor index for passed stations when live GPS/glance is absent or lagging.
+    func timetableProgressFloorIndex(fromCode: String, toCode: String, now: Date = Date()) -> Int {
+        let codes: [String] = {
+            if stopCodes.count >= 2 { return stopCodes }
+            return [fromCode, toCode].filter { !$0.isEmpty }
+        }()
+        guard codes.count >= 2 else { return -1 }
+        guard hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode, now: now) else { return -1 }
+
+        if now >= arrivalDate {
+            return codes.count - 1
+        }
+
+        let total = arrivalDate.timeIntervalSince(departureDate)
+        guard total > 60 else { return 0 }
+        let elapsed = now.timeIntervalSince(departureDate)
+        guard elapsed > 0 else { return 0 }
+
+        let fraction = min(max(elapsed / total, 0.0), 0.99)
+        let floorIndex = Int(floor(fraction * Double(codes.count - 1)))
+        return min(max(floorIndex, 0), codes.count - 2)
+    }
+
+    /// The effective passed station index combining live glance progress with timetable floor.
+    func effectiveLastPassedIndex(fromCode: String, toCode: String, now: Date = Date()) -> Int {
+        let codes: [String] = {
+            if stopCodes.count >= 2 { return stopCodes }
+            return [fromCode, toCode].filter { !$0.isEmpty }
+        }()
+        guard !codes.isEmpty else { return lastPassedIndex }
+
+        if statusLabel.localizedCaseInsensitiveContains("arrived")
+            || LiveActivityStopProgress.passengerCodesMatch(atStationCode, toCode)
+            || now >= arrivalDate {
+            return codes.count - 1
+        }
+
+        guard hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode, now: now) else {
+            if let fromIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }) {
+                return min(lastPassedIndex, fromIndex - 1)
+            }
+            return lastPassedIndex
+        }
+
+        var passed = lastPassedIndex
+        let timeFloor = timetableProgressFloorIndex(fromCode: fromCode, toCode: toCode, now: now)
+        passed = max(passed, timeFloor)
+        return min(passed, codes.count - 1)
+    }
+
     /// Stop code for the next passenger stop ahead (same index as the “Next stop” UI).
     func nextPassengerStopCode(fromCode: String, toCode: String, now: Date = Date()) -> String? {
         let codes: [String] = {
@@ -720,9 +771,10 @@ extension TripReminderActivityAttributes.ContentState {
             return fromCode
         }
 
+        let effectiveIndex = effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: now)
         let spineNextIndex: Int
-        if lastPassedIndex >= 0 {
-            spineNextIndex = lastPassedIndex + 1
+        if effectiveIndex >= 0 {
+            spineNextIndex = effectiveIndex + 1
         } else if let originIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }) {
             spineNextIndex = originIndex + 1
         } else {

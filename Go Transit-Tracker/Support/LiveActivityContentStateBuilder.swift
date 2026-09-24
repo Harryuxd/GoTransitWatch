@@ -75,7 +75,8 @@ enum LiveActivityContentStateBuilder {
         }
 
         if snapshot.statusLabel.localizedCaseInsensitiveContains("arrived")
-            || LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, payload.toCode) {
+            || LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, payload.toCode)
+            || Date() >= snapshot.arrivalDate {
             lastPassed = max(lastPassed, stopCodes.count - 1)
             glanceMatchedPassengerStop = true
         }
@@ -100,7 +101,8 @@ enum LiveActivityContentStateBuilder {
             stopCount: stopCodes.count,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
-            glanceMatchedPassengerStop: glanceMatchedPassengerStop
+            glanceMatchedPassengerStop: glanceMatchedPassengerStop,
+            hasLeftOrigin: hasLeft
         )
 
         // Re-clamp after monotonic floor — a stale previous Appleby jump must not stick.
@@ -217,25 +219,46 @@ enum LiveActivityContentStateBuilder {
         stopCount: Int,
         departureDate: Date,
         arrivalDate: Date,
-        glanceMatchedPassengerStop: Bool
+        glanceMatchedPassengerStop: Bool,
+        hasLeftOrigin: Bool,
+        now: Date = Date()
     ) -> Int {
-        // Trust a real passenger-stop match, including At=origin (lastPassed -1).
-        if glanceMatchedPassengerStop {
-            return computed
+        var result = computed
+        if !glanceMatchedPassengerStop, stopCount >= 2, previous >= 0 {
+            result = max(previous, result)
         }
 
-        guard stopCount >= 2, previous >= 0 else { return computed }
-        return max(previous, computed)
+        if hasLeftOrigin, stopCount >= 2 {
+            let floor = timeProgressFloor(
+                stopCount: stopCount,
+                departureDate: departureDate,
+                arrivalDate: arrivalDate,
+                now: now
+            )
+            result = max(result, floor)
+        }
+
+        return result
     }
 
-    /// Disabled — spine progress comes from glance only, not elapsed time.
-    private static func timeProgressFloor(
+    /// Timetable-based floor for passed stations when glance is absent, dropped, or lagging.
+    static func timeProgressFloor(
         stopCount: Int,
         departureDate: Date,
-        arrivalDate: Date
+        arrivalDate: Date,
+        now: Date = Date()
     ) -> Int {
-        _ = (stopCount, departureDate, arrivalDate)
-        return -1
+        guard stopCount >= 2 else { return -1 }
+        let total = arrivalDate.timeIntervalSince(departureDate)
+        guard total > 60 else { return -1 }
+        let elapsed = now.timeIntervalSince(departureDate)
+        guard elapsed > 0 else { return -1 }
+        if now >= arrivalDate {
+            return stopCount - 1
+        }
+        let fraction = min(max(elapsed / total, 0.0), 0.99)
+        let floorIdx = Int(floor(fraction * Double(stopCount - 1)))
+        return min(max(floorIdx, 0), stopCount - 2)
     }
 
     /// Leave-soon reminder board state.
