@@ -502,7 +502,7 @@ struct TripService: Codable, Identifiable {
     }
 
     /// True platform token — rejects Metrolinx HHmm times (e.g. `0910`) mis-filed as platforms.
-    static func normalizedPlatform(_ value: String?) -> String? {
+    nonisolated static func normalizedPlatform(_ value: String?) -> String? {
         guard let value else { return nil }
         var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "-" { return nil }
@@ -529,11 +529,18 @@ struct TripService: Codable, Identifiable {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
+        // Format dual platforms cleanly: "7 & 8" or "7&8" -> "7/8"
+        if trimmed.contains("&") {
+            trimmed = trimmed.replacingOccurrences(of: " & ", with: "/")
+                .replacingOccurrences(of: " / ", with: "/")
+                .replacingOccurrences(of: "&", with: "/")
+        }
+
         guard isPlausiblePlatform(trimmed) else { return nil }
         return trimmed
     }
 
-    private static func isPlausiblePlatform(_ token: String) -> Bool {
+    nonisolated private static func isPlausiblePlatform(_ token: String) -> Bool {
         if token.contains(":") { return false }
 
         // Four-digit HHmm departure times often land in ScheduledPlatform — not a platform.
@@ -1010,6 +1017,9 @@ struct GOLine {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.caseInsensitiveCompare("GT") == .orderedSame {
             return all.first { $0.code == "KI" }
+        }
+        if trimmed.caseInsensitiveCompare("UP") == .orderedSame {
+            return GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
         }
         return all.first { $0.code.caseInsensitiveCompare(trimmed) == .orderedSame }
     }
@@ -2038,19 +2048,7 @@ extension String {
     }
 
     func transitDate() -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA_POSIX")
-        // Try HH:mm first
-        formatter.dateFormat = "HH:mm"
-        if let date = formatter.date(from: self) {
-            return date
-        }
-        // Try HH:mm:ss
-        formatter.dateFormat = "HH:mm:ss"
-        if let date = formatter.date(from: self) {
-            return date
-        }
-        return nil
+        TransitDateParser.parseTransitTime(self)
     }
 
     func formattedTransitTime(using format: AppSettings.TimeFormat) -> String {
@@ -2075,5 +2073,31 @@ extension Date {
         formatter.locale = Locale(identifier: "en_CA_POSIX")
         formatter.dateFormat = format.dateFormat
         return formatter.string(from: self)
+    }
+}
+
+// MARK: - Platform Patterns & Predictions
+
+public struct PlatformPattern: Codable, Sendable {
+    public var total: Int
+    public var counts: [String: Int]
+    public var updatedAt: Date
+
+    public init(total: Int = 0, counts: [String: Int] = [:], updatedAt: Date = Date()) {
+        self.total = total
+        self.counts = counts
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct PlatformPrediction: Sendable {
+    public let platform: String
+    public let confidence: Double
+    public let sampleSize: Int
+
+    public init(platform: String, confidence: Double, sampleSize: Int) {
+        self.platform = platform
+        self.confidence = confidence
+        self.sampleSize = sampleSize
     }
 }

@@ -123,7 +123,7 @@ export function sessionInCrucialWindow(
   const state = session.lastContentState;
   if (state && state.stopCodes.length >= 2) {
     const destIndex = state.stopCodes.indexOf(toCode);
-    if (destIndex > 0 && state.lastPassedIndex === destIndex - 1) {
+    if (destIndex > 0 && state.lastPassedIndex === destIndex - 1 && remaining <= 720) {
       return true;
     }
   }

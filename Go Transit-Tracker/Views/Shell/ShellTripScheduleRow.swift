@@ -29,8 +29,16 @@ enum ShellTripRowTitleStyle {
 // MARK: - Stop helpers (GoTrip rows)
 
 enum ShellTripListStopData {
+    /// Metrolinx schedule line codes (e.g. `GT`) vs app catalog codes (`KI`).
+    static func normalizedLineCode(_ code: String?) -> String {
+        switch code?.uppercased() {
+        case "GT": return "KI"
+        default: return code ?? ""
+        }
+    }
+
     static func corridorStations(lineCode: String, from: GOStation, to: GOStation) -> [GOStation] {
-        let stations = GOStation.stations(forLine: lineCode)
+        let stations = GOStation.stations(forLine: normalizedLineCode(lineCode))
         guard let fromIndex = stations.firstIndex(where: { $0.stopCode == from.stopCode }),
               let toIndex = stations.firstIndex(where: { $0.stopCode == to.stopCode }) else {
             return []
@@ -41,22 +49,67 @@ enum ShellTripListStopData {
         return Array(stations[toIndex...fromIndex].reversed())
     }
 
-    static func stopsSummary(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> String? {
-        if trip.isExpress { return "Express" }
-        if let timeline = trip.timelineStops, timeline.count >= 2 {
-            let intermediate = timeline.count - 2
-            return intermediate <= 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
-        }
-        let stations = corridorStations(lineCode: trip.lineCode ?? "", from: from, to: to)
-        guard stations.count >= 2 else { return nil }
-        let intermediate = stations.count - 2
+    /// Authoritative ordered corridor codes for list rows — schedule spine when known, else line geometry.
+    static func effectiveStopCodes(
+        stopCodes: [String]?,
+        lineCode: String?,
+        from: GOStation,
+        to: GOStation
+    ) -> [String] {
+        let trimmed = (stopCodes ?? []).filter { !$0.isEmpty }
+        if trimmed.count > 2 { return trimmed }
+
+        let corridor = corridorStations(lineCode: lineCode ?? "", from: from, to: to).map(\.stopCode)
+        if corridor.count >= 2 { return corridor }
+        if trimmed.count >= 2 { return trimmed }
+        return [from.stopCode, to.stopCode]
+    }
+
+    static func stopsSummary(
+        stopCodes: [String]?,
+        lineCode: String?,
+        from: GOStation,
+        to: GOStation,
+        isExpress: Bool
+    ) -> String? {
+        if isExpress { return "Express" }
+        let codes = effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
+        guard codes.count >= 2 else { return nil }
+        let intermediate = codes.count - 2
         return intermediate <= 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
     }
 
+    static func stopsSummary(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> String? {
+        let timelineCodes = trip.timelineStops?.map(\.code).filter { !$0.isEmpty }
+        return stopsSummary(
+            stopCodes: timelineCodes,
+            lineCode: trip.lineCode,
+            from: from,
+            to: to,
+            isExpress: trip.isExpress
+        )
+    }
+
+    static func canExpandStops(
+        stopCodes: [String]?,
+        lineCode: String?,
+        from: GOStation,
+        to: GOStation,
+        isExpress: Bool
+    ) -> Bool {
+        if isExpress { return false }
+        return effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to).count > 2
+    }
+
     static func canExpandStops(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> Bool {
-        if trip.isExpress { return false }
-        if let timeline = trip.timelineStops, timeline.count > 2 { return true }
-        return corridorStations(lineCode: trip.lineCode ?? "", from: from, to: to).count > 2
+        let timelineCodes = trip.timelineStops?.map(\.code).filter { !$0.isEmpty }
+        return canExpandStops(
+            stopCodes: timelineCodes,
+            lineCode: trip.lineCode,
+            from: from,
+            to: to,
+            isExpress: trip.isExpress
+        )
     }
 
     static func placeholderStopItems(
@@ -481,7 +534,11 @@ struct ShellTripReminderRow: View {
         let timeColor: Color = (completed || isUnavailable)
             ? ShellTheme.tertiaryText
             : (delayed ? ShellTheme.late : ShellTheme.onTime)
-        let placeholderItems = stopItems(from: payload, now: now)
+        let fromStation = GOStation.station(forStopCode: payload.fromCode)
+            ?? GOStation(stopCode: payload.fromCode, name: payload.fromName, latitude: 0, longitude: 0, lines: [])
+        let toStation = GOStation.station(forStopCode: payload.toCode)
+            ?? GOStation(stopCode: payload.toCode, name: payload.toName, latitude: 0, longitude: 0, lines: [])
+        let placeholderItems = stopItems(from: payload, from: fromStation, to: toStation, now: now)
 
         ShellTripListRow(
             lineCode: payload.lineCode ?? "",
@@ -502,8 +559,20 @@ struct ShellTripReminderRow: View {
             isCompleted: completed,
             hasDeparted: hasDeparted,
             isExpress: payload.isExpress,
-            stopsSummary: stopsSummary(for: payload),
-            canExpandStops: !payload.isExpress && placeholderItems.count > 2,
+            stopsSummary: ShellTripListStopData.stopsSummary(
+                stopCodes: payload.stopCodes,
+                lineCode: payload.lineCode,
+                from: fromStation,
+                to: toStation,
+                isExpress: payload.isExpress
+            ),
+            canExpandStops: ShellTripListStopData.canExpandStops(
+                stopCodes: payload.stopCodes,
+                lineCode: payload.lineCode,
+                from: fromStation,
+                to: toStation,
+                isExpress: payload.isExpress
+            ),
             isExpanded: $isExpanded,
             stopItems: placeholderItems,
             loadedStopItems: loadedStopItems,
@@ -558,16 +627,13 @@ struct ShellTripReminderRow: View {
         return ShellTheme.onTime
     }
 
-    private func stopsSummary(for payload: TripReminderPayload) -> String? {
-        if payload.isExpress { return "Express" }
-        let codes = payload.stopCodes ?? []
-        guard codes.count >= 2 else { return nil }
-        let intermediate = codes.count - 2
-        return intermediate == 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
-    }
-
-    private func stopItems(from payload: TripReminderPayload, now: Date) -> [ShellStopItem] {
-        let codes = payload.stopCodes ?? [payload.fromCode, payload.toCode]
+    private func stopItems(from payload: TripReminderPayload, from: GOStation, to: GOStation, now: Date) -> [ShellStopItem] {
+        let codes = ShellTripListStopData.effectiveStopCodes(
+            stopCodes: payload.stopCodes,
+            lineCode: payload.lineCode,
+            from: from,
+            to: to
+        )
         let last = codes.count - 1
         return codes.enumerated().map { index, code in
             let station = GOStation.station(forStopCode: code)

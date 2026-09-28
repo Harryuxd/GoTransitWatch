@@ -13,6 +13,7 @@ export const stations = {
   "HA": "Hamilton GO Centre",
   "WR": "West Harbour GO",
   "CF": "Confederation GO",
+  "SCTH": "St. Catharines GO",
   "NI": "Niagara Falls GO",
   "DA": "Danforth GO",
   "SC": "Scarborough GO",

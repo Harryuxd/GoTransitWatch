@@ -569,7 +569,7 @@ private struct NextTripHeroCard: View {
                             .padding(.vertical, 4)
                             .background(Color("GOGreen").opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
                     } else if let likely = trip.likelyPlatform {
-                        Text("PREDICTED")
+                        Text("SCHEDULED")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                             .foregroundColor(.orange)
                         Text("PL \(likely)")

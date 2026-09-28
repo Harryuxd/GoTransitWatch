@@ -564,12 +564,22 @@ async function refreshGO(
   const train = matchActiveTrain(trains, payload);
   if (train) {
     snapshot.isInMotion = train.IsInMotion ?? null;
-    snapshot.atStationCode = train.AtStationCode ?? null;
-    snapshot.atStationName = train.AtStationCode ?? null;
+    const validStops = preferredStopCodes(
+      resolvedStopCodes(payload),
+      snapshot.corridorStopCodes ?? []
+    );
+    const at = (train.AtStationCode as string | undefined)?.trim();
+    if (at && validStops.some((s) => stopCodesMatch(s, at))) {
+      snapshot.atStationCode = at;
+      snapshot.atStationName = at;
+    } else {
+      snapshot.atStationCode = null;
+      snapshot.atStationName = null;
+    }
     const prev = (train.PrevStopCode as string | undefined)?.trim();
     const next = (train.NextStopCode as string | undefined)?.trim();
-    if (prev) snapshot.prevStopCode = prev;
-    if (next) snapshot.nextStopCode = next;
+    if (prev && validStops.some((s) => stopCodesMatch(s, prev))) snapshot.prevStopCode = prev;
+    if (next && validStops.some((s) => stopCodesMatch(s, next))) snapshot.nextStopCode = next;
 
     if (typeof train.Latitude === "number" && typeof train.Longitude === "number") {
       if (Math.abs(train.Latitude) > 0.01 && Math.abs(train.Longitude) > 0.01) {

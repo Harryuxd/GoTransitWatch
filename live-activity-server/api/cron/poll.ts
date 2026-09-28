@@ -27,6 +27,58 @@ const FOLLOW_UP_OFFSETS_MS = [15_000, 30_000, 45_000];
 /** Leave a few seconds to finish the last cycle before maxDuration 60. */
 const FOLLOW_UP_BUDGET_MS = 55_000;
 
+/**
+ * Correlation tag matching the app's diagnostics log (which tags entries `#<trip>`).
+ * Paste an in-app export next to `vercel logs` filtered on the same `#<trip>` to
+ * line up client and server next-stop decisions 1:1.
+ */
+function tripTag(payload: { tripNumber: string | null }): string {
+  const trip = payload.tripNumber?.trim();
+  return trip ? `#${trip}` : "#?";
+}
+
+/**
+ * One structured line per push/end so the Vercel dashboard shows the same inputs
+ * the app logs under `[APP] LA next-stop resolved`. `nextSpine` is the index-based
+ * next stop — the exact value that surfaced a skipped express stop in trip 3818.
+ */
+function logDecision(
+  event: string,
+  payload: { tripNumber: string | null; fromCode: string; toCode: string },
+  state: {
+    stopCodes: string[];
+    lastPassedIndex: number;
+    prevStopCode?: string | null;
+    nextStopCode?: string | null;
+    statusLabel?: string;
+  },
+  sessionID: string,
+  reason?: string
+): void {
+  const idx = state.lastPassedIndex;
+  const nextSpine =
+    idx >= -1 && idx + 1 < state.stopCodes.length ? state.stopCodes[idx + 1] : "—";
+  console.log(
+    `[cron/poll] ${tripTag(payload)} ${event}${reason ? ` (${reason})` : ""} ` +
+      `spineIdx=${idx} nextSpine=${nextSpine} ` +
+      `glancePrev=${state.prevStopCode ?? "—"} glanceNext=${state.nextStopCode ?? "—"} ` +
+      `spine=${state.stopCodes.join(">")} status=${state.statusLabel ?? "—"} ` +
+      `session=${sessionID.slice(0, 12)}`
+  );
+}
+
+/** Check if an APNs error indicates the token is no longer active (410, ExpiredToken, etc.). */
+function isApnsTokenExpired(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const msg = error.message.toLowerCase();
+  return (
+    msg.includes("410") ||
+    msg.includes("expiredtoken") ||
+    msg.includes("baddevicetoken") ||
+    msg.includes("unregistered")
+  );
+}
+
 interface PollCycleResult {
   sessions: number;
   pushed: number;
@@ -61,13 +113,22 @@ async function runPollCycle(): Promise<PollCycleResult> {
       assertContentStateSize(nextState);
 
       if (shouldEndSession(session.payload, snapshot, session.kind)) {
-        await sendLiveActivityUpdate({
-          pushToken: session.pushToken,
-          environment: session.environment,
-          contentState: nextState,
-          event: "end",
-          priority: 10,
-        });
+        try {
+          await sendLiveActivityUpdate({
+            pushToken: session.pushToken,
+            environment: session.environment,
+            contentState: nextState,
+            event: "end",
+            priority: 10,
+          });
+        } catch (endError) {
+          if (isApnsTokenExpired(endError)) {
+            console.log(`[cron/poll] ${tripTag(session.payload)} token expired during end; cleaning up session=${session.sessionID.slice(0, 12)}`);
+          } else {
+            throw endError;
+          }
+        }
+        logDecision("END", session.payload, nextState, session.sessionID);
         await deleteSession(session.sessionID);
         ended += 1;
         continue;
@@ -87,10 +148,17 @@ async function runPollCycle(): Promise<PollCycleResult> {
         priority: decision.priority,
       });
       await updateSessionAfterPush(session.sessionID, nextState);
+      logDecision("PUSH", session.payload, nextState, session.sessionID, decision.reason);
       pushed += 1;
     } catch (error) {
-      errors += 1;
-      console.error(`[cron/poll] session ${session.sessionID}`, error);
+      if (isApnsTokenExpired(error)) {
+        console.log(`[cron/poll] ${tripTag(session.payload)} token expired; cleaning up session=${session.sessionID.slice(0, 12)}`);
+        await deleteSession(session.sessionID).catch(() => {});
+        ended += 1;
+      } else {
+        errors += 1;
+        console.error(`[cron/poll] ${tripTag(session.payload)} session=${session.sessionID.slice(0, 12)}`, error);
+      }
     }
   }
 

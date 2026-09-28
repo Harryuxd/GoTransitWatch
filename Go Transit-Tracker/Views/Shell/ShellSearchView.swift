@@ -219,19 +219,37 @@ struct ShellSearchView: View {
     // MARK: - Actions
 
     private func hydrateFromSettings() {
+        let savedFrom = GOStation.station(forStopCode: settings.lastFromStopCode)
+        let savedTo = GOStation.station(forStopCode: settings.lastToStopCode)
+
         if settings.allowAutoSwitchFromStation,
            !hasManuallyChangedFromThisSession,
            let nearest = location.nearestStation {
             fromStation = nearest
-        } else if let from = GOStation.station(forStopCode: settings.lastFromStopCode) {
-            fromStation = from
-        }
-        if let to = GOStation.station(forStopCode: settings.lastToStopCode) {
-            toStation = ShellRouteSearch.alignedDestination(
-                from: fromStation,
-                currentTo: to,
-                lineScopeCode: selectedLineCode
-            )
+            if let savedTo, nearest.stopCode == savedTo.stopCode, let savedFrom {
+                // Return commute: user arrived at previous destination (e.g. Union),
+                // so the destination defaults back to their origin (e.g. Brampton).
+                toStation = savedFrom
+            } else if let savedTo {
+                toStation = ShellRouteSearch.alignedDestination(
+                    from: fromStation,
+                    currentTo: savedTo,
+                    lineScopeCode: selectedLineCode,
+                    preferredFallback: savedFrom
+                )
+            }
+        } else {
+            if let from = savedFrom {
+                fromStation = from
+            }
+            if let to = savedTo {
+                toStation = ShellRouteSearch.alignedDestination(
+                    from: fromStation,
+                    currentTo: to,
+                    lineScopeCode: selectedLineCode,
+                    preferredFallback: savedFrom
+                )
+            }
         }
     }
 
@@ -259,16 +277,28 @@ struct ShellSearchView: View {
 
     private func applyFromStationPick(_ picked: GOStation) {
         ShellHaptics.selection()
+        let previousFrom = fromStation
+        let previousTo = toStation
+
+        fromStation = picked
+
+        if picked.stopCode == previousTo.stopCode {
+            // Return commute: user picked or auto-switched to where they just went (e.g. Union),
+            // so destination flips back to their departure origin (e.g. Brampton).
+            toStation = previousFrom
+        } else {
+            toStation = ShellRouteSearch.alignedDestination(
+                from: picked,
+                currentTo: previousTo,
+                lineScopeCode: selectedLineCode,
+                preferredFallback: previousFrom
+            )
+        }
+
         selectedLineCode = ShellRouteSearch.inferredLineScopeAfterPickingFrom(
-            station: picked,
+            station: fromStation,
             currentTo: toStation,
             currentLineScope: selectedLineCode
-        )
-        fromStation = picked
-        toStation = ShellRouteSearch.alignedDestination(
-            from: picked,
-            currentTo: toStation,
-            lineScopeCode: selectedLineCode
         )
         settings.recordShellHomeRouteChoice()
         syncRouteViewModel()
@@ -286,8 +316,7 @@ struct ShellSearchView: View {
     }
 
     private func syncRouteViewModel() {
-        routeViewModel.selectFrom(fromStation)
-        routeViewModel.selectTo(toStation)
+        routeViewModel.selectRoute(from: fromStation, to: toStation)
     }
 
     private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {

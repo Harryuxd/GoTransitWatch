@@ -39,6 +39,46 @@ interface PollCycleResult {
   crucial: number;
 }
 
+/**
+ * Correlation tag matching the app's diagnostics log (which tags entries `#<trip>`).
+ * Paste an in-app export next to `vercel logs` filtered on the same `#<trip>` to
+ * line up client and server next-stop decisions 1:1.
+ */
+function tripTag(payload: { tripNumber: string | null }): string {
+  const trip = payload.tripNumber?.trim();
+  return trip ? `#${trip}` : "#?";
+}
+
+/**
+ * One structured line per push/end so the Vercel dashboard shows the same inputs
+ * the app logs under `[APP] LA next-stop resolved`. `nextSpine` is the index-based
+ * next stop — the exact value that surfaced a skipped express stop in trip 3818.
+ */
+function logDecision(
+  event: string,
+  payload: { tripNumber: string | null; fromCode: string; toCode: string },
+  state: {
+    stopCodes: string[];
+    lastPassedIndex: number;
+    prevStopCode?: string | null;
+    nextStopCode?: string | null;
+    statusLabel?: string;
+  },
+  sessionID: string,
+  reason?: string
+): void {
+  const idx = state.lastPassedIndex;
+  const nextSpine =
+    idx >= -1 && idx + 1 < state.stopCodes.length ? state.stopCodes[idx + 1] : "—";
+  console.log(
+    `[cron/poll] ${tripTag(payload)} ${event}${reason ? ` (${reason})` : ""} ` +
+      `spineIdx=${idx} nextSpine=${nextSpine} ` +
+      `glancePrev=${state.prevStopCode ?? "—"} glanceNext=${state.nextStopCode ?? "—"} ` +
+      `spine=${state.stopCodes.join(">")} status=${state.statusLabel ?? "—"} ` +
+      `session=${sessionID.slice(0, 12)}`
+  );
+}
+
 async function runPollCycle(): Promise<PollCycleResult> {
   const sessions = await listActiveSessions();
   let pushed = 0;
@@ -79,9 +119,10 @@ async function runPollCycle(): Promise<PollCycleResult> {
           // Activity already gone on device — still drop Redis so cron stops retrying.
           if (!isExpiredPushTokenError(error)) throw error;
           console.log(
-            `[cron/poll] session ${session.sessionID} APNs token expired on end — removing`
+            `[cron/poll] ${tripTag(session.payload)} APNs token expired on end — removing session=${session.sessionID.slice(0, 12)}`
           );
         }
+        logDecision("END", session.payload, nextState, session.sessionID);
         await deleteSession(session.sessionID);
         ended += 1;
         continue;
@@ -104,18 +145,25 @@ async function runPollCycle(): Promise<PollCycleResult> {
         alert: attention.alert,
       });
       await updateSessionAfterPush(session.sessionID, nextState, attention.history);
+      logDecision(
+        attention.alert ? "PUSH+ALERT" : "PUSH",
+        session.payload,
+        nextState,
+        session.sessionID,
+        decision.reason
+      );
       pushed += 1;
     } catch (error) {
       if (isExpiredPushTokenError(error)) {
         await deleteSession(session.sessionID);
         ended += 1;
         console.log(
-          `[cron/poll] session ${session.sessionID} APNs token expired — removed from store`
+          `[cron/poll] ${tripTag(session.payload)} APNs token expired — removed from store session=${session.sessionID.slice(0, 12)}`
         );
         continue;
       }
       errors += 1;
-      console.error(`[cron/poll] session ${session.sessionID}`, error);
+      console.error(`[cron/poll] ${tripTag(session.payload)} session=${session.sessionID.slice(0, 12)}`, error);
     }
   }
 

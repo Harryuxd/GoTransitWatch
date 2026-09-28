@@ -77,12 +77,56 @@ enum ShellRouteSearch {
     static func alignedDestination(
         from: GOStation,
         currentTo: GOStation,
-        lineScopeCode: String? = nil
+        lineScopeCode: String? = nil,
+        preferredFallback: GOStation? = nil
     ) -> GOStation {
         if let lineScopeCode {
-            return GORouteLineAlignment.normalizedToStation(currentTo, from: from, lineCode: lineScopeCode)
+            let normalized = GORouteLineAlignment.normalizedToStation(currentTo, from: from, lineCode: lineScopeCode)
+            if normalized.stopCode != from.stopCode {
+                return normalized
+            }
         }
-        return alignedDestination(from: from, currentTo: currentTo)
+        return alignedDestination(from: from, currentTo: currentTo, preferredFallback: preferredFallback)
+    }
+
+    /// Finds the most recent destination counterpart for `station` from recent and favorite routes.
+    @MainActor
+    static func fallbackStationFromUserHistory(
+        for station: GOStation,
+        settings: AppSettings? = nil
+    ) -> GOStation? {
+        let settings = settings ?? .shared
+        let candidateKeys = settings.recentRouteKeys + settings.favoriteRouteKeys
+        for key in candidateKeys {
+            let parts = key.components(separatedBy: "|")
+            guard parts.count >= 2 else { continue }
+            let fromCode = parts[0]
+            let toCode = parts[1]
+
+            if fromCode == station.stopCode, toCode != station.stopCode {
+                if let counterpart = GOStation.station(forStopCode: toCode),
+                   !GORouteLineAlignment.sharedLines(between: station, and: counterpart).isEmpty {
+                    return counterpart
+                }
+            } else if toCode == station.stopCode, fromCode != station.stopCode {
+                if let counterpart = GOStation.station(forStopCode: fromCode),
+                   !GORouteLineAlignment.sharedLines(between: station, and: counterpart).isEmpty {
+                    return counterpart
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Sensible fallback destination when departing from Union Station without prior history.
+    static func defaultDestinationForUnion(excludingStop: String = "UN") -> GOStation {
+        let hubCodes = ["BR", "OA", "CL", "BE", "AJ", "OS"]
+        for code in hubCodes where code != excludingStop {
+            if let station = GOStation.station(forStopCode: code) {
+                return station
+            }
+        }
+        return GOStation.bundled.first { $0.stopCode != excludingStop } ?? .union
     }
 
     /// When FROM is chosen on “All lines”, adopt the station’s line (or the sole shared line with TO).
@@ -147,20 +191,33 @@ enum ShellRouteSearch {
         return (fromStation, toStation)
     }
 
-    private static func alignedDestination(from: GOStation, currentTo: GOStation) -> GOStation {
-        if from.stopCode == currentTo.stopCode {
-            return from.stopCode == "UN"
-                ? (GOStation.bundled.first { $0.stopCode != "UN" } ?? .union)
-                : .union
+    private static func alignedDestination(
+        from: GOStation,
+        currentTo: GOStation,
+        preferredFallback: GOStation? = nil
+    ) -> GOStation {
+        if from.stopCode == currentTo.stopCode || GORouteLineAlignment.sharedLines(between: from, and: currentTo).isEmpty {
+            if let fallback = preferredFallback,
+               fallback.stopCode != from.stopCode,
+               !GORouteLineAlignment.sharedLines(between: from, and: fallback).isEmpty {
+                return fallback
+            }
+
+            if let historyMatch = fallbackStationFromUserHistory(for: from) {
+                return historyMatch
+            }
+
+            if from.stopCode != GOStation.union.stopCode {
+                return .union
+            }
+
+            return defaultDestinationForUnion(excludingStop: from.stopCode)
         }
+
         if let primaryLine = GORouteLineAlignment.primaryLine(for: from) {
             return GORouteLineAlignment.normalizedToStation(currentTo, from: from, lineCode: primaryLine)
         }
-        if GORouteLineAlignment.sharedLines(between: from, and: currentTo).isEmpty {
-            return from.stopCode == "UN"
-                ? (GOStation.bundled.first { $0.stopCode != "UN" } ?? .union)
-                : .union
-        }
+
         return currentTo
     }
 

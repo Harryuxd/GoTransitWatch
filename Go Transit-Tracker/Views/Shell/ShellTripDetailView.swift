@@ -369,6 +369,14 @@ struct ShellTripDetailView: View {
         "\(from.routeHeadlineName) to \(to.routeHeadlineName)"
     }
 
+    private var resolvedPlatform: String? {
+        viewModel.liveUnionPlatform ?? trip.platform
+    }
+
+    private var resolvedLikelyPlatform: String? {
+        viewModel.liveUnionPlatform != nil ? nil : trip.likelyPlatform
+    }
+
     @ViewBuilder
     private var corridorTicketsRow: some View {
         if viewModel.routeFare?.formattedAmount != nil {
@@ -423,13 +431,13 @@ struct ShellTripDetailView: View {
                     scheduled: scheduledDepartDate,
                     event: .depart,
                     platform: ProFeatureGate.platformDetailValue(
-                        platform: trip.platform ?? StationDefaultPlatforms.defaultPlatform(
+                        platform: resolvedPlatform ?? StationDefaultPlatforms.defaultPlatform(
                             fromStop: from.stopCode,
                             toStop: to.stopCode,
                             lineCode: trip.lineCode,
                             destination: to.stopCode
                         ),
-                        likelyPlatform: trip.likelyPlatform,
+                        likelyPlatform: resolvedLikelyPlatform,
                         hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
                     ),
                     showPlatformChip: true
@@ -639,8 +647,8 @@ struct ShellTripDetailView: View {
             statCard(
                 title: "PLATFORM",
                 value: ProFeatureGate.platformDetailValue(
-                    platform: trip.platform,
-                    likelyPlatform: trip.likelyPlatform,
+                    platform: resolvedPlatform,
+                    likelyPlatform: resolvedLikelyPlatform,
                     hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
                 )
             )
@@ -1646,8 +1654,8 @@ struct ShellTripDetailView: View {
             lineCode: trip.lineCode,
             tripNumber: trip.tripNumber,
             platformText: ProFeatureGate.platformTextForPayload(
-                platform: trip.platform,
-                likelyPlatform: trip.likelyPlatform,
+                platform: resolvedPlatform,
+                likelyPlatform: resolvedLikelyPlatform,
                 hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
             ),
             statusLabel: displayedStatus.label,

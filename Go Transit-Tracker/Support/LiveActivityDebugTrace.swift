@@ -84,25 +84,28 @@ final class LiveActivityDebugTraceStore: ObservableObject {
     }
 }
 
+#endif
+
+/// Always-on instrumentation. Every call forwards to the production `DiagnosticsLog`
+/// (Release + TestFlight, persisted, layer-tagged); in DEBUG it *also* feeds the
+/// in-memory `LiveActivityDebugTraceStore` used by the on-device trace screen.
 enum LiveActivityDebugTrace {
     static func logSessionStart(sessionID: String, route: String) {
+        DiagLog.liveActivity("Started tracking — \(route)", detail: ["session": String(sessionID.prefix(16))])
+        #if DEBUG
         Task { @MainActor in
-            LiveActivityDebugTraceStore.shared.append(
-                kind: .sessionStart,
-                title: "Started tracking",
-                detail: "\(sessionID)\n\(route)"
-            )
+            LiveActivityDebugTraceStore.shared.append(kind: .sessionStart, title: "Started tracking", detail: "\(sessionID)\n\(route)")
         }
+        #endif
     }
 
     static func logSessionEnd(sessionID: String?, reason: String) {
+        DiagLog.liveActivity("Ended tracking — \(reason)", detail: sessionID.map { ["session": String($0.prefix(16))] })
+        #if DEBUG
         Task { @MainActor in
-            LiveActivityDebugTraceStore.shared.append(
-                kind: .sessionEnd,
-                title: reason,
-                detail: sessionID
-            )
+            LiveActivityDebugTraceStore.shared.append(kind: .sessionEnd, title: reason, detail: sessionID)
         }
+        #endif
     }
 
     static func logLocalRefresh(
@@ -115,9 +118,19 @@ enum LiveActivityDebugTrace {
         lastPassedIndex: Int,
         isInMotion: Bool?
     ) {
+        let motion = isInMotion == true ? "moving" : (isInMotion == false ? "stopped" : "—")
+        DiagLog.liveActivity(
+            "Local poll → LA update",
+            detail: [
+                "status": statusLabel + (statusDetail.map { " (\($0))" } ?? ""),
+                "at": atStationCode ?? "—",
+                "spineIdx": "\(lastPassedIndex)",
+                "motion": motion
+            ]
+        )
+        #if DEBUG
         let dep = departureDate.formatted(date: .omitted, time: .shortened)
         let arr = arrivalDate.formatted(date: .omitted, time: .shortened)
-        let motion = isInMotion == true ? "moving" : (isInMotion == false ? "stopped" : "—")
         let detail = """
         status: \(statusLabel)\(statusDetail.map { " (\($0))" } ?? "")
         depart: \(dep) · arrival: \(arr) · spine: \(lastPassedIndex)
@@ -125,12 +138,9 @@ enum LiveActivityDebugTrace {
         session: \(sessionID.prefix(16))…
         """
         Task { @MainActor in
-            LiveActivityDebugTraceStore.shared.append(
-                kind: .localRefresh,
-                title: "Local poll → LA update",
-                detail: detail
-            )
+            LiveActivityDebugTraceStore.shared.append(kind: .localRefresh, title: "Local poll → LA update", detail: detail)
         }
+        #endif
     }
 
     static func logPushRegister(
@@ -140,69 +150,49 @@ enum LiveActivityDebugTrace {
         skippedReason: String? = nil,
         tokenPrefix: String? = nil
     ) {
+        if let skippedReason {
+            DiagLog.push("Push register skipped — \(skippedReason)", level: .warn)
+        } else if success {
+            DiagLog.push("Push register OK", detail: ["http": "\(httpStatus ?? 0)", "token": "…\(tokenPrefix ?? "?")"])
+        } else {
+            var detail: [String: String] = ["http": httpStatus.map(String.init) ?? "—"]
+            if let skippedReason, !skippedReason.isEmpty { detail["reason"] = skippedReason }
+            DiagLog.push("Push register FAILED", level: .error, detail: detail)
+        }
+        #if DEBUG
         let title: String
         let detail: String
         if let skippedReason {
-            title = "Push register skipped"
-            detail = skippedReason
+            title = "Push register skipped"; detail = skippedReason
         } else if success {
-            title = "Push register OK"
-            detail = "HTTP \(httpStatus ?? 0)\n\(sessionID.prefix(20))…\ntoken …\(tokenPrefix ?? "?")"
+            title = "Push register OK"; detail = "HTTP \(httpStatus ?? 0)\n\(sessionID.prefix(20))…\ntoken …\(tokenPrefix ?? "?")"
         } else {
             title = "Push register failed"
             var lines = ["HTTP \(httpStatus.map(String.init) ?? "—")", "\(sessionID.prefix(20))…"]
-            if let skippedReason, !skippedReason.isEmpty {
-                lines.append(skippedReason)
-            }
+            if let skippedReason, !skippedReason.isEmpty { lines.append(skippedReason) }
             detail = lines.joined(separator: "\n")
         }
         Task { @MainActor in
-            LiveActivityDebugTraceStore.shared.append(
-                kind: .pushRegister,
-                title: title,
-                detail: detail
-            )
+            LiveActivityDebugTraceStore.shared.append(kind: .pushRegister, title: title, detail: detail)
         }
+        #endif
     }
 
     static func logPushUnregister(sessionID: String, error: String? = nil) {
+        DiagLog.push(error == nil ? "Push unregister sent" : "Push unregister error", level: error == nil ? .info : .error, detail: error.map { ["err": $0] })
+        #if DEBUG
         Task { @MainActor in
-            LiveActivityDebugTraceStore.shared.append(
-                kind: .pushUnregister,
-                title: error == nil ? "Push unregister sent" : "Push unregister error",
-                detail: error ?? sessionID
-            )
+            LiveActivityDebugTraceStore.shared.append(kind: .pushUnregister, title: error == nil ? "Push unregister sent" : "Push unregister error", detail: error ?? sessionID)
         }
+        #endif
     }
 
     static func logLifecycle(_ message: String, detail: String? = nil) {
+        DiagLog.liveActivity(message, detail: detail.map { ["detail": $0] })
+        #if DEBUG
         Task { @MainActor in
             LiveActivityDebugTraceStore.shared.append(kind: .lifecycle, title: message, detail: detail)
         }
+        #endif
     }
 }
-#else
-enum LiveActivityDebugTrace {
-    static func logSessionStart(sessionID: String, route: String) {}
-    static func logSessionEnd(sessionID: String?, reason: String) {}
-    static func logLocalRefresh(
-        sessionID: String,
-        statusLabel: String,
-        statusDetail: String?,
-        departureDate: Date,
-        arrivalDate: Date,
-        atStationCode: String?,
-        lastPassedIndex: Int,
-        isInMotion: Bool?
-    ) {}
-    static func logPushRegister(
-        sessionID: String,
-        success: Bool,
-        httpStatus: Int?,
-        skippedReason: String? = nil,
-        tokenPrefix: String? = nil
-    ) {}
-    static func logPushUnregister(sessionID: String, error: String? = nil) {}
-    static func logLifecycle(_ message: String, detail: String? = nil) {}
-}
-#endif

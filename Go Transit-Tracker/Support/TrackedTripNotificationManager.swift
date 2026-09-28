@@ -308,10 +308,10 @@ final class TrackedTripNotificationManager {
             let isOneStopAway = state.lastPassedIndex == stopCount - 2
             let isNextDest = snapshot.nextStopCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.nextStopCode, toCode)
             let secondsUntilArrival = snapshot.arrivalDate.timeIntervalSince(now)
-            // Fire "Approaching" when 1 stop away or en route to destination, but only if more than 3 minutes out (otherwise the 3m Welcome notification handles it)
-            let isCloseByTime = secondsUntilArrival <= 6 * 60 && secondsUntilArrival > 3 * 60
+            // Fire "Approaching" when 1 stop away or en route to destination, but only if within 12 minutes and more than 3 minutes out (otherwise the 3m Welcome notification handles it)
+            let isWithinApproachingWindow = secondsUntilArrival <= 12 * 60 && secondsUntilArrival > 3 * 60
 
-            if snapshot.arrivalDate > now && secondsUntilArrival > 3 * 60 && (isOneStopAway || isNextDest || isCloseByTime) {
+            if snapshot.arrivalDate > now && isWithinApproachingWindow && (isOneStopAway || isNextDest || secondsUntilArrival <= 6 * 60) {
                 tripState.hasNotifiedApproachingDestination = true
                 let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
                 let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
@@ -334,30 +334,32 @@ final class TrackedTripNotificationManager {
         }
 
         // 7. Welcome to Destination (Welcome + PRESTO / Card Tap-Off Reminder)
-        // Dispatches 3 minutes before the train arrives at the final station (or upon arrival).
+        // Dispatches when train is within 1.5 km of destination (or arrived).
+        // Also pre-schedules in UNUserNotificationCenter so it reliably fires on time when the device is locked in pocket.
         if !tripState.hasNotifiedArrivedDestination {
-            let secondsUntilArrival = snapshot.arrivalDate.timeIntervalSince(now)
-            let isThreeMinutesBeforeArrival = secondsUntilArrival <= 180 && secondsUntilArrival > -600
-            let isAtLastStop = state.lastPassedIndex >= 0 && state.lastPassedIndex == state.stopCodes.count - 1
-            let isAtDestStation = snapshot.atStationCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, toCode)
-            let isPastScheduledArrival = now >= snapshot.arrivalDate
-            let isArrivedStatus = snapshot.statusLabel.localizedCaseInsensitiveContains("arrived")
-
-            let isCloseToDest: Bool = {
-                guard let tLat = snapshot.trainLatitude, let tLon = snapshot.trainLongitude,
-                      let dest = GOStation.station(forStopCode: toCode) else { return false }
-                let trainLoc = CLLocation(latitude: tLat, longitude: tLon)
-                let destLoc = CLLocation(latitude: dest.latitude, longitude: dest.longitude)
-                return trainLoc.distance(from: destLoc) <= 600
-            }()
-
             let hasDepartedOrPassedTime = tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate
+            let destStation = GOStation.station(forStopCode: toCode)
+            let destName = destStation?.contextMenuName ?? payload.toName
 
-            if hasDepartedOrPassedTime && (isThreeMinutesBeforeArrival || isAtLastStop || isAtDestStation || isPastScheduledArrival || isArrivedStatus || isCloseToDest) {
+            // Staleness guard: if arrival time was > 90 seconds ago, suppress late notification!
+            if now > snapshot.arrivalDate.addingTimeInterval(90) {
+                // Trip already arrived in the past; mark notified and clean up any pending requests
                 tripState.hasNotifiedArrivedDestination = true
-                tripState.hasNotifiedApproachingDestination = true
-                let destStation = GOStation.station(forStopCode: toCode)
-                let destName = destStation?.contextMenuName ?? payload.toName
+                center.removePendingNotificationRequests(withIdentifiers: ["track-\(payload.id)-arrival_welcome"])
+            } else {
+                let (shouldTrigger, isAlreadyArrived) = Self.shouldTriggerArrivalWelcome(
+                    hasNotifiedArrivedDestination: tripState.hasNotifiedArrivedDestination,
+                    hasDepartedOrPassedTime: hasDepartedOrPassedTime,
+                    trainLatitude: snapshot.trainLatitude,
+                    trainLongitude: snapshot.trainLongitude,
+                    toCode: toCode,
+                    atStationCode: snapshot.atStationCode,
+                    statusLabel: snapshot.statusLabel,
+                    lastPassedIndex: state.lastPassedIndex,
+                    stopCodesCount: state.stopCodes.count,
+                    arrivalDate: snapshot.arrivalDate,
+                    now: now
+                )
 
                 // Weather badge (e.g. "☀️ 19°" or "🌙 15°")
                 var weatherBadge: String? = nil
@@ -366,57 +368,69 @@ final class TrackedTripNotificationManager {
                     weatherBadge = weather?.badgeText
                 }
 
-                let title: String
-                if let weatherBadge {
-                    title = "Welcome to \(destName)! \(weatherBadge)"
-                } else {
-                    title = "Welcome to \(destName)!"
-                }
+                if shouldTrigger {
+                    tripState.hasNotifiedArrivedDestination = true
+                    tripState.hasNotifiedApproachingDestination = true
+                    center.removePendingNotificationRequests(withIdentifiers: ["track-\(payload.id)-arrival_welcome"])
 
-                // Delay / Early / On-time calculation
-                let diffSeconds = Int(snapshot.arrivalDate.timeIntervalSince(payload.arrivalDate))
-                let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
-                let timingNote: String
-                if diffSeconds >= 120 {
-                    timingNote = "(\(diffMins)m late)"
-                } else if diffSeconds <= -120 {
-                    timingNote = "(\(diffMins)m early)"
-                } else {
-                    timingNote = "(On time)"
-                }
-
-                let platformText = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode]
-                let platformPrefix: String
-                if let platformText = platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !platformText.isEmpty {
-                    if platformText.localizedCaseInsensitiveContains("platform") {
-                        platformPrefix = "on \(platformText) "
+                    let title: String
+                    if let weatherBadge {
+                        title = "Welcome to \(destName)! \(weatherBadge)"
                     } else {
-                        platformPrefix = "on Platform \(platformText) "
+                        title = "Welcome to \(destName)!"
                     }
-                } else {
-                    platformPrefix = ""
+
+                    // Delay / Early / On-time calculation
+                    let diffSeconds = Int(snapshot.arrivalDate.timeIntervalSince(payload.arrivalDate))
+                    let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
+                    let timingNote: String
+                    if diffSeconds >= 120 {
+                        timingNote = "(\(diffMins)m late)"
+                    } else if diffSeconds <= -120 {
+                        timingNote = "(\(diffMins)m early)"
+                    } else {
+                        timingNote = "(On time)"
+                    }
+
+                    let platformText = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode]
+                    let platformPrefix: String
+                    if let platformText = platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !platformText.isEmpty {
+                        if platformText.localizedCaseInsensitiveContains("platform") {
+                            platformPrefix = "on \(platformText) "
+                        } else {
+                            platformPrefix = "on Platform \(platformText) "
+                        }
+                    } else {
+                        platformPrefix = ""
+                    }
+
+                    let actionVerb = isAlreadyArrived ? "Arrived" : "Arriving"
+                    let body = "\(actionVerb) \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
+
+                    await postNotification(
+                        tripID: payload.id,
+                        type: "arrived_dest",
+                        title: title,
+                        body: body,
+                        payload: payload
+                    )
+                } else if hasDepartedOrPassedTime {
+                    // Pre-schedule arrival welcome notification in system notification center
+                    // so it fires right on time even if the phone is locked in the rider's pocket.
+                    // We target 60 seconds before arrival.
+                    let leadTime: TimeInterval = 60
+                    let fireDate = snapshot.arrivalDate.addingTimeInterval(-leadTime)
+                    if fireDate.timeIntervalSince(now) > 5 {
+                        scheduleArrivalWelcomeNotification(
+                            payload: payload,
+                            snapshot: snapshot,
+                            toCode: toCode,
+                            fireDate: fireDate,
+                            arrTimeStr: arrTimeStr,
+                            weatherBadge: weatherBadge
+                        )
+                    }
                 }
-
-                let isAlreadyArrived = isArrivedStatus || isAtDestStation || (state.lastPassedIndex >= 0 && state.lastPassedIndex == state.stopCodes.count - 1 && snapshot.isInMotion == false) || secondsUntilArrival <= 45
-                let actionVerb = isAlreadyArrived ? "Arrived" : "Arriving"
-                let body = "\(actionVerb) \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
-
-                await postNotification(
-                    tripID: payload.id,
-                    type: "arrived_dest",
-                    title: title,
-                    body: body,
-                    payload: payload
-                )
-            } else if hasDepartedOrPassedTime && secondsUntilArrival > 180 {
-                // Pre-schedule arrival welcome notification for 3 minutes before arrival in case app is backgrounded
-                scheduleArrivalWelcomeNotification(
-                    payload: payload,
-                    snapshot: snapshot,
-                    toCode: toCode,
-                    fireDate: snapshot.arrivalDate.addingTimeInterval(-180),
-                    arrTimeStr: arrTimeStr
-                )
             }
         }
 
@@ -528,18 +542,85 @@ final class TrackedTripNotificationManager {
         }
     }
 
-    /// Pre-schedules a backup notification 3 minutes before arrival in case device is asleep/screen locked.
+    /// Distance from destination station to trigger the Welcome & Tap-off notification (1.5 km).
+    nonisolated static let welcomeNotificationDistanceThresholdMeters: CLLocationDistance = 1500
+
+    /// Evaluates whether the "Welcome to Destination" tap-off notification should trigger.
+    /// Prefers live train GPS distance (triggers within 1.5 km or upon arrival).
+    /// Falls back to scheduled arrival time only if live train GPS coordinates are unavailable.
+    nonisolated static func shouldTriggerArrivalWelcome(
+        hasNotifiedArrivedDestination: Bool,
+        hasDepartedOrPassedTime: Bool,
+        trainLatitude: Double?,
+        trainLongitude: Double?,
+        toCode: String,
+        atStationCode: String?,
+        statusLabel: String,
+        lastPassedIndex: Int,
+        stopCodesCount: Int,
+        arrivalDate: Date,
+        now: Date,
+        distanceThresholdMeters: CLLocationDistance = welcomeNotificationDistanceThresholdMeters
+    ) -> (shouldTrigger: Bool, isAlreadyArrived: Bool) {
+        guard !hasNotifiedArrivedDestination, hasDepartedOrPassedTime else {
+            return (false, false)
+        }
+
+        // Staleness guard: if more than 90 seconds have elapsed since arrival,
+        // suppress firing an outdated arrival alert.
+        if now > arrivalDate.addingTimeInterval(90) {
+            return (false, true)
+        }
+
+        let isAtDestStation = atStationCode != nil && LiveActivityStopProgress.passengerCodesMatch(atStationCode, toCode)
+        let isArrivedStatus = statusLabel.localizedCaseInsensitiveContains("arrived")
+        let isAtLastStop = lastPassedIndex >= 0 && stopCodesCount > 0 && lastPassedIndex == stopCodesCount - 1
+
+        let trainDistanceMeters: CLLocationDistance? = {
+            guard let tLat = trainLatitude, let tLon = trainLongitude,
+                  let dest = GOStation.station(forStopCode: toCode) else { return nil }
+            let trainLoc = CLLocation(latitude: tLat, longitude: tLon)
+            let destLoc = CLLocation(latitude: dest.latitude, longitude: dest.longitude)
+            return trainLoc.distance(from: destLoc)
+        }()
+
+        let hasTrainCoordinates = trainDistanceMeters != nil
+        let isWithinDistanceThreshold = trainDistanceMeters.map { $0 <= distanceThresholdMeters } ?? false
+        let isCloseToPlatformStop = trainDistanceMeters.map { $0 <= 300 } ?? false
+
+        let secondsUntilArrival = arrivalDate.timeIntervalSince(now)
+
+        // Fall back to time-based arrival ONLY if train GPS coordinates are unavailable from the API
+        let isTimeBasedFallback: Bool = {
+            guard !hasTrainCoordinates else { return false }
+            return (secondsUntilArrival <= 180 && secondsUntilArrival > -600) || now >= arrivalDate
+        }()
+
+        let shouldTrigger = isWithinDistanceThreshold || isAtDestStation || isArrivedStatus || isAtLastStop || isTimeBasedFallback
+
+        let isAlreadyArrived = isArrivedStatus || isAtDestStation || (isAtLastStop && isCloseToPlatformStop) || now >= arrivalDate
+
+        return (shouldTrigger, isAlreadyArrived)
+    }
+
+    /// Pre-schedules a backup notification in system notification center so device triggers when screen is locked.
     private func scheduleArrivalWelcomeNotification(
         payload: TripReminderPayload,
         snapshot: LiveActivityTripUpdater.Snapshot,
         toCode: String,
         fireDate: Date,
-        arrTimeStr: String
+        arrTimeStr: String,
+        weatherBadge: String? = nil
     ) {
         guard TripNotificationPreferences.current.allows("arrived_dest") else { return }
         let destStation = GOStation.station(forStopCode: toCode)
         let destName = destStation?.contextMenuName ?? payload.toName
-        let title = "Welcome to \(destName)!"
+        let title: String
+        if let weatherBadge {
+            title = "Welcome to \(destName)! \(weatherBadge)"
+        } else {
+            title = "Welcome to \(destName)!"
+        }
 
         let diffSeconds = Int(snapshot.arrivalDate.timeIntervalSince(payload.arrivalDate))
         let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))

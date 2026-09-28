@@ -114,6 +114,11 @@ class GOTransitService: ObservableObject {
     private func performRequest(_ request: URLRequest, context: String) async throws -> (Data, Int) {
         let sanitizedURL = request.url?.absoluteString.replacingOccurrences(of: "key=\(apiKey)", with: "key=<redacted>") ?? "<invalid-url>"
         Self.logger.debug("Starting \(context, privacy: .public): \(sanitizedURL, privacy: .public)")
+        let started = Date()
+
+        func ms() -> String { "\(Int(Date().timeIntervalSince(started) * 1000))" }
+        // Only the endpoint path (no key/query) is logged, keeping exports clean.
+        let endpoint = request.url?.path ?? context
 
         do {
             let (data, statusCode, usedCache) = try await Self.requestCoordinator.execute(request: request, context: context)
@@ -126,8 +131,25 @@ class GOTransitService: ObservableObject {
 
             guard (200...299).contains(statusCode) else {
                 Self.logger.error("\(context, privacy: .public) failed with status \(statusCode)")
+                DiagLog.api(
+                    "\(endpoint) → HTTP \(statusCode)",
+                    level: .error,
+                    detail: ["ms": ms(), "bytes": "\(data.count)", "cache": usedCache ? "1" : "0"]
+                )
                 throw APIError.serverError(statusCode)
             }
+
+            // Metrolinx returns HTTP 200 with an in-body ErrorCode (e.g. 204 "No
+            // Content") for empty results — surface that so a paste shows whether
+            // the API had data at all.
+            let errorCode = Self.peekMetrolinxErrorCode(in: data)
+            var detail: [String: String] = ["ms": ms(), "bytes": "\(data.count)", "cache": usedCache ? "1" : "0"]
+            if let errorCode { detail["errorCode"] = errorCode }
+            DiagLog.api(
+                "\(endpoint) → \(statusCode)\(errorCode.map { " (ErrorCode \($0))" } ?? "")",
+                level: errorCode != nil && errorCode != "200" ? .warn : .info,
+                detail: detail
+            )
 
             return (data, statusCode)
         } catch let error as APIError {
@@ -135,11 +157,23 @@ class GOTransitService: ObservableObject {
             throw error
         } catch let error as URLError {
             Self.logger.error("\(context, privacy: .public) network error: \(error.localizedDescription, privacy: .public)")
+            DiagLog.api("\(endpoint) → network error", level: .error, detail: ["ms": ms(), "err": error.localizedDescription])
             throw APIError.networkError(error)
         } catch {
             Self.logger.error("\(context, privacy: .public) unexpected error: \(error.localizedDescription, privacy: .public)")
+            DiagLog.api("\(endpoint) → error", level: .error, detail: ["ms": ms(), "err": error.localizedDescription])
             throw APIError.networkError(error)
         }
+    }
+
+    /// Cheap scan for Metrolinx's in-body `"ErrorCode":"204"` without full decode.
+    private static func peekMetrolinxErrorCode(in data: Data) -> String? {
+        guard data.count < 4096,
+              let text = String(data: data, encoding: .utf8),
+              let range = text.range(of: "\"ErrorCode\"") else { return nil }
+        let tail = text[range.upperBound...].prefix(24)
+        let digits = tail.drop { $0 != ":" }.dropFirst().filter { $0.isNumber }
+        return digits.isEmpty ? nil : String(digits.prefix(4))
     }
 
     // MARK: - Generic Fetch

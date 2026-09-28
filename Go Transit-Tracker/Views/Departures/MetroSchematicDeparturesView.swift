@@ -401,7 +401,7 @@ private struct MetroTripCard: View {
                     }
                 } else if let pred = trip.likelyPlatform {
                     VStack(spacing: 2) {
-                        Text("PREDICTED")
+                        Text("SCHEDULED")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
                             .foregroundColor(.orange)
                         Text("PL \(pred)")

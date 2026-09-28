@@ -60,7 +60,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         self.fromName = fromName
         self.toName = toName
         self.departureDate = departureDate
-        self.arrivalDate = arrivalDate
+        self.arrivalDate = TransitDateParser.sanitizeArrivalDate(departureDate: departureDate, arrivalDate: arrivalDate)
         self.lineName = lineName
         self.lineCode = lineCode
         self.tripNumber = tripNumber
@@ -81,8 +81,9 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         fromName = try container.decode(String.self, forKey: .fromName)
         toName = try container.decode(String.self, forKey: .toName)
         departureDate = try container.decode(Date.self, forKey: .departureDate)
-        arrivalDate = try container.decodeIfPresent(Date.self, forKey: .arrivalDate)
+        let rawArrival = try container.decodeIfPresent(Date.self, forKey: .arrivalDate)
             ?? departureDate.addingTimeInterval(45 * 60)
+        arrivalDate = TransitDateParser.sanitizeArrivalDate(departureDate: departureDate, arrivalDate: rawArrival)
         lineName = try container.decode(String.self, forKey: .lineName)
         lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
         tripNumber = try container.decodeIfPresent(String.self, forKey: .tripNumber)
@@ -272,7 +273,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             self.kind = kind
             self.routeLabel = routeLabel
             self.departureDate = departureDate
-            self.arrivalDate = arrivalDate
+            self.arrivalDate = TransitDateParser.sanitizeArrivalDate(departureDate: departureDate, arrivalDate: arrivalDate)
             self.lineName = lineName
             self.lineCode = lineCode
             self.statusLabel = statusLabel
@@ -297,7 +298,8 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             kind = try container.decode(TripLiveActivityKind.self, forKey: .kind)
             routeLabel = try container.decode(String.self, forKey: .routeLabel)
             departureDate = try container.decode(Date.self, forKey: .departureDate)
-            arrivalDate = try container.decode(Date.self, forKey: .arrivalDate)
+            let rawArrival = try container.decode(Date.self, forKey: .arrivalDate)
+            arrivalDate = TransitDateParser.sanitizeArrivalDate(departureDate: departureDate, arrivalDate: rawArrival)
             lineName = try container.decode(String.self, forKey: .lineName)
             lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
             statusLabel = try container.decode(String.self, forKey: .statusLabel)
@@ -506,6 +508,45 @@ nonisolated enum LiveActivityStopProgress {
             }
         }
         return nil
+    }
+
+    /// Arc progress for CarPlay and Watch small family views (0.0 ... 1.0).
+    ///
+    /// - Before departure: 0.0 (empty arc; optional train dot).
+    /// - On-board: progresses smoothly along the current leg, bounded by passed stops so a lagging clock
+    ///   or early clock stays synchronized with the active corridor segment.
+    /// - Nonstop corridor (e.g. UN → EX): progresses smoothly by elapsed time from 0.0 to 1.0.
+    /// - At / past destination or arrival time: 1.0 (full solid white arc).
+    static func journeyArcProgress(
+        start: Date,
+        end: Date,
+        now: Date,
+        stopCodes: [String],
+        lastPassedIndex: Int,
+        hasDepartedOrigin: Bool,
+        trainAlongArc: CGFloat? = nil
+    ) -> CGFloat {
+        guard hasDepartedOrigin else { return 0 }
+        if let trainAlongArc {
+            return min(max(trainAlongArc, 0), 1)
+        }
+        if !hasDepartedOrigin, now < start, lastPassedIndex < 0 { return 0 }
+        if now >= end { return 1.0 }
+
+        let total = max(end.timeIntervalSince(start), 60)
+        let remaining = max(end.timeIntervalSince(now), 0)
+        let elapsed = total - remaining
+        let timeProgress = CGFloat(min(max(elapsed / total, 0), 1))
+
+        guard !stopCodes.isEmpty, stopCodes.count >= 2 else { return timeProgress }
+        let segmentCount = stopCodes.count - 1
+        guard segmentCount > 0 else { return timeProgress }
+        if lastPassedIndex >= segmentCount { return 1.0 }
+
+        let currentLegIndex = max(0, lastPassedIndex)
+        let lower = CGFloat(currentLegIndex) / CGFloat(segmentCount)
+        let upper = CGFloat(min(currentLegIndex + 1, segmentCount)) / CGFloat(segmentCount)
+        return min(max(timeProgress, lower), upper)
     }
 
     private static func normalize(_ code: String) -> String {
@@ -1047,3 +1088,175 @@ extension TripReminderActivityAttributes.ContentState {
         return trainApproachingOriginFallbackLabel(fromCode: fromCode, toCode: toCode)
     }
 }
+
+// MARK: - Transit Date Parser
+nonisolated public enum TransitDateParser {
+    /// Parses API full date-time strings like "yyyy-MM-dd HH:mm:ss" or "yyyyMMddHHmmss",
+    /// gracefully handling GTFS/Metrolinx post-midnight hours >= 24 (e.g. "2026-09-24 24:20:00" -> Sep 25 00:20:00).
+    nonisolated public static func parseAPIDateTime(_ raw: String?) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+
+        // Fast path for standard "yyyy-MM-dd HH:mm:ss"
+        let fullFormatter = DateFormatter()
+        fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        fullFormatter.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+        fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        if let standardDate = fullFormatter.date(from: raw) {
+            return standardDate
+        }
+
+        // Check for post-midnight hours >= 24 in "yyyy-MM-dd HH:mm:ss"
+        // E.g. "2026-09-24 24:20:00" or "2026-09-24 25:22:15"
+        let spaceParts = raw.split(separator: " ")
+        if spaceParts.count == 2 {
+            let datePart = String(spaceParts[0])
+            let timePart = String(spaceParts[1])
+            let timeComponents = timePart.split(separator: ":")
+            if timeComponents.count >= 2, let hour = Int(timeComponents[0]), hour >= 24 {
+                let daysToAdd = hour / 24
+                let modHour = hour % 24
+                let min = timeComponents[1]
+                let sec = timeComponents.count > 2 ? timeComponents[2] : "00"
+                let normalizedString = "\(datePart) \(String(format: "%02d", modHour)):\(min):\(sec)"
+                if let baseDate = fullFormatter.date(from: normalizedString) {
+                    return baseDate.addingTimeInterval(TimeInterval(daysToAdd * 86400))
+                }
+            }
+        }
+
+        // Try compact "yyyyMMddHHmmss" (e.g. sortingTime 14 digits)
+        if raw.count == 14, raw.allSatisfy(\.isNumber) {
+            let hourStartIndex = raw.index(raw.startIndex, offsetBy: 8)
+            let hourEndIndex = raw.index(hourStartIndex, offsetBy: 2)
+            if let hour = Int(raw[hourStartIndex..<hourEndIndex]), hour >= 24 {
+                let daysToAdd = hour / 24
+                let modHour = hour % 24
+                var normalized = raw
+                normalized.replaceSubrange(hourStartIndex..<hourEndIndex, with: String(format: "%02d", modHour))
+                let compactFormatter = DateFormatter()
+                compactFormatter.locale = Locale(identifier: "en_CA_POSIX")
+                compactFormatter.timeZone = fullFormatter.timeZone
+                compactFormatter.dateFormat = "yyyyMMddHHmmss"
+                if let baseDate = compactFormatter.date(from: normalized) {
+                    return baseDate.addingTimeInterval(TimeInterval(daysToAdd * 86400))
+                }
+            } else {
+                let compactFormatter = DateFormatter()
+                compactFormatter.locale = Locale(identifier: "en_CA_POSIX")
+                compactFormatter.timeZone = fullFormatter.timeZone
+                compactFormatter.dateFormat = "yyyyMMddHHmmss"
+                if let date = compactFormatter.date(from: raw) {
+                    return date
+                }
+            }
+        }
+
+        // Fallback to time-only parsing
+        return parseTransitTime(raw)
+    }
+
+    /// Parses clock-only strings ("HH:mm", "HH:mm:ss", "24:20", "25:22:00").
+    /// Normalized to a base Date, adding +1 day for hours >= 24.
+    nonisolated public static func parseTransitTime(_ raw: String?) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+
+        let timeParts = raw.split(separator: ":")
+        if timeParts.count >= 2, let hour = Int(timeParts[0]) {
+            let daysToAdd = hour / 24
+            let modHour = hour % 24
+            let min = timeParts[1]
+            let sec = timeParts.count > 2 ? timeParts[2] : nil
+
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_CA_POSIX")
+            formatter.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+
+            if let sec {
+                formatter.dateFormat = "HH:mm:ss"
+                let norm = "\(String(format: "%02d", modHour)):\(min):\(sec)"
+                if let date = formatter.date(from: norm) {
+                    return daysToAdd > 0 ? date.addingTimeInterval(TimeInterval(daysToAdd * 86400)) : date
+                }
+            } else {
+                formatter.dateFormat = "HH:mm"
+                let norm = "\(String(format: "%02d", modHour)):\(min)"
+                if let date = formatter.date(from: norm) {
+                    return daysToAdd > 0 ? date.addingTimeInterval(TimeInterval(daysToAdd * 86400)) : date
+                }
+            }
+        }
+
+        return nil
+    }
+
+    /// Builds a Date anchored to the calendar day of `reference`.
+    /// Handles full date strings, post-midnight hours >= 24, and midnight crossings (where arrival < departure).
+    nonisolated public static func parseTransitDateWithReference(
+        _ raw: String?,
+        reference: Date,
+        isArrival: Bool = false
+    ) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+
+        // If it contains a date separator "-", try full date parsing first
+        if raw.contains("-") {
+            if let fullDate = parseAPIDateTime(raw) {
+                if isArrival && fullDate <= reference {
+                    let nextDay = fullDate.addingTimeInterval(86400)
+                    if nextDay > reference && nextDay.timeIntervalSince(reference) <= 6 * 3600 {
+                        return nextDay
+                    }
+                }
+                return fullDate
+            }
+        }
+
+        // Time-only component parsing
+        let timeParts = raw.split(separator: ":")
+        guard timeParts.count >= 2, let rawHour = Int(timeParts[0]), let min = Int(timeParts[1]) else {
+            return parseAPIDateTime(raw)
+        }
+        let sec = timeParts.count > 2 ? (Int(timeParts[2]) ?? 0) : 0
+
+        let daysToAdd = rawHour / 24
+        let clockHour = rawHour % 24
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+
+        var components = calendar.dateComponents([.year, .month, .day], from: reference)
+        components.hour = clockHour
+        components.minute = min
+        components.second = sec
+
+        guard var date = calendar.date(from: components) else { return nil }
+        if daysToAdd > 0 {
+            date = calendar.date(byAdding: .day, value: daysToAdd, to: date) ?? date.addingTimeInterval(TimeInterval(daysToAdd * 86400))
+        }
+
+        // Invariant: if this is an arrival time and it lands before or at departure reference,
+        // it may have crossed midnight without 24:xx notation (e.g. depart 23:50, arrive 00:30).
+        if isArrival && date <= reference {
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86400)
+            if nextDay > reference && nextDay.timeIntervalSince(reference) <= 6 * 3600 {
+                date = nextDay
+            }
+        }
+
+        return date
+    }
+
+    /// Enforces that arrivalDate is strictly after departureDate.
+    /// If arrival <= departure, attempts a +1 day shift (midnight crossing) or falls back to minimum travel time.
+    nonisolated public static func sanitizeArrivalDate(departureDate: Date, arrivalDate: Date, fallbackMinutes: Int = 30) -> Date {
+        if arrivalDate > departureDate {
+            return arrivalDate
+        }
+        let nextDay = arrivalDate.addingTimeInterval(86400)
+        if nextDay > departureDate && nextDay.timeIntervalSince(departureDate) <= 6 * 3600 {
+            return nextDay
+        }
+        return departureDate.addingTimeInterval(TimeInterval(max(15, fallbackMinutes) * 60))
+    }
+}
+

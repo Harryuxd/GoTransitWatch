@@ -41,6 +41,7 @@ enum LiveActivityTripUpdater {
         var trainLatitude: Double?
         var trainLongitude: Double?
         var trainDistanceToOriginKm: Double?
+        var trainDistanceToDestinationKm: Double? = nil
     }
 
     // MARK: - Session cache
@@ -211,7 +212,7 @@ enum LiveActivityTripUpdater {
 
         if let glance {
             snapshot.isInMotion = glance.isInMotion
-            let validStops = payload.resolvedStopCodes
+            let validStops = snapshot.corridorStopCodes.count >= 2 ? snapshot.corridorStopCodes : payload.resolvedStopCodes
             if let at = glance.atStationCode?.trimmingCharacters(in: .whitespacesAndNewlines), !at.isEmpty {
                 if validStops.contains(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }) {
                     snapshot.atStationCode = at
@@ -353,7 +354,13 @@ enum LiveActivityTripUpdater {
             snapshot.statusDetail = nil
         }
 
+        snapshot.arrivalDate = TransitDateParser.sanitizeArrivalDate(
+            departureDate: snapshot.departureDate,
+            arrivalDate: snapshot.arrivalDate
+        )
+
         applyTrainDistanceToOrigin(snapshot: &snapshot, fromCode: payload.fromCode, preDeparture: preDeparture)
+        applyTrainDistanceToDestination(snapshot: &snapshot, toCode: payload.toCode)
         applyClockArrivedIfNeeded(snapshot: &snapshot, toCode: payload.toCode)
 
         storeSnapshot(snapshot, for: payload.id)
@@ -807,13 +814,14 @@ enum LiveActivityTripUpdater {
         formatter.dateFormat = "yyyyMMdd"
         let day = formatter.string(from: payload.departureDate)
 
-        do {
-            let data = try await GOTransitService.shared.getTripSchedule(date: day, tripNumber: tripNumber)
-            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return cachedTripTracks(for: cacheKey, allowStale: true)
+        func buildPatch(from data: Data) -> TripTrackPatch? {
+            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return nil
             }
 
             let stops = findTripStopDictionaries(in: object)
+            guard !stops.isEmpty else { return nil }
+
             var patch = TripTrackPatch()
             patch.corridorStopCodes = corridorStopCodes(
                 from: stops,
@@ -854,14 +862,38 @@ enum LiveActivityTripUpdater {
                     }
                 }
             }
-            storeTripTracks(patch, for: cacheKey)
             return patch
-        } catch {
-            #if DEBUG
-            print("[LiveActivityTripUpdater] Trip schedule failed: \(error.localizedDescription)")
-            #endif
-            return cachedTripTracks(for: cacheKey, allowStale: true)
         }
+
+        var resolvedPatch: TripTrackPatch?
+        if let data = try? await GOTransitService.shared.getTripSchedule(date: day, tripNumber: tripNumber),
+           let patch = buildPatch(from: data) {
+            resolvedPatch = patch
+        }
+
+        // Operational service day fallback for early-morning trips (00:00 to 04:00)
+        if resolvedPatch == nil {
+            let hour = Calendar.current.component(.hour, from: payload.departureDate)
+            if hour < 4,
+               let prevDate = Calendar.current.date(byAdding: .day, value: -1, to: payload.departureDate) {
+                let prevDay = formatter.string(from: prevDate)
+                if let data = try? await GOTransitService.shared.getTripSchedule(date: prevDay, tripNumber: tripNumber),
+                   let patch = buildPatch(from: data) {
+                    resolvedPatch = patch
+                }
+            }
+        }
+
+        if let resolvedPatch {
+            var validated = resolvedPatch
+            if let dep = validated.scheduledDeparture, let arr = validated.scheduledArrival {
+                validated.scheduledArrival = TransitDateParser.sanitizeArrivalDate(departureDate: dep, arrivalDate: arr)
+            }
+            storeTripTracks(validated, for: cacheKey)
+            return validated
+        }
+
+        return cachedTripTracks(for: cacheKey, allowStale: true)
     }
 
     /// Origin row — departure clock only (never an arrival field on the FROM stop).
@@ -875,8 +907,8 @@ enum LiveActivityTripUpdater {
         let computedRaw = stringValue(["Computed"], in: departureContainer ?? [:])
             ?? stringValue(["ComputedTime", "EstimatedTime", "ActualTime"], in: stop)
         return (
-            dateFromTransitTime(scheduledRaw, reference: reference),
-            dateFromTransitTime(computedRaw, reference: reference)
+            dateFromTransitTime(scheduledRaw, reference: reference, isArrival: false),
+            dateFromTransitTime(computedRaw, reference: reference, isArrival: false)
         )
     }
 
@@ -894,8 +926,8 @@ enum LiveActivityTripUpdater {
             ?? stringValue(["Computed"], in: departureContainer ?? [:])
             ?? stringValue(["ComputedTime", "EstimatedTime", "ActualTime"], in: stop)
         return (
-            dateFromTransitTime(scheduledRaw, reference: reference),
-            dateFromTransitTime(computedRaw, reference: reference)
+            dateFromTransitTime(scheduledRaw, reference: reference, isArrival: true),
+            dateFromTransitTime(computedRaw, reference: reference, isArrival: true)
         )
     }
 
@@ -1073,30 +1105,8 @@ enum LiveActivityTripUpdater {
         return "+\(minutes)m"
     }
 
-    /// Builds a Date on the same calendar day as `reference` from transit clock strings.
-    /// Accepts full `yyyy-MM-dd HH:mm:ss` as well as `HH:mm` / `HH:mm:ss`.
-    private static func dateFromTransitTime(_ raw: String?, reference: Date) -> Date? {
-        guard let raw, !raw.isEmpty else { return nil }
-
-        let fullFormatter = DateFormatter()
-        fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
-        fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let fullDate = fullFormatter.date(from: raw) {
-            return fullDate
-        }
-
-        guard let time = raw.transitDate() else { return nil }
-        let calendar = Calendar.current
-        let day = calendar.dateComponents([.year, .month, .day], from: reference)
-        let clock = calendar.dateComponents([.hour, .minute, .second], from: time)
-        var parts = DateComponents()
-        parts.year = day.year
-        parts.month = day.month
-        parts.day = day.day
-        parts.hour = clock.hour
-        parts.minute = clock.minute
-        parts.second = clock.second ?? 0
-        return calendar.date(from: parts)
+    private static func dateFromTransitTime(_ raw: String?, reference: Date, isArrival: Bool = false) -> Date? {
+        TransitDateParser.parseTransitDateWithReference(raw, reference: reference, isArrival: isArrival)
     }
 
     /// Precompute train → boarding-station distance for commute-phase CarPlay UI.
@@ -1124,5 +1134,22 @@ enum LiveActivityTripUpdater {
         let originLocation = CLLocation(latitude: station.latitude, longitude: station.longitude)
         let meters = trainLocation.distance(from: originLocation)
         snapshot.trainDistanceToOriginKm = max(0, meters / 1_000)
+    }
+
+    /// Precompute train → destination-station distance for arrival & welcome triggers.
+    private static func applyTrainDistanceToDestination(
+        snapshot: inout Snapshot,
+        toCode: String
+    ) {
+        guard let lat = snapshot.trainLatitude,
+              let lon = snapshot.trainLongitude,
+              let station = GOStation.station(forStopCode: toCode) else {
+            return
+        }
+
+        let trainLocation = CLLocation(latitude: lat, longitude: lon)
+        let destLocation = CLLocation(latitude: station.latitude, longitude: station.longitude)
+        let meters = trainLocation.distance(from: destLocation)
+        snapshot.trainDistanceToDestinationKm = max(0, meters / 1_000)
     }
 }

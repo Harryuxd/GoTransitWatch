@@ -116,7 +116,7 @@ enum LiveActivityContentStateBuilder {
 
         let arrivedStatus = normalizedTrackingStatusLabel(snapshot: snapshot)
 
-        return .tracking(
+        let state = TripReminderActivityAttributes.ContentState.tracking(
             routeLabel: payload.routeLabel,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
@@ -138,6 +138,25 @@ enum LiveActivityContentStateBuilder {
             trainLongitude: snapshot.trainLongitude,
             trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm
         )
+
+        // App-logic decision trail: the exact inputs → resolved next stop. This is
+        // the smoking-gun line for wrong-next-stop bugs (e.g. trip 3818 surfacing a
+        // skipped express stop). `next` is what riders actually see.
+        let resolvedNext = state.nextPassengerStopCode(fromCode: payload.fromCode, toCode: payload.toCode)
+        DiagLog.app(
+            "LA next-stop resolved",
+            trip: payload.tripNumber,
+            detail: [
+                "next": resolvedNext ?? "—",
+                "spineIdx": "\(lastPassed)",
+                "glancePrev": snapshot.prevStopCode ?? "—",
+                "glanceNext": snapshot.nextStopCode ?? "—",
+                "spine": stopCodes.joined(separator: ">"),
+                "corridorSrc": snapshot.corridorStopCodes.count >= 2 ? "schedule" : "payload"
+            ]
+        )
+
+        return state
     }
 
     /// Strong signals the train has left the rider’s boarding stop — not glance `Next` alone.
