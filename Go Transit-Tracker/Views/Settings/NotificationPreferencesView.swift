@@ -8,15 +8,19 @@ struct TripNotificationPreferences: Codable {
     var milestones: Bool
     var stopAnnouncements: Bool = true
     var serviceAlerts: Bool = true
+    var serviceAlertDelivery: ServiceAlertPushDeliveryMode = .summary
 
     static var current: Self {
         let defaults = SharedDefaults.userDefaults()
+        let deliveryRaw = defaults.string(forKey: "notifications.serviceAlertDelivery")
+        let delivery = deliveryRaw.flatMap(ServiceAlertPushDeliveryMode.init(rawValue:)) ?? .summary
         return Self(
             platforms: defaults.object(forKey: "notifications.platforms") as? Bool ?? true,
             delays: defaults.object(forKey: "notifications.delays") as? Bool ?? true,
             milestones: defaults.object(forKey: "notifications.milestones") as? Bool ?? true,
             stopAnnouncements: defaults.object(forKey: "notifications.stopAnnouncements") as? Bool ?? true,
-            serviceAlerts: defaults.object(forKey: "notifications.serviceAlerts") as? Bool ?? true
+            serviceAlerts: defaults.object(forKey: "notifications.serviceAlerts") as? Bool ?? true,
+            serviceAlertDelivery: delivery
         )
     }
 
@@ -37,6 +41,7 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.milestones", store: SharedDefaults.userDefaults()) private var milestones = true
     @AppStorage("notifications.stopAnnouncements", store: SharedDefaults.userDefaults()) private var stopAnnouncements = true
     @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
+    @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.summary.rawValue
     @Environment(\.openURL) private var openURL
     @State private var syncFailed = false
 
@@ -51,10 +56,17 @@ struct NotificationPreferencesView: View {
                     Toggle("Boarding, departure and arrival", isOn: $milestones)
                     Toggle("Stop-by-stop announcements", isOn: $stopAnnouncements)
                     Toggle("Line & station service alerts", isOn: $serviceAlerts)
+                    if serviceAlerts {
+                        Picker("Service alert delivery", selection: $serviceAlertDeliveryRaw) {
+                            ForEach(ServiceAlertPushDeliveryMode.allCases, id: \.rawValue) { mode in
+                                Text(mode.settingsLabel).tag(mode.rawValue)
+                            }
+                        }
+                    }
                 } header: {
                     Text("Tracked trains")
                 } footer: {
-                    Text("Choose which trip updates can notify you. Live train information continues updating silently. Reminders you schedule separately are unchanged.")
+                    Text("Service alerts notify you when Metrolinx updates something on your route — not when you start tracking. Summary mode groups multiple alerts into one notification. Live train information continues updating silently. Reminders you schedule separately are unchanged.")
                 }
                 Section {
                     Button("Open iOS notification settings") {

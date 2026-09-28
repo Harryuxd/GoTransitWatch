@@ -33,7 +33,8 @@ enum PendingTripDeepLinkPresentation {
             id: "deeplink-\(trip.id)",
             trip: trip,
             from: fromStation,
-            to: toStation
+            to: toStation,
+            focusServiceAlerts: pending.focusTripServiceAlerts
         )
     }
 

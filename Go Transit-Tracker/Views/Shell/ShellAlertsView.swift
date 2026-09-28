@@ -244,6 +244,7 @@ struct ShellAlertDetailSheet: View {
         .shellPinnedHeader {
             ShellSheetHeader(title: "Alert")
         }
+        .onAppear { ServiceAlertPushAckStore.acknowledge(alert) }
     }
 
     private func chipRow(_ labels: [String]) -> some View {

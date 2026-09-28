@@ -21,7 +21,12 @@ struct FlightyTripDetailSheet: View {
         if ShellTripDetailPerfExperiment.blankSheet {
             ShellTripDetailBlankSheet()
         } else {
-            ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
+            ShellTripDetailView(
+                trip: selection.trip,
+                from: selection.from,
+                to: selection.to,
+                focusServiceAlerts: selection.focusServiceAlerts
+            )
                 .environmentObject(AlertsFeed.shared)
         }
     }

@@ -27,6 +27,8 @@ struct TripContextAlertsSection: View {
     var loadWhenReady: Bool = true
     var appearance: TripContextAlertsAppearance = .shellLight
     var layout: TripContextAlertsLayout = .section
+    /// Deep link from a digest service-alert notification — expand the banner on open.
+    var requestExpandBanner: Bool = false
 
     @ObservedObject private var alertsViewModel = AlertsFeed.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -94,6 +96,11 @@ struct TripContextAlertsSection: View {
                 await AlertsFeed.ensureLoaded(forceRefresh: false)
             }
         }
+        .onAppear {
+            if requestExpandBanner, layout == .banner, tripRelevantAlerts.count > 1 {
+                isBannerExpanded = true
+            }
+        }
         .onChange(of: refreshTrigger) { _, _ in
             Task { await AlertsFeed.ensureLoaded(forceRefresh: true) }
         }
@@ -136,7 +143,7 @@ struct TripContextAlertsSection: View {
             VStack(spacing: 0) {
                 ForEach(Array(tripRelevantAlerts.enumerated()), id: \.element.id) { index, alert in
                     Button {
-                        selectedAlert = alert
+                        acknowledgeAndPresent(alert)
                     } label: {
                         switch appearance {
                         case .shellLight:
@@ -168,7 +175,7 @@ struct TripContextAlertsSection: View {
                 if tripRelevantAlerts.count > 1 {
                     withAnimation(.easeInOut(duration: 0.22)) { isBannerExpanded.toggle() }
                 } else if let first = tripRelevantAlerts.first {
-                    selectedAlert = first
+                    acknowledgeAndPresent(first)
                 }
             } label: {
                 bannerHeaderRow
@@ -182,7 +189,7 @@ struct TripContextAlertsSection: View {
 
                 ForEach(Array(tripRelevantAlerts.enumerated()), id: \.element.id) { index, alert in
                     Button {
-                        selectedAlert = alert
+                        acknowledgeAndPresent(alert)
                     } label: {
                         bannerAlertRow(alert, showsDivider: index < tripRelevantAlerts.count - 1)
                     }
@@ -376,5 +383,10 @@ struct TripContextAlertsSection: View {
 
     private var cardBorder: Color {
         appearance == .shellLight ? ShellTheme.cardBorder : Color.paper.opacity(0.08)
+    }
+
+    private func acknowledgeAndPresent(_ alert: ServiceAlert) {
+        ServiceAlertPushAckStore.acknowledge(alert)
+        selectedAlert = alert
     }
 }

@@ -3058,6 +3058,7 @@ class AlertsViewModel: ObservableObject {
         if let cached = ServiceAlertsStore.cachedPayload() {
             serviceAlerts = cached.serviceAlerts
             infoAlerts = cached.infoAlerts
+            ServiceAlertFeedRevision.noteFeedUpdate(cached.serviceAlerts + cached.infoAlerts)
         }
         recomputeSortedAlerts()
     }
@@ -3159,6 +3160,7 @@ class AlertsViewModel: ObservableObject {
             let payload = try await ServiceAlertsStore.load(forceRefresh: forceRefresh)
             serviceAlerts = payload.serviceAlerts
             infoAlerts = payload.infoAlerts
+            ServiceAlertFeedRevision.noteFeedUpdate(payload.serviceAlerts + payload.infoAlerts)
             error = nil
         } catch {
             if !paintedFromCache {

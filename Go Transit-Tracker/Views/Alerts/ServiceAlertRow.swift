@@ -197,6 +197,7 @@ struct ServiceAlertDetailSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onAppear { ServiceAlertPushAckStore.acknowledge(alert) }
     }
 
     @ViewBuilder

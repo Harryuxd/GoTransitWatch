@@ -45,7 +45,26 @@ final class TrackedTripNotificationManager {
         var hasNotifiedArrivedDestination: Bool = false
         var notifiedApproachingStops: Set<String> = []
         var notifiedArrivedStops: Set<String> = []
-        var notifiedAlertIDs: Set<String> = []
+        var hasSeededServiceAlertBaselines = false
+        var serviceAlertBaselines: [String: String] = [:]
+        var lastServiceAlertPushAt: Date?
+        var lastServiceAlertPushFingerprints: [String] = []
+
+        private enum CodingKeys: String, CodingKey {
+            case lastNotifiedPlatform
+            case lastNotifiedDelayMinutes
+            case hasNotifiedTrainArrivedAtOrigin
+            case hasNotifiedDeparted
+            case hasNotifiedApproachingDestination
+            case hasNotifiedArrivedDestination
+            case notifiedApproachingStops
+            case notifiedArrivedStops
+            case hasSeededServiceAlertBaselines
+            case serviceAlertBaselines
+            case lastServiceAlertPushAt
+            case lastServiceAlertPushFingerprints
+            case notifiedAlertIDs
+        }
 
         init() {}
 
@@ -59,7 +78,43 @@ final class TrackedTripNotificationManager {
             hasNotifiedArrivedDestination = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedArrivedDestination) ?? false
             notifiedApproachingStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedApproachingStops) ?? []
             notifiedArrivedStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedArrivedStops) ?? []
-            notifiedAlertIDs = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedAlertIDs) ?? []
+            hasSeededServiceAlertBaselines = try container.decodeIfPresent(Bool.self, forKey: .hasSeededServiceAlertBaselines) ?? false
+            serviceAlertBaselines = try container.decodeIfPresent([String: String].self, forKey: .serviceAlertBaselines) ?? [:]
+            lastServiceAlertPushAt = try container.decodeIfPresent(Date.self, forKey: .lastServiceAlertPushAt)
+            lastServiceAlertPushFingerprints = try container.decodeIfPresent([String].self, forKey: .lastServiceAlertPushFingerprints) ?? []
+            _ = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedAlertIDs)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(lastNotifiedPlatform, forKey: .lastNotifiedPlatform)
+            try container.encodeIfPresent(lastNotifiedDelayMinutes, forKey: .lastNotifiedDelayMinutes)
+            try container.encode(hasNotifiedTrainArrivedAtOrigin, forKey: .hasNotifiedTrainArrivedAtOrigin)
+            try container.encode(hasNotifiedDeparted, forKey: .hasNotifiedDeparted)
+            try container.encode(hasNotifiedApproachingDestination, forKey: .hasNotifiedApproachingDestination)
+            try container.encode(hasNotifiedArrivedDestination, forKey: .hasNotifiedArrivedDestination)
+            try container.encode(notifiedApproachingStops, forKey: .notifiedApproachingStops)
+            try container.encode(notifiedArrivedStops, forKey: .notifiedArrivedStops)
+            try container.encode(hasSeededServiceAlertBaselines, forKey: .hasSeededServiceAlertBaselines)
+            try container.encode(serviceAlertBaselines, forKey: .serviceAlertBaselines)
+            try container.encodeIfPresent(lastServiceAlertPushAt, forKey: .lastServiceAlertPushAt)
+            try container.encode(lastServiceAlertPushFingerprints, forKey: .lastServiceAlertPushFingerprints)
+        }
+
+        func serviceAlertSessionState() -> ServiceAlertPushPolicy.SessionState {
+            ServiceAlertPushPolicy.SessionState(
+                hasSeededBaselines: hasSeededServiceAlertBaselines,
+                baselines: serviceAlertBaselines,
+                lastPushAt: lastServiceAlertPushAt,
+                lastPushFingerprints: Set(lastServiceAlertPushFingerprints)
+            )
+        }
+
+        mutating func applyServiceAlertSessionState(_ session: ServiceAlertPushPolicy.SessionState) {
+            hasSeededServiceAlertBaselines = session.hasSeededBaselines
+            serviceAlertBaselines = session.baselines
+            lastServiceAlertPushAt = session.lastPushAt
+            lastServiceAlertPushFingerprints = Array(session.lastPushFingerprints)
         }
     }
 
@@ -434,37 +489,11 @@ final class TrackedTripNotificationManager {
             }
         }
 
-        // 8. Service Alerts (Only for rider's departure station, arrival station, or specific trip)
-        for alert in AlertsFeed.shared.allAlerts {
-            let fromMatch = alert.stops?.contains(where: {
-                $0.code?.caseInsensitiveCompare(fromCode) == .orderedSame
-            }) == true
-            let toMatch = alert.stops?.contains(where: {
-                $0.code?.caseInsensitiveCompare(toCode) == .orderedSame
-            }) == true
-            let tripMatch = payload.tripNumber != nil && alert.trips?.contains(where: {
-                $0.number?.caseInsensitiveCompare(payload.tripNumber!) == .orderedSame
-            }) == true
-
-            // Do NOT spam for general line-wide notices; only notify if the alert explicitly
-            // impacts the rider's departure station, arrival station, or specific trip.
-            if fromMatch || toMatch || tripMatch {
-                let alertID = alert.id
-                if !tripState.notifiedAlertIDs.contains(alertID) {
-                    tripState.notifiedAlertIDs.insert(alertID)
-                    let alertTitle = alert.alertTitle ?? alert.subjectEnglish ?? "Service Alert"
-                    let alertBody = alert.alertDescription ?? alert.bodyEnglish ?? "Service alert affecting your station."
-                    await postNotification(
-                        tripID: payload.id,
-                        type: "service_alert",
-                        title: alertTitle,
-                        body: alertBody,
-                        payload: payload,
-                        alertID: alertID
-                    )
-                }
-            }
-        }
+        // 8. Service alerts — seed standing notices on track start; push only on change (digest by default).
+        await processServiceAlertNotifications(
+            payload: payload,
+            tripState: &tripState
+        )
 
         states[payload.id] = tripState
         persistHistory()
@@ -485,13 +514,76 @@ final class TrackedTripNotificationManager {
         }
     }
 
+    private func processServiceAlertNotifications(
+        payload: TripReminderPayload,
+        tripState: inout TripNotificationState
+    ) async {
+        let matching = ServiceAlertPushPolicy.matchingAlerts(
+            from: AlertsFeed.shared.allAlerts,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            tripNumber: payload.tripNumber
+        )
+
+        var session = tripState.serviceAlertSessionState()
+        ServiceAlertPushPolicy.seedBaselinesIfNeeded(matching: matching, session: &session)
+
+        let feedChanged = ServiceAlertFeedRevision.keysFromLastRefresh()
+        let eligible = ServiceAlertPushPolicy.eligibleAlerts(
+            matching: matching,
+            session: session,
+            feedChangedKeys: feedChanged
+        )
+        guard !eligible.isEmpty else {
+            tripState.applyServiceAlertSessionState(session)
+            return
+        }
+
+        if ServiceAlertPushPolicy.shouldApplyRateLimit(eligible: eligible, session: session) {
+            tripState.applyServiceAlertSessionState(session)
+            return
+        }
+
+        let deliveryMode = TripNotificationPreferences.current.serviceAlertDelivery
+        guard let plan = ServiceAlertPushPolicy.buildPushPlan(
+            eligible: eligible,
+            deliveryMode: deliveryMode,
+            tripNumber: payload.tripNumber
+        ) else {
+            tripState.applyServiceAlertSessionState(session)
+            return
+        }
+
+        let alertIDs = plan.alerts.map(\.id).joined(separator: ",")
+        await postNotification(
+            tripID: payload.id,
+            type: "service_alert",
+            title: plan.title,
+            body: plan.body,
+            payload: payload,
+            alertID: plan.primaryAlertID,
+            serviceAlertDigest: plan.isDigest,
+            serviceAlertIDs: alertIDs,
+            focusTripServiceAlerts: plan.isDigest,
+            timeSensitive: plan.requiresTimeSensitive
+        )
+
+        ServiceAlertPushAckStore.recordNotifications(for: plan.alerts)
+        ServiceAlertPushPolicy.applyBaselinesAfterPush(plan: plan, session: &session)
+        tripState.applyServiceAlertSessionState(session)
+    }
+
     private func postNotification(
         tripID: String,
         type: String,
         title: String,
         body: String,
         payload: TripReminderPayload,
-        alertID: String? = nil
+        alertID: String? = nil,
+        serviceAlertDigest: Bool = false,
+        serviceAlertIDs: String? = nil,
+        focusTripServiceAlerts: Bool = false,
+        timeSensitive: Bool = true
     ) async {
         guard TripNotificationPreferences.current.allows(type) else { return }
 
@@ -506,8 +598,13 @@ final class TrackedTripNotificationManager {
         content.body = body
         content.sound = Self.sound(for: type)
         content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
-        content.interruptionLevel = .timeSensitive
-        content.relevanceScore = 1.0
+        if type == "service_alert", !timeSensitive {
+            content.interruptionLevel = .active
+            content.relevanceScore = 0.6
+        } else {
+            content.interruptionLevel = .timeSensitive
+            content.relevanceScore = 1.0
+        }
         var info: [String: Any] = [
             "tripID": tripID,
             "type": type,
@@ -522,6 +619,15 @@ final class TrackedTripNotificationManager {
         ]
         if let alertID {
             info["alertID"] = alertID
+        }
+        if serviceAlertDigest {
+            info["serviceAlertDigest"] = true
+        }
+        if let serviceAlertIDs, !serviceAlertIDs.isEmpty {
+            info["serviceAlertIDs"] = serviceAlertIDs
+        }
+        if focusTripServiceAlerts {
+            info["focusTripServiceAlerts"] = true
         }
         content.userInfo = info
 
