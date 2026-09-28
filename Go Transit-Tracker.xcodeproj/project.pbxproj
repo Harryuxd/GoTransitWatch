@@ -10,7 +10,7 @@
 		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */; };
-		70A000102F80410000A1B001 /* Go Transit-Tracker Widgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		70A000102F80410000A1B001 /* Go Transit-Tracker Widgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 70A0000A2F80410000A1B001 /* Go Transit-Tracker Widgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		70A000112F80410000A1B001 /* GoTransitTrackerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */; };
 		70A000122F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */; };
 		70A000132F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0000F2F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift */; };
@@ -197,7 +197,6 @@
 				5E72A57D2F7F477C0099BDBA /* Frameworks */,
 				5E72A57E2F7F477C0099BDBA /* Resources */,
 				70A000192F80410000A1B001 /* Embed Foundation Extensions */,
-				70A000502F80410000A1B001 /* Stamp Build Version */,
 			);
 			buildRules = (
 			);
@@ -363,6 +362,7 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+
 /* Begin PBXSourcesBuildPhase section */
 		5E72A57C2F7F477C0099BDBA /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -423,28 +423,6 @@
 			targetProxy = 80B0000A2F90010000A1B001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		70A000502F80410000A1B001 /* Stamp Build Version */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Stamp Build Version";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/scripts/stamp_build_version.sh\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		5E72A58E2F7F477E0099BDBA /* Debug */ = {
@@ -585,7 +563,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -604,8 +582,8 @@
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = NO;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = NO;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
@@ -641,7 +619,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -660,8 +638,8 @@
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = NO;
-				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = NO;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
@@ -693,7 +671,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -717,7 +695,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -740,7 +718,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -765,7 +743,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -789,7 +767,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -813,7 +791,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;

@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Bump iOS build number on every commit to main (included in the same commit).
+# Bump iOS build number on every commit across all branches (included in the same commit).
 set -euo pipefail
-
-branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-if [[ "$branch" != "main" ]]; then
-  exit 0
-fi
 
 ROOT="$(git rev-parse --show-toplevel)"
 "$ROOT/scripts/bump-ios-build-number.sh"

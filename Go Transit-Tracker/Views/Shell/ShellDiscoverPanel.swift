@@ -85,6 +85,7 @@ struct ShellDiscoverPanel: View {
 
     private func applyPopularStation(_ station: GOStation) {
         if station.stopCode == currentFromStopCode { return }
+        ShellHaptics.selection()
         onSelectFromStation?(station)
     }
 
@@ -128,6 +129,7 @@ struct ShellPopularLinesStrip: View {
     private func lineChip(line: GOLine, code: String) -> some View {
         let selected = isSelected(code)
         return Button {
+            ShellHaptics.selection()
             let pair = ShellRouteSearch.routeForPopularLine(code)
             onApplyRoute?(pair.from, pair.to)
         } label: {

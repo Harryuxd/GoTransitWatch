@@ -177,7 +177,10 @@ struct StationDetailSheet: View {
                         .padding(.top, 16)
                         .padding(.bottom, 32)
                 }
-                .refreshable { await viewModel.load() }
+                .refreshable {
+                    await viewModel.load()
+                    ShellHaptics.refreshCompleted()
+                }
             }
         }
     }
@@ -195,7 +198,10 @@ struct StationDetailSheet: View {
                         .padding(.top, 8)
                         .padding(.bottom, 32)
                 }
-                .refreshable { await viewModel.load() }
+                .refreshable {
+                    await viewModel.load()
+                    ShellHaptics.refreshCompleted()
+                }
             }
         }
         .shellPinnedHeader {
@@ -387,6 +393,9 @@ struct StationDetailSheet: View {
                 ForEach(StationDetailViewModel.Tab.allCases) { tab in
                     let isSelected = viewModel.selectedTab == tab
                     Button {
+                        if viewModel.selectedTab != tab {
+                            ShellHaptics.selection()
+                        }
                         withAnimation(.easeInOut(duration: 0.2)) {
                             viewModel.selectedTab = tab
                         }
@@ -896,7 +905,10 @@ struct StationDetailSheet: View {
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.hidden)
                 .background(departuresListBackground)
-                .refreshable { await viewModel.load() }
+                .refreshable {
+                    await viewModel.load()
+                    ShellHaptics.refreshCompleted()
+                }
             } else {
                 emptyState(
                     icon: "mappin.and.ellipse",

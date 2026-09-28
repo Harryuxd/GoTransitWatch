@@ -41,35 +41,40 @@ struct NotificationPreferencesView: View {
     @State private var syncFailed = false
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Platform assignments and changes", isOn: $platforms)
-                Toggle("Delay updates", isOn: $delays)
-                Toggle("Boarding, departure and arrival", isOn: $milestones)
-                Toggle("Stop-by-stop announcements", isOn: $stopAnnouncements)
-                Toggle("Line & station service alerts", isOn: $serviceAlerts)
-            } header: {
-                Text("Tracked trains")
-            } footer: {
-                Text("Choose which trip updates can notify you. Live train information continues updating silently. Reminders you schedule separately are unchanged.")
-            }
-            Section {
-                Button("Open iOS notification settings") {
-                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-                }
-            } footer: {
-                Text("Manage notification sounds, banners and delivery in iOS Settings.")
-            }
-            if syncFailed {
+        VStack(spacing: 0) {
+            ShellSubpageHeader(title: "Notifications")
+
+            Form {
                 Section {
-                    Text("Your choices are saved on this device. Live Activity alert settings could not sync yet.")
-                    Button("Retry sync") { Task { await syncPreferences() } }
+                    Toggle("Platform assignments and changes", isOn: $platforms)
+                    Toggle("Delay updates", isOn: $delays)
+                    Toggle("Boarding, departure and arrival", isOn: $milestones)
+                    Toggle("Stop-by-stop announcements", isOn: $stopAnnouncements)
+                    Toggle("Line & station service alerts", isOn: $serviceAlerts)
+                } header: {
+                    Text("Tracked trains")
+                } footer: {
+                    Text("Choose which trip updates can notify you. Live train information continues updating silently. Reminders you schedule separately are unchanged.")
+                }
+                Section {
+                    Button("Open iOS notification settings") {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    }
+                } footer: {
+                    Text("Manage notification sounds, banners and delivery in iOS Settings.")
+                }
+                if syncFailed {
+                    Section {
+                        Text("Your choices are saved on this device. Live Activity alert settings could not sync yet.")
+                        Button("Retry sync") { Task { await syncPreferences() } }
+                    }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ShellTheme.sheetBackground)
         }
-        .navigationTitle("Notifications")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .background(ShellTheme.sheetBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
     }
 

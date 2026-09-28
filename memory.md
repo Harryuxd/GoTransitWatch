@@ -3,13 +3,27 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-22 (am128)
-**Branch focus:** `v2` and **`main`** aligned at `origin/main` (V2 shell + CI fixes). **`main` was reset to match `v2`** at `beba48e` before pm90 gitignore commit.
+**Last updated:** 2026-09-23 (pm135)
+**Branch focus:** `feat/delightful-haptics`. Comprehensive, HIG-compliant haptic feedback engine across all key touchpoints with user toggle in Settings.
 **App Store name:** Go train watch
 
 ## Product summary
 
 Native SwiftUI iOS/iPad app for GO Transit (Metrolinx Open Data). Flighty-inspired dark UI. Optional UP Express. Monetization via **GO Train Watch Pro** (StoreKit): $1.99 CAD/month, $19.99 CAD/year planned, or $49.99 CAD lifetime; one-month introductory offer configured in App Store Connect.
+
+## Haptics Architecture (`ShellHaptics`)
+- **Central Engine:** `Go Transit-Tracker/Support/ShellHaptics.swift` provides centralized, HIG-aligned tactile feedback. All methods check `ShellHaptics.isEnabled` backed by `settings.hapticsEnabled` in `SharedDefaults`.
+- **User Preference:** Toggle in Settings → "App & device" (`Haptic feedback`). Default: `true`. Instant tactile feedback confirmation when switched on.
+- **Tone & HIG Feedback Types:**
+  - `selection()`: Tab bar navigation (`ShellMainTabChrome`), station selection, service date selection, popular chips / line pills, station sheet section tabs.
+  - `swap()`: Crisp medium turnaround impact on route swap (`ShellSearchView`).
+  - `trainAdded()`: Rewarding success notification haptic when adding train from swipe or button (`ShellScheduleRowActions`).
+  - `trainRemoved()`: Medium impact when deleting from My Trains (`MyTrainsV2View`) or More menu (`ShellTripDetailView`).
+  - `liveActivityStarted()` / `liveActivityStopped()`: Heavy impact on start, soft impact on stop (`ShellTripDetailView`).
+  - `refreshCompleted()`: Subtle light impact upon pull-to-refresh completion (`MyTrainsV2View`, `UnionV2View`, `ShellSearchView`, `DeparturesView`, `StationDetailSheet`).
+  - `lightImpact()`: Station auto-detect button, row detail drill-in, reminder cancellation.
+  - `success()` / `error()`: Scheduling departure reminders.
+- **Unit Tested:** `Go Transit-TrackerTests/ShellHapticsTests.swift`.
 
 ## Tabs / shell
 
@@ -82,6 +96,9 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-23 (pm132):** **New “My Trains” Home Screen widget** (`MyTrainsWidget`, small/medium/large). Reads saved trains from App Group (`SharedDefaults.savedTrainsForWidget()` → key `savedTrainsKey` = `trainTracking.savedTrips.v1`, now `nonisolated`; `TrainTrackingManager.savedTripsKey` references it). Static snapshot (scheduled time + last-known status/platform) with a **live countdown** (`Text(date, style: .relative)`); Pro-gated via `widgetEntitlementSnapshot().hasAccess(to: .widgets)` (shared `WidgetPremiumLockedView`, `entry` param dropped). Rows tap through to trip detail (`SharedDefaults.tripDetailURL`). Same charcoal→line gradient look. **Configurable via Edit (`AppIntentConfiguration` + `MyTrainsConfigIntent`):** `WidgetContentType` AppEnum picker — **“My saved trains”** (default) or **“A route”** (From/To `StationEntity` params appear only for route via `When(\.$contentType, .equalTo, .route)` parameter summary; route mode reuses `NextDeparturesHomeWidgetView`). Empty saved list → `MyTrainsEmptyView` CTA (“No saved trains / Tap to plan a trip”, deep-links to default route).
+- **2026-09-23 (pm131):** **Home departures widget refresh stamp** — small shows `Updated 1:30 AM` under platform chip; medium drops “Next train from”, larger route title, `Updated …` pinned to bottom; large keeps subtitle header with absolute updated top-right (`GoTransitTrackerWidgets.swift`).
+- **2026-09-23 (pm130):** **Restored classic Home Screen departures widget UI** (pre–Flighty rebuild): black→line vertical gradient, “Next train from” + full station names, white departure times, outlined platform capsules, dotted status dividers. Replaced the ink/radial + UN/BR code header + lime row layout in `GoTransitTrackerWidgets.swift` (`NextDeparturesHomeWidgetView`, `SmallWidgetDepartureView`, `HomeDepartureRow`). Lock Screen departures widget unchanged.
 - **2026-09-22 (pm129):** **Fixed Alerts sheet header & section overlap visual glitch.** In `ShellAlertsView` (and `StationDetailSheet`), removed `pinnedViews: [.sectionHeaders]` from `LazyVStack` and replaced the opaque 40pt header box with natural section padding (`.padding(.top, 14)`, `.padding(.bottom, 6)`). Previously, `RECENT` pinned 28pt below the `ShellSheetHeader` fade scrim, causing scrolled row content (chips, text) to emerge through the transparent fade aperture between the header and the section header while clipping the row below. Now section headers scroll naturally and dissolve smoothly into `ShellSheetHeader`'s bottom fade scrim. Also added defensive solid sheet background fallback to `ShellSheetHeader` when `showsBottomFade` is false.
 - **2026-09-22 (am128):** **Removed the Ask GO AI assistant** (Apple Intelligence on-device + Gemini cloud). Deleted `AskGOSheet`, `GOAssistantSession`, `GOAssistantFoundationTools`, `GOAssistantCloudClient`, `GOAssistantQuota`, `GOAssistantAvailability`, `GOAssistantStore`, `GOAssistantAccess`, `GOAssistantTripAttachment`, `GOAssistantFactPack`. Dropped `EntitledFeature.assistantCloud` + `PurchaseSource.assistantCloud`, the `OpenAskGOIntent` + "Ask GO" App Shortcut, the `AskGOControlWidget` Control Center control, the Ask GO sheet in `TransitV2RootView`, and the `askGO`/`ask` deep link. **Kept** deterministic Siri/Shortcuts data (`GOAssistantTools`, `GOAssistantIntents` entities + intents, `AppIntentSnippetViews`). Xcode 16 synchronized folders → no `.pbxproj` edits needed. Server `/api/assistant` (Gemini) left in place, now unused.
 - **2026-09-22 (am127):** **Siri / Shortcuts departure cards cleaned up.** `GOAssistantTools.flattenNextService` now emits app-quality fields: clock times (`trip.displayTime`, not `2026-09-22 21:52:50`), clean station names (`GOStation.contextMenuName`, strips `GT - ` headsigns), mapped status labels (`DepartureStatus(fromString:).label` — `M`→On Time), and primary-only platform tokens. It also filters to the requested direction (no more Kitchener-bound trains for a "toward Union" query). `nextTripsDetailed` dialog rewritten to natural copy ("The next train from … leaves at 9:52 PM"). `TripDepartureSnippetView` hides the per-row terminus when it repeats the header destination.

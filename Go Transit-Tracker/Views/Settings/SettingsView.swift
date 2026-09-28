@@ -165,7 +165,7 @@ struct SettingsView: View {
                 }
                 cardDivider
                 navRow(icon: "wallet.pass", title: "Passport") {
-                    PassportV2View()
+                    PassportV2View(showsBackButton: true)
                 }
                 cardDivider
                 navRow(icon: "clock.badge.checkmark", title: "Trip reminders") {
@@ -182,6 +182,13 @@ struct SettingsView: View {
                 appearanceRow
                 cardDivider
                 timeFormatRow
+                cardDivider
+                toggleRow(
+                    icon: "iphone.radiowaves.left.and.right",
+                    title: "Haptic feedback",
+                    subtitle: "Tactile responses when interacting with trains, tabs, and routes",
+                    isOn: hapticsBinding
+                )
                 cardDivider
                 versionRow
             }
@@ -379,7 +386,7 @@ struct SettingsView: View {
         Menu {
             ForEach(AppSettings.AppAppearance.allCases) { option in
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    ShellHaptics.heavyImpact()
                     settings.appearance = option
                 } label: {
                     if settings.appearance == option {
@@ -406,6 +413,7 @@ struct SettingsView: View {
         Menu {
             ForEach(AppSettings.TimeFormat.allCases) { format in
                 Button {
+                    ShellHaptics.heavyImpact()
                     settings.timeFormat = format
                 } label: {
                     if settings.timeFormat == format {
@@ -431,7 +439,7 @@ struct SettingsView: View {
     private var versionRow: some View {
         Button {
             UIPasteboard.general.string = "\(AppBranding.displayName) \(AppBranding.versionAndBuild)"
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            ShellHaptics.heavyImpact()
         } label: {
             cardRowContent(icon: "info.circle", title: "Version") {
                 Text(AppBranding.versionAndBuild)
@@ -516,6 +524,18 @@ struct SettingsView: View {
         )
     }
 
+    private var hapticsBinding: Binding<Bool> {
+        Binding(
+            get: { settings.hapticsEnabled },
+            set: { newValue in
+                settings.hapticsEnabled = newValue
+                if newValue {
+                    ShellHaptics.mediumImpact()
+                }
+            }
+        )
+    }
+
     private func handleRestorePurchases() {
         guard !isRestoring else { return }
         Task {
@@ -580,83 +600,92 @@ struct SavedRemindersView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
 
     var body: some View {
-        List {
-            if !entitlementManager.hasAccess(to: .reminders) {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("GO Train Watch Pro unlocks new trip reminders.")
-                            .font(.system(size: 15, weight: .bold))
-                        Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Button("Unlock GO Train Watch Pro") {
-                            entitlementManager.presentPaywall(source: .reminders)
-                        }
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.lime)
-                    }
-                    .padding(.vertical, 6)
-                }
-            }
+        VStack(spacing: 0) {
+            ShellSubpageHeader(title: "Trip reminders")
 
-            if reminderManager.pendingReminders.isEmpty {
-                ContentUnavailableView(
-                    "No Active Reminders",
-                    systemImage: "bell.slash",
-                    description: Text("Use the bell action, swipe a trip card, or long press a service in Schedule or Union to create one.")
-                )
-            } else {
-                ForEach(reminderManager.pendingReminders) { reminder in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(reminder.payload.routeLabel)
-                                    .font(.system(size: 16, weight: .bold))
-                                Text("Departs \(reminder.payload.departureDate.formattedTransitTime(using: settings.timeFormat))")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.secondary)
+            List {
+                if !entitlementManager.hasAccess(to: .reminders) {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("GO Train Watch Pro unlocks new trip reminders.")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(ShellTheme.primaryText)
+                            Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(ShellTheme.secondaryText)
+                            Button("Unlock GO Train Watch Pro") {
+                                entitlementManager.presentPaywall(source: .reminders)
                             }
-                            Spacer()
-                            if reminder.ownsLiveActivity {
-                                Text("Live")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Color.contrastTextOnLime)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.lime)
-                                    .clipShape(Capsule())
-                            }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(ShellTheme.accent)
                         }
-
-                        HStack(spacing: 8) {
-                            Text("Reminder: \(reminder.leadMinutes) min before")
-                            if let platform = reminder.payload.platformText {
-                                Text(platform)
-                            }
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-
-                        Text("Fires \(relativeFireText(reminder.fireDate))")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.lime)
-                    }
-                    .padding(.vertical, 4)
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            Task {
-                                await reminderManager.cancelReminder(id: reminder.id)
-                            }
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
+                        .padding(.vertical, 6)
+                        .listRowBackground(ShellTheme.cardBackground)
                     }
                 }
+
+                if reminderManager.pendingReminders.isEmpty {
+                    ContentUnavailableView(
+                        "No Active Reminders",
+                        systemImage: "bell.slash",
+                        description: Text("Use the bell action, swipe a trip card, or long press a service in Schedule or Union to create one.")
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
+                    ForEach(reminderManager.pendingReminders) { reminder in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .top, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(reminder.payload.routeLabel)
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(ShellTheme.primaryText)
+                                    Text("Departs \(reminder.payload.departureDate.formattedTransitTime(using: settings.timeFormat))")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(ShellTheme.secondaryText)
+                                }
+                                Spacer()
+                                if reminder.ownsLiveActivity {
+                                    Text("Live")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Color.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(ShellTheme.accent)
+                                        .clipShape(Capsule())
+                                }
+                            }
+
+                            HStack(spacing: 8) {
+                                Text("Reminder: \(reminder.leadMinutes) min before")
+                                if let platform = reminder.payload.platformText {
+                                    Text(platform)
+                                }
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(ShellTheme.secondaryText)
+
+                            Text("Fires \(relativeFireText(reminder.fireDate))")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(ShellTheme.accent)
+                        }
+                        .padding(.vertical, 4)
+                        .listRowBackground(ShellTheme.cardBackground)
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                Task {
+                                    await reminderManager.cancelReminder(id: reminder.id)
+                                }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
             }
+            .scrollContentBackground(.hidden)
         }
-        .navigationTitle("Trip Reminders")
-        .scrollContentBackground(.hidden)
-        .background(Color.ink)
+        .background(ShellTheme.sheetBackground)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             reminderManager.cleanupExpiredReminders()
         }

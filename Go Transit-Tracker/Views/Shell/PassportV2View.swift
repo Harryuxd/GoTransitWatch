@@ -11,6 +11,8 @@ import SwiftUI
 import Combine
 
 struct PassportV2View: View {
+    var showsBackButton: Bool = false
+
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var history = TransitHistoryStore.shared
@@ -45,7 +47,11 @@ struct PassportV2View: View {
         .scrollIndicators(.hidden)
         .shellPinnedHeader {
             VStack(spacing: 0) {
-                ShellSheetHeader(title: "Passport", showsBottomFade: false)
+                if showsBackButton {
+                    ShellSubpageHeader(title: "Passport")
+                } else {
+                    ShellSheetHeader(title: "Passport", showsBottomFade: false)
+                }
                 scopePicker
                 Color.clear.frame(height: ShellTheme.sheetHeaderFadeHeight)
             }
@@ -55,6 +61,7 @@ struct PassportV2View: View {
             }
         }
         .background(ShellTheme.sheetBackground)
+        .toolbar(showsBackButton ? .hidden : .visible, for: .navigationBar)
         .sheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)

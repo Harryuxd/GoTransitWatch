@@ -588,11 +588,11 @@ struct BentoGridDeparturesView: View {
 
     // MARK: - Haptic Helpers
     private func triggerSelectionHaptic() {
-        UISelectionFeedbackGenerator().selectionChanged()
+        ShellHaptics.heavyImpact()
     }
 
     private func triggerImpactHaptic() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        ShellHaptics.heavyImpact()
     }
 }
 

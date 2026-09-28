@@ -104,6 +104,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(autoRefreshDepartures, forKey: Keys.autoRefreshDepartures) }
     }
 
+    @Published var hapticsEnabled: Bool {
+        didSet { defaults.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
+    }
+
     @Published var hasCompletedOnboarding: Bool {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
@@ -150,6 +154,7 @@ final class AppSettings: ObservableObject {
         static let allowAutoSwitchFromStation = "settings.allowAutoSwitchFromStation"
         static let preferNearbyStations = "settings.preferNearbyStations"
         static let autoRefreshDepartures = "settings.autoRefreshDepartures"
+        static let hapticsEnabled = "settings.hapticsEnabled"
         static let hasCompletedOnboarding = "settings.hasCompletedOnboarding"
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
@@ -165,6 +170,7 @@ final class AppSettings: ObservableObject {
         Keys.allowAutoSwitchFromStation,
         Keys.preferNearbyStations,
         Keys.autoRefreshDepartures,
+        Keys.hapticsEnabled,
         Keys.hasCompletedOnboarding,
         Keys.lastFromStopCode,
         Keys.lastToStopCode,
@@ -183,6 +189,7 @@ final class AppSettings: ObservableObject {
         allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? false
         preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
+        hapticsEnabled = self.defaults.object(forKey: Keys.hapticsEnabled) as? Bool ?? true
         hasCompletedOnboarding = self.defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false
         let storedFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
         let storedToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)

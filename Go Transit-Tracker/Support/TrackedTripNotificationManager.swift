@@ -84,6 +84,7 @@ final class TrackedTripNotificationManager {
     func clearState(for tripID: String) {
         states.removeValue(forKey: tripID)
         persistHistory()
+        center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
     }
 
     /// Evaluates a fresh live snapshot against the previous state and fires Flighty-styled notifications if warranted.
@@ -301,13 +302,16 @@ final class TrackedTripNotificationManager {
         // 6. Approaching Destination
         let stopCount = state.stopCodes.count
         if !tripState.hasNotifiedApproachingDestination,
+           !tripState.hasNotifiedArrivedDestination,
            (tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate),
            stopCount >= 2 {
             let isOneStopAway = state.lastPassedIndex == stopCount - 2
             let isNextDest = snapshot.nextStopCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.nextStopCode, toCode)
-            let isCloseByTime = snapshot.arrivalDate.timeIntervalSince(now) <= 5 * 60 && snapshot.arrivalDate.timeIntervalSince(now) > 0
+            let secondsUntilArrival = snapshot.arrivalDate.timeIntervalSince(now)
+            // Fire "Approaching" when 1 stop away or en route to destination, but only if more than 3 minutes out (otherwise the 3m Welcome notification handles it)
+            let isCloseByTime = secondsUntilArrival <= 6 * 60 && secondsUntilArrival > 3 * 60
 
-            if snapshot.arrivalDate > now && (isOneStopAway || isNextDest || isCloseByTime) {
+            if snapshot.arrivalDate > now && secondsUntilArrival > 3 * 60 && (isOneStopAway || isNextDest || isCloseByTime) {
                 tripState.hasNotifiedApproachingDestination = true
                 let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
                 let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
@@ -329,8 +333,11 @@ final class TrackedTripNotificationManager {
             }
         }
 
-        // 7. Arrived at Destination (Welcome + PRESTO / Card Tap-Off Reminder)
+        // 7. Welcome to Destination (Welcome + PRESTO / Card Tap-Off Reminder)
+        // Dispatches 3 minutes before the train arrives at the final station (or upon arrival).
         if !tripState.hasNotifiedArrivedDestination {
+            let secondsUntilArrival = snapshot.arrivalDate.timeIntervalSince(now)
+            let isThreeMinutesBeforeArrival = secondsUntilArrival <= 180 && secondsUntilArrival > -600
             let isAtLastStop = state.lastPassedIndex >= 0 && state.lastPassedIndex == state.stopCodes.count - 1
             let isAtDestStation = snapshot.atStationCode != nil && LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, toCode)
             let isPastScheduledArrival = now >= snapshot.arrivalDate
@@ -346,8 +353,9 @@ final class TrackedTripNotificationManager {
 
             let hasDepartedOrPassedTime = tripState.hasNotifiedDeparted || isDeparted || now >= snapshot.departureDate
 
-            if hasDepartedOrPassedTime && (isAtLastStop || isAtDestStation || isPastScheduledArrival || isArrivedStatus || isCloseToDest) {
+            if hasDepartedOrPassedTime && (isThreeMinutesBeforeArrival || isAtLastStop || isAtDestStation || isPastScheduledArrival || isArrivedStatus || isCloseToDest) {
                 tripState.hasNotifiedArrivedDestination = true
+                tripState.hasNotifiedApproachingDestination = true
                 let destStation = GOStation.station(forStopCode: toCode)
                 let destName = destStation?.contextMenuName ?? payload.toName
 
@@ -389,7 +397,9 @@ final class TrackedTripNotificationManager {
                     platformPrefix = ""
                 }
 
-                let body = "Arrived \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
+                let isAlreadyArrived = isArrivedStatus || isAtDestStation || (state.lastPassedIndex >= 0 && state.lastPassedIndex == state.stopCodes.count - 1 && snapshot.isInMotion == false) || secondsUntilArrival <= 45
+                let actionVerb = isAlreadyArrived ? "Arrived" : "Arriving"
+                let body = "\(actionVerb) \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
 
                 await postNotification(
                     tripID: payload.id,
@@ -397,6 +407,15 @@ final class TrackedTripNotificationManager {
                     title: title,
                     body: body,
                     payload: payload
+                )
+            } else if hasDepartedOrPassedTime && secondsUntilArrival > 180 {
+                // Pre-schedule arrival welcome notification for 3 minutes before arrival in case app is backgrounded
+                scheduleArrivalWelcomeNotification(
+                    payload: payload,
+                    snapshot: snapshot,
+                    toCode: toCode,
+                    fireDate: snapshot.arrivalDate.addingTimeInterval(-180),
+                    arrTimeStr: arrTimeStr
                 )
             }
         }
@@ -492,6 +511,10 @@ final class TrackedTripNotificationManager {
         }
         content.userInfo = info
 
+        if type == "arrived_dest" {
+            center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
+        }
+
         let identifier = "track-\(tripID)-\(type)-\(UUID().uuidString.prefix(6))"
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
@@ -503,6 +526,62 @@ final class TrackedTripNotificationManager {
             print("[TrackedTripNotificationManager] Failed to post notification: \(error.localizedDescription)")
             #endif
         }
+    }
+
+    /// Pre-schedules a backup notification 3 minutes before arrival in case device is asleep/screen locked.
+    private func scheduleArrivalWelcomeNotification(
+        payload: TripReminderPayload,
+        snapshot: LiveActivityTripUpdater.Snapshot,
+        toCode: String,
+        fireDate: Date,
+        arrTimeStr: String
+    ) {
+        guard TripNotificationPreferences.current.allows("arrived_dest") else { return }
+        let destStation = GOStation.station(forStopCode: toCode)
+        let destName = destStation?.contextMenuName ?? payload.toName
+        let title = "Welcome to \(destName)!"
+
+        let diffSeconds = Int(snapshot.arrivalDate.timeIntervalSince(payload.arrivalDate))
+        let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
+        let timingNote: String
+        if diffSeconds >= 120 {
+            timingNote = "(\(diffMins)m late)"
+        } else if diffSeconds <= -120 {
+            timingNote = "(\(diffMins)m early)"
+        } else {
+            timingNote = "(On time)"
+        }
+
+        let platformText = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode]
+        let platformPrefix: String
+        if let platformText = platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !platformText.isEmpty {
+            if platformText.localizedCaseInsensitiveContains("platform") {
+                platformPrefix = "on \(platformText) "
+            } else {
+                platformPrefix = "on Platform \(platformText) "
+            }
+        } else {
+            platformPrefix = ""
+        }
+
+        let body = "Arriving \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
+
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = Self.sound(for: "arrived_dest")
+        content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
+        content.interruptionLevel = .timeSensitive
+        content.relevanceScore = 1.0
+
+        let timeInterval = max(1, fireDate.timeIntervalSinceNow)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: timeInterval, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "track-\(payload.id)-arrival_welcome",
+            content: content,
+            trigger: trigger
+        )
+        center.add(request, withCompletionHandler: nil)
     }
 
     #if DEBUG

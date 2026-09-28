@@ -33,7 +33,8 @@ final class TrainTrackingManager: ObservableObject {
     private static let persistedPayloadKey = "trainTracking.persistedPayload.v1"
     private static let persistedSessionKey = "trainTracking.persistedSession.v1"
     /// Rider-added list for My Trains / Tracked tab (pruned after arrival).
-    private static let savedTripsKey = "trainTracking.savedTrips.v1"
+    /// Shared key so the My Trains widget reads the same saved list.
+    private static let savedTripsKey = SharedDefaults.savedTrainsKey
     /// Parallel map of tripID → when the user last starred / saved that trip.
     private static let savedTrackedAtKey = "trainTracking.savedTrackedAt.v1"
 
@@ -1055,23 +1056,22 @@ final class TrainTrackingManager: ObservableObject {
                     trackedActivity = resolvedActivity
                 }
             }
+            LiveActivityDebugTrace.logLocalRefresh(
+                sessionID: sessionID,
+                statusLabel: snapshot.statusLabel,
+                statusDetail: snapshot.statusDetail,
+                departureDate: snapshot.departureDate,
+                arrivalDate: snapshot.arrivalDate,
+                atStationCode: snapshot.atStationCode,
+                lastPassedIndex: state.lastPassedIndex,
+                isInMotion: snapshot.isInMotion
+            )
         }
 
         await TrackedTripNotificationManager.shared.evaluate(
             snapshot: snapshot,
             payload: refreshedPayload,
             state: state
-        )
-
-        LiveActivityDebugTrace.logLocalRefresh(
-            sessionID: sessionID,
-            statusLabel: snapshot.statusLabel,
-            statusDetail: snapshot.statusDetail,
-            departureDate: snapshot.departureDate,
-            arrivalDate: snapshot.arrivalDate,
-            atStationCode: snapshot.atStationCode,
-            lastPassedIndex: state.lastPassedIndex,
-            isInMotion: snapshot.isInMotion
         )
 
         await dismissDuplicateTrackingActivities(for: sessionID)
@@ -1189,6 +1189,7 @@ final class TrainTrackingManager: ObservableObject {
 
         let refreshWork = Task { @MainActor in
             await self.restoreIfNeeded()
+            await self.endOrphanActivitiesIfNeeded()
             if self.isTracking {
                 await self.refreshAllTrackingLiveActivities()
             }

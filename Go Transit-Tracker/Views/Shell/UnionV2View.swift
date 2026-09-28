@@ -47,14 +47,24 @@ struct UnionV2View: View {
     private var serviceDateSelection: Binding<Date> {
         Binding(
             get: { viewModel.selectedServiceDate },
-            set: { viewModel.updateServiceDate($0) }
+            set: {
+                if !Calendar.current.isDate(viewModel.selectedServiceDate, inSameDayAs: $0) {
+                    ShellHaptics.selection()
+                }
+                viewModel.updateServiceDate($0)
+            }
         )
     }
 
     private var directionBinding: Binding<UnionViewModel.BoardDirection> {
         Binding(
             get: { viewModel.boardDirection },
-            set: { viewModel.updateDirection($0) }
+            set: {
+                if viewModel.boardDirection != $0 {
+                    ShellHaptics.selection()
+                }
+                viewModel.updateDirection($0)
+            }
         )
     }
 
@@ -63,6 +73,9 @@ struct UnionV2View: View {
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader { unionHeader }
             .task { await viewModel.loadBoard() }
+            .onChange(of: lineFilter) { _, _ in
+                ShellHaptics.selection()
+            }
             .onAppear {
                 if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
             }
@@ -205,7 +218,10 @@ struct UnionV2View: View {
         .scrollContentBackground(.hidden)
         .background(ShellTheme.sheetBackground)
         .scrollIndicators(.hidden)
-        .refreshable { await viewModel.loadBoard(forceRefresh: true) }
+        .refreshable {
+            await viewModel.loadBoard(forceRefresh: true)
+            ShellHaptics.refreshCompleted()
+        }
     }
 
     private func noticeBanner(_ banner: UnionBoardBanner) -> some View {
