@@ -57,6 +57,7 @@ export async function sendLiveActivityUpdate(params: {
   contentState: ContentState;
   event: "update" | "end";
   priority: 5 | 10;
+  dismissalDate?: number;
   alert?: { title: string; body: string; sound: string };
 }): Promise<void> {
   const auth = await apnsAuthToken();

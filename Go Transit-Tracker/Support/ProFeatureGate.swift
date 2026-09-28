@@ -37,12 +37,16 @@ enum ProFeatureGate {
         guard hasPlatformAccess else {
             return lockedPlatformBadge
         }
-        if let display = compactPlatformChip(trip.platform) {
+        if let platform = trip.platform, let display = compactPlatformChip(platform) {
+            if isScheduledToken(platform) || isScheduledToken(display) {
+                let number = ShellTripFactory.platformNumber(from: display) ?? display
+                return "Scheduled Platform \(number)"
+            }
             return "Platform \(display)"
         }
-        if let display = compactPlatformChip(trip.likelyPlatform) {
-            // Same short chip as confirmed — likely is already a softer lime fill.
-            return "Platform \(display)"
+        if let likely = trip.likelyPlatform, let display = compactPlatformChip(likely) {
+            let number = ShellTripFactory.platformNumber(from: display) ?? display
+            return "Scheduled Platform \(number)"
         }
         return "Platform --"
     }
@@ -54,11 +58,14 @@ enum ProFeatureGate {
         hasPlatformAccess: Bool
     ) -> String {
         guard hasPlatformAccess else { return lockedPlatformBadge }
-        if let display = compactPlatformChip(platform) {
+        if let platform, let display = compactPlatformChip(platform) {
             return display
         }
-        if let display = compactPlatformChip(likelyPlatform) {
-            return display
+        if let likelyPlatform, let display = compactPlatformChip(likelyPlatform) {
+            if isScheduledToken(display) {
+                return display
+            }
+            return "\(display) · Scheduled"
         }
         return "—"
     }
@@ -70,13 +77,24 @@ enum ProFeatureGate {
         hasPlatformAccess: Bool
     ) -> String? {
         guard hasPlatformAccess else { return nil }
-        if let display = compactPlatformChip(platform) {
+        if let platform, let display = compactPlatformChip(platform) {
+            if isScheduledToken(platform) || isScheduledToken(display) {
+                let number = ShellTripFactory.platformNumber(from: display) ?? display
+                return "Scheduled Platform \(number)"
+            }
             return "Platform \(display)"
         }
-        if let display = compactPlatformChip(likelyPlatform) {
-            return "Platform \(display)"
+        if let likelyPlatform, let display = compactPlatformChip(likelyPlatform) {
+            let number = ShellTripFactory.platformNumber(from: display) ?? display
+            return "Scheduled Platform \(number)"
         }
         return nil
+    }
+
+    private static func isScheduledToken(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let lower = raw.lowercased()
+        return lower.contains("scheduled") || lower.contains("predicted")
     }
 
     /// Chip-safe platform token(s): `"2"`, `"5 · was 6"`, or nil when the feed is junk.

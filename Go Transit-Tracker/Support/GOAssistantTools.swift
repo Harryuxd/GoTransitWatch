@@ -423,6 +423,8 @@ enum GOAssistantTools {
         "durham college oshawa": "OS",
         "hamilton": "HA",
         "hamilton go centre": "HA",
+        "st catharines": "SCTH",
+        "st. catharines": "SCTH",
         "niagara": "NI",
         "niagara falls": "NI",
         "guelph": "GL",

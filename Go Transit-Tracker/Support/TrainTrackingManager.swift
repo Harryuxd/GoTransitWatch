@@ -981,7 +981,7 @@ final class TrainTrackingManager: ObservableObject {
         let codes = payload.resolvedStopCodes
         if codes.count >= 2 {
             let destIndex = codes.count - 1
-            if lastPassedIndex == destIndex - 1 { return true }
+            if lastPassedIndex == destIndex - 1, remaining <= 720 { return true }
         }
         return false
     }

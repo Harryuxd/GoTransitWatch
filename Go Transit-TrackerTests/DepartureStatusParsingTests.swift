@@ -109,11 +109,11 @@ final class DepartureStatusParsingTests: XCTestCase {
     }
 
     func testStationDefaultPlatforms_DisplayLabelFormatting() {
-        // Raw "2 · Scheduled" should produce "Platform 2 · Scheduled"
-        XCTAssertEqual(ShellPlatformChip.displayLabel("2 · Scheduled"), "Platform 2 · Scheduled")
+        // Raw "2 · Scheduled" should produce "Scheduled Platform 2"
+        XCTAssertEqual(ShellPlatformChip.displayLabel("2 · Scheduled"), "Scheduled Platform 2")
 
-        // Already prefixed "Platform 2 · Scheduled" must never duplicate prefix
-        XCTAssertEqual(ShellPlatformChip.displayLabel("Platform 2 · Scheduled"), "Platform 2 · Scheduled")
+        // Already prefixed "Scheduled Platform 2" must never duplicate prefix
+        XCTAssertEqual(ShellPlatformChip.displayLabel("Scheduled Platform 2"), "Scheduled Platform 2")
 
         // ProFeatureGate platform detail value
         let detail = ProFeatureGate.platformDetailValue(
@@ -131,5 +131,126 @@ final class DepartureStatusParsingTests: XCTestCase {
         XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "UN", lineCode: "LW"), "1 · Scheduled")
         // Exhibition away from Union (Track 2 is westbound)
         XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "LO", lineCode: "LW"), "2 · Scheduled")
+    }
+
+    func testDualPlatformNormalization() {
+        XCTAssertEqual(TripService.normalizedPlatform("7 & 8"), "7/8")
+        XCTAssertEqual(TripService.normalizedPlatform("9 & 10"), "9/10")
+        XCTAssertEqual(TripService.normalizedPlatform("5&6"), "5/6")
+        XCTAssertEqual(TripService.normalizedPlatform("Platform 7 & 8"), "7/8")
+        XCTAssertEqual(TripService.normalizedPlatform("7/8"), "7/8")
+        XCTAssertEqual(TripService.normalizedPlatform("3"), "3")
+    }
+
+    func testExtractAndApplyUnionPlatforms() throws {
+        let json = """
+        {
+            "Metadata": { "TimeStamp": "2026-09-24 18:20:00", "ErrorCode": "200", "ErrorMessage": "OK" },
+            "AllDepartures": {
+                "Trip": [
+                    {
+                        "Info": "Proceed / Avancez",
+                        "TripNumber": "3779",
+                        "Platform": "7 & 8",
+                        "Service": "Kitchener",
+                        "ServiceType": "T",
+                        "Time": "2026-09-24 18:21:00"
+                    }
+                ]
+            }
+        }
+        """.data(using: .utf8)!
+
+        let response = try JSONDecoder().decode(UnionDeparturesResponse.self, from: json)
+        let platforms = GoViewModel.extractUnionPlatforms(from: response)
+        XCTAssertEqual(platforms["3779"], "7/8")
+
+        let baseTrip = GoViewModel.GoTrip(
+            tripNumber: "3779",
+            lineCode: "KI",
+            lineName: "Kitchener",
+            departDate: Date(),
+            arrivalDate: Date().addingTimeInterval(35 * 60),
+            duration: "35m",
+            platform: nil,
+            likelyPlatform: "3",
+            likelyPlatformConfidence: 0.85,
+            likelyPlatformSampleSize: 10,
+            status: .onTime,
+            statusDetail: nil,
+            mode: .train,
+            timelineStops: nil,
+            isExpress: false
+        )
+
+        let applied = GoViewModel.applyUnionPlatforms(platforms, to: [baseTrip])
+        XCTAssertEqual(applied.first?.platform, "7/8")
+        XCTAssertNil(applied.first?.likelyPlatform, "Confirmed live platform must clear likelyPlatform prediction")
+    }
+
+    @MainActor
+    func testTripDetailCorridorDates_OriginScheduleNeverMovedEarlierByNegativeDelay() {
+        let now = Date()
+        let scheduledDepart = now.addingTimeInterval(7 * 60) // 6:21 PM (in 7 mins)
+        let scheduledArrive = now.addingTimeInterval(42 * 60) // 6:56 PM
+
+        let fallbackDepart = now // 6:14 PM (7 mins earlier)
+        let fallbackArrive = now.addingTimeInterval(35 * 60)
+
+        let originStop = GoViewModel.TimelineStop(
+            code: "UN",
+            name: "Union Station GO",
+            time: scheduledDepart,
+            scheduledTime: scheduledDepart,
+            actualTime: nil,
+            isMajor: true,
+            isPassed: false
+        )
+        let destStop = GoViewModel.TimelineStop(
+            code: "BR",
+            name: "Brampton Innovation District GO",
+            time: scheduledArrive,
+            scheduledTime: scheduledArrive,
+            actualTime: nil,
+            isMajor: true,
+            isPassed: false
+        )
+
+        let viewModel = TripDetailViewModel(
+            tripNumber: "3779",
+            fromStopCode: "UN",
+            toStopCode: "BR",
+            serviceDate: now
+        )
+        viewModel.stops = [originStop, destStop]
+
+        // 1. scheduledCorridorDates must preserve the timetable spine (18:21) even if fallback is 18:14
+        let scheduled = viewModel.scheduledCorridorDates(
+            fallbackDepart: fallbackDepart,
+            fallbackArrive: fallbackArrive
+        )
+        XCTAssertEqual(scheduled.depart, scheduledDepart)
+        XCTAssertEqual(scheduled.arrive, scheduledArrive)
+
+        // 2. Incoming equipment arrives 7m early: DelaySeconds = -420
+        viewModel.liveDelaySeconds = -420
+        let displayed = viewModel.displayedCorridorDates(
+            fallbackDepart: fallbackDepart,
+            fallbackArrive: fallbackArrive
+        )
+
+        // Origin train cannot depart ahead of schedule! Must remain 18:21 (scheduledDepart)
+        XCTAssertEqual(displayed.depart, scheduledDepart)
+
+        // Arrival at destination can reflect early run
+        XCTAssertEqual(displayed.arrive, scheduledArrive.addingTimeInterval(-420))
+
+        // 3. Positive delay pushes departure back
+        viewModel.liveDelaySeconds = 300 // +5 mins
+        let delayed = viewModel.displayedCorridorDates(
+            fallbackDepart: fallbackDepart,
+            fallbackArrive: fallbackArrive
+        )
+        XCTAssertEqual(delayed.depart, scheduledDepart.addingTimeInterval(300))
     }
 }

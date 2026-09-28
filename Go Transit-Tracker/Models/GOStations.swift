@@ -148,7 +148,7 @@ extension GOStation {
 
 extension GOStation {
     /// Bundled Metrolinx-aligned rail list — seed / offline fallback for `StationCatalog`.
-    static let bundled: [GOStation] = [
+    nonisolated static let bundled: [GOStation] = [
 
         // ── Hub ──────────────────────────────────────────────────────────
         GOStation(stopCode: "UN", name: "Union Station GO",
@@ -182,6 +182,8 @@ extension GOStation {
                   latitude: 43.2669, longitude: -79.8663, lines: ["LW"]),
         GOStation(stopCode: "CF", name: "Confederation GO",
                   latitude: 43.2425, longitude: -79.7660, lines: ["LW"]),
+        GOStation(stopCode: "SCTH", name: "St. Catharines GO",
+                  latitude: 43.1497, longitude: -79.2608, lines: ["LW"]),
         GOStation(stopCode: "NI", name: "Niagara Falls GO",
                   latitude: 43.1089, longitude: -79.0636, lines: ["LW"]),
 
@@ -311,7 +313,7 @@ extension GOStation {
         all.filter { $0.lines.contains(code) }
     }
 
-    static func station(forStopCode code: String?) -> GOStation? {
+    nonisolated static func station(forStopCode code: String?) -> GOStation? {
         guard let canonical = canonicalStopCode(for: code) else { return nil }
         return StationCatalog.shared.station(forCode: canonical)
             ?? bundled.first { $0.stopCode == canonical }

@@ -20,6 +20,23 @@ struct GoTransitTrackerApp: App {
         ReminderManager.registerNotificationCategories()
         // Must register BG handlers before the app finishes launching.
         TrainTrackingManager.registerBackgroundTasks()
+
+        #if DEBUG
+        let apnsEnv = "sandbox"
+        #else
+        let apnsEnv = "production"
+        #endif
+        DiagnosticsContext.publishPushEnvironment(
+            host: LiveActivityPushConfig.isConfigured ? LiveActivityPushConfig.baseURL?.host : nil,
+            apnsEnvironment: apnsEnv
+        )
+        let ctx = DiagnosticsContext.current()
+        DiagLog.lifecycle("App launched", detail: [
+            "version": "\(ctx.appVersion) (\(ctx.build))",
+            "os": ctx.osVersion,
+            "device": ctx.deviceModel,
+            "push": ctx.pushHost
+        ])
     }
 
     var body: some Scene {
@@ -61,6 +78,8 @@ struct GoTransitTrackerApp: App {
                         AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
                     case .background:
                         TrainTrackingManager.shared.handleSceneEnteredBackground()
+                        DiagLog.lifecycle("Scene → background")
+                        DiagLog.flush()
                     default:
                         break
                     }

@@ -18,6 +18,7 @@ export const GO_STATION_COORDS: Record<string, { lat: number; lon: number }> = {
   HA: { lat: 43.2528, lon: -79.8672 },
   WR: { lat: 43.2669, lon: -79.8663 },
   CF: { lat: 43.2425, lon: -79.7660 },
+  SCTH: { lat: 43.1497, lon: -79.2608 },
   NI: { lat: 43.1089, lon: -79.0636 },
   DA: { lat: 43.6859, lon: -79.3235 },
   SC: { lat: 43.7230, lon: -79.2489 },

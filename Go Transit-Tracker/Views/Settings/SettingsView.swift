@@ -210,6 +210,10 @@ struct SettingsView: View {
                 actionRow(icon: "hand.raised", title: "Privacy policy") {
                     presentedLegalDocument = .privacyPolicy
                 }
+                cardDivider
+                navRow(icon: "stethoscope", title: "Diagnostics") {
+                    DiagnosticsView()
+                }
             }
         }
     }

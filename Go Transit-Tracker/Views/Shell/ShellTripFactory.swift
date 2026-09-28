@@ -48,10 +48,12 @@ enum ShellTripFactory {
     static func platformNumber(from raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw
-            .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Scheduled platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Predicted platform ", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Plat ", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: " · Scheduled", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: " (Scheduled)", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }

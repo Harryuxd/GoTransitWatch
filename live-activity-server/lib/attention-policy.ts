@@ -39,7 +39,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   }
   const remaining = next.arrivalDate - now;
   const destinationIndex = next.stopCodes.indexOf(payload.toCode);
-  if (departed && !history.approaching && remaining > 0
+  if (departed && !history.approaching && remaining > 0 && remaining <= 720
     && ((destinationIndex > 0 && next.lastPassedIndex === destinationIndex - 1) || remaining <= 300)) {
     offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`);
     updated.approaching = true;

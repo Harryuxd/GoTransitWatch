@@ -19,7 +19,15 @@ enum TripPayloadFactory {
         to: GOStation,
         hasPlatformAccess: Bool
     ) -> TripReminderPayload {
-        let stopCodes = trip.timelineStops?.map(\.code).filter { !$0.isEmpty } ?? []
+        // SAFETY: The Live Activity uses `payload.stopCodes` as the authoritative
+        // spine for "next stop". Only seed it with ACTUALLY-SERVED stops from the
+        // schedule/journey timeline — never line-corridor geometry, which includes
+        // express-skipped stations (e.g. Etobicoke North on a Kitchener express).
+        // Injecting a skipped stop makes the LA announce a stop the train blows
+        // through, which is dangerous. The My Trains list row derives its own
+        // geometry fallback for the "N stops" label independently of this payload.
+        let timelineCodes = (trip.timelineStops?.map(\.code).filter { !$0.isEmpty }) ?? []
+        let stopCodes = timelineCodes.count >= 2 ? timelineCodes : [from.stopCode, to.stopCode]
         let platformText = ProFeatureGate.platformTextForPayload(
             platform: trip.platform,
             likelyPlatform: trip.likelyPlatform,

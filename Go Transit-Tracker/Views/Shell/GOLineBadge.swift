@@ -153,10 +153,20 @@ struct ShellPlatformChip: View {
         return 9
     }
 
+    private var iconWeight: Font.Weight {
+        if listRow { return .semibold }
+        return .bold
+    }
+
     private var textSize: CGFloat {
         if large { return 14 }
         if listRow { return 12 }
         return style == .outlined ? 12 : 11
+    }
+
+    private var textWeight: Font.Weight {
+        if listRow { return .semibold }
+        return .heavy
     }
 
     private var hPadding: CGFloat {
@@ -186,24 +196,32 @@ struct ShellPlatformChip: View {
                 filledChip(
                     label: presentation.label,
                     isKnown: presentation.isKnown,
+                    isScheduled: presentation.isScheduled,
                     isLocked: presentation.isLocked
                 )
             case .outlined where presentation.isKnown:
                 Text(presentation.label)
-                    .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                    .font(.system(size: textSize, weight: textWeight, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .foregroundStyle(outlineInk)
+                    .scheduledTextGradient(active: presentation.isScheduled)
+                    .foregroundStyle(presentation.isScheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
                     .padding(.horizontal, hPadding)
                     .padding(.vertical, vPadding)
                     .background {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(outlineInk, lineWidth: 1.5)
+                        if presentation.isScheduled {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+                        } else {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(outlineInk, lineWidth: 1.5)
+                        }
                     }
             default:
                 filledChip(
                     label: presentation.label,
                     isKnown: false,
+                    isScheduled: false,
                     isLocked: presentation.isLocked
                 )
             }
@@ -212,45 +230,71 @@ struct ShellPlatformChip: View {
         .accessibilityLabel(presentation.accessibilityLabel)
     }
 
-    private func filledChip(label: String, isKnown: Bool, isLocked: Bool = false) -> some View {
+    private func filledChip(
+        label: String,
+        isKnown: Bool,
+        isScheduled: Bool = false,
+        isLocked: Bool = false
+    ) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: "figure.walk")
-                .font(.system(size: iconSize, weight: .bold))
+            if !isScheduled {
+                Image(systemName: "figure.walk")
+                    .font(.system(size: iconSize, weight: iconWeight))
+            }
             if isLocked {
                 Text("Platform")
-                    .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                    .font(.system(size: textSize, weight: textWeight, design: .rounded))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                 Image(systemName: "lock.fill")
-                    .font(.system(size: textSize, weight: .bold))
+                    .font(.system(size: textSize, weight: iconWeight))
             } else {
                 Text(label)
-                    .font(.system(size: textSize, weight: .heavy, design: .rounded))
+                    .font(.system(size: textSize, weight: textWeight, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(listRow || large ? 1.0 : 0.75)
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
-        .foregroundStyle(isKnown ? Color.black : ShellTheme.secondaryText)
+        .scheduledTextGradient(active: isScheduled)
+        .foregroundStyle(
+            isScheduled ? AnyShapeStyle(Color.primary) :
+            (isKnown ? AnyShapeStyle(Color.black) : AnyShapeStyle(ShellTheme.secondaryText))
+        )
         .padding(.horizontal, hPadding)
         .padding(.vertical, vPadding)
-        .background(isKnown ? Self.fill : Self.pendingFill, in: Capsule())
+        .background {
+            if isScheduled {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+            } else if isKnown {
+                Capsule()
+                    .fill(Self.fill)
+            } else {
+                Capsule()
+                    .fill(Self.pendingFill)
+            }
+        }
     }
 
     private struct PlatformChipPresentation {
         let label: String
         let isKnown: Bool
+        var isScheduled: Bool = false
         /// Pro-gated for free riders — render a lock glyph in place of the number.
         var isLocked: Bool = false
         let accessibilityLabel: String
     }
 
     private static func presentation(for raw: String?) -> PlatformChipPresentation {
+        let scheduled = isScheduledPlatform(raw)
+
         if let label = displayLabel(raw) {
             return PlatformChipPresentation(
                 label: label,
                 isKnown: true,
+                isScheduled: scheduled,
                 accessibilityLabel: label
             )
         }
@@ -260,6 +304,7 @@ struct ShellPlatformChip: View {
             return PlatformChipPresentation(
                 label: ProFeatureGate.lockedPlatformBadge,
                 isKnown: false,
+                isScheduled: false,
                 isLocked: true,
                 accessibilityLabel: "Platform numbers require GO Train Watch Pro"
             )
@@ -268,11 +313,18 @@ struct ShellPlatformChip: View {
         return PlatformChipPresentation(
             label: "Platform —",
             isKnown: false,
+            isScheduled: false,
             accessibilityLabel: "Platform not available yet"
         )
     }
 
-    /// e.g. `5` → `Platform 5`, `5 & 6` → `Platform 5 | 6`, unknown → nil.
+    static func isScheduledPlatform(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let lower = raw.lowercased()
+        return lower.contains("scheduled") || lower.contains("predicted")
+    }
+
+    /// e.g. `5` → `Platform 5`, `5 & 6` → `Platform 5 | 6`, scheduled → `Scheduled Platform 5`, unknown → nil.
     static func displayLabel(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -288,6 +340,9 @@ struct ShellPlatformChip: View {
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !number.isEmpty else { return nil }
 
+        let scheduled = isScheduledPlatform(raw)
+        let prefix = scheduled ? "Scheduled Platform " : "Platform "
+
         let separators = CharacterSet(charactersIn: "&/,")
         let tokens = number
             .components(separatedBy: separators)
@@ -295,22 +350,103 @@ struct ShellPlatformChip: View {
             .filter { !$0.isEmpty }
         guard let first = tokens.first else { return nil }
         if tokens.count >= 2 {
-            return "Platform " + tokens.prefix(3).joined(separator: " | ")
+            return prefix + tokens.prefix(3).joined(separator: " | ")
         }
-        if first.lowercased().hasPrefix("platform ") {
-            return first
-        }
-        return "Platform \(first)"
+        return "\(prefix)\(first)"
     }
 
     private static func stripLeadingPlatformLetter(_ value: String) -> String {
-        if value.lowercased().hasPrefix("platform ") {
-            return String(value.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+        var clean = value
+        if clean.lowercased().hasPrefix("scheduled platform ") {
+            clean = String(clean.dropFirst(19)).trimmingCharacters(in: .whitespaces)
+        } else if clean.lowercased().hasPrefix("platform ") {
+            clean = String(clean.dropFirst(9)).trimmingCharacters(in: .whitespaces)
         }
-        guard value.count > 1, value.uppercased().hasPrefix("P"),
-              value.dropFirst().first?.isNumber == true else {
-            return value
+        guard clean.count > 1, clean.uppercased().hasPrefix("P"),
+              clean.dropFirst().first?.isNumber == true else {
+            return clean
         }
-        return String(value.dropFirst())
+        return String(clean.dropFirst())
     }
 }
+
+// MARK: - Animated Scheduled Platform Gradient Modifier
+
+private struct ScheduledTextGradientModifier: ViewModifier {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = 0
+
+    private static let colors: [Color] = [
+        Color(hex: "#FFB300"), // Amber / Warm Yellow
+        Color(hex: "#FF5E3A"), // Orange
+        Color(hex: "#FF2D55"), // Pink
+        Color(hex: "#AF52DE"), // Purple
+        Color(hex: "#FF2D55"), // Pink
+        Color(hex: "#FF5E3A"), // Orange
+        Color(hex: "#FFB300")  // Amber / Warm Yellow
+    ]
+
+    private static let staticGradient = LinearGradient(
+        colors: [
+            Color(hex: "#FFB300"),
+            Color(hex: "#FF3B30"),
+            Color(hex: "#FF2D55"),
+            Color(hex: "#AF52DE")
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+
+    func body(content: Content) -> some View {
+        if !active {
+            content
+        } else if reduceMotion {
+            content
+                .opacity(0)
+                .overlay {
+                    Self.staticGradient
+                        .allowsHitTesting(false)
+                }
+                .mask(content)
+        } else {
+            content
+                .opacity(0)
+                .overlay {
+                    GeometryReader { proxy in
+                        let width = proxy.size.width
+                        let height = proxy.size.height
+                        let gradientWidth = max(width * 2.5, 140)
+                        let maxOffset = (gradientWidth - width) * 0.45
+
+                        LinearGradient(
+                            colors: Self.colors,
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: gradientWidth, height: height)
+                        .position(x: width / 2, y: height / 2)
+                        .offset(x: (phase * 2 - 1) * maxOffset, y: 0)
+                    }
+                    .allowsHitTesting(false)
+                }
+                .mask(content)
+                .onAppear {
+                    guard phase == 0 else { return }
+                    withAnimation(
+                        .easeInOut(duration: 2.8)
+                        .repeatForever(autoreverses: true)
+                    ) {
+                        phase = 1
+                    }
+                }
+        }
+    }
+}
+
+extension View {
+    fileprivate func scheduledTextGradient(active: Bool) -> some View {
+        modifier(ScheduledTextGradientModifier(active: active))
+    }
+}
+

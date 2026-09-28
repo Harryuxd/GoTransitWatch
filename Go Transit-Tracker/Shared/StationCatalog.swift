@@ -16,13 +16,13 @@ import os
 ///
 /// Mutable state is guarded with `OSAllocatedUnfairLock` so refresh can run off the
 /// main actor without Swift 6 rejecting `NSLock` from async contexts.
-final class StationCatalog: ObservableObject {
-    static let shared = StationCatalog()
+final class StationCatalog: ObservableObject, @unchecked Sendable {
+    nonisolated static let shared = StationCatalog()
 
     /// Posted whenever the in-memory list changes after a successful refresh.
     static let didUpdateNotification = Notification.Name("go.stationCatalogDidUpdate")
 
-    private static let cacheKey = "station.catalog.cache.v1"
+    nonisolated private static let cacheKey = "station.catalog.cache.v1"
     private static let cacheTTL: TimeInterval = 24 * 60 * 60
     /// Cap Stop/Details calls for brand-new codes missing coordinates.
     private static let maxDetailFetchesPerRefresh = 24
@@ -36,20 +36,20 @@ final class StationCatalog: ObservableObject {
 
     private let state: OSAllocatedUnfairLock<State>
 
-    var stations: [GOStation] {
+    nonisolated var stations: [GOStation] {
         state.withLock { $0.stations }
     }
 
-    var lastRefreshedAt: Date? {
+    nonisolated var lastRefreshedAt: Date? {
         state.withLock { $0.lastRefreshedAt }
     }
 
-    private struct CachePayload: Codable {
+    nonisolated private struct CachePayload: Codable {
         let savedAt: Date
         let stations: [CachedStation]
     }
 
-        private struct CachedStation: Codable {
+    nonisolated private struct CachedStation: Codable {
         let stopCode: String
         let name: String
         let latitude: Double
@@ -57,7 +57,7 @@ final class StationCatalog: ObservableObject {
         let lines: [String]
 
         /// Nonisolated so App Group cache writes can run off the main actor.
-        nonisolated init(station: GOStation) {
+        init(station: GOStation) {
             stopCode = station.stopCode
             name = station.name
             latitude = station.latitude
@@ -76,7 +76,7 @@ final class StationCatalog: ObservableObject {
         }
     }
 
-    private init() {
+    nonisolated private init() {
         let initial: State
         if let cached = Self.loadCache(), !cached.stations.isEmpty {
             initial = State(
@@ -94,7 +94,7 @@ final class StationCatalog: ObservableObject {
         state = OSAllocatedUnfairLock(initialState: initial)
     }
 
-    func station(forCode code: String) -> GOStation? {
+    nonisolated func station(forCode code: String) -> GOStation? {
         let needle = code.uppercased()
         return stations.first { $0.stopCode == needle }
     }
@@ -269,7 +269,7 @@ final class StationCatalog: ObservableObject {
 
     // MARK: - Cache
 
-    private static func loadCache() -> CachePayload? {
+    nonisolated private static func loadCache() -> CachePayload? {
         let defaults = SharedDefaults.userDefaults()
         guard let data = defaults.data(forKey: cacheKey),
               let payload = try? JSONDecoder().decode(CachePayload.self, from: data),

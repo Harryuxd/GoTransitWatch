@@ -116,18 +116,6 @@ struct WidgetRouteSnapshot {
     let lockState: WidgetLockState?
 }
 
-private struct PlatformPattern: Codable {
-    var total: Int
-    var counts: [String: Int]
-    var updatedAt: Date
-}
-
-private struct PlatformPrediction {
-    let platform: String
-    let confidence: Double
-    let sampleSize: Int
-}
-
 struct GOTransitWidgetDataLoader {
     private let service: GOTransitService
     private let defaults: UserDefaults
@@ -859,32 +847,14 @@ struct GOTransitWidgetDataLoader {
     }
 
     private func dateFromAPIDateTime(_ raw: String?) -> Date? {
-        guard let raw else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter.date(from: raw)
+        TransitDateParser.parseAPIDateTime(raw)
     }
 
     private func dateFromScheduleTime(_ rawTime: String, reference: Date) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA_POSIX")
-        formatter.dateFormat = rawTime.count > 5 ? "HH:mm:ss" : "HH:mm"
-        guard let time = formatter.date(from: rawTime) else { return nil }
-
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: reference)
-        let components = calendar.dateComponents([.hour, .minute, .second], from: time)
-        return calendar.date(byAdding: components, to: day)
+        TransitDateParser.parseTransitDateWithReference(rawTime, reference: reference)
     }
 
     private func dateFromTransitTime(_ rawTime: String, reference: Date) -> Date? {
-        let fullFormatter = DateFormatter()
-        fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
-        fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let fullDate = fullFormatter.date(from: rawTime) {
-            return fullDate
-        }
-        return dateFromScheduleTime(rawTime, reference: reference)
+        TransitDateParser.parseTransitDateWithReference(rawTime, reference: reference)
     }
 }
