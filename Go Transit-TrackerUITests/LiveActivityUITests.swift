@@ -17,9 +17,12 @@ final class LiveActivityUITests: GoTransitTrackerUITestCase {
             phasesRow.tap()
         }
 
+        // The phases screen migrated to the V2 `ShellSubpageHeader`, which hides the
+        // system navigation bar. Assert on screen-unique content instead of the old
+        // "LA phases" nav-bar title.
         XCTAssertTrue(
-            app.navigationBars["LA phases"].waitForExistence(timeout: 8),
-            "Expected Live Activity debug phases navigation title"
+            app.staticTexts["Test Arrival & Tap-Off Banner"].waitForExistence(timeout: 8),
+            "Expected the Live Activity phases screen content to appear"
         )
     }
 }
