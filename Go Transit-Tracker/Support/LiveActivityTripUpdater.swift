@@ -46,8 +46,11 @@ enum LiveActivityTripUpdater {
 
     // MARK: - Session cache
 
-    /// Schedule/Trip timetable barely moves mid-ride — reuse for 2 minutes (15s polls).
-    private static let tripScheduleCacheTTL: TimeInterval = 2 * 60
+    /// Schedule/Trip is a static timetable (scheduled times, platforms, corridor spine);
+    /// live delay + position come from the 15s ServiceataGlance feed, so we can reuse the
+    /// schedule far longer than the poll cadence. 10 min ≈ 5× fewer Schedule/Trip fetches
+    /// per tracked trip with no impact on live status. (was 2 min)
+    private static let tripScheduleCacheTTL: TimeInterval = 10 * 60
     private static let cacheLock = NSLock()
     private static var tripScheduleCache: [String: CachedTripTracks] = [:]
     private static var snapshotCache: [String: Snapshot] = [:]
@@ -114,7 +117,23 @@ enum LiveActivityTripUpdater {
             return await refreshUPExpress(payload: payload)
         }
 
-        async let nextPatch = fetchNextServicePatch(for: payload)
+        // Origin NextService is only *applied* pre-departure (live origin departure/platform).
+        // Once the train has left origin, live delay + position come from ServiceataGlance,
+        // so polling Stop/NextService/<origin> every 15s for the whole ride is pure waste.
+        // Gate it: keep fetching around departure, then stop once the glance feed shows the
+        // train in motion past origin. `nearOrigin` keeps a safety window for late departures.
+        let gateNow = Date()
+        let nearOrigin = gateNow < payload.departureDate.addingTimeInterval(120)
+        let cachedForGate = cachedSnapshot(for: payload.id)
+        let hasLeftOrigin = (cachedForGate?.isInMotion == true)
+            && ((cachedForGate?.prevStopCode?.isEmpty == false)
+                || (cachedForGate?.atStationCode?.isEmpty == false))
+        let shouldFetchNextService = nearOrigin || !hasLeftOrigin
+
+        async let nextPatch: NextServicePatch? = {
+            guard shouldFetchNextService else { return nil }
+            return await fetchNextServicePatch(for: payload)
+        }()
         async let trackPatch = fetchTripTrackPatch(for: payload)
         async let glancePatch = fetchActiveTrainPatch(for: payload)
         let (next, tracks, glance) = await (nextPatch, trackPatch, glancePatch)

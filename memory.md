@@ -4,7 +4,7 @@
 > Keep this file current whenever features, architecture, or product decisions change.
 
 **Last updated:** 2026-09-28
-**Branch focus:** `feat/delightful-haptics`. Comprehensive, HIG-compliant haptic feedback engine across all key touchpoints with user toggle in Settings.
+**Branch focus:** `perf/live-activity-poll-dedupe`. Cut redundant Metrolinx polling during Live Activity tracking (skip `NextService/<origin>` post-departure, extend Schedule/Trip cache TTL).
 **App Store name:** Go train watch
 
 ## Product summary
@@ -96,6 +96,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-28:** **Live Activity API polling efficiency** — diagnostics export (trip #9120) showed the LA refresh loop (`LiveActivityTripUpdater.refresh`) firing `Stop/NextService/<origin>`, `Schedule/Trip`, and `ServiceataGlance/Trains/All` every ~15s for the whole ride (~4MB/40-min trip). Two safe cuts: (1) **skip `NextService/<origin>` once the train has left origin** — NextService is only *applied* pre-departure; live delay/position post-departure already come from the glance feed (which sets status/delay). Gate = `nearOrigin` (dep+120s window) OR no departure evidence in the cached snapshot (`isInMotion && prev/atStation set`). (2) **`tripScheduleCacheTTL` 2 min → 10 min** — Schedule/Trip is a static timetable; ~5× fewer fetches, no live-status impact. Left as-is: the 15s glance poll (freshness) and `RequestCoordinator(cacheTTL:15)` which already coalesces concurrent same-endpoint hits. Verified: clean build + full unit suite green.
 - **2026-09-24 (pm136):** **Distance-based Welcome & Tap-Off notification** — "Welcome to [Destination]!" tap-off reminder now triggers when the train is within **1.5 km** of the destination station (or physically confirmed at the platform), rather than 3 minutes before scheduled clock time. Prevents premature welcome alerts when a train is delayed or sitting miles away. Falls back to scheduled arrival time only if Metrolinx provides no live train GPS coordinates. Unit tested in `ArrivalWelcomeNotificationTests`.
 - **2026-09-24 (pm136):** **Union departures platform enrichment** — `/ServiceUpdate/UnionDepartures/All` returns `Platform: "-"` when trains are not in immediate boarding, but `/Stop/NextService/UN` already has scheduled platform (`5` for trip 3539). `UnionViewModel.loadDepartures` now fetches `NextService/UN` concurrently and enriches any missing/dash platforms, matching `My Trains`. Unit tested in `UnionPlatformEnrichmentTests`.
 - **2026-09-24 (pm136):** **Smart return commute & origin reversal** — when arriving at destination (e.g. UN after morning commute from Brampton), origin auto-selects UN and destination automatically reverses back to home station (Brampton) rather than Exhibition (`EX`). Tested in `CommuteRouteAlignmentTests`.
