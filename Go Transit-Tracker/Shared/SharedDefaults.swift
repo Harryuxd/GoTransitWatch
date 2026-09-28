@@ -89,6 +89,8 @@ struct PendingTripDeepLink: Hashable {
     let platformText: String?
     var serviceMode: String = "train"
     var isSharedTrip: Bool = false
+    /// Open trip detail with the service-alerts banner expanded (digest notification tap).
+    var focusTripServiceAlerts: Bool = false
 }
 
 enum SharedDefaults {

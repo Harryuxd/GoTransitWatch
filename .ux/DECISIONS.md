@@ -18,5 +18,6 @@ Lightweight index of consequential UX/product decisions. Sources: App Store docs
 | 2026-09-04 | Commute uses a **departure window** + split onboarding (route, then days/window/remind) | **KNOWN** | Replaces single “usual departure”; one daily ping before window start |
 | 2026-09-04 | Onboarding is **always dark** with **pure black** canvas (`#000000`, not charcoal ink); welcome hero = **train logo** + Metal black→`#2A9C64` field; Welcome/name sit above tagline; fixed page dots | **KNOWN** | Ignores Settings appearance until `completeOnboarding()`; steps 2–5 stay solid black |
 | — | Station selection for **line-unaware riders** (All Stations default, friendly names, reachable TO, map-first) | **OPEN** | Discussed; not decided/shipped as package |
+| 2026-09-28 | **Tracked-trip service-alert pushes:** seed standing alerts on track start (no dump); push on **change** only; default **one digest** per update (45 min rate limit unless content changes); global ack when read/tapped; trip-specific **cancellation** → time-sensitive, other alerts → active | **KNOWN** | `ServiceAlertPushPolicy`, `TrackedTripNotificationManager`, Settings → Notifications |
 
 No separate ADR folder in repo. Prefer updating this file (and `memory.md`) when a decision changes product behavior or IA.

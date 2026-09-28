@@ -69,7 +69,10 @@ struct ShellTripDetailView: View {
     let from: GOStation
     let to: GOStation
 
-    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+    private let focusServiceAlerts: Bool
+
+    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false) {
+        self.focusServiceAlerts = focusServiceAlerts
         self.trip = trip
         self.from = from
         self.to = to
@@ -105,7 +108,8 @@ struct ShellTripDetailView: View {
                                 refreshTrigger: tripContextRefresh,
                                 loadWhenReady: true,
                                 appearance: .shellLight,
-                                layout: .banner
+                                layout: .banner,
+                                requestExpandBanner: focusServiceAlerts
                             )
                             .frame(maxWidth: .infinity)
                         }

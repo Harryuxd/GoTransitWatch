@@ -287,6 +287,7 @@ struct TripDetailSelection: Identifiable, Hashable {
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to: GOStation
+    var focusServiceAlerts: Bool = false
 
     static func == (lhs: TripDetailSelection, rhs: TripDetailSelection) -> Bool {
         lhs.id == rhs.id
