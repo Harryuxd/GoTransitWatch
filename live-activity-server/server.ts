@@ -1,0 +1,50 @@
+/**
+ * Long-running HTTP entry for Fly.io (and local dev).
+ * Vercel continues to use api/* serverless handlers.
+ */
+
+import http from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import sessionsHandler from "./api/sessions/index.js";
+import pollHandler from "./api/cron/poll/index.js";
+import { sendJson } from "./lib/auth.js";
+import { startFlyPollScheduler } from "./lib/fly-scheduler.js";
+
+const port = Number(process.env.PORT ?? "8080");
+
+function route(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<void> | void {
+  if (pathname === "/health" || pathname === "/") {
+    sendJson(res, 200, {
+      ok: true,
+      service: "go-tracker-live-activity",
+      scheduler: process.env.FLY_APP_NAME ? "fly-internal" : "external-cron",
+    });
+    return;
+  }
+  if (pathname === "/api/sessions") {
+    return sessionsHandler(req, res);
+  }
+  if (pathname === "/api/cron/poll") {
+    return pollHandler(req, res);
+  }
+  sendJson(res, 404, { error: "Not found" });
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  Promise.resolve(route(req, res, url.pathname)).catch((error) => {
+    console.error("[server] unhandled", error);
+    if (!res.headersSent) {
+      sendJson(res, 500, { error: "Internal error" });
+    }
+  });
+});
+
+server.listen(port, () => {
+  console.log(`[server] listening on :${port}`);
+  startFlyPollScheduler();
+});

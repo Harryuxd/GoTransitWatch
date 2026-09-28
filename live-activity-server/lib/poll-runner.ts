@@ -1,0 +1,174 @@
+/**
+ * Shared Live Activity poll cycle — used by Vercel cron handlers and Fly scheduler.
+ */
+
+import { attentionUpdate } from "./attention-policy.js";
+import { assertContentStateSize, sendLiveActivityUpdate } from "./apns.js";
+import { decidePush, minPollIntervalMs, sessionInCrucialWindow } from "./push-policy.js";
+import {
+  deleteSession,
+  listActiveSessions,
+  updateSessionAfterPush,
+} from "./session-store.js";
+import {
+  buildContentState,
+  refreshTripSnapshot,
+  shouldEndSession,
+} from "./trip-updater.js";
+
+export interface PollCycleResult {
+  sessions: number;
+  pushed: number;
+  skipped: number;
+  ended: number;
+  errors: number;
+  /** Sessions currently inside a crucial window (boarding / approaching destination). */
+  crucial: number;
+}
+
+export function tripTag(payload: { tripNumber: string | null }): string {
+  const trip = payload.tripNumber?.trim();
+  return trip ? `#${trip}` : "#?";
+}
+
+export function logPollDecision(
+  event: string,
+  payload: { tripNumber: string | null; fromCode: string; toCode: string },
+  state: {
+    stopCodes: string[];
+    lastPassedIndex: number;
+    prevStopCode?: string | null;
+    nextStopCode?: string | null;
+    statusLabel?: string;
+  },
+  sessionID: string,
+  reason?: string
+): void {
+  const idx = state.lastPassedIndex;
+  const nextSpine =
+    idx >= -1 && idx + 1 < state.stopCodes.length ? state.stopCodes[idx + 1] : "—";
+  console.log(
+    `[cron/poll] ${tripTag(payload)} ${event}${reason ? ` (${reason})` : ""} ` +
+      `spineIdx=${idx} nextSpine=${nextSpine} ` +
+      `glancePrev=${state.prevStopCode ?? "—"} glanceNext=${state.nextStopCode ?? "—"} ` +
+      `spine=${state.stopCodes.join(">")} status=${state.statusLabel ?? "—"} ` +
+      `session=${sessionID.slice(0, 12)}`
+  );
+}
+
+export function isExpiredPushTokenError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes("HTTP 410") ||
+    message.includes("ExpiredToken") ||
+    message.includes("Unregistered")
+  );
+}
+
+export async function runPollCycle(): Promise<PollCycleResult> {
+  const sessions = await listActiveSessions();
+  let pushed = 0;
+  let skipped = 0;
+  let ended = 0;
+  let errors = 0;
+  let crucial = 0;
+
+  for (const session of sessions) {
+    try {
+      if (sessionInCrucialWindow(session)) crucial += 1;
+      const waitMs = minPollIntervalMs(session.lastPushedAt);
+      if (waitMs > 0) {
+        skipped += 1;
+        continue;
+      }
+
+      const snapshot = await refreshTripSnapshot(session.payload, session.lastContentState);
+      const previousLastPassed = session.lastContentState?.lastPassedIndex ?? -1;
+      const nextState = buildContentState(
+        snapshot,
+        session.payload,
+        session.kind,
+        previousLastPassed
+      );
+      assertContentStateSize(nextState);
+
+      if (shouldEndSession(session.payload, snapshot, session.kind)) {
+        try {
+          await sendLiveActivityUpdate({
+            pushToken: session.pushToken,
+            environment: session.environment,
+            contentState: nextState,
+            event: "end",
+            priority: 10,
+          });
+        } catch (error) {
+          if (!isExpiredPushTokenError(error)) throw error;
+          console.log(
+            `[cron/poll] ${tripTag(session.payload)} APNs token expired on end — removing session=${session.sessionID.slice(0, 12)}`
+          );
+        }
+        logPollDecision("END", session.payload, nextState, session.sessionID);
+        await deleteSession(session.sessionID);
+        ended += 1;
+        continue;
+      }
+
+      const attention = attentionUpdate(
+        session.lastContentState,
+        nextState,
+        session.payload,
+        session.attentionHistory,
+        undefined,
+        session.notificationPreferences
+      );
+      const decision = decidePush(session.lastContentState, nextState);
+      const needsFreshnessRefresh =
+        session.lastPushedAt == null || Date.now() - session.lastPushedAt >= 90_000;
+      if (!decision.shouldPush && !attention.alert && !needsFreshnessRefresh) {
+        skipped += 1;
+        continue;
+      }
+
+      await sendLiveActivityUpdate({
+        pushToken: session.pushToken,
+        environment: session.environment,
+        contentState: nextState,
+        event: "update",
+        priority: attention.alert ? 10 : decision.priority,
+        alert: attention.alert,
+      });
+      await updateSessionAfterPush(session.sessionID, nextState, attention.history);
+      logPollDecision(
+        attention.alert ? "PUSH+ALERT" : "PUSH",
+        session.payload,
+        nextState,
+        session.sessionID,
+        decision.reason
+      );
+      pushed += 1;
+    } catch (error) {
+      if (isExpiredPushTokenError(error)) {
+        await deleteSession(session.sessionID);
+        ended += 1;
+        console.log(
+          `[cron/poll] ${tripTag(session.payload)} APNs token expired — removed from store session=${session.sessionID.slice(0, 12)}`
+        );
+        continue;
+      }
+      errors += 1;
+      console.error(
+        `[cron/poll] ${tripTag(session.payload)} session=${session.sessionID.slice(0, 12)}`,
+        error
+      );
+    }
+  }
+
+  return {
+    sessions: sessions.length,
+    pushed,
+    skipped,
+    ended,
+    errors,
+    crucial,
+  };
+}
