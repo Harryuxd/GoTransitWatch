@@ -41,6 +41,53 @@ private enum CorridorScheduledTripsCache {
     }
 }
 
+private enum NextAvailableTripsCache {
+    struct Entry {
+        let fromCode: String
+        let toCode: String
+        let serviceDay: Date
+        let trips: [GoViewModel.GoTrip]
+        let fetchedAt: Date
+    }
+
+    private static var entry: Entry?
+
+    static func sharedTrips(
+        fromCode: String,
+        toCode: String,
+        serviceDay: Date,
+        now: Date = Date()
+    ) -> [GoViewModel.GoTrip]? {
+        guard let cached = entry,
+              cached.fromCode == fromCode,
+              cached.toCode == toCode,
+              Calendar.current.isDate(cached.serviceDay, inSameDayAs: serviceDay),
+              now.timeIntervalSince(cached.fetchedAt) < TransitDataCache.nextAvailableTripsCacheTTL else {
+            return nil
+        }
+        return cached.trips.filter { $0.departDate > now }
+    }
+
+    static func store(
+        fromCode: String,
+        toCode: String,
+        serviceDay: Date,
+        trips: [GoViewModel.GoTrip]
+    ) {
+        entry = Entry(
+            fromCode: fromCode,
+            toCode: toCode,
+            serviceDay: serviceDay,
+            trips: trips,
+            fetchedAt: Date()
+        )
+    }
+
+    static func invalidate() {
+        entry = nil
+    }
+}
+
 private enum StopNameDirectory {
     private struct CacheSnapshot: Codable {
         let lookup: [String: String]
@@ -320,117 +367,6 @@ private func orderTimelineStopsChronologically(
     let descending = zip(times, times.dropFirst()).allSatisfy { $0.0 >= $0.1 }
     if descending { return Array(stops.reversed()) }
     return stops.sorted { $0.time < $1.time }
-}
-
-enum PlatformPatternsStore {
-    static let maxEntries = 1200
-
-    static func platformPatternKey(
-        fromStop: String,
-        toStop: String?,
-        tripNumber: String?,
-        lineCode: String?,
-        departDate: Date
-    ) -> String {
-        let weekday = Calendar.current.component(.weekday, from: departDate)
-        let components = Calendar.current.dateComponents([.hour, .minute], from: departDate)
-        let minuteOfDay = (components.hour ?? 0) * 60 + (components.minute ?? 0)
-
-        return [
-            GOStation.scheduleStopCode(for: fromStop),
-            toStop.map { GOStation.scheduleStopCode(for: $0) } ?? "*",
-            normalizedLineCode(lineCode),
-            tripNumber ?? "-",
-            String(weekday),
-            String(minuteOfDay)
-        ].joined(separator: "|")
-    }
-
-    static func normalizedLineCode(_ code: String?) -> String {
-        switch code?.uppercased() {
-        case "GT": return "KI"
-        default: return code ?? ""
-        }
-    }
-
-    static func loadPatterns() -> [String: PlatformPattern] {
-        guard let data = SharedDefaults.userDefaults().data(forKey: SharedDefaults.platformPatternsKey),
-              let decoded = try? JSONDecoder().decode([String: PlatformPattern].self, from: data) else {
-            return [:]
-        }
-        return decoded
-    }
-
-    static func savePatterns(_ patterns: [String: PlatformPattern]) {
-        guard let data = try? JSONEncoder().encode(patterns) else { return }
-        SharedDefaults.userDefaults().set(data, forKey: SharedDefaults.platformPatternsKey)
-    }
-
-    static func prediction(
-        from patterns: [String: PlatformPattern],
-        fromStop: String,
-        toStop: String?,
-        tripNumber: String?,
-        lineCode: String?,
-        departDate: Date
-    ) -> PlatformPrediction? {
-        let routeKey = platformPatternKey(
-            fromStop: fromStop,
-            toStop: toStop,
-            tripNumber: tripNumber,
-            lineCode: lineCode,
-            departDate: departDate
-        )
-        if let pred = predictionFromPattern(patterns[routeKey]) {
-            return pred
-        }
-        let genericKey = platformPatternKey(
-            fromStop: fromStop,
-            toStop: nil,
-            tripNumber: tripNumber,
-            lineCode: lineCode,
-            departDate: departDate
-        )
-        return predictionFromPattern(patterns[genericKey])
-    }
-
-    static func predictionFromPattern(_ pattern: PlatformPattern?) -> PlatformPrediction? {
-        guard let pattern, pattern.total >= 3 else { return nil }
-        guard let top = pattern.counts.max(by: { $0.value < $1.value }) else { return nil }
-
-        let confidence = Double(top.value) / Double(pattern.total)
-        guard confidence >= 0.75 else { return nil }
-
-        return PlatformPrediction(
-            platform: top.key,
-            confidence: confidence,
-            sampleSize: pattern.total
-        )
-    }
-
-    static func updatePattern(
-        in patterns: inout [String: PlatformPattern],
-        key: String,
-        platform: String
-    ) {
-        var pattern = patterns[key] ?? PlatformPattern(total: 0, counts: [:], updatedAt: Date())
-        pattern.total += 1
-        pattern.counts[platform, default: 0] += 1
-        pattern.updatedAt = Date()
-        patterns[key] = pattern
-    }
-
-    static func trimIfNeeded(patterns: inout [String: PlatformPattern], max: Int = maxEntries) {
-        guard patterns.count > max else { return }
-        let sortedKeys = patterns
-            .sorted { $0.value.updatedAt > $1.value.updatedAt }
-            .prefix(max)
-            .map(\.key)
-        patterns = Dictionary(uniqueKeysWithValues: sortedKeys.compactMap { key in
-            guard let value = patterns[key] else { return nil }
-            return (key, value)
-        })
-    }
 }
 
 // MARK: - Go ViewModel
@@ -1058,6 +994,7 @@ class GoViewModel: ObservableObject {
 
         if forceScheduleRefresh {
             CorridorScheduledTripsCache.invalidate()
+            NextAvailableTripsCache.invalidate()
         }
 
         guard !sameStation else {
@@ -1259,7 +1196,7 @@ class GoViewModel: ObservableObject {
         }
 
         if isSelectedDateToday {
-            let scheduledTrips = await loadScheduledTrips(for: selectedServiceDate, forceRefresh: true)
+            let scheduledTrips = await loadScheduledTrips(for: selectedServiceDate, forceRefresh: false)
             guard loadTripsRequestID == requestID else { return }
             if !scheduledTrips.isEmpty {
                 if parsedLiveTrips.isEmpty {
@@ -1943,6 +1880,15 @@ class GoViewModel: ObservableObject {
 
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
+        let serviceDay = Calendar.current.startOfDay(for: referenceDate)
+
+        if let cached = NextAvailableTripsCache.sharedTrips(
+            fromCode: fromCode,
+            toCode: toCode,
+            serviceDay: serviceDay
+        ) {
+            return Array(cached.prefix(limit))
+        }
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyyMMdd"
@@ -2047,10 +1993,15 @@ class GoViewModel: ObservableObject {
                 }
             }
 
-            return dropTransferItinerariesWhenDirectTrainExists(nextCandidates)
+            let sorted = dropTransferItinerariesWhenDirectTrainExists(nextCandidates)
                 .sorted { $0.departDate < $1.departDate }
-                .prefix(limit)
-                .map { $0 }
+            NextAvailableTripsCache.store(
+                fromCode: fromCode,
+                toCode: toCode,
+                serviceDay: serviceDay,
+                trips: sorted
+            )
+            return Array(sorted.prefix(limit))
         } catch {
             return []
         }
@@ -2421,12 +2372,18 @@ class GoViewModel: ObservableObject {
     }
 
     private func recommendedRefreshInterval(reference: Date = Date()) -> TimeInterval {
+        if isSelectedDateToday, shouldAdvanceToNextAvailableTrain(trips, referenceDate: reference) {
+            return endOfDayRefreshInterval(reference: reference)
+        }
+
         let nextDeparture = trips
             .filter { $0.departDate > reference }
             .map(\.departDate)
             .min()
 
-        guard let nextDeparture else { return 30 }
+        guard let nextDeparture else {
+            return endOfDayRefreshInterval(reference: reference)
+        }
 
         let minutes = max(0, Int(nextDeparture.timeIntervalSince(reference) / 60))
         if minutes > 30 { return 180 }
@@ -2434,6 +2391,15 @@ class GoViewModel: ObservableObject {
         if minutes > 10 { return 60 }
         if minutes > 5 { return 30 }
         return 15
+    }
+
+    /// When the next departure is tomorrow (or none), Journey/NextService polls can idle longer.
+    private func endOfDayRefreshInterval(reference: Date = Date()) -> TimeInterval {
+        let hour = Calendar.current.component(.hour, from: reference)
+        if hour >= 22 || hour < 4 {
+            return TransitDataCache.overnightLiveRefreshInterval
+        }
+        return TransitDataCache.endOfDayLiveRefreshInterval
     }
 
     private func platformPatternKey(fromStop: String,

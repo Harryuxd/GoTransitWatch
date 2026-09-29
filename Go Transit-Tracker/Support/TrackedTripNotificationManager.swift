@@ -43,6 +43,7 @@ final class TrackedTripNotificationManager {
         var hasNotifiedDeparted: Bool = false
         var hasNotifiedApproachingDestination: Bool = false
         var hasNotifiedArrivedDestination: Bool = false
+        var hasNotifiedUnverified: Bool = false
         var notifiedApproachingStops: Set<String> = []
         var notifiedArrivedStops: Set<String> = []
         var hasSeededServiceAlertBaselines = false
@@ -57,6 +58,7 @@ final class TrackedTripNotificationManager {
             case hasNotifiedDeparted
             case hasNotifiedApproachingDestination
             case hasNotifiedArrivedDestination
+            case hasNotifiedUnverified
             case notifiedApproachingStops
             case notifiedArrivedStops
             case hasSeededServiceAlertBaselines
@@ -76,6 +78,7 @@ final class TrackedTripNotificationManager {
             hasNotifiedDeparted = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedDeparted) ?? false
             hasNotifiedApproachingDestination = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedApproachingDestination) ?? false
             hasNotifiedArrivedDestination = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedArrivedDestination) ?? false
+            hasNotifiedUnverified = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedUnverified) ?? false
             notifiedApproachingStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedApproachingStops) ?? []
             notifiedArrivedStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedArrivedStops) ?? []
             hasSeededServiceAlertBaselines = try container.decodeIfPresent(Bool.self, forKey: .hasSeededServiceAlertBaselines) ?? false
@@ -93,6 +96,7 @@ final class TrackedTripNotificationManager {
             try container.encode(hasNotifiedDeparted, forKey: .hasNotifiedDeparted)
             try container.encode(hasNotifiedApproachingDestination, forKey: .hasNotifiedApproachingDestination)
             try container.encode(hasNotifiedArrivedDestination, forKey: .hasNotifiedArrivedDestination)
+            try container.encode(hasNotifiedUnverified, forKey: .hasNotifiedUnverified)
             try container.encode(notifiedApproachingStops, forKey: .notifiedApproachingStops)
             try container.encode(notifiedArrivedStops, forKey: .notifiedArrivedStops)
             try container.encode(hasSeededServiceAlertBaselines, forKey: .hasSeededServiceAlertBaselines)
@@ -164,6 +168,30 @@ final class TrackedTripNotificationManager {
 
         let depTimeStr = timeFormatter.string(from: snapshot.departureDate)
         let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
+
+        // 0. Unverified / ghost train — Metrolinx has no record of this trip for the service
+        // day (absent from Schedule/Trip and every live feed). Warn once so a rider doesn't
+        // head to the station for a train that may not be running, then skip the per-event
+        // checks below (platform/delay/progress are meaningless with no data). Copy is hedged
+        // on purpose: we can't prove it's cancelled, only that GO isn't reporting it.
+        if snapshot.isUnverifiedGhost {
+            if !tripState.hasNotifiedUnverified {
+                tripState.hasNotifiedUnverified = true
+                let originName = GOStation.station(forStopCode: fromCode)?.contextMenuName ?? payload.fromName
+                await postNotification(
+                    tripID: payload.id,
+                    type: "unverified",
+                    title: "Can't confirm your train",
+                    body: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule — check GO Transit before you head out.",
+                    payload: payload
+                )
+            }
+            states[payload.id] = tripState
+            persistHistory()
+            return
+        }
+        // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
+        tripState.hasNotifiedUnverified = false
 
         let isDeparted = snapshot.statusLabel.localizedCaseInsensitiveContains("departed")
             || state.hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode)

@@ -1530,6 +1530,16 @@ final class StationDetailViewModel: ObservableObject {
         let arriveDate = Calendar.current.date(byAdding: .minute, value: travelMinutes, to: departDate)
             ?? departDate
 
+        let patterns = PlatformPatternsStore.loadPatterns()
+        let platformPrediction = PlatformPatternsStore.prediction(
+            from: patterns,
+            fromStop: originStopCode,
+            toStop: destination.stopCode,
+            tripNumber: trip.tripNumber,
+            lineCode: lineCode,
+            departDate: departDate
+        )
+        let observedPlatform = trip.resolvedPlatform
         let goTrip = GoViewModel.GoTrip(
             tripNumber: trip.tripNumber,
             lineCode: lineCode,
@@ -1537,15 +1547,10 @@ final class StationDetailViewModel: ObservableObject {
             departDate: departDate,
             arrivalDate: arriveDate,
             duration: FlightyTheme.durationLabel(minutes: travelMinutes),
-            platform: trip.resolvedPlatform ?? StationDefaultPlatforms.defaultPlatform(
-                fromStop: originStopCode,
-                toStop: destination.stopCode,
-                lineCode: lineCode,
-                destination: destination.stopCode
-            ),
-            likelyPlatform: nil,
-            likelyPlatformConfidence: nil,
-            likelyPlatformSampleSize: nil,
+            platform: observedPlatform,
+            likelyPlatform: observedPlatform == nil ? platformPrediction?.platform : nil,
+            likelyPlatformConfidence: observedPlatform == nil ? platformPrediction?.confidence : nil,
+            likelyPlatformSampleSize: observedPlatform == nil ? platformPrediction?.sampleSize : nil,
             status: status,
             statusDetail: nil,
             mode: GOLine.find(code: lineCode) != nil ? .train : .bus,

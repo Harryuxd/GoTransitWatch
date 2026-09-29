@@ -397,15 +397,16 @@ struct ShellTripScheduleRow: View {
             departDate: trip.departDate,
             arriveDate: trip.arrivalDate,
             countdownDate: countdownDate,
-            platformText: ProFeatureGate.platformDetailValue(
-                platform: trip.platform ?? StationDefaultPlatforms.defaultPlatform(
+            platformText: ProFeatureGate.platformChipRawText(
+                platform: trip.platform,
+                likelyPlatform: trip.likelyPlatform,
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                route: ProFeatureGate.RouteContext(
                     fromStop: from.stopCode,
                     toStop: to.stopCode,
                     lineCode: trip.lineCode,
                     destination: to.stopCode
-                ),
-                likelyPlatform: trip.likelyPlatform,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                )
             ),
             statusText: delayStatusPresentation.primary,
             statusSubtext: delayStatusPresentation.secondary,
@@ -515,6 +516,7 @@ struct ShellTripScheduleRow: View {
 
 struct ShellTripReminderRow: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
 
     let payload: TripReminderPayload
     let now: Date
@@ -547,12 +549,7 @@ struct ShellTripReminderRow: View {
             toCode: payload.toCode,
             departDate: payload.departureDate,
             arriveDate: payload.arrivalDate,
-            platformText: payload.platformText ?? StationDefaultPlatforms.defaultPlatform(
-                fromStop: payload.fromCode,
-                toStop: payload.toCode,
-                lineCode: payload.lineCode,
-                destination: payload.toCode
-            ),
+            platformText: payload.platformText,
             statusText: statusText(completed: completed, isActive: isActive, motionLabel: motionLabel),
             statusColor: statusColor(completed: completed, isActive: isActive),
             timeColor: timeColor,

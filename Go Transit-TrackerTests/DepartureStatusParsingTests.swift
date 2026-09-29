@@ -109,11 +109,11 @@ final class DepartureStatusParsingTests: XCTestCase {
     }
 
     func testStationDefaultPlatforms_DisplayLabelFormatting() {
-        // Raw "2 · Scheduled" should produce "Scheduled Platform 2"
-        XCTAssertEqual(ShellPlatformChip.displayLabel("2 · Scheduled"), "Scheduled Platform 2")
+        // Raw "2 · Scheduled" → "Platform 2" (gradient marks scheduled)
+        XCTAssertEqual(ShellPlatformChip.displayLabel("2 · Scheduled"), "Platform 2")
 
-        // Already prefixed "Scheduled Platform 2" must never duplicate prefix
-        XCTAssertEqual(ShellPlatformChip.displayLabel("Scheduled Platform 2"), "Scheduled Platform 2")
+        // Legacy "Scheduled Platform 2" normalizes without duplicating prefix
+        XCTAssertEqual(ShellPlatformChip.displayLabel("Scheduled Platform 2"), "Platform 2")
 
         // ProFeatureGate platform detail value
         let detail = ProFeatureGate.platformDetailValue(
@@ -121,7 +121,17 @@ final class DepartureStatusParsingTests: XCTestCase {
             likelyPlatform: nil,
             hasPlatformAccess: true
         )
-        XCTAssertEqual(detail, "2 · Scheduled")
+        XCTAssertEqual(detail, "Platform 2")
+
+        let corridorFallback = ProFeatureGate.platformDetailValue(
+            platform: nil,
+            likelyPlatform: nil,
+            hasPlatformAccess: true,
+            fromStop: "BR",
+            toStop: "UN",
+            lineCode: "KI"
+        )
+        XCTAssertEqual(corridorFallback, "Platform 2")
     }
 
     func testStationDefaultPlatforms_OtherStations() {

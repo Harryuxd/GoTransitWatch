@@ -294,7 +294,8 @@ final class ReminderManager: ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = payload.routeLabel
         var bodyParts = ["Departs at \(payload.departureSummary)", payload.lineName]
-        if let platformText = payload.platformText, !platformText.isEmpty {
+        if let raw = payload.platformText, !raw.isEmpty,
+           let platformText = ShellPlatformChip.displayLabel(raw) {
             bodyParts.append(platformText)
         }
         let statusText: String

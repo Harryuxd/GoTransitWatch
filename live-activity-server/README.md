@@ -10,7 +10,19 @@ ActivityKit push updater for closed-app Live Activity freshness. The iOS app reg
 
 Local in-app polling remains the primary path while the app is awake. **BGAppRefresh is best-effort only** (opportunistic, often minutes apart). Closed-app freshness requires this server.
 
-## Deploy (Vercel)
+## Deploy (Fly.io — recommended for ~15s closed-app cadence)
+
+Always-on Node + internal poll loop (**15s** when sessions exist, **60s** when idle). Same API paths as Vercel.
+
+See **[docs/FLY-DEPLOY.md](docs/FLY-DEPLOY.md)**.
+
+```bash
+cd live-activity-server
+npm install && npm run test:fixture
+fly deploy
+```
+
+## Deploy (Vercel — legacy / rollback)
 
 The Vercel project uses **Root Directory** `live-activity-server` (for GitHub). Run the CLI from the **repo root**, not from inside `live-activity-server/` — otherwise you get *Root Directory "live-activity-server" does not exist*.
 

@@ -42,6 +42,9 @@ enum LiveActivityTripUpdater {
         var trainLongitude: Double?
         var trainDistanceToOriginKm: Double?
         var trainDistanceToDestinationKm: Double? = nil
+        /// True when Metrolinx has no record of this trip for the service day (absent from
+        /// Schedule/Trip *and* the live feeds) — a "ghost train" we can't confirm is running.
+        var isUnverifiedGhost: Bool = false
     }
 
     // MARK: - Session cache
@@ -134,9 +137,10 @@ enum LiveActivityTripUpdater {
             guard shouldFetchNextService else { return nil }
             return await fetchNextServicePatch(for: payload)
         }()
-        async let trackPatch = fetchTripTrackPatch(for: payload)
+        async let trackLookup = fetchTripTrackLookup(for: payload)
         async let glancePatch = fetchActiveTrainPatch(for: payload)
-        let (next, tracks, glance) = await (nextPatch, trackPatch, glancePatch)
+        let (next, trackResult, glance) = await (nextPatch, trackLookup, glancePatch)
+        let tracks = trackResult.patch
 
         // Reuse last successful board so a missed glance / tracks fetch doesn't blank the Island.
         var snapshot = cachedSnapshot(for: payload.id) ?? Snapshot(
@@ -320,17 +324,38 @@ enum LiveActivityTripUpdater {
             }
         }
 
-        // When scheduled departure has passed and neither NextService nor ActiveTrains contains this trip,
-        // live tracking is unavailable. Do not falsely claim "On Time" or "Departed".
+        // Neither NextService nor ActiveTrains knows this trip → no live confirmation.
+        //   • Post-departure with no live feed → tracking unavailable (original rule).
+        //   • The trip is ALSO absent from the static Schedule/Trip timetable for this
+        //     service day → Metrolinx has no such trip. This is the "ghost train" case:
+        //     never show a confident countdown/platform, even before departure, so a rider
+        //     doesn't head to the station for a train that isn't running. Absence from the
+        //     live feeds alone is normal well ahead of departure, so we require the schedule
+        //     to be *cleanly* absent (empty 200, not a fetch error) before crying wolf.
         if glance == nil && next == nil {
             let isCancelled = snapshot.statusLabel.localizedCaseInsensitiveContains("cancel")
                 || DepartureStatus(fromString: snapshot.statusLabel) == .cancelled
-            if !preDeparture && !isCancelled {
+            let scheduleAbsent = trackResult.isAbsentForDay
+            if !isCancelled && (scheduleAbsent || !preDeparture) {
                 snapshot.statusLabel = DepartureStatus.trackingUnavailable.label
                 snapshot.statusDetail = nil
                 snapshot.isInMotion = nil
                 snapshot.atStationCode = nil
                 snapshot.atStationName = nil
+                if scheduleAbsent {
+                    snapshot.isUnverifiedGhost = true
+                    // Smoking-gun diagnostic: a tracked trip that exists in no Metrolinx feed.
+                    DiagLog.app(
+                        "Trip unverified — absent from Schedule/Trip and live feeds",
+                        level: .warn,
+                        trip: payload.tripNumber,
+                        detail: [
+                            "from": payload.fromCode,
+                            "to": payload.toCode,
+                            "preDeparture": preDeparture ? "1" : "0"
+                        ]
+                    )
+                }
             }
         }
 
@@ -381,9 +406,28 @@ enum LiveActivityTripUpdater {
         applyTrainDistanceToOrigin(snapshot: &snapshot, fromCode: payload.fromCode, preDeparture: preDeparture)
         applyTrainDistanceToDestination(snapshot: &snapshot, toCode: payload.toCode)
         applyClockArrivedIfNeeded(snapshot: &snapshot, toCode: payload.toCode)
+        applyScheduledPlatformFallback(snapshot: &snapshot, payload: payload)
 
         storeSnapshot(snapshot, for: payload.id)
         return snapshot
+    }
+
+    /// Corridor scheduled track + pattern prediction when live feeds have no origin platform yet.
+    private static func applyScheduledPlatformFallback(snapshot: inout Snapshot, payload: TripReminderPayload) {
+        let existing = snapshot.fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard existing.isEmpty else { return }
+        guard let text = ProFeatureGate.platformTextForPayload(
+            platform: nil,
+            likelyPlatform: nil,
+            hasPlatformAccess: true,
+            fromStop: payload.fromCode,
+            toStop: payload.toCode,
+            lineCode: payload.lineCode,
+            destination: payload.toCode
+        ) else {
+            return
+        }
+        snapshot.fromPlatformText = platformLabel(text) ?? text
     }
 
     /// Mark arrived only when physically confirmed at the destination station.
@@ -813,19 +857,41 @@ enum LiveActivityTripUpdater {
         }
     }
 
-    /// Schedule/Trip tracks for departure + arrival stops (same source trip detail uses).
-    /// Cached per trip+day for the Live Activity session so 15s polls don't refetch the timetable.
-    private static func fetchTripTrackPatch(for payload: TripReminderPayload) async -> TripTrackPatch? {
-        guard let cacheKey = scheduleCacheKey(for: payload) else {
+    /// Outcome of a Schedule/Trip lookup — lets callers tell a genuine "no such trip today"
+    /// (a valid HTTP 200 with an empty body) apart from a transient fetch failure. The former
+    /// is the "ghost train" signal; the latter must never trigger a false unverified state.
+    private enum ScheduleLookup {
+        case found(TripTrackPatch)
+        /// Metrolinx returned a valid response with no stops for this trip + service day.
+        case absentForDay
+        /// Fetch threw or produced no usable answer (network/API error).
+        case failed
+
+        var patch: TripTrackPatch? {
+            if case .found(let patch) = self { return patch }
             return nil
         }
+
+        var isAbsentForDay: Bool {
+            if case .absentForDay = self { return true }
+            return false
+        }
+    }
+
+    /// Schedule/Trip tracks for departure + arrival stops (same source trip detail uses).
+    /// Cached per trip+day for the Live Activity session so 15s polls don't refetch the timetable.
+    private static func fetchTripTrackLookup(for payload: TripReminderPayload) async -> ScheduleLookup {
+        guard let cacheKey = scheduleCacheKey(for: payload) else {
+            return .failed
+        }
         if let fresh = cachedTripTracks(for: cacheKey, allowStale: false) {
-            return fresh
+            return .found(fresh)
         }
 
         guard let tripNumber = payload.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
               !tripNumber.isEmpty else {
-            return cachedTripTracks(for: cacheKey, allowStale: true)
+            if let stale = cachedTripTracks(for: cacheKey, allowStale: true) { return .found(stale) }
+            return .failed
         }
 
         let formatter = DateFormatter()
@@ -884,22 +950,33 @@ enum LiveActivityTripUpdater {
             return patch
         }
 
+        // Track how the schedule endpoint responded so callers can tell "no such trip today"
+        // (valid empty 200) from a transient fetch failure (throw / network).
         var resolvedPatch: TripTrackPatch?
-        if let data = try? await GOTransitService.shared.getTripSchedule(date: day, tripNumber: tripNumber),
-           let patch = buildPatch(from: data) {
-            resolvedPatch = patch
+        var sawValidEmptyResponse = false
+        var sawFetchFailure = false
+
+        func attempt(day: String) async {
+            do {
+                let data = try await GOTransitService.shared.getTripSchedule(date: day, tripNumber: tripNumber)
+                if let patch = buildPatch(from: data) {
+                    resolvedPatch = patch
+                } else {
+                    sawValidEmptyResponse = true
+                }
+            } catch {
+                sawFetchFailure = true
+            }
         }
+
+        await attempt(day: day)
 
         // Operational service day fallback for early-morning trips (00:00 to 04:00)
         if resolvedPatch == nil {
             let hour = Calendar.current.component(.hour, from: payload.departureDate)
             if hour < 4,
                let prevDate = Calendar.current.date(byAdding: .day, value: -1, to: payload.departureDate) {
-                let prevDay = formatter.string(from: prevDate)
-                if let data = try? await GOTransitService.shared.getTripSchedule(date: prevDay, tripNumber: tripNumber),
-                   let patch = buildPatch(from: data) {
-                    resolvedPatch = patch
-                }
+                await attempt(day: formatter.string(from: prevDate))
             }
         }
 
@@ -909,10 +986,20 @@ enum LiveActivityTripUpdater {
                 validated.scheduledArrival = TransitDateParser.sanitizeArrivalDate(departureDate: dep, arrivalDate: arr)
             }
             storeTripTracks(validated, for: cacheKey)
-            return validated
+            return .found(validated)
         }
 
-        return cachedTripTracks(for: cacheKey, allowStale: true)
+        // Prefer a schedule captured earlier this session over any "absent" claim — a
+        // mid-session empty response is a transient miss, not proof the trip vanished.
+        if let stale = cachedTripTracks(for: cacheKey, allowStale: true) {
+            return .found(stale)
+        }
+
+        // Only call a trip "absent" when Metrolinx gave a clean empty answer and never errored.
+        if sawValidEmptyResponse && !sawFetchFailure {
+            return .absentForDay
+        }
+        return .failed
     }
 
     /// Origin row — departure clock only (never an arrival field on the FROM stop).
@@ -1077,6 +1164,13 @@ enum LiveActivityTripUpdater {
         let scheduledNorm = normalizedPlatform(scheduled)
         if let actualNorm, let scheduledNorm, actualNorm != scheduledNorm {
             return platformLabel("\(actualNorm) · was \(scheduledNorm)")
+        }
+        if actualNorm == nil, let scheduledNorm {
+            return ProFeatureGate.platformChipText(
+                platform: nil,
+                likelyPlatform: scheduledNorm,
+                hasPlatformAccess: true
+            )
         }
         return platformLabel(actualNorm ?? scheduledNorm)
     }

@@ -16,6 +16,12 @@ enum TransitDataCache {
     static let liveActivityRefreshInterval: TimeInterval = 15
     /// How long a full-day Journey schedule stays reusable for Trips merges.
     static let scheduledTripsCacheTTL: TimeInterval = 15 * 60
+    /// End-of-day “next train tomorrow” Journey sweep (many 2h windows).
+    static let nextAvailableTripsCacheTTL: TimeInterval = 5 * 60
+    /// Auto-refresh when today’s board has no upcoming departures (next is tomorrow).
+    static let endOfDayLiveRefreshInterval: TimeInterval = 5 * 60
+    /// Same, during late-night hours when the corridor is idle.
+    static let overnightLiveRefreshInterval: TimeInterval = 10 * 60
     static let liveStaleThreshold: TimeInterval = 30
     static let offlineMaxAge: TimeInterval = 7 * 24 * 3600
     static let serviceDayGrace: TimeInterval = 24 * 3600
