@@ -447,9 +447,13 @@ async function refreshGO(
   let computedArrival: number | null = null;
   let hasComputedArrival = false;
   let nextDepartureDate: number | null = null;
+  // Ghost-train signal: Metrolinx returned a valid response with no stops for this trip+day.
+  // A thrown fetch (trackRaw == null) is a transient failure, NOT proof the trip vanished.
+  let scheduleAbsent = false;
 
   if (trackRaw) {
     const stops = findTripStopDictionaries(trackRaw);
+    scheduleAbsent = payload.tripNumber != null && stops.length === 0;
     for (const stop of stops) {
       const code = (stop.Code as string | undefined) ?? "";
       const label = trackPlatformLabel(stop);
@@ -624,16 +628,27 @@ async function refreshGO(
     }
   }
 
-  // When scheduled departure has passed and neither NextService nor ActiveTrains contains this trip,
-  // live tracking is unavailable.
+  // Neither NextService nor ActiveTrains knows this trip → no live confirmation.
+  //   • Post-departure with no live feed → tracking unavailable (original rule).
+  //   • Also absent from the static Schedule/Trip timetable → "ghost train": flag it even
+  //     before departure so a rider isn't shown a confident countdown for a train that may
+  //     not be running. Absence from live feeds alone is normal ahead of departure, so we
+  //     require a *clean* empty schedule (scheduleAbsent), never a fetch failure.
   if (train == null && nextMatch.trip == null) {
     const isCancelled = snapshot.statusLabel.toLowerCase().includes("cancel");
-    if (scheduledDeparture <= now && !isCancelled) {
+    if (!isCancelled && (scheduleAbsent || scheduledDeparture <= now)) {
       snapshot.statusLabel = DEPARTURE.trackingUnavailable;
       snapshot.statusDetail = null;
       snapshot.isInMotion = null;
       snapshot.atStationCode = null;
       snapshot.atStationName = null;
+      if (scheduleAbsent) {
+        snapshot.isUnverifiedGhost = true;
+        console.warn(
+          `[cron/poll] #${payload.tripNumber ?? "?"} unverified — absent from Schedule/Trip and live feeds ` +
+            `(from=${payload.fromCode} to=${payload.toCode} preDeparture=${scheduledDeparture > now ? 1 : 0})`
+        );
+      }
     }
   }
 

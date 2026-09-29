@@ -86,6 +86,7 @@ export interface LiveActivitySession extends RegisterSessionBody {
     delay?: number;
     boarded?: boolean;
     approaching?: boolean;
+    unverified?: boolean;
   };
 }
 
@@ -107,4 +108,8 @@ export interface TripSnapshot {
   trainLatitude?: number | null;
   trainLongitude?: number | null;
   trainDistanceToOriginKm?: number | null;
+  /** Metrolinx has no record of this trip for the service day (absent from Schedule/Trip
+   * and every live feed) — a "ghost train" we can't confirm is running. Internal only;
+   * never serialized into the pushed ContentState. */
+  isUnverifiedGhost?: boolean;
 }

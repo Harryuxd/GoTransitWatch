@@ -200,23 +200,29 @@ struct ShellPlatformChip: View {
                     isLocked: presentation.isLocked
                 )
             case .outlined where presentation.isKnown:
-                Text(presentation.label)
-                    .font(.system(size: textSize, weight: textWeight, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .scheduledTextGradient(active: presentation.isScheduled)
-                    .foregroundStyle(presentation.isScheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
-                    .padding(.horizontal, hPadding)
-                    .padding(.vertical, vPadding)
-                    .background {
-                        if presentation.isScheduled {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
-                        } else {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(outlineInk, lineWidth: 1.5)
-                        }
+                HStack(spacing: 4) {
+                    if presentation.isScheduled {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: iconSize, weight: iconWeight))
                     }
+                    Text(presentation.label)
+                        .font(.system(size: textSize, weight: textWeight, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                .scheduledTextGradient(active: presentation.isScheduled)
+                .foregroundStyle(presentation.isScheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
+                .padding(.horizontal, hPadding)
+                .padding(.vertical, vPadding)
+                .background {
+                    if presentation.isScheduled {
+                        Capsule()
+                            .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
+                    } else {
+                        Capsule()
+                            .stroke(outlineInk, lineWidth: 1.5)
+                    }
+                }
             default:
                 filledChip(
                     label: presentation.label,
@@ -237,7 +243,10 @@ struct ShellPlatformChip: View {
         isLocked: Bool = false
     ) -> some View {
         HStack(spacing: 4) {
-            if !isScheduled {
+            if isScheduled {
+                Image(systemName: "sparkles")
+                    .font(.system(size: iconSize, weight: iconWeight))
+            } else {
                 Image(systemName: "figure.walk")
                     .font(.system(size: iconSize, weight: iconWeight))
             }
@@ -321,10 +330,13 @@ struct ShellPlatformChip: View {
     static func isScheduledPlatform(_ raw: String?) -> Bool {
         guard let raw else { return false }
         let lower = raw.lowercased()
+        if lower.hasPrefix("platform ") && !lower.contains("scheduled") && !lower.contains("predicted") {
+            return false
+        }
         return lower.contains("scheduled") || lower.contains("predicted")
     }
 
-    /// e.g. `5` → `Platform 5`, `5 & 6` → `Platform 5 | 6`, scheduled → `Scheduled Platform 5`, unknown → nil.
+    /// e.g. `5` → `Platform 5`, `5 & 6` → `Platform 5 | 6`, `2 · Scheduled` → `Platform 2` (gradient marks scheduled).
     static func displayLabel(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -340,9 +352,6 @@ struct ShellPlatformChip: View {
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !number.isEmpty else { return nil }
 
-        let scheduled = isScheduledPlatform(raw)
-        let prefix = scheduled ? "Scheduled Platform " : "Platform "
-
         let separators = CharacterSet(charactersIn: "&/,")
         let tokens = number
             .components(separatedBy: separators)
@@ -350,9 +359,9 @@ struct ShellPlatformChip: View {
             .filter { !$0.isEmpty }
         guard let first = tokens.first else { return nil }
         if tokens.count >= 2 {
-            return prefix + tokens.prefix(3).joined(separator: " | ")
+            return "Platform " + tokens.prefix(3).joined(separator: " | ")
         }
-        return "\(prefix)\(first)"
+        return "Platform \(first)"
     }
 
     private static func stripLeadingPlatformLetter(_ value: String) -> String {

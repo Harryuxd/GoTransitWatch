@@ -14,6 +14,13 @@ enum ProFeatureGate {
     /// Short label shown on trip cards when platform numbers require Pro.
     static let lockedPlatformBadge = "Pro"
 
+    struct RouteContext {
+        var fromStop: String
+        var toStop: String
+        var lineCode: String?
+        var destination: String?
+    }
+
     static func hasPlatformAccess(_ entitlement: EntitlementManager) -> Bool {
         entitlement.hasAccess(to: .platformNumbers)
     }
@@ -34,61 +41,140 @@ enum ProFeatureGate {
         if trip.status == .departed {
             return "Departed"
         }
-        guard hasPlatformAccess else {
-            return lockedPlatformBadge
-        }
-        if let platform = trip.platform, let display = compactPlatformChip(platform) {
-            if isScheduledToken(platform) || isScheduledToken(display) {
-                let number = ShellTripFactory.platformNumber(from: display) ?? display
-                return "Scheduled Platform \(number)"
-            }
-            return "Platform \(display)"
-        }
-        if let likely = trip.likelyPlatform, let display = compactPlatformChip(likely) {
-            let number = ShellTripFactory.platformNumber(from: display) ?? display
-            return "Scheduled Platform \(number)"
+        return platformChipText(
+            platform: trip.platform,
+            likelyPlatform: trip.likelyPlatform,
+            hasPlatformAccess: hasPlatformAccess
+        )
+    }
+
+    /// ShellPlatformChip / list row / widget copy (includes corridor scheduled fallback).
+    static func platformChipText(
+        platform: String?,
+        likelyPlatform: String?,
+        hasPlatformAccess: Bool,
+        route: RouteContext? = nil
+    ) -> String {
+        guard hasPlatformAccess else { return lockedPlatformBadge }
+        if let label = platformChipText(fromRaw: platformChipRawText(
+            platform: platform,
+            likelyPlatform: likelyPlatform,
+            hasPlatformAccess: true,
+            route: route
+        )) {
+            return label
         }
         return "Platform --"
+    }
+
+    /// Metrolinx-style token for chips/widgets (`9`, `2 · Scheduled`, corridor fallback).
+    static func platformChipRawText(
+        platform: String?,
+        likelyPlatform: String?,
+        hasPlatformAccess: Bool,
+        route: RouteContext? = nil
+    ) -> String? {
+        guard hasPlatformAccess else { return lockedPlatformBadge }
+        let resolved = resolvePlatformSources(
+            platform: platform,
+            likelyPlatform: likelyPlatform,
+            route: route
+        )
+        if let platform = resolved.platform?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !platform.isEmpty {
+            return platform
+        }
+        if let likely = resolved.likelyPlatform?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !likely.isEmpty {
+            if isScheduledToken(likely) { return likely }
+            return "\(likely) · Scheduled"
+        }
+        return nil
+    }
+
+    private static func platformChipText(fromRaw raw: String?) -> String? {
+        guard let raw else { return nil }
+        return ShellPlatformChip.displayLabel(raw)
     }
 
     /// Detail stat / secondary labels (Trip Detail, map sheet, etc.).
     static func platformDetailValue(
         platform: String?,
         likelyPlatform: String?,
-        hasPlatformAccess: Bool
+        hasPlatformAccess: Bool,
+        fromStop: String? = nil,
+        toStop: String? = nil,
+        lineCode: String? = nil,
+        destination: String? = nil
     ) -> String {
-        guard hasPlatformAccess else { return lockedPlatformBadge }
-        if let platform, let display = compactPlatformChip(platform) {
-            return display
-        }
-        if let likelyPlatform, let display = compactPlatformChip(likelyPlatform) {
-            if isScheduledToken(display) {
-                return display
-            }
-            return "\(display) · Scheduled"
-        }
-        return "—"
+        let route: RouteContext? = {
+            guard let fromStop, let toStop else { return nil }
+            return RouteContext(
+                fromStop: fromStop,
+                toStop: toStop,
+                lineCode: lineCode,
+                destination: destination ?? toStop
+            )
+        }()
+        return platformChipText(
+            platform: platform,
+            likelyPlatform: likelyPlatform,
+            hasPlatformAccess: hasPlatformAccess,
+            route: route
+        )
     }
 
     /// Reminder / tracking payloads should omit platform text for free users.
     static func platformTextForPayload(
         platform: String?,
         likelyPlatform: String?,
-        hasPlatformAccess: Bool
+        hasPlatformAccess: Bool,
+        fromStop: String? = nil,
+        toStop: String? = nil,
+        lineCode: String? = nil,
+        destination: String? = nil
     ) -> String? {
         guard hasPlatformAccess else { return nil }
-        if let platform, let display = compactPlatformChip(platform) {
-            if isScheduledToken(platform) || isScheduledToken(display) {
-                let number = ShellTripFactory.platformNumber(from: display) ?? display
-                return "Scheduled Platform \(number)"
-            }
-            return "Platform \(display)"
+        return platformChipRawText(
+            platform: platform,
+            likelyPlatform: likelyPlatform,
+            hasPlatformAccess: true,
+            route: {
+                guard let fromStop, let toStop else { return nil }
+                return RouteContext(
+                    fromStop: fromStop,
+                    toStop: toStop,
+                    lineCode: lineCode,
+                    destination: destination ?? toStop
+                )
+            }()
+        )
+    }
+
+    private static func resolvePlatformSources(
+        platform: String?,
+        likelyPlatform: String?,
+        route: RouteContext?
+    ) -> (platform: String?, likelyPlatform: String?) {
+        if let platform, !platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (platform, likelyPlatform)
         }
-        if let likelyPlatform, let display = compactPlatformChip(likelyPlatform) {
-            let number = ShellTripFactory.platformNumber(from: display) ?? display
-            return "Scheduled Platform \(number)"
+        if let likelyPlatform, !likelyPlatform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (platform, likelyPlatform)
         }
-        return nil
+        guard let route,
+              let fallback = StationDefaultPlatforms.defaultPlatform(
+                fromStop: route.fromStop,
+                toStop: route.toStop,
+                lineCode: route.lineCode,
+                destination: route.destination
+              ) else {
+            return (platform, likelyPlatform)
+        }
+        if isScheduledToken(fallback) {
+            return (nil, fallback)
+        }
+        return (fallback, likelyPlatform)
     }
 
     private static func isScheduledToken(_ raw: String?) -> Bool {

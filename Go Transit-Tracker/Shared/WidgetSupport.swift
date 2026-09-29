@@ -23,6 +23,54 @@ struct WidgetRouteSelection: Hashable {
     var routeLabel: String {
         "\(fromStation.displayName) → \(toStation.displayName)"
     }
+
+    var isValidCorridor: Bool {
+        Self.isValidCorridor(from: fromStation, to: toStation)
+    }
+
+    static func isValidCorridor(from: GOStation, to: GOStation) -> Bool {
+        from.stopCode != to.stopCode
+    }
+
+    /// Ensures From ≠ To (widget config + defaults). Picks a sensible alternate destination when needed.
+    static func resolved(
+        from: GOStation,
+        to: GOStation,
+        serviceScope: WidgetServiceScopeValue,
+        defaults: UserDefaults = SharedDefaults.userDefaults()
+    ) -> WidgetRouteSelection {
+        guard !isValidCorridor(from: from, to: to) else {
+            return WidgetRouteSelection(fromStation: from, toStation: to, serviceScope: serviceScope)
+        }
+        let alternate = alternateDestination(for: from, defaults: defaults)
+        return WidgetRouteSelection(fromStation: from, toStation: alternate, serviceScope: serviceScope)
+    }
+
+    static func alternateDestination(for from: GOStation, defaults: UserDefaults) -> GOStation {
+        let toCode = defaults.string(forKey: SharedDefaults.widgetInitialToStopCodeKey)
+            ?? defaults.string(forKey: "settings.lastToStopCode")
+        if let toCode,
+           toCode != from.stopCode,
+           let station = GOStation.station(forStopCode: toCode) {
+            return station
+        }
+
+        if from.stopCode == "UN",
+           let br = GOStation.station(forStopCode: "BR") {
+            return br
+        }
+        if from.stopCode != "UN",
+           let un = GOStation.station(forStopCode: "UN") {
+            return un
+        }
+        if let ki = GOStation.station(forStopCode: "KI"), ki.stopCode != from.stopCode {
+            return ki
+        }
+        return StationCatalog.shared.stations.first(where: { $0.stopCode != from.stopCode })
+            ?? GOStation.station(forStopCode: "BR")
+            ?? GOStation.station(forStopCode: "KI")
+            ?? .union
+    }
 }
 
 struct WidgetDepartureItem: Identifiable, Hashable {
@@ -39,6 +87,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
     let fareSummary: String?
     let isExpress: Bool
     let isLastTrainToday: Bool
+    let arrivalDate: Date?
 
     init(
         id: String,
@@ -53,7 +102,8 @@ struct WidgetDepartureItem: Identifiable, Hashable {
         predictedPlatform: String?,
         fareSummary: String?,
         isExpress: Bool = false,
-        isLastTrainToday: Bool = false
+        isLastTrainToday: Bool = false,
+        arrivalDate: Date? = nil
     ) {
         self.id = id
         self.tripNumber = tripNumber
@@ -68,21 +118,107 @@ struct WidgetDepartureItem: Identifiable, Hashable {
         self.fareSummary = fareSummary
         self.isExpress = isExpress
         self.isLastTrainToday = isLastTrainToday
+        self.arrivalDate = arrivalDate
     }
 
     var badgeText: String? {
         switch mode {
         case .train:
             if let platform, !platform.isEmpty {
-                return "Platform \(platform)"
+                return Self.widgetPlatformBadgeLabel(platform)
             }
             if let predictedPlatform, !predictedPlatform.isEmpty {
-                return "Platform \(predictedPlatform)"
+                let raw = predictedPlatform.localizedCaseInsensitiveContains("scheduled")
+                    ? predictedPlatform
+                    : "\(predictedPlatform) · Scheduled"
+                return Self.widgetPlatformBadgeLabel(raw)
             }
             return "Platform --"
         case .bus:
             return fareSummary ?? "Bus"
         }
+    }
+
+    /// Human-readable platform label for widgets (`Platform 5`, `Platform 5 | 6`).
+    private static func widgetPlatformBadgeLabel(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefixes = [
+            "Scheduled platform ", "Scheduled Platform ",
+            "Predicted platform ", "Predicted Platform ",
+            "Platform ", "Plat ", "Track ",
+        ]
+        for prefix in prefixes where text.lowercased().hasPrefix(prefix.lowercased()) {
+            text = String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+        if let dotRange = text.range(of: "·") {
+            text = String(text[..<dotRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let tokens = text
+            .replacingOccurrences(of: " and ", with: "&", options: .caseInsensitive)
+            .replacingOccurrences(of: "/", with: "&")
+            .split(separator: "&", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard let first = tokens.first else { return "Platform \(text)" }
+        let numbers = tokens.prefix(3).map { token -> String in
+            token.uppercased().hasPrefix("P") && token.dropFirst().first?.isNumber == true
+                ? String(token.dropFirst())
+                : token
+        }
+        if numbers.count >= 2 {
+            return "Platform " + numbers.joined(separator: " | ")
+        }
+        return "Platform \(numbers.first ?? first)"
+    }
+
+    func withScheduledPlatformFallback(
+        selection: WidgetRouteSelection,
+        patterns: [String: PlatformPattern]
+    ) -> WidgetDepartureItem {
+        guard mode == .train else { return self }
+        if let platform, !platform.isEmpty { return self }
+
+        var predicted = predictedPlatform?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if predicted?.isEmpty != false {
+            predicted = PlatformPatternsStore.prediction(
+                from: patterns,
+                fromStop: selection.fromStation.stopCode,
+                toStop: selection.toStation.stopCode,
+                tripNumber: tripNumber,
+                lineCode: lineCode,
+                departDate: departDate
+            )?.platform
+        }
+
+        if predicted?.isEmpty != false,
+           let corridorDefault = StationDefaultPlatforms.defaultPlatform(
+               fromStop: selection.fromStation.stopCode,
+               toStop: selection.toStation.stopCode,
+               lineCode: lineCode,
+               destination: selection.toStation.stopCode
+           ),
+           let number = ScheduledPlatformFormatting.platformNumber(fromCorridorDefault: corridorDefault) {
+            predicted = number
+        }
+
+        guard let predicted, !predicted.isEmpty else { return self }
+        return WidgetDepartureItem(
+            id: id,
+            tripNumber: tripNumber,
+            lineCode: lineCode,
+            lineName: lineName,
+            departDate: departDate,
+            status: status,
+            statusDetail: statusDetail,
+            mode: mode,
+            platform: platform,
+            predictedPlatform: predicted,
+            fareSummary: fareSummary,
+            isExpress: isExpress,
+            isLastTrainToday: isLastTrainToday,
+            arrivalDate: arrivalDate
+        )
     }
 
     var usesPlatformPlaceholder: Bool {
@@ -103,7 +239,8 @@ struct WidgetDepartureItem: Identifiable, Hashable {
             predictedPlatform: predictedPlatform ?? scheduled.predictedPlatform,
             fareSummary: fareSummary ?? scheduled.fareSummary,
             isExpress: isExpress || scheduled.isExpress,
-            isLastTrainToday: isLastTrainToday || scheduled.isLastTrainToday
+            isLastTrainToday: isLastTrainToday || scheduled.isLastTrainToday,
+            arrivalDate: arrivalDate ?? scheduled.arrivalDate
         )
     }
 }
@@ -170,7 +307,8 @@ struct GOTransitWidgetDataLoader {
                 predictedPlatform: nil,
                 fareSummary: nil,
                 isExpress: true,
-                isLastTrainToday: false
+                isLastTrainToday: false,
+                arrivalDate: now.addingTimeInterval(55 * 60)
             ),
             WidgetDepartureItem(
                 id: "placeholder-2",
@@ -185,7 +323,8 @@ struct GOTransitWidgetDataLoader {
                 predictedPlatform: "5",
                 fareSummary: nil,
                 isExpress: false,
-                isLastTrainToday: false
+                isLastTrainToday: false,
+                arrivalDate: now.addingTimeInterval(94 * 60)
             ),
         ]
 
@@ -204,41 +343,108 @@ struct GOTransitWidgetDataLoader {
             )
         }
 
-        guard selection.fromStation.stopCode != selection.toStation.stopCode else {
-            return WidgetRouteSnapshot(selection: selection, departures: [], lastUpdated: Date(), errorMessage: nil, lockState: nil)
+        let effectiveSelection = WidgetRouteSelection.resolved(
+            from: selection.fromStation,
+            to: selection.toStation,
+            serviceScope: selection.serviceScope,
+            defaults: defaults
+        )
+        guard effectiveSelection.isValidCorridor else {
+            return WidgetRouteSnapshot(
+                selection: effectiveSelection,
+                departures: [],
+                lastUpdated: Date(),
+                errorMessage: "Choose different From and To stations.",
+                lockState: nil
+            )
         }
 
         do {
-            async let fareTask = loadFareSummary(from: selection.fromStation.stopCode, to: selection.toStation.stopCode)
-            let response = try await service.getNextService(stopCode: normalizedScheduleStopCode(selection.fromStation.stopCode))
-            var trips = parseNextService(response, selection: selection)
+            async let fareTask = loadFareSummary(from: effectiveSelection.fromStation.stopCode, to: effectiveSelection.toStation.stopCode)
+            let response = try await service.getNextService(stopCode: normalizedScheduleStopCode(effectiveSelection.fromStation.stopCode))
+            var trips = parseNextService(response, selection: effectiveSelection)
             if trips.count < 6 {
-                let scheduled = await loadScheduledTrips(selection: selection)
+                let scheduled = await loadScheduledTrips(selection: effectiveSelection)
                 trips = mergeTrips(live: trips, scheduled: scheduled)
             }
 
             let fare = await fareTask
-            var decorated = annotateLastTrainToday(decorateFare(trips: trips, fare: fare, selection: selection))
+            var decorated = annotateLastTrainToday(decorateFare(trips: trips, fare: fare, selection: effectiveSelection))
             if decorated.isEmpty {
-                let nextTrips = await loadNextAvailableTrips(selection: selection)
-                decorated = annotateLastTrainToday(decorateFare(trips: nextTrips, fare: fare, selection: selection))
+                let nextTrips = await loadNextAvailableTrips(selection: effectiveSelection)
+                decorated = annotateLastTrainToday(decorateFare(trips: nextTrips, fare: fare, selection: effectiveSelection))
             }
-            return WidgetRouteSnapshot(selection: selection, departures: Array(decorated.prefix(maxRows)), lastUpdated: Date(), errorMessage: nil, lockState: nil)
+            let enriched = applyScheduledPlatformFallbacks(Array(decorated.prefix(maxRows)), selection: effectiveSelection)
+            let trackEnriched = await enrichWithScheduleTrackPlatforms(enriched, selection: effectiveSelection)
+            return WidgetRouteSnapshot(selection: effectiveSelection, departures: trackEnriched, lastUpdated: Date(), errorMessage: nil, lockState: nil)
         } catch {
-            var scheduled = await loadScheduledTrips(selection: selection)
+            var scheduled = await loadScheduledTrips(selection: effectiveSelection)
             if scheduled.isEmpty {
-                scheduled = await loadNextAvailableTrips(selection: selection)
+                scheduled = await loadNextAvailableTrips(selection: effectiveSelection)
             }
-            let fare = await loadFareSummary(from: selection.fromStation.stopCode, to: selection.toStation.stopCode)
-            let decorated = annotateLastTrainToday(decorateFare(trips: scheduled, fare: fare, selection: selection))
+            let fare = await loadFareSummary(from: effectiveSelection.fromStation.stopCode, to: effectiveSelection.toStation.stopCode)
+            let decorated = annotateLastTrainToday(decorateFare(trips: scheduled, fare: fare, selection: effectiveSelection))
+            let enriched = applyScheduledPlatformFallbacks(Array(decorated.prefix(maxRows)), selection: effectiveSelection)
+            let trackEnriched = await enrichWithScheduleTrackPlatforms(enriched, selection: effectiveSelection)
             return WidgetRouteSnapshot(
-                selection: selection,
-                departures: Array(decorated.prefix(maxRows)),
+                selection: effectiveSelection,
+                departures: trackEnriched,
                 lastUpdated: Date(),
                 errorMessage: decorated.isEmpty ? error.localizedDescription : nil,
                 lockState: nil
             )
         }
+    }
+
+    private func applyScheduledPlatformFallbacks(
+        _ departures: [WidgetDepartureItem],
+        selection: WidgetRouteSelection
+    ) -> [WidgetDepartureItem] {
+        let patterns = PlatformPatternsStore.loadPatterns()
+        return departures.map {
+            $0.withScheduledPlatformFallback(selection: selection, patterns: patterns)
+        }
+    }
+
+    /// Schedule/Trip `Track.Scheduled` at the origin stop (Union and others where NextService omits platform).
+    private func enrichWithScheduleTrackPlatforms(
+        _ departures: [WidgetDepartureItem],
+        selection: WidgetRouteSelection
+    ) async -> [WidgetDepartureItem] {
+        var updated = departures
+        let fromCode = selection.fromStation.stopCode
+
+        for index in updated.indices {
+            let dep = updated[index]
+            guard dep.mode == .train, dep.usesPlatformPlaceholder else { continue }
+            guard let tripNumber = dep.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !tripNumber.isEmpty else { continue }
+
+            guard let platform = await WidgetTripScheduleTrack.originPlatform(
+                tripNumber: tripNumber,
+                departDate: dep.departDate,
+                fromStopCode: fromCode,
+                service: service
+            ) else { continue }
+
+            updated[index] = WidgetDepartureItem(
+                id: dep.id,
+                tripNumber: dep.tripNumber,
+                lineCode: dep.lineCode,
+                lineName: dep.lineName,
+                departDate: dep.departDate,
+                status: dep.status,
+                statusDetail: dep.statusDetail,
+                mode: dep.mode,
+                platform: dep.platform,
+                predictedPlatform: platform,
+                fareSummary: dep.fareSummary,
+                isExpress: dep.isExpress,
+                isLastTrainToday: dep.isLastTrainToday,
+                arrivalDate: dep.arrivalDate
+            )
+        }
+        return updated
     }
 
     private func loadNextAvailableTrips(selection: WidgetRouteSelection, limit: Int = 20, maxHoursAhead: Int = 36) async -> [WidgetDepartureItem] {
@@ -274,6 +480,7 @@ struct GOTransitWidgetDataLoader {
                     for service in journey.services ?? [] {
                         guard let departDate = dateFromAPIDateTime(service.startTime),
                               departDate > now else { continue }
+                        let arrivalDate = dateFromAPIDateTime(service.endTime)
 
                         let serviceTrips = service.trips?.trip ?? []
                         let destinationServingTrips = serviceTrips.filter {
@@ -293,7 +500,7 @@ struct GOTransitWidgetDataLoader {
                         guard seen.insert(key).inserted else { continue }
 
                         let prediction = mode == .train
-                            ? predictedPlatform(forTripNumber: preferredTrip.number, lineCode: lineCode, departDate: departDate, selection: selection, patterns: loadPlatformPatterns())
+                            ? predictedPlatform(forTripNumber: preferredTrip.number, lineCode: lineCode, departDate: departDate, selection: selection, patterns: PlatformPatternsStore.loadPatterns())
                             : nil
 
                         let candidate = WidgetDepartureItem(
@@ -314,7 +521,8 @@ struct GOTransitWidgetDataLoader {
                                 fromCode: fromCode,
                                 toCode: toCode
                             ),
-                            isLastTrainToday: false
+                            isLastTrainToday: false,
+                            arrivalDate: arrivalDate
                         )
 
                         results.append(candidate)
@@ -347,7 +555,8 @@ struct GOTransitWidgetDataLoader {
                 predictedPlatform: nil,
                 fareSummary: fare?.displaySummary,
                 isExpress: trip.isExpress,
-                isLastTrainToday: trip.isLastTrainToday
+                isLastTrainToday: trip.isLastTrainToday,
+                arrivalDate: trip.arrivalDate
             )
         }
     }
@@ -380,7 +589,8 @@ struct GOTransitWidgetDataLoader {
                 predictedPlatform: trip.predictedPlatform,
                 fareSummary: trip.fareSummary,
                 isExpress: trip.isExpress,
-                isLastTrainToday: lastTrainTodayID == trip.id
+                isLastTrainToday: lastTrainTodayID == trip.id,
+                arrivalDate: trip.arrivalDate
             )
         }
     }
@@ -422,7 +632,7 @@ struct GOTransitWidgetDataLoader {
         let horizonEnd = now.addingTimeInterval(8 * 60 * 60)
         let sharedLines = Set(selection.fromStation.lines).intersection(Set(selection.toStation.lines))
         var result: [WidgetDepartureItem] = []
-        let patterns = loadPlatformPatterns()
+        let patterns = PlatformPatternsStore.loadPatterns()
 
         for line in lines {
             let lineCode = normalizedLineCode(line.lineCode)
@@ -525,7 +735,7 @@ struct GOTransitWidgetDataLoader {
         dateFormatter.dateFormat = "yyyyMMdd"
         let timeFormatter = DateFormatter()
         timeFormatter.dateFormat = "HHmm"
-        let patterns = loadPlatformPatterns()
+        let patterns = PlatformPatternsStore.loadPatterns()
 
         do {
             var results: [WidgetDepartureItem] = []
@@ -552,6 +762,7 @@ struct GOTransitWidgetDataLoader {
                               departDate <= horizonEnd else { continue }
 
                         guard departDate >= now.addingTimeInterval(-30 * 60) else { continue }
+                        let arrivalDate = dateFromAPIDateTime(service.endTime)
                         let serviceTrips = service.trips?.trip ?? []
                         let destinationServingTrips = serviceTrips.filter {
                             tripServesDestination($0, fromCode: fromCode, toCode: toCode)
@@ -595,7 +806,8 @@ struct GOTransitWidgetDataLoader {
                                     fromCode: fromCode,
                                     toCode: toCode
                                 ),
-                                isLastTrainToday: false
+                                isLastTrainToday: false,
+                                arrivalDate: arrivalDate
                             )
                         )
                     }
@@ -687,25 +899,18 @@ struct GOTransitWidgetDataLoader {
         return normalized
     }
 
-    private func loadPlatformPatterns() -> [String: PlatformPattern] {
-        guard let data = defaults.data(forKey: SharedDefaults.platformPatternsKey),
-              let decoded = try? JSONDecoder().decode([String: PlatformPattern].self, from: data) else {
-            return [:]
-        }
-        return decoded
-    }
-
     private func predictedPlatform(for trip: TripService,
                                    departDate: Date,
                                    lineCode: String?,
                                    selection: WidgetRouteSelection,
                                    patterns: [String: PlatformPattern]) -> PlatformPrediction? {
-        predictedPlatform(
-            forTripNumber: trip.tripNumber,
+        PlatformPatternsStore.prediction(
+            from: patterns,
+            fromStop: selection.fromStation.stopCode,
+            toStop: selection.toStation.stopCode,
+            tripNumber: trip.tripNumber,
             lineCode: lineCode,
-            departDate: departDate,
-            selection: selection,
-            patterns: patterns
+            departDate: departDate
         )
     }
 
@@ -714,49 +919,14 @@ struct GOTransitWidgetDataLoader {
                                    departDate: Date,
                                    selection: WidgetRouteSelection,
                                    patterns: [String: PlatformPattern]) -> PlatformPrediction? {
-        guard let tripNumber, let lineCode else { return nil }
-
-        let routeKey = platformPatternKey(
+        PlatformPatternsStore.prediction(
+            from: patterns,
             fromStop: selection.fromStation.stopCode,
             toStop: selection.toStation.stopCode,
             tripNumber: tripNumber,
             lineCode: lineCode,
             departDate: departDate
         )
-        if let prediction = predictionFromPattern(patterns[routeKey]) {
-            return prediction
-        }
-
-        let genericKey = platformPatternKey(
-            fromStop: selection.fromStation.stopCode,
-            toStop: nil,
-            tripNumber: tripNumber,
-            lineCode: lineCode,
-            departDate: departDate
-        )
-        return predictionFromPattern(patterns[genericKey])
-    }
-
-    private func predictionFromPattern(_ pattern: PlatformPattern?) -> PlatformPrediction? {
-        guard let pattern, pattern.total >= 2, let top = pattern.counts.max(by: { $0.value < $1.value }) else { return nil }
-        let confidence = Double(top.value) / Double(pattern.total)
-        guard confidence >= 0.45 else { return nil }
-        return PlatformPrediction(platform: top.key, confidence: confidence, sampleSize: pattern.total)
-    }
-
-    private func platformPatternKey(fromStop: String,
-                                    toStop: String?,
-                                    tripNumber: String,
-                                    lineCode: String,
-                                    departDate: Date) -> String {
-        let hour = Calendar.current.component(.hour, from: departDate)
-        return [
-            normalizedScheduleStopCode(fromStop),
-            toStop.map(normalizedScheduleStopCode) ?? "*",
-            normalizedLineCode(lineCode),
-            tripNumber,
-            String(hour),
-        ].joined(separator: "|")
     }
 
     /// Same corridor rules as the app: short-turns / reverse runs must not appear for from → to.
@@ -856,5 +1026,104 @@ struct GOTransitWidgetDataLoader {
 
     private func dateFromTransitTime(_ rawTime: String, reference: Date) -> Date? {
         TransitDateParser.parseTransitDateWithReference(rawTime, reference: reference)
+    }
+}
+
+// MARK: - Schedule/Trip track platform (shared with Live Activity trip-updater logic)
+
+private enum WidgetTripScheduleTrack {
+    static func originPlatform(
+        tripNumber: String,
+        departDate: Date,
+        fromStopCode: String,
+        service: GOTransitService
+    ) async -> String? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+
+        let dayKeys = scheduleDayKeys(for: departDate, formatter: formatter)
+        for day in dayKeys {
+            guard let data = try? await service.getTripSchedule(date: day, tripNumber: tripNumber),
+                  let platform = originPlatform(from: data, fromStopCode: fromStopCode) else {
+                continue
+            }
+            return platform
+        }
+        return nil
+    }
+
+    private static func scheduleDayKeys(for departDate: Date, formatter: DateFormatter) -> [String] {
+        var keys = [formatter.string(from: departDate)]
+        let hour = Calendar.current.component(.hour, from: departDate)
+        if hour < 4,
+           let prev = Calendar.current.date(byAdding: .day, value: -1, to: departDate) {
+            keys.append(formatter.string(from: prev))
+        }
+        return keys
+    }
+
+    private static func originPlatform(from data: Data, fromStopCode: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let stops = findTripStopDictionaries(in: object)
+        guard !stops.isEmpty else { return nil }
+
+        let target = GOStation.canonicalStopCode(for: fromStopCode) ?? fromStopCode.uppercased()
+        for stop in stops {
+            let code = stringValue(["Code", "StopCode"], in: stop) ?? ""
+            let canonical = GOStation.canonicalStopCode(for: code) ?? code.uppercased()
+            guard canonical == target else { continue }
+            return trackPlatformToken(from: stop)
+        }
+        return nil
+    }
+
+    private static func trackPlatformToken(from stop: [String: Any]) -> String? {
+        let track = stop["Track"] as? [String: Any]
+        let actual = stringValue(["Actual"], in: track ?? [:])
+        let scheduled = stringValue(["Scheduled"], in: track ?? [:])
+        let actualNorm = TripService.normalizedPlatform(actual)
+        let scheduledNorm = TripService.normalizedPlatform(scheduled)
+        if let actualNorm, let scheduledNorm, actualNorm != scheduledNorm {
+            return actualNorm
+        }
+        return actualNorm ?? scheduledNorm
+    }
+
+    private static func findTripStopDictionaries(in object: Any) -> [[String: Any]] {
+        if let dictionary = object as? [String: Any] {
+            if let trips = dictionary["Trips"] as? [[String: Any]] {
+                return trips.flatMap { findTripStopDictionaries(in: $0) }
+            }
+            if let trip = dictionary["Trips"] as? [String: Any] {
+                return findTripStopDictionaries(in: trip)
+            }
+            if let stops = dictionary["Stops"] as? [[String: Any]] {
+                return stops
+            }
+            if let stopsContainer = dictionary["Stops"] as? [String: Any],
+               let stops = stopsContainer["Stop"] as? [[String: Any]] {
+                return stops
+            }
+            if let stops = dictionary["Stop"] as? [[String: Any]] {
+                return stops
+            }
+        }
+        if let array = object as? [[String: Any]] {
+            return array.flatMap { findTripStopDictionaries(in: $0) }
+        }
+        return []
+    }
+
+    private static func stringValue(_ keys: [String], in dict: [String: Any]) -> String? {
+        for key in keys {
+            if let value = dict[key] as? String {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
     }
 }

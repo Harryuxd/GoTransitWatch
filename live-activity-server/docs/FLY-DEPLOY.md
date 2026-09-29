@@ -54,9 +54,35 @@ Point **LiveActivityPushBaseURL** in Info.plist to:
 ## Cutover checklist
 
 1. Deploy Fly and smoke-test register + track with app in background.
-2. **Disable cron-job.org** job for the old Vercel URL (avoid double polling).
-3. Update plist base URL to Fly.
-4. Leave Vercel deployed as rollback until Fly is stable.
+2. Update plist **LiveActivityPushBaseURL** to Fly (or keep Vercel — see hybrid below).
+3. Leave Vercel deployed with **the same Upstash + APNs secrets** as Fly.
+4. Choose **Fly-only**, **Vercel cron only**, or **hybrid** (recommended until Fly billing is 24/7).
+
+## Hybrid: Fly + Vercel cron (recommended during trial / as backup)
+
+Both hosts can share **one Upstash database**. The app registers sessions via **one** base URL; either host can poll Redis and send APNs.
+
+| Piece | Role |
+|--------|------|
+| **iOS `LiveActivityPushBaseURL`** | `https://go-tracker-live-activity.fly.dev` (register + unregister) |
+| **Fly internal scheduler** | ~**15s** updates while the machine is **running** |
+| **cron-job.org → Vercel** | `GET https://go-tracker-live-activity.vercel.app/api/cron/poll` every **1 min** with `Authorization: Bearer $CRON_SECRET` |
+| **Vercel env** | Mirror Fly: Upstash, `LIVE_ACTIVITY_PUSH_SECRET`, APNs (`KNP228BUVP` + matching `APNS_ENV`) |
+
+**Why:** Fly **trial** stops the VM after ~**5 minutes** with no card — the 15s loop dies and closed-app updates stop. Vercel cron keeps **~1/min** polling even when Fly is asleep, which matches “it worked when I enabled cron again.”
+
+**Costs when both are active:** extra Metrolinx + Upstash commands (Fly every 15s + Vercel once/min). Push dedupe uses Redis `lastPushedAt` / policy, but polls still run. After Fly has a card and stays up 24/7, you can **disable cron-job.org** again for ~15s-only cadence.
+
+**Do not** set `LA_CRON_AGGRESSIVE_FOLLOWUPS=1` on Vercel while Fly is on 15s — that stacks `waitUntil` follow-ups on top of Fly.
+
+**Fly `/api/cron/poll`:** with `FLY_APP_NAME` set, external hits run **one** poll cycle and return (`mode: fly-internal`); cron-job.org should target **Vercel**, not Fly, for the backup minute tick.
+
+### Hybrid checklist
+
+1. Vercel Production env = same secrets as Fly (especially Upstash + APNs key **KNP228BUVP**, `APNS_ENV=sandbox` for Xcode / `production` for TestFlight).
+2. cron-job.org job **enabled** → Vercel poll URL + `CRON_SECRET`.
+3. Fly deployed + secrets; add **billing** when ready for 15s without gaps.
+4. App plist → Fly URL; push secret unchanged on both sides.
 
 ## Local dev (scheduler on)
 

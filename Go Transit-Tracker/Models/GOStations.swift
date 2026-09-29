@@ -38,6 +38,34 @@ struct GOStation: Identifiable, Hashable {
         GOStation.compactGlanceStationName(contextMenuName)
     }
 
+}
+
+// MARK: - Scheduled platform formatting
+
+enum ScheduledPlatformFormatting {
+    /// e.g. `"2 · Scheduled"` → `"2"` for pattern / chip resolution.
+    static func platformNumber(fromCorridorDefault raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let range = trimmed.range(of: "·") {
+            let left = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            return left.isEmpty ? nil : left
+        }
+        return trimmed
+    }
+}
+
+extension GOStation {
+    /// Extra-short labels for Home Screen widgets (e.g. “Brampton” not “Brampton Innovation District”).
+    var widgetShortName: String {
+        switch stopCode.uppercased() {
+        case "BR": return "Brampton"
+        default:
+            return routeHeadlineName
+                .replacingOccurrences(of: " Innovation District", with: "")
+        }
+    }
+
     func distance(from location: CLLocation) -> CLLocationDistance {
         CLLocation(latitude: latitude, longitude: longitude)
             .distance(from: location)

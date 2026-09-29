@@ -434,15 +434,16 @@ struct ShellTripDetailView: View {
                     time: displayedDepartDate,
                     scheduled: scheduledDepartDate,
                     event: .depart,
-                    platform: ProFeatureGate.platformDetailValue(
-                        platform: resolvedPlatform ?? StationDefaultPlatforms.defaultPlatform(
+                    platform: ProFeatureGate.platformChipRawText(
+                        platform: resolvedPlatform,
+                        likelyPlatform: resolvedLikelyPlatform,
+                        hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                        route: ProFeatureGate.RouteContext(
                             fromStop: from.stopCode,
                             toStop: to.stopCode,
                             lineCode: trip.lineCode,
                             destination: to.stopCode
-                        ),
-                        likelyPlatform: resolvedLikelyPlatform,
-                        hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                        )
                     ),
                     showPlatformChip: true
                 )
@@ -653,7 +654,11 @@ struct ShellTripDetailView: View {
                 value: ProFeatureGate.platformDetailValue(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
-                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    fromStop: from.stopCode,
+                    toStop: to.stopCode,
+                    lineCode: trip.lineCode,
+                    destination: to.stopCode
                 )
             )
         }
@@ -1660,7 +1665,11 @@ struct ShellTripDetailView: View {
             platformText: ProFeatureGate.platformTextForPayload(
                 platform: resolvedPlatform,
                 likelyPlatform: resolvedLikelyPlatform,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                fromStop: from.stopCode,
+                toStop: to.stopCode,
+                lineCode: trip.lineCode,
+                destination: to.stopCode
             ),
             statusLabel: displayedStatus.label,
             statusDetail: displayedStatusDetail,

@@ -5,16 +5,37 @@ export interface AttentionHistory {
   delay?: number;
   boarded?: boolean;
   approaching?: boolean;
+  unverified?: boolean;
 }
 export interface AttentionAlert { title: string; body: string; sound: string }
 
 /** Alert once per milestone; countdown and location refreshes remain silent. */
 export function attentionUpdate(previous: ContentState, next: ContentState, payload: TripReminderPayload,
   history: AttentionHistory = {}, now = Date.now() / 1000 - 978307200,
-  preferences: NotificationPreferences = { platforms: true, delays: true, milestones: true }) {
+  preferences: NotificationPreferences = { platforms: true, delays: true, milestones: true },
+  isUnverifiedGhost = false) {
   const updated = { ...history };
   let alert: AttentionAlert | undefined;
   if (next.kind !== "tracking") return { alert, history: updated };
+
+  // Ghost train — Metrolinx has no record of this trip for the service day. Warn once (hedged:
+  // we can't prove it's cancelled, only that GO isn't reporting it) so a closed-app rider isn't
+  // walking to the station for a train that may not be running. Skip the per-event checks below.
+  if (isUnverifiedGhost) {
+    if (!history.unverified) {
+      updated.unverified = true;
+      if (preferences.milestones) {
+        alert = {
+          title: "Can't confirm your train",
+          body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
+          sound: "default",
+        };
+      }
+    }
+    return { alert, history: updated };
+  }
+  // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
+  updated.unverified = false;
   const offer = (category: keyof NotificationPreferences, title: string, body: string) => {
     if (preferences[category]) alert ??= { title, body, sound: "default" };
   };

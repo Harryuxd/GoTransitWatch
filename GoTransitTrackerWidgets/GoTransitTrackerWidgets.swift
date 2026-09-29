@@ -5,32 +5,46 @@ import OSLog
 
 private let widgetLogger = Logger(subsystem: "com.harryuxd.gotransittracker.GoTransitTrackerWidgets", category: "Timeline")
 
-struct StationEntityQuery: EntityStringQuery {
-    private var sortedStations: [GOStation] {
-        StationCatalog.shared.stations.sorted {
+private enum WidgetStationPicker {
+    static func sortedStations(excludingStopCode excluded: String?) -> [GOStation] {
+        let sorted = StationCatalog.shared.stations.sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
+        guard let excluded, !excluded.isEmpty else { return sorted }
+        return sorted.filter { $0.stopCode != excluded }
     }
 
-    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+    static func entities(for identifiers: [String], excludingStopCode excluded: String?) -> [StationEntity] {
         identifiers.compactMap { identifier in
-            GOStation.station(forStopCode: identifier).map(StationEntity.init(station:))
+            guard identifier != excluded else { return nil }
+            return GOStation.station(forStopCode: identifier).map(StationEntity.init(station:))
         }
     }
 
-    func entities(matching string: String) async throws -> [StationEntity] {
+    static func entities(matching string: String, excludingStopCode excluded: String?) -> [StationEntity] {
         let query = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return try await suggestedEntities() }
-        return sortedStations
+        let pool = sortedStations(excludingStopCode: excluded)
+        guard !query.isEmpty else { return pool.map(StationEntity.init(station:)) }
+        return pool
             .filter {
                 $0.displayName.localizedCaseInsensitiveContains(query) ||
                 $0.stopCode.localizedCaseInsensitiveContains(query)
             }
             .map(StationEntity.init(station:))
     }
+}
+
+struct StationEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(for: identifiers, excludingStopCode: nil)
+    }
+
+    func entities(matching string: String) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(matching: string, excludingStopCode: nil)
+    }
 
     func suggestedEntities() async throws -> [StationEntity] {
-        sortedStations.map(StationEntity.init(station:))
+        WidgetStationPicker.sortedStations(excludingStopCode: nil).map(StationEntity.init(station:))
     }
 }
 
@@ -67,10 +81,10 @@ struct DeparturesWidgetIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Departures"
     static var description = IntentDescription("Show the next GO departures for a selected route.")
 
-    @Parameter(title: "From")
+    @Parameter(title: "From", query: StationEntityQuery())
     var fromStation: StationEntity?
 
-    @Parameter(title: "To")
+    @Parameter(title: "To", query: DeparturesToStationEntityQuery())
     var toStation: StationEntity?
 
     init() {
@@ -80,6 +94,30 @@ struct DeparturesWidgetIntent: WidgetConfigurationIntent {
 
     static var parameterSummary: some ParameterSummary {
         Summary("Show \(\.$fromStation) to \(\.$toStation)")
+    }
+}
+
+/// “To” picker — excludes the selected From station (no Union → Union).
+struct DeparturesToStationEntityQuery: EntityStringQuery {
+    @IntentParameterDependency(\.$fromStation)
+    private var configuration: IntentProjection<DeparturesWidgetIntent>?
+
+    private var excludedFromStopCode: String? {
+        configuration?.fromStation.stopCode
+    }
+
+    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(for: identifiers, excludingStopCode: excludedFromStopCode)
+    }
+
+    func entities(matching string: String) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(matching: string, excludingStopCode: excludedFromStopCode)
+    }
+
+    func suggestedEntities() async throws -> [StationEntity] {
+        WidgetStationPicker
+            .sortedStations(excludingStopCode: excludedFromStopCode)
+            .map(StationEntity.init(station:))
     }
 }
 
@@ -141,392 +179,43 @@ struct NextDeparturesProvider: AppIntentTimelineProvider {
         let defaultSelection = loader.defaultSelection(serviceScope: scope)
         let fromStation = configuration.fromStation?.station ?? defaultSelection.fromStation
         let fallbackTo = defaultSelection.toStation.stopCode == fromStation.stopCode
-            ? (GOStation.station(forStopCode: "BR") ?? defaultSelection.toStation)
+            ? WidgetRouteSelection.alternateDestination(for: fromStation, defaults: SharedDefaults.userDefaults())
             : defaultSelection.toStation
         let toStation = configuration.toStation?.station ?? fallbackTo
 
-        if fromStation.stopCode == toStation.stopCode {
-            return WidgetRouteSelection(
-                fromStation: fromStation,
-                toStation: GOStation.station(forStopCode: "BR") ?? defaultSelection.toStation,
-                serviceScope: scope
-            )
-        }
-
-        return WidgetRouteSelection(
-            fromStation: fromStation,
-            toStation: toStation,
+        return WidgetRouteSelection.resolved(
+            from: fromStation,
+            to: toStation,
             serviceScope: scope
         )
     }
 }
 
 struct NextDeparturesHomeWidgetView: View {
-    @Environment(\.widgetFamily) private var family
     let entry: NextDeparturesEntry
 
-    private var rowLimit: Int {
-        switch family {
-        case .systemSmall: return 1
-        case .systemMedium: return 3
-        case .systemLarge: return 5
-        default: return 2
-        }
-    }
-
-    private var displayedDepartures: [WidgetDepartureItem] {
-        if family == .systemSmall {
-            let nextPreferred = entry.snapshot.departures.first(where: { $0.status != .departed })
-                ?? entry.snapshot.departures.first
-            return nextPreferred.map { [$0] } ?? []
-        }
-        return Array(entry.snapshot.departures.prefix(rowLimit))
-    }
-
-    private var gradientAccent: Color {
-        let lineCode = displayedDepartures.first?.lineCode ?? entry.snapshot.departures.first?.lineCode
-        return Color(hex: GOLine.find(code: lineCode)?.color ?? "#00853F")
-    }
-
     var body: some View {
-        if entry.snapshot.lockState == .premiumRequired {
-            WidgetPremiumLockedView()
-        } else {
-        VStack(alignment: .leading, spacing: family == .systemMedium ? 6 : 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if family == .systemSmall {
-                        HStack(spacing: 5) {
-                            Text(compactStationName(entry.snapshot.selection.fromStation))
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                            Text(compactStationName(entry.snapshot.selection.toStation))
-                        }
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(.white)
-                    } else if family == .systemMedium {
-                        HStack(spacing: 6) {
-                            Text(entry.snapshot.selection.fromStation.displayName)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                            Text(entry.snapshot.selection.toStation.displayName)
-                        }
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                        .foregroundStyle(.white)
-                    } else {
-                        Text("Next train from")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.78))
-
-                        HStack(spacing: 6) {
-                            Text(entry.snapshot.selection.fromStation.displayName)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                            Text(entry.snapshot.selection.toStation.displayName)
-                        }
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                        .foregroundStyle(.white)
-                    }
-                }
-                Spacer(minLength: 8)
-                if family == .systemLarge {
-                    Text(widgetAbsoluteUpdatedText(entry.snapshot.lastUpdated, timeFormat: entry.timeFormat))
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-            }
-
-            if displayedDepartures.isEmpty {
-                Spacer()
-                Text("No upcoming departures")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
-                Spacer()
-            } else if family == .systemSmall, let departure = displayedDepartures.first {
-                Spacer(minLength: 0)
-                SmallWidgetDepartureView(entry: entry, departure: departure)
-                Spacer(minLength: 0)
+        Group {
+            if entry.snapshot.lockState == .premiumRequired {
+                WidgetFlightyPremiumLockedView()
             } else {
-                VStack(spacing: family == .systemMedium ? 1 : 3) {
-                    ForEach(displayedDepartures) { departure in
-                        HomeDepartureRow(entry: entry, departure: departure)
-                    }
-                }
-                if let lastDeparture = displayedDepartures.last, lastDeparture.isLastTrainToday {
-                    Text("Last train today")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .padding(.top, 4)
-                }
-                if family == .systemMedium {
-                    Spacer(minLength: 0)
-                    Text(widgetAbsoluteUpdatedText(entry.snapshot.lastUpdated, timeFormat: entry.timeFormat))
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                WidgetFlightyRouteBoard(
+                    selection: entry.snapshot.selection,
+                    departures: entry.snapshot.departures,
+                    timeFormat: entry.timeFormat,
+                    updated: entry.snapshot.lastUpdated
+                )
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, family == .systemSmall ? 14 : 16)
-        .padding(.bottom, family == .systemSmall ? 12 : 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: [
-                    Color.black,
-                    gradientAccent,
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
         }
         .widgetURL(SharedDefaults.widgetRouteURL(
             from: entry.snapshot.selection.fromStation.stopCode,
             to: entry.snapshot.selection.toStation.stopCode
         ))
-        }
-    }
-
-    private func compactStationName(_ station: GOStation) -> String {
-        station.name
-            .replacingOccurrences(of: " Station", with: "")
-            .replacingOccurrences(of: " Innovation District", with: "")
-            .replacingOccurrences(of: " GO", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-private func widgetAbsoluteUpdatedText(_ date: Date, timeFormat: AppSettings.TimeFormat) -> String {
-    "Updated \(date.formattedTransitTime(using: timeFormat))"
-}
-
-struct SmallWidgetDepartureView: View {
-    let entry: NextDeparturesEntry
-    let departure: WidgetDepartureItem
-
-    private var isDeparted: Bool {
-        departure.status == .departed
-    }
-
-    private var statusColor: Color {
-        switch departure.status {
-        case .onTime, .scheduled, .boarding:
-            return .white.opacity(0.72)
-        default:
-            return departure.status.color
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                    .font(.system(size: 24, weight: .black, design: .rounded))
-                    .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Text(statusText)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(statusColor)
-                    .lineLimit(1)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                if let badgeText = departure.badgeText {
-                    Text(badgeText)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
-                        )
-                        .lineLimit(1)
-                }
-                if departure.isExpress {
-                    Text("Express")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.white.opacity(0.16))
-                        .clipShape(Capsule())
-                        .lineLimit(1)
-                }
-
-                Text(widgetAbsoluteUpdatedText(entry.snapshot.lastUpdated, timeFormat: entry.timeFormat))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-            }
-
-            if departure.isLastTrainToday {
-                Text("Last train today")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-            }
-        }
-        .opacity(isDeparted ? 0.68 : 1)
-    }
-
-    private var statusText: String {
-        if let detail = departure.statusDetail, !detail.isEmpty {
-            return "\(departure.status.label) \(detail)"
-        }
-        return departure.status.label
-    }
-}
-
-struct HomeDepartureRow: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: NextDeparturesEntry
-    let departure: WidgetDepartureItem
-
-    private var lineColor: Color {
-        Color(hex: GOLine.find(code: departure.lineCode)?.color ?? "#00853F")
-    }
-
-    private var isDeparted: Bool {
-        departure.status == .departed
-    }
-
-    var body: some View {
-        Group {
-            if family == .systemMedium {
-                HStack(alignment: .center, spacing: 6) {
-                    Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                        .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-
-                    HStack(alignment: .center, spacing: 4) {
-                        dottedDivider
-                        Text(statusText)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .lineLimit(1)
-                            .foregroundStyle(statusColor)
-                            .fixedSize(horizontal: true, vertical: false)
-                        dottedDivider
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    Group {
-                        VStack(alignment: .trailing, spacing: 3) {
-                            if let badgeText = departure.badgeText {
-                                Text(badgeText)
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .overlay(
-                                        Capsule()
-                                            .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
-                                    )
-                                    .lineLimit(1)
-                            }
-                            if departure.isExpress {
-                                Text("Express")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(width: 96, alignment: .trailing)
-                }
-            } else {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                            .font(.system(size: 14, weight: .black, design: .rounded))
-                            .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                        Text(statusText)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .lineLimit(1)
-                            .foregroundStyle(statusColor)
-                    }
-
-                    dottedDivider
-                        .frame(maxWidth: .infinity)
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        if let badgeText = departure.badgeText {
-                            Text(badgeText)
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white.opacity(departure.usesPlatformPlaceholder ? 0.58 : 1))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .overlay(
-                                    Capsule()
-                                        .stroke(Color.white.opacity(departure.usesPlatformPlaceholder ? 0.4 : 0.75), lineWidth: 1)
-                                )
-                                .lineLimit(1)
-                        }
-                        if departure.isExpress {
-                            Text("Express")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(.vertical, 7)
-        .opacity(isDeparted ? 0.68 : 1)
-    }
-
-    private var dottedDivider: some View {
-        Canvas { context, size in
-            let dash: CGFloat = 3
-            let gap: CGFloat = 3
-            var x: CGFloat = 0
-
-            while x < size.width {
-                let rect = CGRect(x: x, y: (size.height - 1) / 2, width: dash, height: 1)
-                context.fill(Path(roundedRect: rect, cornerRadius: 0.5), with: .color(.white.opacity(0.22)))
-                x += dash + gap
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 1, maxHeight: 1)
-    }
-
-    private var departureSecondaryText: String? {
-        guard departure.mode == .train else { return departure.lineName }
-        return nil
-    }
-
-    private var statusText: String {
-        if let detail = departure.statusDetail, !detail.isEmpty {
-            return "\(departure.status.label) \(detail)"
-        }
-        return departure.status.label
-    }
-
-    private var statusColor: Color {
-        switch departure.status {
-        case .onTime, .scheduled, .boarding:
-            return .white
-        default:
-            return departure.status.color
-        }
     }
 }
 
 struct NextDeparturesLockScreenView: View {
     let entry: NextDeparturesEntry
-
-    private var lime: Color { Color("WidgetLime") }
 
     var body: some View {
         Group {
@@ -534,26 +223,24 @@ struct NextDeparturesLockScreenView: View {
                 LockScreenPremiumLockedView()
             } else if let departure = entry.snapshot.departures.first {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text(entry.snapshot.selection.fromStation.stopCode.uppercased())
-                            .fontWeight(.bold)
-                        Image(systemName: "tram.fill")
+                        Image(systemName: "arrow.right")
                             .font(.system(size: 9, weight: .bold))
                         Text(entry.snapshot.selection.toStation.stopCode.uppercased())
-                            .fontWeight(.bold)
                         Spacer(minLength: 0)
                         Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                            .fontWeight(.black)
-                            .foregroundStyle(lime)
+                            .font(WidgetShellTheme.departureTimeFont(size: 13))
+                            .foregroundStyle(WidgetShellTheme.accent)
                     }
-                    .font(.system(size: 13, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
 
                     HStack(spacing: 6) {
                         Text(lockScreenStatusText(for: departure))
                             .font(.system(size: 11, weight: .semibold))
                         if let badgeText = departure.badgeText {
                             Text("· \(badgeText)")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 11, weight: .medium))
                         }
                     }
                     .foregroundStyle(.secondary)
@@ -593,75 +280,6 @@ struct NextDeparturesLockScreenView: View {
     }
 }
 
-struct WidgetPremiumLockedView: View {
-    @Environment(\.widgetFamily) private var family
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 6 : 12) {
-            HStack {
-                Text("GO Rider Pro")
-                    .font(.system(size: family == .systemSmall ? 11 : 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.8))
-                Spacer()
-                Image(systemName: "lock.fill")
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-
-            if family == .systemSmall {
-                VStack(alignment: .leading, spacing: 5) {
-                    Image("Gotrain3d")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 50, height: 30)
-                        .frame(maxWidth: .infinity, alignment: .center)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Unlock widgets")
-                            .font(.system(size: 12, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("Your first month of full access is included with the app.")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.76))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } else {
-                HStack(alignment: .center, spacing: 12) {
-                    Image("Gotrain3d")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 92, height: 56)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Unlock widgets")
-                            .font(.system(size: 18, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("Your first month of full access is included with the app.")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.76))
-                            .lineLimit(3)
-                    }
-                }
-            }
-
-            if family != .systemSmall {
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(family == .systemSmall ? 10 : 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: [Color.black, Color("TransitGreen")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        .widgetURL(SharedDefaults.paywallURL(source: .lockedWidget))
-    }
-}
-
 struct LockScreenPremiumLockedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -683,8 +301,8 @@ struct NextDeparturesWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: DeparturesWidgetIntent.self, provider: NextDeparturesProvider()) { entry in
             NextDeparturesHomeWidgetView(entry: entry)
         }
-        .configurationDisplayName("GO Departures Pro")
-        .description("Requires GO Rider Pro to show live departures, platform, and status.")
+        .configurationDisplayName("Routes")
+        .description("Next departure times for your corridor with platform and status. Requires Pro.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -724,10 +342,10 @@ struct MyTrainsConfigIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .savedTrains)
     var contentType: WidgetContentType
 
-    @Parameter(title: "From")
+    @Parameter(title: "From", query: StationEntityQuery())
     var fromStation: StationEntity?
 
-    @Parameter(title: "To")
+    @Parameter(title: "To", query: MyTrainsToStationEntityQuery())
     var toStation: StationEntity?
 
     init() {
@@ -742,6 +360,29 @@ struct MyTrainsConfigIntent: WidgetConfigurationIntent {
         } otherwise: {
             Summary("Show \(\.$contentType)")
         }
+    }
+}
+
+struct MyTrainsToStationEntityQuery: EntityStringQuery {
+    @IntentParameterDependency(\.$fromStation)
+    private var configuration: IntentProjection<MyTrainsConfigIntent>?
+
+    private var excludedFromStopCode: String? {
+        configuration?.fromStation.stopCode
+    }
+
+    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(for: identifiers, excludingStopCode: excludedFromStopCode)
+    }
+
+    func entities(matching string: String) async throws -> [StationEntity] {
+        WidgetStationPicker.entities(matching: string, excludingStopCode: excludedFromStopCode)
+    }
+
+    func suggestedEntities() async throws -> [StationEntity] {
+        WidgetStationPicker
+            .sortedStations(excludingStopCode: excludedFromStopCode)
+            .map(StationEntity.init(station:))
     }
 }
 
@@ -821,99 +462,49 @@ struct MyTrainsProvider: AppIntentTimelineProvider {
         let defaultSelection = loader.defaultSelection()
         let from = configuration.fromStation?.station ?? defaultSelection.fromStation
         let fallbackTo = defaultSelection.toStation.stopCode == from.stopCode
-            ? (GOStation.station(forStopCode: "BR") ?? defaultSelection.toStation)
+            ? WidgetRouteSelection.alternateDestination(for: from, defaults: SharedDefaults.userDefaults())
             : defaultSelection.toStation
         let to = configuration.toStation?.station ?? fallbackTo
-        if from.stopCode == to.stopCode {
-            return WidgetRouteSelection(fromStation: from, toStation: GOStation.station(forStopCode: "BR") ?? defaultSelection.toStation, serviceScope: .trainsOnly)
-        }
-        return WidgetRouteSelection(fromStation: from, toStation: to, serviceScope: .trainsOnly)
+        return WidgetRouteSelection.resolved(from: from, to: to, serviceScope: .trainsOnly)
     }
 }
 
 struct MyTrainsWidgetView: View {
-    @Environment(\.widgetFamily) private var family
     let entry: MyTrainsEntry
 
-    private var rowLimit: Int {
-        switch family {
-        case .systemSmall: return 1
-        case .systemMedium: return 3
-        case .systemLarge: return 5
-        default: return 2
-        }
-    }
-
-    private var displayedTrains: [TripReminderPayload] {
-        Array(entry.trains.prefix(rowLimit))
-    }
-
-    private var gradientAccent: Color {
-        let code = displayedTrains.first?.lineCode ?? entry.trains.first?.lineCode
-        return Color(hex: GOLine.find(code: code)?.color ?? "#00853F")
-    }
-
     var body: some View {
-        if entry.lockState == .premiumRequired {
-            WidgetPremiumLockedView()
-        } else if entry.contentType == .route {
-            NextDeparturesHomeWidgetView(
-                entry: NextDeparturesEntry(
-                    date: entry.date,
-                    snapshot: entry.routeSnapshot ?? GOTransitWidgetDataLoader().placeholderSnapshot(),
-                    timeFormat: entry.timeFormat
+        Group {
+            if entry.lockState == .premiumRequired {
+                WidgetFlightyPremiumLockedView()
+            } else if entry.contentType == .route {
+                NextDeparturesHomeWidgetView(
+                    entry: NextDeparturesEntry(
+                        date: entry.date,
+                        snapshot: entry.routeSnapshot ?? GOTransitWidgetDataLoader().placeholderSnapshot(),
+                        timeFormat: entry.timeFormat
+                    )
                 )
-            )
-        } else if entry.showEmptyCTA {
-            MyTrainsEmptyView()
-        } else {
-            savedTrainsBody
+            } else if entry.showEmptyCTA {
+                WidgetFlightyMyTrainsBoard(trains: [], timeFormat: entry.timeFormat, updated: entry.date)
+                    .widgetURL(planTripURL)
+            } else {
+                WidgetFlightyMyTrainsBoard(
+                    trains: entry.trains,
+                    timeFormat: entry.timeFormat,
+                    updated: entry.date
+                )
+                .widgetURL(myTrainsURL(for: entry.trains.first))
+            }
         }
     }
 
-    private var savedTrainsBody: some View {
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 8 : 10) {
-            HStack(alignment: .center) {
-                Label("My Trains", systemImage: "tram.fill")
-                    .font(.system(size: family == .systemSmall ? 12 : 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer(minLength: 8)
-                if family != .systemSmall {
-                    Text(myTrainsUpdatedText(entry.date, timeFormat: entry.timeFormat))
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-            }
-
-            if family == .systemSmall, let train = displayedTrains.first {
-                Spacer(minLength: 0)
-                MyTrainsHeroView(train: train, timeFormat: entry.timeFormat)
-                Spacer(minLength: 0)
-                Text(myTrainsUpdatedText(entry.date, timeFormat: entry.timeFormat))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-            } else {
-                VStack(spacing: family == .systemLarge ? 8 : 6) {
-                    ForEach(displayedTrains) { train in
-                        MyTrainRow(train: train, timeFormat: entry.timeFormat)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, family == .systemSmall ? 14 : 16)
-        .padding(.bottom, family == .systemSmall ? 12 : 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color.black, gradientAccent], startPoint: .top, endPoint: .bottom)
-        }
-        .widgetURL(myTrainsURL(for: displayedTrains.first))
+    private var planTripURL: URL? {
+        let selection = GOTransitWidgetDataLoader().defaultSelection()
+        return SharedDefaults.widgetRouteURL(from: selection.fromStation.stopCode, to: selection.toStation.stopCode)
     }
 
     private func myTrainsURL(for train: TripReminderPayload?) -> URL? {
-        guard let train else { return nil }
+        guard let train else { return planTripURL }
         return SharedDefaults.tripDetailURL(
             from: train.fromCode,
             to: train.toCode,
@@ -927,181 +518,6 @@ struct MyTrainsWidgetView: View {
     }
 }
 
-private func myTrainsUpdatedText(_ date: Date, timeFormat: AppSettings.TimeFormat) -> String {
-    "Updated \(date.formattedTransitTime(using: timeFormat))"
-}
-
-private struct MyTrainsEmptyView: View {
-    @Environment(\.widgetFamily) private var family
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("My Trains", systemImage: "tram.fill")
-                .font(.system(size: family == .systemSmall ? 12 : 13, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-            Spacer(minLength: 0)
-            Text("No saved trains")
-                .font(.system(size: family == .systemSmall ? 15 : 17, weight: .black, design: .rounded))
-                .foregroundStyle(.white)
-            Text("Tap to plan a trip")
-                .font(.system(size: family == .systemSmall ? 11 : 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.78))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, family == .systemSmall ? 14 : 16)
-        .padding(.bottom, family == .systemSmall ? 12 : 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color.black, Color("TransitGreen")], startPoint: .top, endPoint: .bottom)
-        }
-        .widgetURL(planTripURL)
-    }
-
-    private var planTripURL: URL? {
-        let selection = GOTransitWidgetDataLoader().defaultSelection()
-        return SharedDefaults.widgetRouteURL(from: selection.fromStation.stopCode, to: selection.toStation.stopCode)
-    }
-}
-
-private func myTrainsStatusText(_ train: TripReminderPayload) -> String {
-    let status = DepartureStatus(fromString: train.statusLabel)
-    if let detail = train.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
-        return "\(status.label) \(detail)"
-    }
-    return status.label
-}
-
-private func myTrainsStatusColor(_ train: TripReminderPayload) -> Color {
-    let status = DepartureStatus(fromString: train.statusLabel)
-    switch status {
-    case .onTime, .scheduled, .boarding: return .white
-    default: return status.color
-    }
-}
-
-private func myTrainsPlatformText(_ train: TripReminderPayload) -> String {
-    let cleaned = myTrainsCleanedPlatform(train)
-    guard let cleaned else { return "Platform --" }
-    return cleaned.localizedCaseInsensitiveContains("platform") ? cleaned : "Platform \(cleaned)"
-}
-
-/// Strip status noise glued onto the platform value (e.g. "1 · Scheduled" → "1").
-private func myTrainsCleanedPlatform(_ train: TripReminderPayload) -> String? {
-    guard var value = train.platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-        return nil
-    }
-    if let dot = value.range(of: "·") {
-        value = String(value[..<dot.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    for suffix in [" scheduled", " predicted"] where value.lowercased().hasSuffix(suffix) {
-        value = String(value.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    return value.isEmpty ? nil : value
-}
-
-private func myTrainsUsesPlatformPlaceholder(_ train: TripReminderPayload) -> Bool {
-    myTrainsCleanedPlatform(train) == nil
-}
-
-private struct MyTrainsHeroView: View {
-    let train: TripReminderPayload
-    let timeFormat: AppSettings.TimeFormat
-
-    private var isDeparted: Bool { train.departureDate <= Date() }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Text(train.fromCode.uppercased())
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold, design: .rounded))
-                Text(train.toCode.uppercased())
-            }
-            .font(.system(size: 13, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-
-            Text(train.departureDate.formattedTransitTime(using: timeFormat))
-                .font(.system(size: 26, weight: .black, design: .rounded))
-                .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            if train.departureDate > Date() {
-                Text(train.departureDate, style: .relative)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-            } else {
-                Text(myTrainsStatusText(train))
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(myTrainsStatusColor(train))
-                    .lineLimit(1)
-            }
-
-            Text(myTrainsPlatformText(train))
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(myTrainsUsesPlatformPlaceholder(train) ? 0.58 : 1))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .overlay(Capsule().stroke(Color.white.opacity(myTrainsUsesPlatformPlaceholder(train) ? 0.4 : 0.75), lineWidth: 1))
-                .lineLimit(1)
-        }
-        .opacity(isDeparted ? 0.7 : 1)
-    }
-}
-
-private struct MyTrainRow: View {
-    let train: TripReminderPayload
-    let timeFormat: AppSettings.TimeFormat
-
-    private var isDeparted: Bool { train.departureDate <= Date() }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(train.departureDate.formattedTransitTime(using: timeFormat))
-                    .font(.system(size: 15, weight: .black, design: .rounded))
-                    .foregroundStyle(isDeparted ? .white.opacity(0.55) : .white)
-                    .monospacedDigit()
-                if train.departureDate > Date() {
-                    Text(train.departureDate, style: .relative)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
-                }
-            }
-            .frame(width: 74, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(train.fromCode.uppercased())
-                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold, design: .rounded))
-                    Text(train.toCode.uppercased())
-                }
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                Text(myTrainsStatusText(train))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(myTrainsStatusColor(train))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
-
-            Text(myTrainsPlatformText(train))
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(myTrainsUsesPlatformPlaceholder(train) ? 0.58 : 1))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .overlay(Capsule().stroke(Color.white.opacity(myTrainsUsesPlatformPlaceholder(train) ? 0.4 : 0.75), lineWidth: 1))
-                .lineLimit(1)
-        }
-        .opacity(isDeparted ? 0.68 : 1)
-    }
-}
-
 struct MyTrainsWidget: Widget {
     let kind = "MyTrainsWidget"
 
@@ -1110,7 +526,7 @@ struct MyTrainsWidget: Widget {
             MyTrainsWidgetView(entry: entry)
         }
         .configurationDisplayName("My Trains")
-        .description("Your saved GO trains with live countdowns, or next departures for a route. Long-press → Edit to choose. Requires GO Rider Pro.")
+        .description("Your saved trains or a route — simple times, platform, and status. Requires Pro.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

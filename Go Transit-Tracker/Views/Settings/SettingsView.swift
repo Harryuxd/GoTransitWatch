@@ -661,7 +661,8 @@ struct SavedRemindersView: View {
 
                             HStack(spacing: 8) {
                                 Text("Reminder: \(reminder.leadMinutes) min before")
-                                if let platform = reminder.payload.platformText {
+                                if let raw = reminder.payload.platformText,
+                                   let platform = ShellPlatformChip.displayLabel(raw) {
                                     Text(platform)
                                 }
                             }

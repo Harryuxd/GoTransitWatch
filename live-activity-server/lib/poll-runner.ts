@@ -119,7 +119,8 @@ export async function runPollCycle(): Promise<PollCycleResult> {
         session.payload,
         session.attentionHistory,
         undefined,
-        session.notificationPreferences
+        session.notificationPreferences,
+        snapshot.isUnverifiedGhost ?? false
       );
       const decision = decidePush(session.lastContentState, nextState);
       const needsFreshnessRefresh =

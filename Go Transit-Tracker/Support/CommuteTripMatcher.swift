@@ -31,7 +31,11 @@ enum TripPayloadFactory {
         let platformText = ProFeatureGate.platformTextForPayload(
             platform: trip.platform,
             likelyPlatform: trip.likelyPlatform,
-            hasPlatformAccess: hasPlatformAccess
+            hasPlatformAccess: hasPlatformAccess,
+            fromStop: from.stopCode,
+            toStop: to.stopCode,
+            lineCode: trip.lineCode,
+            destination: to.stopCode
         )
 
         return TripReminderPayload(
