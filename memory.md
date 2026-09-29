@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-28 (corridor end-of-day API backoff)
-**Branch focus:** `feat/flighty-widget-redesign` — Home Screen widgets use **simple GoTrack-style** layout (corridor header, bold times, platform outline + status pill, updated footer). Fly LA on `feat/fly-live-activity-server`.
+**Last updated:** 2026-09-29 (TestFlight 1.0 stable cut)
+**Branch focus:** `feat/flighty-widget-redesign` merged to `main` (PR #26, `ded9f4f`). Release cut on `release/testflight-1.0` for external TestFlight. Push server on **Vercel** (`go-tracker-live-activity.vercel.app`), external cron enabled, ghost-train mirror live. Home Screen widgets use **simple GoTrack-style** layout (corridor header, bold times, platform outline + status pill, updated footer).
 **App Store name:** Go train watch
 
 ## Product summary
@@ -96,6 +96,7 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-09-29:** **TestFlight 1.0 stable cut** — branch `release/testflight-1.0` off `main` (`ded9f4f`). Marketing version 1.0, build auto-bumped by pre-commit hook. Release-config build verified. Push = Vercel (production APNs auto-selected in Release via `apnsEnvironmentLabel` `#if DEBUG`; server picks APNs host per-session, no global `APNS_ENV` override). Archive → App Store Connect → external TestFlight (requires Beta App Review).
 - **2026-09-29:** **Ghost-train "Can't confirm your train" notification (client)** — `TrackedTripNotificationManager.evaluate` fires a one-time hedged local notification when `snapshot.isUnverifiedGhost` (set by the ghost detector), deduped via `TripNotificationState.hasNotifiedUnverified` and re-armed if the trip reappears. Copy blames Metrolinx softly ("GO isn't reporting … may be cancelled or off-schedule — check GO Transit"). Mirrored **server-side** (closed-app) in `live-activity-server`: `trip-updater.ts` sets `TripSnapshot.isUnverifiedGhost` (clean empty Schedule/Trip + no live feed), `attention-policy.ts` emits the same hedged alert once (deduped via `AttentionHistory.unverified`), `poll-runner.ts` passes the flag. `isUnverifiedGhost` is internal only — never added to the pushed `ContentState` (must stay in sync with Swift). Server typechecks clean; **needs Vercel redeploy**. Closed-app delivery still requires the Vercel external cron re-enabled + successful push registration.
 - **2026-09-29:** **Ghost-train detector** — `LiveActivityTripUpdater` now distinguishes a Schedule/Trip that is *cleanly absent* for the service day (valid empty 200, e.g. trip 6911 bytes=338) from a transient fetch failure via `ScheduleLookup {found/absentForDay/failed}`. When a tracked trip is absent from Schedule/Trip **and** missing from NextService + ServiceataGlance, it's flagged `trackingUnavailable` (even pre-departure, so riders don't head to the station for a train that isn't running) and emits `[APP] WARN Trip unverified — absent from Schedule/Trip and live feeds`. Stale/failed schedule fetches never trigger it (no crying wolf).
 - **2026-09-29:** **Vercel push verified** — project `go-tracker-live-activity` (team harry-ux) prod deploy READY, `/api/cron/poll` alive (401 auth-gated), all env present (APNs, Upstash, CRON_SECRET, LIVE_ACTIVITY_PUSH_SECRET). Vercel cadence relies on an **external cron (cron-job.org)** hitting `/api/cron/poll` (self-schedules +15/30/45s) — must be re-enabled after Fly; no `crons` block in vercel.json by design.
