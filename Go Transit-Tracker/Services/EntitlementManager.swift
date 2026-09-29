@@ -217,6 +217,18 @@ final class EntitlementManager: ObservableObject {
         subscriptionState == .subscribed && !isInGracePeriod
     }
 
+    /// TestFlight builds carry a `sandboxReceipt` App Store receipt; production App
+    /// Store builds carry `receipt`; Xcode/dev builds carry neither. Used to
+    /// auto-unlock Pro for beta testers (and App Review) without affecting the
+    /// paid experience for real users once the same binary ships to the App Store.
+    static var isTestFlightBuild: Bool {
+        #if DEBUG
+        return false
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }
+
     func hasAccess(to feature: EntitledFeature) -> Bool {
         isProActive && snapshot.unlockedFeatures.contains(feature)
     }
@@ -346,6 +358,20 @@ final class EntitlementManager: ObservableObject {
             trialState = .inactive
         }
         #endif
+
+        // TestFlight beta: unlock the full Pro experience for all testers (and App
+        // Review) so they can exercise every feature without fiddling with sandbox
+        // purchases — and no paywalls interrupt testing. Safe for production: once
+        // this binary is released on the App Store its receipt is `receipt`, not
+        // `sandboxReceipt`, so real users still have to subscribe.
+        if Self.isTestFlightBuild {
+            isProActive = true
+            hasLifetimePurchase = false
+            isInGracePeriod = false
+            gracePeriodEndsAt = nil
+            subscriptionState = .subscribed
+            trialState = .inactive
+        }
 
         SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
