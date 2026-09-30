@@ -1,0 +1,41 @@
+{
+  "SchJourneys": [
+    {
+      "Date": "20260929",
+      "Time": "0800",
+      "From": "02799",
+      "To": "00100",
+      "Services": [
+        {
+          "Colour": "0074C2",
+          "Type": "B",
+          "Direction": "E",
+          "Code": "40",
+          "StartTime": "20260929 08:05",
+          "EndTime": "20260929 09:20",
+          "Duration": "75",
+          "Accessible": "1",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "40123",
+                "Display": "Hamilton / Union",
+                "Line": "40",
+                "Direction": "E",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    { "Code": "02799", "StopName": "Hamilton GO Centre", "Status": "D", "Order": 1, "Time": "20260929 08:05", "IsMajor": true },
+                    { "Code": "02730", "StopName": "Aldershot GO", "Status": "S", "Order": 2, "Time": "20260929 08:20", "IsMajor": true },
+                    { "Code": "02740", "StopName": "Burlington GO", "Status": "S", "Order": 3, "Time": "20260929 08:35", "IsMajor": false },
+                    { "Code": "00100", "StopName": "Union Station", "Status": "A", "Order": 4, "Time": "20260929 09:20", "IsMajor": true }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

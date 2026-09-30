@@ -1,0 +1,29 @@
+{
+  "AllLines": {
+    "Line": [
+      {
+        "Code": "40",
+        "Name": "Hamilton / Toronto Express",
+        "IsBus": true,
+        "Variant": [
+          { "Code": "40", "Display": "To Union Station GO", "Direction": "E" },
+          { "Code": "40", "Display": "To Hamilton GO Centre", "Direction": "W" }
+        ]
+      },
+      {
+        "Code": "88",
+        "Name": "Peel Region Express",
+        "IsBus": true,
+        "Variant": [
+          { "Code": "88", "Display": "To Square One", "Direction": "N" }
+        ]
+      },
+      {
+        "Code": "LW",
+        "Name": "Lakeshore West",
+        "IsBus": false,
+        "Variant": []
+      }
+    ]
+  }
+}

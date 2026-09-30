@@ -68,8 +68,10 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         [.myTrains, .union]
     }
 
+    /// Settings is no longer a standalone tab — it opens from a gear button in the
+    /// rightmost Search tab (`ShellAddRouteFlow`).
     static var transitV2SectionsAfterUP: [AppSection] {
-        [.settings]
+        []
     }
 
     /// Tab-bar label in the V2 shell (e.g. Settings → “More”).
@@ -126,9 +128,12 @@ final class AppShellNavigationModel: ObservableObject {
     /// True while the UP Express plan tab (`ShellTab.upExpress`) is active.
     @Published var isPresentingUPExpressTab = false
 
-    /// Routes or UP Express — both use the taller plan-sheet detents.
+    /// True while the rightmost Flighty-style Find tab (`ShellTab.find`) is active.
+    @Published var isPresentingFindTab = false
+
+    /// Routes, UP Express, or Find — all use the taller plan-sheet detents.
     var isPresentingExpandedPlanTab: Bool {
-        isPresentingSearchTab || isPresentingUPExpressTab
+        isPresentingSearchTab || isPresentingUPExpressTab || isPresentingFindTab
     }
 
     /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
@@ -146,18 +151,28 @@ final class AppShellNavigationModel: ObservableObject {
     /// Selects the native search tab.
     func presentSearch() {
         isPresentingUPExpressTab = false
+        isPresentingFindTab = false
         isPresentingSearchTab = true
     }
 
     func presentUPExpress() {
         isPresentingSearchTab = false
+        isPresentingFindTab = false
         isPresentingUPExpressTab = true
         prefersLargeHomeSheet = true
+    }
+
+    /// Selects the rightmost Flighty-style Find tab (Add Route flow).
+    func presentFind() {
+        isPresentingSearchTab = false
+        isPresentingUPExpressTab = false
+        isPresentingFindTab = true
     }
 
     func leavePlanTabs() {
         isPresentingSearchTab = false
         isPresentingUPExpressTab = false
+        isPresentingFindTab = false
     }
 
     func presentTripDetail(_ selection: TripDetailSelection) {
@@ -202,6 +217,7 @@ final class AppShellNavigationModel: ObservableObject {
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
         selectedSection = .myTrains
         isPresentingUPExpressTab = false
+        isPresentingFindTab = false
         isPresentingSearchTab = true
         settings.lastFromStopCode = from
         settings.lastToStopCode = to

@@ -5,6 +5,10 @@ enum WidgetServiceScopeValue: String, Codable, CaseIterable, Sendable {
     case trainsOnly
     case includeBuses
 
+    /// v1 keeps all widgets train-only — GO buses ship in the Routes tab first.
+    /// The `includeBuses` case is retained for Codable forward-compatibility (so a
+    /// future v2 that surfaces buses in widgets can flip this) but currently resolves
+    /// to `false` everywhere, guaranteeing bus trips never leak into a widget timeline.
     var includesBuses: Bool {
         false
     }
@@ -527,6 +531,10 @@ struct GOTransitWidgetDataLoader {
 
                         results.append(candidate)
                     }
+                }
+
+                if results.count >= min(limit, 4) {
+                    break
                 }
             }
 

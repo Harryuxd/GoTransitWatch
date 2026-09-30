@@ -9,6 +9,64 @@ import Combine
 //  Persisted user preferences (time format, appearance, location helpers, route history, onboarding).
 //
 
+/// Which service types the Routes page shows in "Upcoming". Buses/mixed itineraries
+/// come from the Metrolinx Journey API (bus, train, and transfer legs).
+enum RouteServiceMode: String, CaseIterable, Identifiable {
+    case trains
+    case buses
+    case both
+
+    var id: String { rawValue }
+
+    /// Contextual-menu label.
+    var menuTitle: String {
+        switch self {
+        case .trains: return "Trains"
+        case .buses: return "Buses"
+        case .both: return "Trains & buses"
+        }
+    }
+
+    /// Uppercase section header for the Upcoming list.
+    var upcomingHeader: String {
+        switch self {
+        case .trains: return "UPCOMING TRAINS"
+        case .buses: return "UPCOMING BUSES"
+        case .both: return "UPCOMING"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .trains: return "tram.fill"
+        case .buses: return "bus.fill"
+        case .both: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var includesTrains: Bool { self != .buses }
+    var includesBuses: Bool { self != .trains }
+}
+
+/// Structured recent search item for the search sheet (supports routes, directions, and stops).
+struct ShellRecentSearch: Codable, Identifiable, Hashable, Sendable {
+    var id: String {
+        "\(routeCode ?? "")|\(directionCode ?? "")|\(fromCode)|\(toCode)"
+    }
+    let fromCode: String
+    let fromName: String
+    let toCode: String
+    let toName: String
+    let routeCode: String?
+    let routeName: String?
+    let routeKind: String? // "train" or "bus"
+    let directionCode: String?
+    let directionName: String?
+    let modeRaw: String
+    let routeLabel: String?
+    let timestamp: Date
+}
+
 @MainActor
 final class AppSettings: ObservableObject {
     enum AppAppearance: String, CaseIterable, Identifiable {
@@ -140,11 +198,42 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(recentRouteKeys, forKey: Keys.recentRouteKeys) }
     }
 
+    /// Full search states for the Add Route / Search sheet (supports route, direction, and stop restoration).
+    @Published var shellRecentSearches: [ShellRecentSearch] {
+        didSet {
+            if let data = try? JSONEncoder().encode(shellRecentSearches) {
+                defaults.set(data, forKey: Keys.shellRecentSearches)
+            }
+        }
+    }
+
     /// Shell Home: user picked From/To (menus, line chips, popular stations, or swap).
     /// Hides the popular-stations suggestion row once true.
     @Published var hasChosenShellHomeRoute: Bool {
         didSet { defaults.set(hasChosenShellHomeRoute, forKey: Keys.hasChosenShellHomeRoute) }
     }
+
+    /// Routes page: Trains / Buses / Trains & buses.
+    @Published var routeServiceMode: RouteServiceMode {
+        didSet { defaults.set(routeServiceMode.rawValue, forKey: Keys.routeServiceMode) }
+    }
+
+    /// One-shot, in-memory only: the date chosen in the Add Route flow's date
+    /// chip, when it isn't today. `ShellSearchView` applies it to the Routes
+    /// board's service date on the next appearance, then clears it. Not
+    /// persisted — a stale future date should never survive a relaunch.
+    @Published var pendingRouteServiceDate: Date?
+
+    #if DEBUG
+    /// Hides Apple’s Metal Performance HUD (FPS / GPU overlay) for marketing screenshots.
+    @Published var debugSuppressMetalHUD: Bool {
+        // NOTE: only persists the flag here. Applying it walks the live window
+        // tree via `UIApplication.shared` (unavailable in app extensions), so the
+        // reapply is driven from the app-only SettingsView toggle instead — this
+        // model is shared into the widget target.
+        didSet { defaults.set(debugSuppressMetalHUD, forKey: Keys.debugSuppressMetalHUD) }
+    }
+    #endif
 
     private let defaults: UserDefaults
 
@@ -160,8 +249,11 @@ final class AppSettings: ObservableObject {
         static let lastToStopCode = "settings.lastToStopCode"
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
         static let recentRouteKeys = "settings.recentRouteKeys"
+        static let shellRecentSearches = "settings.shellRecentSearches"
         static let stationCodeMigrationVersion = "settings.stationCodeMigrationVersion"
         static let hasChosenShellHomeRoute = "settings.hasChosenShellHomeRoute"
+        static let routeServiceMode = "settings.routeServiceMode"
+        static let debugSuppressMetalHUD = "settings.debugSuppressMetalHUD"
     }
 
     static let sharedKeys = [
@@ -176,6 +268,7 @@ final class AppSettings: ObservableObject {
         Keys.lastToStopCode,
         Keys.favoriteRouteKeys,
         Keys.recentRouteKeys,
+        Keys.shellRecentSearches,
     ]
 
     init(defaults providedDefaults: UserDefaults? = nil) {
@@ -197,6 +290,20 @@ final class AppSettings: ObservableObject {
         lastToStopCode = storedToStopCode
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
+
+        if let data = self.defaults.data(forKey: Keys.shellRecentSearches),
+           let items = try? JSONDecoder().decode([ShellRecentSearch].self, from: data) {
+            shellRecentSearches = items
+        } else {
+            shellRecentSearches = []
+        }
+
+        let storedRouteServiceMode = self.defaults.string(forKey: Keys.routeServiceMode)
+        routeServiceMode = RouteServiceMode(rawValue: storedRouteServiceMode ?? "") ?? .trains
+
+        #if DEBUG
+        debugSuppressMetalHUD = self.defaults.bool(forKey: Keys.debugSuppressMetalHUD)
+        #endif
 
         if self.defaults.object(forKey: Keys.hasChosenShellHomeRoute) != nil {
             hasChosenShellHomeRoute = self.defaults.bool(forKey: Keys.hasChosenShellHomeRoute)
@@ -246,6 +353,33 @@ final class AppSettings: ObservableObject {
         if recentRouteKeys.count > limit {
             recentRouteKeys = Array(recentRouteKeys.prefix(limit))
         }
+    }
+
+    func recordShellRecentSearch(_ item: ShellRecentSearch, limit: Int = 12) {
+        // Also keep legacy recentRouteKeys in sync for widgets and departures
+        recordRecentRouteKey("\(item.fromCode)|\(item.toCode)")
+
+        var current = shellRecentSearches
+        current.removeAll {
+            $0.id == item.id || ($0.fromCode == item.fromCode && $0.toCode == item.toCode && $0.routeCode == item.routeCode)
+        }
+        current.insert(item, at: 0)
+        if current.count > limit {
+            current = Array(current.prefix(limit))
+        }
+        shellRecentSearches = current
+    }
+
+    func removeShellRecentSearch(id: String) {
+        shellRecentSearches.removeAll { $0.id == id }
+    }
+
+    func removeShellRecentSearch(atOffsets offsets: IndexSet) {
+        shellRecentSearches.remove(atOffsets: offsets)
+    }
+
+    func clearShellRecentSearches() {
+        shellRecentSearches = []
     }
 
     func completeOnboarding() {

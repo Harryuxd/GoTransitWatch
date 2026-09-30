@@ -14,6 +14,24 @@ extension ServiceAlert {
             return true
         }
 
+        if let legs = trip.journeyLegs, !legs.isEmpty {
+            for leg in legs {
+                if let tripNum = leg.tripNumber,
+                   trips?.contains(where: { LiveActivityTripUpdater.tripNumbersMatch($0.number, tripNum) }) == true {
+                    return true
+                }
+                let line = GOLine.find(code: leg.lineCode)
+                if applies(
+                    toLineCode: leg.lineCode,
+                    lineName: line?.name ?? leg.lineName,
+                    from: from,
+                    to: to
+                ) {
+                    return true
+                }
+            }
+        }
+
         let corridorLineCode = trip.lineCode ?? Self.inferredCorridorLineCode(from: from, to: to)
         let line = GOLine.find(code: corridorLineCode)
         return applies(

@@ -109,7 +109,9 @@ enum SharedDefaults {
     /// NotificationCenter events — they stash a URL here and the app drains it on activate.
     static let pendingControlDeepLinkKey = "control.pendingDeepLink.v1"
     static let platformPatternsKey = "platform.patterns.v1"
-    static let stopNameDirectoryCacheKey = "stop.nameDirectory.cache.v1"
+    nonisolated static let stopNameDirectoryCacheKey = "stop.nameDirectory.cache.v1"
+    nonisolated static let stopSearchCatalogCacheKey = "stop.searchCatalog.cache.v1"
+    nonisolated static let routeCatalogCacheKey = "route.searchCatalog.cache.v1"
     static let widgetInitialFromStopCodeKey = "widget.initialFromStopCode"
     static let widgetInitialToStopCodeKey = "widget.initialToStopCode"
     static let widgetEntitlementSnapshotKey = "widget.entitlement.snapshot.v1"

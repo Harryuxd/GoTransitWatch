@@ -3,8 +3,9 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (Routes · My Trains · Union · UP Express · More), not
-//  a full-screen root. Trip detail and Wrapped open as stacked `.sheet`s on this chrome.
+//  sheet. It is a native `TabView` (Routes · My Trains · Union · UP Express · Search), not
+//  a full-screen root. Settings opens from a gear in the Search tab. Trip detail
+//  and Wrapped open as stacked `.sheet`s on this chrome.
 //
 
 import SwiftUI
@@ -134,20 +135,28 @@ struct ShellMainTabChrome: View {
             }
 
             Tab(AppSection.union.v2TabTitle, image: "UnionTower", value: ShellTab.section(.union)) {
-                tabContent(for: .union)
+                ShellDeferredTabContent(tab: ShellTab.section(.union), selection: tabSelection) {
+                    tabContent(for: .union)
+                }
             }
 
             Tab("UP Express", systemImage: "airplane.departure", value: ShellTab.upExpress) {
-                upExpressTabRoot
+                ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
+                    upExpressTabRoot
+                }
             }
             .accessibilityLabel("UP Express")
 
-            Tab(value: ShellTab.section(.settings)) {
-                tabContent(for: .settings)
-            } label: {
-                Label(AppSection.settings.v2TabTitle, systemImage: AppSection.settings.v2TabSystemImage)
-                    .environment(\.symbolVariants, .none)
+            // Rightmost Flighty-style search tab (`role: .search` pins it to the
+            // trailing slot). Hosts the chained "Add Route" flow + a settings gear.
+            Tab("Search", systemImage: "magnifyingglass", value: ShellTab.find, role: .search) {
+                ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {
+                    NavigationStack {
+                        ShellAddRouteFlow()
+                    }
+                }
             }
+            .accessibilityLabel("Search")
         }
     }
 
@@ -170,7 +179,7 @@ struct ShellMainTabChrome: View {
             .accessibilityLabel("Routes")
 
             ForEach(AppSection.transitV2SectionsBeforeUP) { section in
-                tabContent(for: section)
+                deferredTabContent(for: section)
                     .tabItem {
                         if let customImage = section.customTabImageName {
                             Label(section.v2TabTitle, image: customImage)
@@ -182,7 +191,9 @@ struct ShellMainTabChrome: View {
                     .tag(ShellTab.section(section))
             }
 
-            upExpressTabRoot
+            ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
+                upExpressTabRoot
+            }
                 .tabItem {
                     Label("UP Express", systemImage: "airplane.departure")
                 }
@@ -190,7 +201,7 @@ struct ShellMainTabChrome: View {
                 .accessibilityLabel("UP Express")
 
             ForEach(AppSection.transitV2SectionsAfterUP) { section in
-                tabContent(for: section)
+                deferredTabContent(for: section)
                     .tabItem {
                         if let customImage = section.customTabImageName {
                             Label(section.v2TabTitle, image: customImage)
@@ -201,12 +212,24 @@ struct ShellMainTabChrome: View {
                     }
                     .tag(ShellTab.section(section))
             }
+
+            ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {
+                NavigationStack {
+                    ShellAddRouteFlow()
+                }
+            }
+            .tabItem {
+                Label("Search", systemImage: "magnifyingglass")
+            }
+            .tag(ShellTab.find)
+            .accessibilityLabel("Search")
         }
     }
 
     private var tabSelection: Binding<ShellTab> {
         Binding(
             get: {
+                if appShellNavigation.isPresentingFindTab { return .find }
                 if appShellNavigation.isPresentingSearchTab { return .search }
                 if appShellNavigation.isPresentingUPExpressTab { return .upExpress }
                 let resolved = AppSection.transitV2Sections.contains(selection) ? selection : .myTrains
@@ -219,14 +242,25 @@ struct ShellMainTabChrome: View {
                     appShellNavigation.leavePlanTabs()
                     selection = section
                 case .search:
-                    appShellNavigation.isPresentingUPExpressTab = false
-                    appShellNavigation.isPresentingSearchTab = true
+                    appShellNavigation.presentSearch()
                 case .upExpress:
-                    appShellNavigation.isPresentingSearchTab = false
-                    appShellNavigation.isPresentingUPExpressTab = true
+                    appShellNavigation.presentUPExpress()
+                case .find:
+                    appShellNavigation.presentFind()
                 }
             }
         )
+    }
+
+    @ViewBuilder
+    private func deferredTabContent(for section: AppSection) -> some View {
+        if section == .union {
+            ShellDeferredTabContent(tab: ShellTab.section(section), selection: tabSelection) {
+                tabContent(for: section)
+            }
+        } else {
+            tabContent(for: section)
+        }
     }
 
     @ViewBuilder

@@ -16,6 +16,7 @@ struct GoTransitTrackerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        LaunchMetrics.markInit()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderManager.registerNotificationCategories()
         // Must register BG handlers before the app finishes launching.
@@ -41,30 +42,9 @@ struct GoTransitTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
+            RootLaunchGate()
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
-                .environmentObject(StationCatalog.shared)
-                .environmentObject(AlertsFeed.shared)
-                .appPreferredColorScheme()
-                .fontDesign(.default)
-                .onAppear {
-                    let isUITest = ProcessInfo.processInfo.arguments.contains("-UITesting")
-                    if isUITest {
-                        settings.prepareForUITesting()
-                    } else {
-                        settings.completeOnboarding()
-                    }
-                    entitlementManager.configure()
-                    AlertsFeed.warmOnLaunch()
-                    ReminderManager.shared.cleanupExpiredReminders()
-                    AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
-                    Task {
-                        await RetiredCommuteCleanup.run()
-                        await StationCatalog.shared.refreshIfNeeded()
-                        await TrainTrackingManager.shared.restoreIfNeeded()
-                    }
-                }
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
@@ -76,6 +56,7 @@ struct GoTransitTrackerApp: App {
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()
                         AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
+                        MetalPerformanceHUDSuppressor.reapplyIfNeeded()
                     case .background:
                         TrainTrackingManager.shared.handleSceneEnteredBackground()
                         DiagLog.lifecycle("Scene → background")

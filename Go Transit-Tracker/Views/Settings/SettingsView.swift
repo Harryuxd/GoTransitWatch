@@ -231,6 +231,16 @@ struct SettingsView: View {
                     LiveActivityDebugTraceView()
                 }
                 cardDivider
+                toggleRow(
+                    icon: "camera.fill",
+                    title: "Hide GPU frame HUD",
+                    subtitle: "For App Store screenshots (Settings → Developer HUD)",
+                    isOn: $settings.debugSuppressMetalHUD
+                )
+                .onChange(of: settings.debugSuppressMetalHUD) { _, isOn in
+                    if isOn { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
+                }
+                cardDivider
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)

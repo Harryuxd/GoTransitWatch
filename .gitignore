@@ -24,3 +24,5 @@ workers/trip-og/node_modules/
 workers/trip-og/.wrangler/
 .playwright-cli/
 output/playwright/
+.agents/
+skills-lock.json
