@@ -223,6 +223,49 @@ final class FeatureRequestService: ObservableObject {
         )
     }
 
+    // MARK: - Delete Request (Author Only)
+
+    func deleteRequest(_ request: FeatureRequest) async throws {
+        guard let docId = request.id, !currentUserId.isEmpty, request.authorId == currentUserId else { return }
+        ShellHaptics.heavyImpact()
+
+        // Optimistically remove from local array
+        requests.removeAll(where: { $0.id == docId })
+
+        try await db.collection("feature_requests").document(docId).delete()
+
+        // Send Discord notification
+        await sendDiscordDeletionNotification(title: request.title, requestId: docId)
+    }
+
+    private func sendDiscordDeletionNotification(title: String, requestId: String) async {
+        let isoTimestamp = ISO8601DateFormatter().string(from: Date())
+
+        let embed: [String: Any] = [
+            "title": "🗑️ Feature Request Deleted",
+            "description": "**\(title)** was removed by its author.",
+            "color": 15158332, // Red
+            "footer": [
+                "text": "GO Transit Tracker • Deleted by Author (ID: \(requestId.prefix(8)))"
+            ],
+            "timestamp": isoTimestamp
+        ]
+
+        let discordPayload: [String: Any] = [
+            "username": "GO Transit Tracker",
+            "embeds": [embed]
+        ]
+
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: discordPayload) else { return }
+
+        var request = URLRequest(url: discordWebhookURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = jsonData
+
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     // MARK: - Discord Notification
 
     private func sendDiscordNotification(title: String, details: String, requestId: String) async {

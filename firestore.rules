@@ -24,8 +24,8 @@ service cloud.firestore {
       allow update: if request.auth != null
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterIds', 'upvoteCount']);
 
-      // Regular users cannot delete feature requests
-      allow delete: if false;
+      // Only the author who created the request can delete it
+      allow delete: if request.auth != null && request.auth.uid == resource.data.authorId;
     }
   }
 }

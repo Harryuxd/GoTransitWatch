@@ -21,6 +21,8 @@ struct FeatureRequestsView: View {
     @State private var selectedFilter: FeatureRequestFilter = .topVoted
     @State private var searchQuery: String = ""
     @State private var showNewRequestSheet: Bool = false
+    @State private var requestPendingDeletion: FeatureRequest? = nil
+    @State private var showDeleteAlert: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     private var filteredRequests: [FeatureRequest] {
@@ -91,6 +93,20 @@ struct FeatureRequestsView: View {
             NewFeatureRequestSheet(service: service)
                 .presentationDetents([.fraction(0.85), .large])
                 .presentationDragIndicator(.visible)
+        }
+        .alert("Delete Feature Request?", isPresented: $showDeleteAlert) {
+            Button("Delete", role: .destructive) {
+                if let request = requestPendingDeletion {
+                    Task {
+                        try? await service.deleteRequest(request)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let request = requestPendingDeletion {
+                Text("Are you sure you want to delete \"\(request.title)\"? This cannot be undone.")
+            }
         }
         .onAppear {
             service.startListening()
@@ -247,6 +263,23 @@ struct FeatureRequestsView: View {
                     Text(request.relativeTime)
                         .font(.system(size: 11))
                         .foregroundStyle(ShellTheme.tertiaryText)
+
+                    if !service.currentUserId.isEmpty && request.authorId == service.currentUserId {
+                        Menu {
+                            Button(role: .destructive) {
+                                requestPendingDeletion = request
+                                showDeleteAlert = true
+                            } label: {
+                                Label("Delete Request", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(ShellTheme.tertiaryText)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                    }
                 }
                 .padding(.top, 2)
             }
