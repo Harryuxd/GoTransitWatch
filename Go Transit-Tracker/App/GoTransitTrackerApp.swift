@@ -8,6 +8,7 @@
 import SwiftUI
 import UserNotifications
 import BackgroundTasks
+import FirebaseCore
 
 @main
 struct GoTransitTrackerApp: App {
@@ -17,6 +18,9 @@ struct GoTransitTrackerApp: App {
 
     init() {
         LaunchMetrics.markInit()
+        if FirebaseApp.app() == nil {
+            FirebaseApp.configure()
+        }
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderManager.registerNotificationCategories()
         // Must register BG handlers before the app finishes launching.

@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Feature Requests collection
+    match /feature_requests/{requestId} {
+      // Anyone using the app (authenticated anonymously or with an account) can read feature requests
+      allow read: if request.auth != null;
+
+      // Anyone authenticated can create a new request with valid schema
+      allow create: if request.auth != null
+                    && request.resource.data.authorId == request.auth.uid
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 200
+                    && request.resource.data.details is string
+                    && request.resource.data.details.size() <= 2000
+                    && request.resource.data.upvoteCount == 1
+                    && request.resource.data.status == 'under_review'
+                    && request.resource.data.voterIds == [request.auth.uid];
+
+      // Users can ONLY upvote / downvote (strictly voterIds and upvoteCount)
+      allow update: if request.auth != null
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterIds', 'upvoteCount']);
+
+      // Only the author who created the request can delete it
+      allow delete: if request.auth != null && request.auth.uid == resource.data.authorId;
+    }
+  }
+}
