@@ -13,7 +13,12 @@ import CoreLocation
 // MARK: - GO Station
 
 /// A named GO Transit station with coordinates and the line(s) that serve it.
-struct GOStation: Identifiable, Hashable {
+///
+/// Marked `nonisolated` (the app target's default actor isolation is `MainActor`)
+/// so this pure value model — its memberwise init, `displayName`, `transient(...)`,
+/// etc. — can be built and read from off-main contexts (widgets, Live Activity,
+/// `RouteStopsProvider`/`GOStopSearchCatalog` search) without actor-isolation errors.
+nonisolated struct GOStation: Identifiable, Hashable {
     let id = UUID()
     let stopCode: String
     let name: String
@@ -21,8 +26,39 @@ struct GOStation: Identifiable, Hashable {
     let longitude: Double
     /// GO line codes that stop here (KI / ST / … — not station codes).
     let lines: [String]
+    /// Metrolinx `LocationType` when this endpoint came from the stop-search catalog
+    /// (e.g. "Bus Terminal", "Bus Stop"). `nil` for the bundled/rail catalog.
+    var locationType: String? = nil
 
     var displayName: String { name }
+
+    /// Whether this endpoint has real geographic coordinates. Bus stops selected via
+    /// the search catalog are coord-less (`/Stop/All` omits lat/long), so map + GPS
+    /// features must be guarded on this.
+    var hasCoordinates: Bool {
+        latitude.isFinite && longitude.isFinite && (abs(latitude) > 0.01 || abs(longitude) > 0.01)
+    }
+
+    /// True for bus-only endpoints (bus stops / terminals with no train service).
+    var isBusOnlyStop: Bool {
+        guard let type = locationType?.lowercased() else { return false }
+        return type.contains("bus") && !type.contains("train")
+    }
+
+    /// A synthesized endpoint from the stop-search catalog (bus terminals,
+    /// bus stops). Automatically resolves known terminal coordinates so the map and
+    /// distance calculation work for bus corridors.
+    static func transient(code: String, name: String, locationType: String?) -> GOStation {
+        let coords = GOStationTerminalCoordinates.coordinate(forCode: code, name: name)
+        return GOStation(
+            stopCode: code,
+            name: name,
+            latitude: coords?.latitude ?? .nan,
+            longitude: coords?.longitude ?? .nan,
+            lines: [],
+            locationType: locationType
+        )
+    }
 
     /// Station name for picker menus — drops Metrolinx’s trailing “ GO” suffix.
     var contextMenuName: String {
@@ -55,7 +91,7 @@ enum ScheduledPlatformFormatting {
     }
 }
 
-extension GOStation {
+nonisolated extension GOStation {
     /// Extra-short labels for Home Screen widgets (e.g. “Brampton” not “Brampton Innovation District”).
     var widgetShortName: String {
         switch stopCode.uppercased() {
@@ -81,6 +117,128 @@ extension GOStation {
 
     static func == (lhs: GOStation, rhs: GOStation) -> Bool { lhs.stopCode == rhs.stopCode }
     func hash(into hasher: inout Hasher) { hasher.combine(stopCode) }
+}
+
+// MARK: - Terminal Coordinates
+
+/// Fallback / known coordinates for major bus terminals, transit centres, and university hubs
+/// where Metrolinx `/Stop/All` does not supply lat/long.
+nonisolated enum GOStationTerminalCoordinates: Sendable {
+    static func coordinate(forCode code: String?, name: String?) -> (latitude: Double, longitude: Double)? {
+        let codeUpper = code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+        let nameLower = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+
+        // 1. Direct code matches for major terminals
+        switch codeUpper {
+        // Yorkdale Bus Terminal
+        case "00225", "08032", "00224", "08031", "YKT":
+            return (43.7258, -79.4522)
+        // Bramalea Bus Terminal / City Centre
+        case "00201", "08041", "02728", "08040", "00223":
+            return (43.7144, -79.7212)
+        // Union Station Bus Terminal (USBT)
+        case "00001", "00002", "00003", "00004", "00005", "00006", "00007", "00008", "00009", "00010", "USBT":
+            return (43.6440, -79.3769)
+        // Square One Bus Terminal
+        case "00015", "00016", "08001":
+            return (43.5932, -79.6436)
+        // Finch Bus Terminal
+        case "00018", "00019", "08003":
+            return (43.7820, -79.4150)
+        // York Mills Bus Terminal
+        case "00021", "00022":
+            return (43.7441, -79.4067)
+        // Highway 407 Bus Terminal
+        case "00345", "00346":
+            return (43.7836, -79.5235)
+        // Scarborough Centre Bus Terminal
+        case "00011", "00012":
+            return (43.7744, -79.2578)
+        // Richmond Hill Centre
+        case "00025", "00026":
+            return (43.8394, -79.4253)
+        // Kipling Bus Terminal
+        case "00029", "00030":
+            return (43.6366, -79.5361)
+        // Brampton Gateway Terminal
+        case "00221", "00222":
+            return (43.6606, -79.7369)
+        // McMaster University
+        case "00041", "00042":
+            return (43.2620, -79.9174)
+        // University of Waterloo
+        case "00051", "00052":
+            return (43.4738, -80.5401)
+        // Pearson Airport Terminal 1
+        case "00033", "00034":
+            return (43.6817, -79.6128)
+        default:
+            break
+        }
+
+        // 2. Keyword matches in name
+        if nameLower.contains("yorkdale") {
+            return (43.7258, -79.4522)
+        }
+        if nameLower.contains("bramalea bus") || nameLower.contains("bramalea city") || nameLower.contains("bramalea terminal") {
+            return (43.7144, -79.7212)
+        }
+        if nameLower.contains("bramalea") {
+            return (43.7050, -79.7143) // Bramalea GO
+        }
+        if nameLower.contains("square one") || nameLower.contains("city centre transit") {
+            return (43.5932, -79.6436)
+        }
+        if nameLower.contains("finch bus") || nameLower.contains("finch terminal") || nameLower.contains("finch station") {
+            return (43.7820, -79.4150)
+        }
+        if nameLower.contains("york mills") {
+            return (43.7441, -79.4067)
+        }
+        if nameLower.contains("407") {
+            return (43.7836, -79.5235)
+        }
+        if nameLower.contains("scarborough centre") || nameLower.contains("scarborough town") {
+            return (43.7744, -79.2578)
+        }
+        if nameLower.contains("richmond hill centre") {
+            return (43.8394, -79.4253)
+        }
+        if nameLower.contains("kipling bus") || nameLower.contains("kipling terminal") {
+            return (43.6366, -79.5361)
+        }
+        if nameLower.contains("brampton gateway") || nameLower.contains("shoppers world") {
+            return (43.6606, -79.7369)
+        }
+        if nameLower.contains("mcmaster") {
+            return (43.2620, -79.9174)
+        }
+        if nameLower.contains("waterloo") {
+            return (43.4738, -80.5401)
+        }
+        if nameLower.contains("laurier") {
+            return (43.4751, -80.5284)
+        }
+        if nameLower.contains("pearson") || nameLower.contains("terminal 1") {
+            return (43.6817, -79.6128)
+        }
+        if nameLower.contains("union") && nameLower.contains("bus") {
+            return (43.6440, -79.3769)
+        }
+
+        // 3. Fallback: match against bundled rail stations if the name contains the station name
+        for station in GOStation.bundled {
+            let stnLower = station.name.lowercased()
+                .replacingOccurrences(of: " go", with: "")
+                .replacingOccurrences(of: " station", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !stnLower.isEmpty && nameLower.contains(stnLower) {
+                return (station.latitude, station.longitude)
+            }
+        }
+
+        return nil
+    }
 }
 
 // MARK: - Code normalization
@@ -143,7 +301,7 @@ nonisolated enum GOStationStopCodes: Sendable {
     }
 }
 
-extension GOStation {
+nonisolated extension GOStation {
     /// Maps any known alias (legacy app code or schedule code) → Metrolinx LocationCode.
     /// Forwards to `GOStationStopCodes` so MainActor isolation on `GOStation` cannot leak.
     nonisolated static func canonicalStopCode(for rawCode: String?) -> String? {
@@ -174,7 +332,7 @@ extension GOStation {
 
 // MARK: - Full Station List
 
-extension GOStation {
+nonisolated extension GOStation {
     /// Bundled Metrolinx-aligned rail list — seed / offline fallback for `StationCatalog`.
     nonisolated static let bundled: [GOStation] = [
 
@@ -675,6 +833,90 @@ public enum StationDefaultPlatforms: Sendable {
         // UP Express
         case "PA":
             return "1 · Scheduled"
+
+        // Major Bus Terminals
+        case "00019", "019", "19", "YRKDLT": // Yorkdale Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "36": return "5 · Scheduled"
+            case "19": return "2 · Scheduled"
+            case "27": return "1 · Scheduled"
+            case "33": return "4 · Scheduled"
+            case "92", "94": return "3 · Scheduled"
+            default: return "5 · Scheduled"
+            }
+
+        case "00225", "225", "08032", "8032": // Bramalea Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "36": return "10 · Scheduled"
+            case "30": return "8 · Scheduled"
+            case "31": return "9 · Scheduled"
+            case "41": return "12 · Scheduled"
+            case "47", "48": return "14 · Scheduled"
+            default: return "10 · Scheduled"
+            }
+
+        case "02300", "2300", "UNIONT": // Union Station Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "16": return "3 · Scheduled"
+            case "18": return "2 · Scheduled"
+            case "21": return "4 · Scheduled"
+            case "31": return "5 · Scheduled"
+            case "65": return "6 · Scheduled"
+            case "71": return "7 · Scheduled"
+            default: return "3 · Scheduled"
+            }
+
+        case "00132", "132", "00133", "133": // Square One Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "19": return "1 · Scheduled"
+            case "21": return "4 · Scheduled"
+            case "29": return "7 · Scheduled"
+            case "40": return "8 · Scheduled"
+            case "41": return "5 · Scheduled"
+            case "47": return "3 · Scheduled"
+            case "56": return "6 · Scheduled"
+            case "94": return "2 · Scheduled"
+            default: return "1 · Scheduled"
+            }
+
+        case "00013", "013", "13": // Finch Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "19": return "8 · Scheduled"
+            case "27": return "7 · Scheduled"
+            case "32": return "6 · Scheduled"
+            case "67": return "5 · Scheduled"
+            case "96": return "4 · Scheduled"
+            default: return "8 · Scheduled"
+            }
+
+        case "00011", "011", "11": // York Mills Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "33": return "1 · Scheduled"
+            case "36": return "2 · Scheduled"
+            case "96": return "3 · Scheduled"
+            default: return "2 · Scheduled"
+            }
+
+        case "02778", "2778": // Kipling Bus Terminal
+            return "1 · Scheduled"
+
+        case "02673", "2673", "02674", "2674": // Hwy 407 Bus Terminal
+            let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
+            switch digits {
+            case "40": return "4 · Scheduled"
+            case "41": return "5 · Scheduled"
+            case "47": return "3 · Scheduled"
+            case "48": return "2 · Scheduled"
+            case "52": return "6 · Scheduled"
+            case "54": return "7 · Scheduled"
+            default: return "3 · Scheduled"
+            }
 
         default:
             return nil

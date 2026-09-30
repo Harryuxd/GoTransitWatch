@@ -58,16 +58,27 @@ enum ShellTripFactory {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Prefer stop code; fall back to display-name match for older payloads.
+    /// Prefer stop code; fall back to display-name match for older payloads, then to
+    /// a coord-less transient stop so bus terminals/stops (numeric codes) still resolve.
     static func station(for code: String, name: String) -> GOStation? {
         if let exact = GOStation.station(forStopCode: code) {
             return exact
         }
-        let needle = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return nil }
-        return GOStation.all.first {
-            $0.displayName.caseInsensitiveCompare(needle) == .orderedSame
-                || $0.contextMenuName.caseInsensitiveCompare(needle) == .orderedSame
+        if let fromCatalog = GOStopSearchCatalog.shared.resolveStation(forCode: code) {
+            return fromCatalog
         }
+        let needle = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !needle.isEmpty,
+           let byName = GOStation.all.first(where: {
+               $0.displayName.caseInsensitiveCompare(needle) == .orderedSame
+                   || $0.contextMenuName.caseInsensitiveCompare(needle) == .orderedSame
+           }) {
+            return byName
+        }
+        // Bus stop with a numeric code we couldn't map to a rail station — synthesize a
+        // transient endpoint so the trip still opens with the correct name.
+        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedCode.isEmpty, !needle.isEmpty else { return nil }
+        return .transient(code: trimmedCode, name: needle, locationType: nil)
     }
 }

@@ -17,11 +17,14 @@
 import SwiftUI
 import CoreLocation
 
-/// Selection value for the native `TabView`: the four sections plus search (Home).
+/// Selection value for the native `TabView`: the sections, the Routes board
+/// (`.search`), UP Express, and the rightmost Flighty-style Find tab (`.find`).
 enum ShellTab: Hashable {
     case section(AppSection)
     case search
     case upExpress
+    /// Rightmost `role: .search` tab hosting the Flighty-style "Add Route" flow.
+    case find
 }
 
 struct TransitV2RootView: View {
@@ -34,6 +37,8 @@ struct TransitV2RootView: View {
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var mapController = ShellMapController()
     @State private var selectedDetent: PresentationDetent = .large
+    /// MapKit is expensive on first init — paint the sheet chrome first.
+    @State private var isMapReady = false
     /// Home chrome sheet is always presented (Find My pattern); never dismissed.
     /// Remembers the line mode before the Union tab forced the whole network, so
     /// it can be restored when the rider leaves Union.
@@ -51,10 +56,20 @@ struct TransitV2RootView: View {
     }
 
     var body: some View {
-        ShellMapLayer(controller: mapController) { station in
-            handleStationTap(station)
+        ZStack {
+            if isMapReady {
+                ShellMapLayer(controller: mapController) { station in
+                    handleStationTap(station)
+                }
+            } else {
+                Color("SplashBackground")
+            }
         }
         .ignoresSafeArea()
+        .task {
+            await Task.yield()
+            isMapReady = true
+        }
         .overlay {
             GeometryReader { geo in
                 mapFloatingControls
@@ -68,6 +83,7 @@ struct TransitV2RootView: View {
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)
+                .environmentObject(mapController)
                 .presentationDetents(homeSheetDetents, selection: $selectedDetent)
                 .presentationDragIndicator(.hidden)
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
@@ -85,6 +101,9 @@ struct TransitV2RootView: View {
             applyPlanTabDetent()
         }
         .onChange(of: appShellNavigation.isPresentingUPExpressTab) { _, _ in
+            applyPlanTabDetent()
+        }
+        .onChange(of: appShellNavigation.isPresentingFindTab) { _, _ in
             applyPlanTabDetent()
         }
         .onChange(of: appShellNavigation.prefersLargeHomeSheet) { _, wantsLarge in

@@ -65,6 +65,18 @@ struct ShellTripDetailView: View {
     /// records. They should not trigger live alert/network sections.
     private var isHistoryTrip: Bool { trip.tripNumber?.isEmpty ?? true }
 
+    /// Per-leg breakdown for bus / mixed itineraries. The reconstructed trip loses
+    /// `journeyLegs` (they don't round-trip through the Codable payload), so fall
+    /// back to the in-memory side store keyed by the stable save id. Only show the
+    /// section when there's a transfer or a bus leg — plain single trains don't need it.
+    private var busJourneyLegs: [GoViewModel.JourneyLeg]? {
+        let inline = trip.journeyLegs ?? []
+        let key = TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)
+        let legs = inline.isEmpty ? (BusJourneyLegStore.shared.legs(forID: key) ?? []) : inline
+        guard legs.count >= 2 || legs.contains(where: { $0.mode == .bus }) else { return nil }
+        return legs
+    }
+
     let trip: GoViewModel.GoTrip
     let from: GOStation
     let to: GOStation
@@ -90,7 +102,20 @@ struct ShellTripDetailView: View {
         (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
+    @ViewBuilder
     var body: some View {
+        if trip.mode == .bus || trip.isMixedMode {
+            ShellBusTripDetailView(
+                trip: trip,
+                from: from,
+                to: to
+            )
+        } else {
+            trainTripDetailBody
+        }
+    }
+
+    private var trainTripDetailBody: some View {
         ZStack(alignment: .top) {
             ShellTheme.sheetBackground.ignoresSafeArea()
 
@@ -117,7 +142,13 @@ struct ShellTripDetailView: View {
                         VStack(spacing: 18) {
                         corridorCard
 
-                        if isStopSpineReady {
+                        if let journeyLegs = busJourneyLegs {
+                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible)
+                        }
+
+                        // Bus/mixed itineraries render their own journey spine above and
+                        // have no live train to track — keep Where's My Train train-only.
+                        if isStopSpineReady, busJourneyLegs == nil {
                         ShellWheresMyTrainSection(
                             showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
                             liveMapCaption: Self.showsRouteDetailMap && hasLoadedLive && viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
@@ -351,12 +382,11 @@ struct ShellTripDetailView: View {
             .padding(.horizontal, 20)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 14)
-
-            Rectangle()
-                .fill(ShellTheme.cardBorder)
-                .frame(height: 1)
         }
-        .background(ShellTheme.sheetBackground)
+        .background {
+            ShellSheetChromeFadeBackground()
+                .ignoresSafeArea(edges: .top)
+        }
     }
 
     private var headerMetadataLine: String {
@@ -381,9 +411,14 @@ struct ShellTripDetailView: View {
         viewModel.liveUnionPlatform != nil ? nil : trip.likelyPlatform
     }
 
+    private var detailFareText: String? {
+        if let dual = viewModel.routeFareDual?.summaryLine { return dual }
+        return viewModel.routeFare?.formattedAmount
+    }
+
     @ViewBuilder
     private var corridorTicketsRow: some View {
-        if viewModel.routeFare?.formattedAmount != nil {
+        if let fareText = detailFareText {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Link(destination: goTransitTicketsURL) {
                     HStack(spacing: 4) {
@@ -396,13 +431,13 @@ struct ShellTripDetailView: View {
                 }
                 .accessibilityLabel("Buy tickets on GO Transit website")
 
-                if let amount = viewModel.routeFare?.formattedAmount {
-                    Text(amount)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .monospacedDigit()
-                        .accessibilityLabel("Fare \(amount)")
-                }
+                Text(fareText)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityLabel("Fare \(fareText)")
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -473,22 +508,32 @@ struct ShellTripDetailView: View {
         showPlatformChip: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button {
-                stationDetailPoint = mapStationPoint(for: station)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(station.displayName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
+            // Bus-only stops carry no coordinates, so there's no station map/detail to
+            // open — render the name as plain text without the tappable chevron.
+            if station.hasCoordinates {
+                Button {
+                    stationDetailPoint = mapStationPoint(for: station)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(station.displayName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(ShellTheme.tertiaryText)
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(station.displayName), station details")
+            } else {
+                Text(station.displayName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(station.displayName), station details")
 
             if abs(time.timeIntervalSince(scheduled)) >= 45 {
                 HStack(spacing: 8) {
@@ -511,7 +556,7 @@ struct ShellTripDetailView: View {
             endpointStatusLine(event: event, date: time)
 
             if showPlatformChip {
-                ShellPlatformChip(platformText: platform, large: true)
+                ShellPlatformChip(platformText: platform, isBus: trip.mode == .bus, large: true)
                     .padding(.top, 2)
             }
         }
@@ -650,11 +695,12 @@ struct ShellTripDetailView: View {
             statCard(title: "STOPS", value: derivedStops.isEmpty ? "—" : "\(derivedStops.count)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
-                title: "PLATFORM",
+                title: trip.mode == .bus ? "GATE" : "PLATFORM",
                 value: ProFeatureGate.platformDetailValue(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
                     hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    isBus: trip.mode == .bus,
                     fromStop: from.stopCode,
                     toStop: to.stopCode,
                     lineCode: trip.lineCode,

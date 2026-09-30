@@ -65,10 +65,19 @@ struct GOLineBadge: View {
     private var line: GOLine? { GOLine.find(code: lineCode) }
     private var color: Color { (line?.displayColor ?? Color("TransitGreen")) }
 
+    /// GO bus routes are numeric (e.g. 40, 41, 37) and have no `GOLine` match.
+    private var isBus: Bool {
+        line == nil && !isUPExpress && (normalizedCode.first?.isNumber ?? false)
+    }
+
+    private var busColor: Color { Color("TransitGreen") }
+
     var body: some View {
         Group {
             if isUPExpress {
                 upExpressBadge
+            } else if isBus {
+                busBadge
             } else {
                 switch layout {
                 case .inline:
@@ -90,8 +99,14 @@ struct GOLineBadge: View {
 
     private var accessibilityLabelText: String {
         if isUPExpress { return UPExpressBrand.displayName }
+        if isBus { return "GO bus route \(normalizedCode)" }
         if let line { return "\(line.name) line" }
         return "GO line"
+    }
+
+    @ViewBuilder
+    private var busBadge: some View {
+        ShellBusRouteBadge(number: normalizedCode, numberSize: max(fontSize - 1, 11))
     }
 
     @ViewBuilder
@@ -126,6 +141,39 @@ struct GOLineBadge: View {
     }
 }
 
+/// GO bus route badge — flat corridor-colour capsule with inline `bus.fill` +
+/// route number (Main Screens Figma node 203:1003). Same information layout as
+/// `GOLineBadge` (mark beside code), but the mark sits on a solid GO-assigned
+/// fill (`GOBusRouteColor`) with white icon and text. Metrics scale from
+/// `numberSize` (design reference: 22pt number).
+struct ShellBusRouteBadge: View {
+    let number: String
+    var numberSize: CGFloat = 22
+
+    private static let designNumberSize: CGFloat = 22
+
+    private var iconHeight: CGFloat { numberSize * (13.1 / Self.designNumberSize) }
+    private var horizontalPadding: CGFloat { numberSize * (11 / Self.designNumberSize) }
+    private var verticalPadding: CGFloat { numberSize * (6 / Self.designNumberSize) }
+    private var contentSpacing: CGFloat { numberSize * (6 / Self.designNumberSize) }
+
+    var body: some View {
+        HStack(spacing: contentSpacing) {
+            Image(systemName: "bus.fill")
+                .font(.system(size: iconHeight, weight: .semibold))
+            Text(number)
+                .font(.system(size: numberSize, weight: .bold, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, verticalPadding)
+        .background(GOBusRouteColor.fill(for: number), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("GO bus route \(number)")
+    }
+}
+
 enum ShellPlatformChipStyle {
     /// Yellow Live Activity–style capsule (trip detail, legacy emphasis).
     case filled
@@ -138,6 +186,7 @@ struct ShellPlatformChip: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let platformText: String?
+    var isBus: Bool = false
     var style: ShellPlatformChipStyle = .filled
     /// Trip-detail corridor card (largest filled capsule).
     var large: Bool = false
@@ -186,7 +235,7 @@ struct ShellPlatformChip: View {
     }
 
     private var presentation: PlatformChipPresentation {
-        Self.presentation(for: platformText)
+        Self.presentation(for: platformText, isBus: isBus)
     }
 
     var body: some View {
@@ -246,12 +295,15 @@ struct ShellPlatformChip: View {
             if isScheduled {
                 Image(systemName: "sparkles")
                     .font(.system(size: iconSize, weight: iconWeight))
+            } else if isBus {
+                Image(systemName: "bus.fill")
+                    .font(.system(size: iconSize, weight: iconWeight))
             } else {
                 Image(systemName: "figure.walk")
                     .font(.system(size: iconSize, weight: iconWeight))
             }
             if isLocked {
-                Text("Platform")
+                Text(isBus ? "Gate" : "Platform")
                     .font(.system(size: textSize, weight: textWeight, design: .rounded))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -296,10 +348,10 @@ struct ShellPlatformChip: View {
         let accessibilityLabel: String
     }
 
-    private static func presentation(for raw: String?) -> PlatformChipPresentation {
+    private static func presentation(for raw: String?, isBus: Bool = false) -> PlatformChipPresentation {
         let scheduled = isScheduledPlatform(raw)
 
-        if let label = displayLabel(raw) {
+        if let label = displayLabel(raw, isBus: isBus) {
             return PlatformChipPresentation(
                 label: label,
                 isKnown: true,
@@ -315,37 +367,42 @@ struct ShellPlatformChip: View {
                 isKnown: false,
                 isScheduled: false,
                 isLocked: true,
-                accessibilityLabel: "Platform numbers require GO Train Watch Pro"
+                accessibilityLabel: isBus ? "Gate numbers require GO Train Watch Pro" : "Platform numbers require GO Train Watch Pro"
             )
         }
 
         return PlatformChipPresentation(
-            label: "Platform —",
+            label: isBus ? "Gate —" : "Platform —",
             isKnown: false,
             isScheduled: false,
-            accessibilityLabel: "Platform not available yet"
+            accessibilityLabel: isBus ? "Gate not available yet" : "Platform not available yet"
         )
     }
 
     static func isScheduledPlatform(_ raw: String?) -> Bool {
         guard let raw else { return false }
         let lower = raw.lowercased()
-        if lower.hasPrefix("platform ") && !lower.contains("scheduled") && !lower.contains("predicted") {
+        if (lower.hasPrefix("platform ") || lower.hasPrefix("gate ") || lower.hasPrefix("zone ")) && !lower.contains("scheduled") && !lower.contains("predicted") {
             return false
         }
         return lower.contains("scheduled") || lower.contains("predicted")
     }
 
-    /// e.g. `5` → `Platform 5`, `5 & 6` → `Platform 5 | 6`, `2 · Scheduled` → `Platform 2` (gradient marks scheduled).
-    static func displayLabel(_ raw: String?) -> String? {
+    /// e.g. `5` → `Platform 5` (train) or `Gate 5` (bus), `5 & 6` → `Platform 5 | 6`, `Zone A` → `Zone A`.
+    static func displayLabel(_ raw: String?, isBus: Bool = false) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed == "—" || trimmed == "--" || trimmed == "Platform --" {
+        if trimmed == "—" || trimmed == "--" || trimmed == "Platform --" || trimmed == "Gate --" || trimmed == "Zone --" {
             return nil
         }
         if trimmed.caseInsensitiveCompare(ProFeatureGate.lockedPlatformBadge) == .orderedSame {
             return nil
+        }
+
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("zone ") || lower.hasPrefix("gate ") || lower.hasPrefix("bay ") {
+            return trimmed
         }
 
         guard let number = ShellTripFactory.platformNumber(from: raw)?
@@ -358,10 +415,11 @@ struct ShellPlatformChip: View {
             .map { stripLeadingPlatformLetter($0.trimmingCharacters(in: .whitespaces)) }
             .filter { !$0.isEmpty }
         guard let first = tokens.first else { return nil }
+        let prefix = isBus ? "Gate " : "Platform "
         if tokens.count >= 2 {
-            return "Platform " + tokens.prefix(3).joined(separator: " | ")
+            return prefix + tokens.prefix(3).joined(separator: " | ")
         }
-        return "Platform \(first)"
+        return "\(prefix)\(first)"
     }
 
     private static func stripLeadingPlatformLetter(_ value: String) -> String {
@@ -370,8 +428,12 @@ struct ShellPlatformChip: View {
             clean = String(clean.dropFirst(19)).trimmingCharacters(in: .whitespaces)
         } else if clean.lowercased().hasPrefix("platform ") {
             clean = String(clean.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+        } else if clean.lowercased().hasPrefix("scheduled gate ") {
+            clean = String(clean.dropFirst(15)).trimmingCharacters(in: .whitespaces)
+        } else if clean.lowercased().hasPrefix("gate ") {
+            clean = String(clean.dropFirst(5)).trimmingCharacters(in: .whitespaces)
         }
-        guard clean.count > 1, clean.uppercased().hasPrefix("P"),
+        guard clean.count > 1, clean.uppercased().hasPrefix("P") || clean.uppercased().hasPrefix("G"),
               clean.dropFirst().first?.isNumber == true else {
             return clean
         }

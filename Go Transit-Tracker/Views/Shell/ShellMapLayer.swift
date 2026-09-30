@@ -74,6 +74,9 @@ final class ShellMapController: ObservableObject {
     @Published private(set) var focusPath: [CLLocationCoordinate2D] = []
     /// GO line color for the focused trip highlight (official `route_color`).
     @Published private(set) var focusPathLineCode: String?
+    /// User-friendly label for start and end pins on the persistent map
+    @Published private(set) var focusStartLabel: String?
+    @Published private(set) var focusEndLabel: String?
     /// Bumped whenever the focus path changes so the layer re-fits the camera.
     @Published private(set) var focusFitTrigger = 0
 
@@ -103,6 +106,18 @@ final class ShellMapController: ObservableObject {
     func recenterOnUser() { recenterTrigger &+= 1 }
     func fitNetwork() { fitNetworkTrigger &+= 1 }
 
+    /// Center map camera on a specific coordinate
+    @Published var targetCoordinate: CLLocationCoordinate2D?
+    @Published var targetCoordinateLabel: String?
+    @Published var targetCoordinateTrigger = 0
+
+    func center(on coordinate: CLLocationCoordinate2D, label: String? = nil) {
+        guard coordinate.latitude.isFinite, coordinate.longitude.isFinite, CLLocationCoordinate2DIsValid(coordinate) else { return }
+        targetCoordinate = coordinate
+        targetCoordinateLabel = label
+        targetCoordinateTrigger &+= 1
+    }
+
     /// Flips a single line, switching into `.custom` mode seeded from the current
     /// visible set so toggles feel continuous.
     func toggleLine(_ code: String) {
@@ -117,14 +132,20 @@ final class ShellMapController: ObservableObject {
         }
     }
 
-    /// Sets the highlighted My Trains path; no-op if unchanged.
-    func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil) {
-        let pathChanged = Self.signature(coords) != Self.signature(focusPath)
+    /// Sets the highlighted My Trains / corridor path; no-op if unchanged.
+    func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
+        let validCoords = coords.filter {
+            $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
+        }
+        let pathChanged = Self.signature(validCoords) != Self.signature(focusPath)
         let lineChanged = focusPathLineCode != lineCode
-        guard pathChanged || lineChanged else { return }
-        focusPath = coords
+        let labelsChanged = focusStartLabel != startLabel || focusEndLabel != endLabel
+        guard pathChanged || lineChanged || labelsChanged else { return }
+        focusPath = validCoords
         focusPathLineCode = lineCode
-        if pathChanged { focusFitTrigger &+= 1 }
+        focusStartLabel = startLabel
+        focusEndLabel = endLabel
+        if (pathChanged || labelsChanged) && !validCoords.isEmpty { focusFitTrigger &+= 1 }
     }
 
     private static func signature(_ coords: [CLLocationCoordinate2D]) -> String {
@@ -170,12 +191,25 @@ struct ShellMapLayer: View {
         }
     }
 
-    private func focusEndpoint(fill: Color) -> some View {
-        Circle()
-            .fill(fill)
-            .frame(width: 14, height: 14)
-            .overlay(Circle().stroke(.white, lineWidth: 3))
-            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+    private func focusEndpoint(fill: Color, label: String? = nil) -> some View {
+        VStack(spacing: 3) {
+            Circle()
+                .fill(fill)
+                .frame(width: 14, height: 14)
+                .overlay(Circle().stroke(.white, lineWidth: 3))
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            if let label, !label.isEmpty {
+                Text(label)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+            }
+        }
     }
 
     private var visibleLineCodes: Set<String> { controller.visibleLineCodes }
@@ -219,17 +253,36 @@ struct ShellMapLayer: View {
             }
 
             // Highlighted My Trains path — white casing + official GO line color.
-            if hasFocusPath {
+            if hasFocusPath && controller.focusPath.count >= 2 {
                 MapPolyline(coordinates: controller.focusPath)
                     .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
                 MapPolyline(coordinates: controller.focusPath)
                     .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
 
-                if let start = controller.focusPath.first {
-                    Annotation("Origin", coordinate: start) { focusEndpoint(fill: Self.userLocationFill) }
+                if controller.focusPath.count > 2 {
+                    ForEach(Array(controller.focusPath.dropFirst().dropLast().enumerated()), id: \.offset) { _, coord in
+                        Annotation("", coordinate: coord) {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 6, height: 6)
+                                .overlay(Circle().stroke(focusPathColor, lineWidth: 1.5))
+                        }
+                    }
                 }
-                if let end = controller.focusPath.last {
-                    Annotation("Destination", coordinate: end) { focusEndpoint(fill: focusPathColor) }
+
+                if let start = controller.focusPath.first, start.latitude.isFinite, start.longitude.isFinite, CLLocationCoordinate2DIsValid(start) {
+                    Annotation(controller.focusStartLabel ?? "Origin", coordinate: start) {
+                        focusEndpoint(fill: Self.userLocationFill, label: controller.focusStartLabel)
+                    }
+                }
+                if let end = controller.focusPath.last, end.latitude.isFinite, end.longitude.isFinite, CLLocationCoordinate2DIsValid(end) {
+                    Annotation(controller.focusEndLabel ?? "Destination", coordinate: end) {
+                        focusEndpoint(fill: focusPathColor, label: controller.focusEndLabel)
+                    }
+                }
+            } else if let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
+                Annotation(controller.targetCoordinateLabel ?? "Selected", coordinate: target) {
+                    focusEndpoint(fill: focusPathColor, label: controller.targetCoordinateLabel)
                 }
             }
 
@@ -268,6 +321,7 @@ struct ShellMapLayer: View {
             }
         }
         .mapStyle(mapStyle)
+        .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
         .task {
             guard !hasSetInitialRegion else { return }
             if hasFocusPath {
@@ -301,9 +355,14 @@ struct ShellMapLayer: View {
             shouldRecenterOnUser = false
             centerMap(on: newLocation.coordinate)
         }
+        .onChange(of: controller.targetCoordinateTrigger) { _, _ in
+            guard let coord = controller.targetCoordinate else { return }
+            centerMap(on: coord)
+        }
     }
 
     private func centerMap(on coordinate: CLLocationCoordinate2D) {
+        guard coordinate.latitude.isFinite, coordinate.longitude.isFinite, CLLocationCoordinate2DIsValid(coordinate) else { return }
         withAnimation(.easeInOut(duration: 0.35)) {
             cameraPosition = .region(
                 MKCoordinateRegion(
@@ -317,22 +376,31 @@ struct ShellMapLayer: View {
     /// Fits an arbitrary coordinate path with padding, biased upward so the path
     /// sits above the sheet.
     private func regionForCoordinates(_ coords: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
-        guard let first = coords.first else {
+        let validCoords = coords.filter {
+            $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
+        }
+        guard let first = validCoords.first else {
             return regionForNetwork(stations: stationPoints)
         }
         var minLat = first.latitude, maxLat = first.latitude
         var minLon = first.longitude, maxLon = first.longitude
-        for c in coords {
+        for c in validCoords {
             minLat = min(minLat, c.latitude); maxLat = max(maxLat, c.latitude)
             minLon = min(minLon, c.longitude); maxLon = max(maxLon, c.longitude)
         }
         let latDelta = max(0.04, (maxLat - minLat) * 2.0)
         let lonDelta = max(0.04, (maxLon - minLon) * 1.5)
+        guard latDelta.isFinite, lonDelta.isFinite else {
+            return regionForNetwork(stations: stationPoints)
+        }
         // Shift center south so the path rides in the upper (visible) half above the sheet.
         let center = CLLocationCoordinate2D(
             latitude: (minLat + maxLat) / 2.0 - latDelta * 0.18,
             longitude: (minLon + maxLon) / 2.0
         )
+        guard center.latitude.isFinite, center.longitude.isFinite, CLLocationCoordinate2DIsValid(center) else {
+            return regionForNetwork(stations: stationPoints)
+        }
         return MKCoordinateRegion(
             center: center,
             span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)

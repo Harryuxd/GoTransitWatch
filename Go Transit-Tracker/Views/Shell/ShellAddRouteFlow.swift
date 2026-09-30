@@ -1,0 +1,2318 @@
+//
+//  ShellAddRouteFlow.swift
+//  Go Transit-Tracker
+//
+//  Flighty-style "Add Route" flow hosted in the rightmost Search tab. The rider
+//  enters a bus/line number first (like entering an airline), which reveals the
+//  route's stops for From then To (like Flighty's chained token fields). Three
+//  find modes mirror Flighty's route / flight-number / airport:
+//    • By route/line number  → route → (direction) → boarding stop → get-off stop
+//    • By stops (From → To)  → corridor picker
+//    • By stop               → single stop → reachable destination
+//  Finishing lands on the Routes board (corridor + service mode) where trips can
+//  be added to My Trains.
+//
+//  App-only (bus route/stop search never touches the train-only widget target).
+//
+
+import SwiftUI
+import Combine
+
+// MARK: - Model
+
+@MainActor
+final class ShellAddRouteModel: ObservableObject {
+
+    enum Step: Equatable {
+        case entry              // unified search + MORE modes
+        case routeSearch        // route/line number only
+        case routeDirection     // pick a bus direction (>1 variant)
+        case routeBoarding      // pick boarding stop along the route
+        case routeDestination   // pick get-off stop (downstream)
+        case corridorFrom       // by stops: pick From
+        case corridorTo         // by stops: pick To
+        case stopPick           // by stop: pick a stop
+        case stopDestination    // by stop: pick a reachable destination
+        case result
+    }
+
+    struct ResultContext: Equatable {
+        let fromCode: String
+        let fromName: String
+        let toCode: String
+        let toName: String
+        let mode: RouteServiceMode
+        let routeLabel: String?
+    }
+
+    @Published var step: Step = .entry
+
+    // Unified / route search
+    @Published var query = ""
+    @Published var routeResults: [ShellRouteEntry] = []
+    @Published var stopResults: [GOStopEntry] = []
+    @Published var isCatalogLoading = false
+
+    // Route path
+    @Published private(set) var selectedRoute: ShellRouteEntry?
+    @Published private(set) var selectedDirection: ShellRouteDirection?
+    @Published private(set) var routeStops: [RouteStop] = []
+    @Published var isLoadingStops = false
+    @Published var stopsError = false
+    @Published private(set) var boardingStop: RouteStop?
+    @Published var routeStopQuery = ""
+
+    // Corridor path
+    @Published private(set) var corridorFrom: GOStation?
+
+    // Single-stop path
+    @Published private(set) var pickedStop: GOStation?
+    @Published private(set) var destinations: [StopDestinationLine] = []
+    @Published var isLoadingDestinations = false
+    @Published var destinationsError = false
+
+    // Corridor / stop inline search
+    @Published var innerStopQuery = ""
+    @Published var innerStopResults: [GOStopEntry] = []
+
+    @Published private(set) var result: ResultContext?
+    /// Shown as an editable chip once From + To are committed (Flighty's date row).
+    @Published var selectedDate = Date()
+
+    func commitRoute(
+        fromCode: String,
+        fromName: String,
+        toCode: String,
+        toName: String,
+        mode: RouteServiceMode,
+        routeLabel: String?
+    ) {
+        result = ResultContext(
+            fromCode: fromCode,
+            fromName: fromName,
+            toCode: toCode,
+            toName: toName,
+            mode: mode,
+            routeLabel: routeLabel
+        )
+        withAnimation(Self.chainAnimation) {
+            step = .result
+        }
+
+        let record = ShellRecentSearch(
+            fromCode: fromCode,
+            fromName: fromName,
+            toCode: toCode,
+            toName: toName,
+            routeCode: selectedRoute?.code,
+            routeName: selectedRoute?.name,
+            routeKind: selectedRoute?.kind.rawValue,
+            directionCode: selectedDirection?.direction,
+            directionName: selectedDirection?.directionName,
+            modeRaw: mode.rawValue,
+            routeLabel: routeLabel,
+            timestamp: Date()
+        )
+        Task { @MainActor in
+            AppSettings.shared.recordShellRecentSearch(record)
+        }
+    }
+
+    /// Shared spring used whenever a field commits into a chip and the next
+    /// field slides in beside it — keeps every step transition consistent.
+    static let chainAnimation: Animation = .spring(response: 0.38, dampingFraction: 0.82)
+
+    private let catalog = ShellRouteCatalog.shared
+    private let stopCatalog = GOStopSearchCatalog.shared
+
+    // MARK: Lifecycle
+
+    func prepare() async {
+        if catalog.isEmpty { isCatalogLoading = true }
+        async let routes: Void = catalog.refreshIfNeeded()
+        async let stops: Void = stopCatalog.refreshIfNeeded()
+        _ = await (routes, stops)
+        isCatalogLoading = false
+        recomputeSearch(query)
+    }
+
+    func reset() {
+        step = .entry
+        query = ""
+        routeResults = []
+        stopResults = []
+        selectedRoute = nil
+        selectedDirection = nil
+        routeStops = []
+        stopsError = false
+        boardingStop = nil
+        routeStopQuery = ""
+        corridorFrom = nil
+        pickedStop = nil
+        destinations = []
+        destinationsError = false
+        innerStopQuery = ""
+        innerStopResults = []
+        result = nil
+        selectedDate = Date()
+        recomputeSearch("")
+    }
+
+    // MARK: Unified search (entry + routeSearch)
+
+    func recomputeSearch(_ text: String) {
+        let routesOnly = step == .routeSearch
+        Task.detached(priority: .userInitiated) { [catalog, stopCatalog] in
+            let routes = catalog.search(query: text, limit: 25)
+            let stops = routesOnly
+                ? []
+                : stopCatalog.search(query: text, mode: .both, limit: 25)
+            await MainActor.run {
+                self.routeResults = routes
+                self.stopResults = stops
+            }
+        }
+    }
+
+    // MARK: Route path
+
+    /// "More" → find by route number. Clears any other path's leftover state so
+    /// stale chips can't appear when the rider switches find modes.
+    func beginRouteSearch() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            corridorFrom = nil
+            pickedStop = nil
+            destinations = []
+            step = .routeSearch
+        }
+        query = ""
+        recomputeSearch("")
+    }
+
+    func selectRoute(_ route: ShellRouteEntry) {
+        ShellHaptics.selection()
+
+        withAnimation(Self.chainAnimation) {
+            selectedRoute = route
+            selectedDirection = nil
+            boardingStop = nil
+            routeStops = []
+            stopsError = false
+            routeStopQuery = ""
+        }
+
+        if route.kind == .train {
+            Task { await loadTrainStops(route) }
+        } else {
+            // Skip the direction step — load all stops across directions/variants
+            Task { await loadAllBusStops(route) }
+        }
+    }
+
+    func selectDirection(_ direction: ShellRouteDirection) {
+        ShellHaptics.selection()
+        selectedDirection = direction
+        Task { await loadBusStops(direction: direction) }
+    }
+
+    /// Tapping the committed "route" chip — back to the primary search field.
+    func editRoute() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            selectedRoute = nil
+            selectedDirection = nil
+            routeStops = []
+            boardingStop = nil
+            step = .entry
+        }
+        query = ""
+        recomputeSearch("")
+    }
+
+    /// Tapping the committed "direction" chip.
+    func editDirection() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            boardingStop = nil
+            routeStops = []
+            step = .routeDirection
+        }
+    }
+
+    /// Tapping the committed "from" chip (boarding stop / corridor from / single stop).
+    func editFrom() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            if let route = selectedRoute {
+                boardingStop = nil
+                step = .routeBoarding
+                if routeStops.isEmpty {
+                    Task {
+                        if route.kind == .train {
+                            await loadTrainStops(route)
+                        } else if let dir = selectedDirection {
+                            await loadBusStops(direction: dir)
+                        } else {
+                            await loadAllBusStops(route)
+                        }
+                    }
+                }
+            } else if pickedStop != nil {
+                pickedStop = nil
+                destinations = []
+                step = .stopPick
+            } else {
+                corridorFrom = nil
+                step = .corridorFrom
+            }
+            routeStopQuery = ""
+            innerStopQuery = ""
+        }
+        recomputeInnerStops("")
+    }
+
+    /// Tapping the committed "to" chip once the route is fully resolved.
+    func editTo() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            if let route = selectedRoute {
+                step = .routeDestination
+                if routeStops.isEmpty {
+                    Task {
+                        if route.kind == .train {
+                            await loadTrainStops(route)
+                        } else if let dir = selectedDirection {
+                            await loadBusStops(direction: dir)
+                        } else {
+                            await loadAllBusStops(route)
+                        }
+                    }
+                }
+            } else if let stop = pickedStop {
+                step = .stopDestination
+                if destinations.isEmpty {
+                    Task { await loadDestinations(for: stop) }
+                }
+            } else {
+                step = .corridorTo
+            }
+        }
+    }
+
+    private func loadTrainStops(_ route: ShellRouteEntry) async {
+        isLoadingStops = true
+        stopsError = false
+        withAnimation(Self.chainAnimation) { step = .routeBoarding }
+        defer { isLoadingStops = false }
+        do {
+            routeStops = try await RouteStopsProvider.trainStops(lineCode: route.code)
+        } catch {
+            stopsError = true
+        }
+    }
+
+    /// Loads all stops across all directions/variants for a bus route,
+    /// skipping the direction picker step entirely.
+    private func loadAllBusStops(_ route: ShellRouteEntry) async {
+        isLoadingStops = true
+        stopsError = false
+        withAnimation(Self.chainAnimation) { step = .routeBoarding }
+        defer { isLoadingStops = false }
+        do {
+            routeStops = try await RouteStopsProvider.allBusStops(route: route)
+        } catch {
+            stopsError = true
+        }
+    }
+
+    private func loadBusStops(direction: ShellRouteDirection) async {
+        isLoadingStops = true
+        stopsError = false
+        withAnimation(Self.chainAnimation) { step = .routeBoarding }
+        defer { isLoadingStops = false }
+        do {
+            routeStops = try await RouteStopsProvider.busStops(
+                lineCode: direction.lineCode,
+                direction: direction.direction
+            )
+        } catch {
+            stopsError = true
+        }
+    }
+
+    func retryRouteStops() {
+        guard let route = selectedRoute else { return }
+        if route.kind == .train {
+            Task { await loadTrainStops(route) }
+        } else {
+            Task { await loadAllBusStops(route) }
+        }
+    }
+
+    var boardingCandidates: [RouteStop] {
+        filterRouteStops(routeStops, query: routeStopQuery)
+    }
+
+    var destinationCandidates: [RouteStop] {
+        guard let boardingStop else { return [] }
+        let downstream = RouteStopsProvider.downstream(of: boardingStop.code, in: routeStops)
+        return filterRouteStops(downstream, query: routeStopQuery)
+    }
+
+    private func filterRouteStops(_ stops: [RouteStop], query: String) -> [RouteStop] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return stops }
+        return stops.filter { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }
+    }
+
+    func selectBoarding(_ stop: RouteStop) {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            boardingStop = stop
+            step = .routeDestination
+        }
+        routeStopQuery = ""
+    }
+
+    func selectRouteDestination(_ stop: RouteStop) {
+        guard let route = selectedRoute, let boardingStop else { return }
+        ShellHaptics.selection()
+        commitRoute(
+            fromCode: boardingStop.code,
+            fromName: boardingStop.name,
+            toCode: stop.code,
+            toName: stop.name,
+            mode: route.kind == .train ? .trains : .buses,
+            routeLabel: route.displayTitle
+        )
+    }
+
+    // MARK: Corridor path (From → To)
+
+    /// "More" → find by stops, or tapping a stop suggestion on the entry screen.
+    /// Clears any other path's leftover state so stale chips can't reappear.
+    func beginCorridor(from station: GOStation? = nil) {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            selectedRoute = nil
+            selectedDirection = nil
+            routeStops = []
+            boardingStop = nil
+            pickedStop = nil
+            destinations = []
+            corridorFrom = station
+            step = station == nil ? .corridorFrom : .corridorTo
+        }
+        innerStopQuery = ""
+        innerStopResults = []
+        recomputeInnerStops("")
+    }
+
+    func selectCorridorFrom(_ station: GOStation) {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            corridorFrom = station
+            step = .corridorTo
+        }
+        innerStopQuery = ""
+        recomputeInnerStops("")
+    }
+
+    func selectCorridorTo(_ station: GOStation) {
+        guard let corridorFrom else { return }
+        ShellHaptics.selection()
+        commitRoute(
+            fromCode: corridorFrom.stopCode,
+            fromName: corridorFrom.displayName,
+            toCode: station.stopCode,
+            toName: station.displayName,
+            mode: .both,
+            routeLabel: nil
+        )
+    }
+
+    // MARK: Recents
+
+    func startFromRecent(_ recent: ShellRecentSearch) {
+        ShellHaptics.selection()
+
+        // 1. If it was a route-based search (bus or train):
+        if let routeCode = recent.routeCode, !routeCode.isEmpty {
+            let kind: ShellRouteEntry.Kind = (recent.routeKind == "bus") ? .bus : .train
+            let foundRoute = catalog.entry(forCode: routeCode, kind: kind) ?? ShellRouteEntry(
+                code: routeCode,
+                name: recent.routeName ?? routeCode,
+                kind: kind,
+                directions: []
+            )
+            selectedRoute = foundRoute
+
+            if let dirCode = recent.directionCode, !dirCode.isEmpty {
+                selectedDirection = foundRoute.directions.first { $0.direction.caseInsensitiveCompare(dirCode) == .orderedSame }
+                    ?? ShellRouteDirection(lineCode: routeCode, direction: dirCode, display: recent.directionName ?? "")
+            } else {
+                selectedDirection = nil
+            }
+
+            boardingStop = RouteStop(
+                code: recent.fromCode,
+                name: recent.fromName,
+                order: 0,
+                isMajor: false
+            )
+            corridorFrom = nil
+            pickedStop = nil
+
+            // Preload stops in background so editing From or To is instantaneous
+            let dir = selectedDirection
+            Task { [weak self, foundRoute, dir] in
+                let stops: [RouteStop]
+                if foundRoute.kind == .train {
+                    stops = (try? await RouteStopsProvider.trainStops(lineCode: foundRoute.code)) ?? []
+                } else if let dir {
+                    stops = (try? await RouteStopsProvider.busStops(lineCode: dir.lineCode, direction: dir.direction)) ?? []
+                } else {
+                    stops = (try? await RouteStopsProvider.allBusStops(route: foundRoute)) ?? []
+                }
+                await MainActor.run { [weak self] in
+                    self?.routeStops = stops
+                }
+            }
+        } else {
+            // 2. Station-to-station corridor / stop search
+            selectedRoute = nil
+            selectedDirection = nil
+            boardingStop = nil
+            pickedStop = nil
+
+            if let stn = GOStation.station(forStopCode: recent.fromCode) {
+                corridorFrom = stn
+            } else {
+                corridorFrom = resolveStation(forCode: recent.fromCode)
+            }
+        }
+
+        let mode: RouteServiceMode
+        switch recent.modeRaw {
+        case "trains": mode = .trains
+        case "buses": mode = .buses
+        default: mode = .both
+        }
+
+        commitRoute(
+            fromCode: recent.fromCode,
+            fromName: recent.fromName,
+            toCode: recent.toCode,
+            toName: recent.toName,
+            mode: mode,
+            routeLabel: recent.routeLabel
+        )
+    }
+
+    /// Legacy overload for fromCode / toCode strings
+    func startFromRecent(fromCode: String, toCode: String) {
+        let fromName = RouteStopsProvider.name(forStopCode: fromCode)
+        let toName = RouteStopsProvider.name(forStopCode: toCode)
+        startFromRecent(ShellRecentSearch(
+            fromCode: fromCode,
+            fromName: fromName,
+            toCode: toCode,
+            toName: toName,
+            routeCode: nil,
+            routeName: nil,
+            routeKind: nil,
+            directionCode: nil,
+            directionName: nil,
+            modeRaw: "both",
+            routeLabel: nil,
+            timestamp: Date()
+        ))
+    }
+
+    // MARK: Single-stop path
+
+    /// "More" → find by stop. Clears any other path's leftover state.
+    func beginStopPick() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            selectedRoute = nil
+            selectedDirection = nil
+            routeStops = []
+            boardingStop = nil
+            corridorFrom = nil
+            pickedStop = nil
+            step = .stopPick
+        }
+        innerStopQuery = ""
+        innerStopResults = []
+        recomputeInnerStops("")
+    }
+
+    func selectStop(_ station: GOStation) {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            pickedStop = station
+            step = .stopDestination
+        }
+        Task { await loadDestinations(for: station) }
+    }
+
+    private func loadDestinations(for station: GOStation) async {
+        isLoadingDestinations = true
+        destinationsError = false
+        destinations = []
+        defer { isLoadingDestinations = false }
+        let service = GOTransitService.shared
+        do {
+            // Wide daytime window so most reachable destinations show up.
+            let response = try await service.getStopDestinations(
+                stopCode: station.stopCode,
+                from: "0000",
+                to: "2359"
+            )
+            let lines = response.destinationLines
+            // De-dupe by destination stop, keep the first line/direction for each.
+            var seen = Set<String>()
+            destinations = lines.filter { seen.insert($0.destinationStop).inserted }
+        } catch {
+            destinationsError = true
+        }
+    }
+
+    func retryDestinations() {
+        guard let pickedStop else { return }
+        Task { await loadDestinations(for: pickedStop) }
+    }
+
+    func selectDestination(_ line: StopDestinationLine) {
+        guard let pickedStop else { return }
+        ShellHaptics.selection()
+        let toName = RouteStopsProvider.name(forStopCode: line.destinationStop)
+        let mode: RouteServiceMode = GOLine.find(code: line.lineCode) != nil ? .trains : .both
+        commitRoute(
+            fromCode: pickedStop.stopCode,
+            fromName: pickedStop.displayName,
+            toCode: line.destinationStop,
+            toName: toName,
+            mode: mode,
+            routeLabel: line.display
+        )
+    }
+
+    // MARK: Inner stop search (corridor / single stop)
+
+    func recomputeInnerStops(_ text: String) {
+        let other = corridorFrom?.stopCode
+        Task.detached(priority: .userInitiated) { [stopCatalog] in
+            let hits = stopCatalog.search(query: text, mode: .both, limit: 40)
+                .filter { $0.code != other }
+            await MainActor.run { self.innerStopResults = hits }
+        }
+    }
+
+    // MARK: - Keyboard submission (Enter key)
+
+    func submitEntry() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+
+        // 1. Exact route code match (e.g. "41", "lw", "12")
+        if let exactRoute = routeResults.first(where: { $0.code.lowercased() == q }) {
+            selectRoute(exactRoute)
+            return
+        }
+
+        // 2. Exact stop code or name match
+        if let exactStop = stopResults.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            beginCorridor(from: resolveStation(exactStop))
+            return
+        }
+
+        // 3. Numeric queries strongly indicate a bus route (e.g. "41", "21")
+        let isNumeric = q.allSatisfy { $0.isNumber }
+        if isNumeric, let firstRoute = routeResults.first {
+            selectRoute(firstRoute)
+            return
+        }
+
+        // 4. Prefix match on route code or name
+        if let prefixRoute = routeResults.first(where: { $0.code.lowercased().hasPrefix(q) || $0.name.lowercased().hasPrefix(q) }) {
+            selectRoute(prefixRoute)
+            return
+        }
+
+        // 5. Prefix match on stop name or code
+        if let prefixStop = stopResults.first(where: { $0.code.lowercased().hasPrefix(q) || $0.name.lowercased().hasPrefix(q) }) {
+            beginCorridor(from: resolveStation(prefixStop))
+            return
+        }
+
+        // 6. Fallback to first available result
+        if let firstRoute = routeResults.first {
+            selectRoute(firstRoute)
+        } else if let firstStop = stopResults.first {
+            beginCorridor(from: resolveStation(firstStop))
+        }
+    }
+
+    func submitRouteSearch() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        if let exact = routeResults.first(where: { $0.code.lowercased() == q }) {
+            selectRoute(exact)
+        } else if let first = routeResults.first {
+            selectRoute(first)
+        }
+    }
+
+    func submitRouteBoarding() {
+        let q = routeStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        let candidates = boardingCandidates
+        if let exact = candidates.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            selectBoarding(exact)
+        } else if let match = candidates.first(where: { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }) {
+            selectBoarding(match)
+        } else if let first = candidates.first {
+            selectBoarding(first)
+        }
+    }
+
+    func submitRouteDestination() {
+        let q = routeStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        let candidates = destinationCandidates
+        if let exact = candidates.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            selectRouteDestination(exact)
+        } else if let match = candidates.first(where: { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }) {
+            selectRouteDestination(match)
+        } else if let first = candidates.first {
+            selectRouteDestination(first)
+        }
+    }
+
+    func submitCorridorFrom() {
+        let q = innerStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        if let exact = innerStopResults.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            selectCorridorFrom(resolveStation(exact))
+        } else if let first = innerStopResults.first {
+            selectCorridorFrom(resolveStation(first))
+        }
+    }
+
+    func submitCorridorTo() {
+        let q = innerStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        if let exact = innerStopResults.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            selectCorridorTo(resolveStation(exact))
+        } else if let first = innerStopResults.first {
+            selectCorridorTo(resolveStation(first))
+        }
+    }
+
+    func submitStopPick() {
+        let q = innerStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return }
+        if let exact = innerStopResults.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+            selectStop(resolveStation(exact))
+        } else if let first = innerStopResults.first {
+            selectStop(resolveStation(first))
+        }
+    }
+
+    func resolveStation(_ entry: GOStopEntry) -> GOStation {
+        stopCatalog.resolveStation(forCode: entry.code)
+            ?? .transient(code: entry.code, name: entry.name, locationType: entry.type)
+    }
+
+    func resolveStation(forCode code: String) -> GOStation {
+        if let st = GOStation.station(forStopCode: code) {
+            return st
+        }
+        if let resolved = stopCatalog.resolveStation(forCode: code) {
+            return resolved
+        }
+        let name = RouteStopsProvider.name(forStopCode: code)
+        return .transient(code: code, name: name, locationType: "4")
+    }
+
+    // MARK: Back navigation
+
+    func goBack() {
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            switch step {
+            case .entry:
+                break
+            case .routeSearch, .corridorFrom, .stopPick:
+                step = .entry
+            case .routeDirection:
+                selectedRoute = nil
+                step = .entry
+            case .routeBoarding:
+                selectedRoute = nil
+                step = .entry
+            case .routeDestination:
+                step = .routeBoarding
+            case .corridorTo:
+                corridorFrom = nil
+                step = .entry
+            case .stopDestination:
+                pickedStop = nil
+                step = .stopPick
+            case .result:
+                // Return to the last picking step for the active path.
+                if selectedRoute != nil {
+                    step = .routeDestination
+                } else if pickedStop != nil {
+                    step = .stopDestination
+                } else {
+                    step = .corridorTo
+                }
+            }
+        }
+    }
+
+    // MARK: Finish
+
+    func finish(settings: AppSettings, navigation: AppShellNavigationModel) {
+        guard let result else { return }
+        settings.routeServiceMode = result.mode
+        // Only stash an override when the rider picked something other than today —
+        // Routes already defaults to today, so this avoids an unnecessary reset.
+        settings.pendingRouteServiceDate = Calendar.current.isDateInToday(selectedDate) ? nil : selectedDate
+        navigation.openRoute(fromCode: result.fromCode, toCode: result.toCode, settings: settings)
+        reset()
+    }
+}
+
+// MARK: - View
+
+struct ShellAddRouteFlow: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @EnvironmentObject private var mapController: ShellMapController
+    @StateObject private var model = ShellAddRouteModel()
+    @StateObject private var routeViewModel = GoViewModel()
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+    @FocusState private var searchFocused: Bool
+    @State private var showSettings = false
+    @State private var now = Date()
+
+    @State private var displayedTripCount: Int = 5
+
+    var body: some View {
+        content
+            .background(ShellTheme.sheetBackground)
+            .shellPinnedHeader {
+                header
+            }
+            .navigationBarHidden(true)
+            .sheet(isPresented: $showSettings) {
+                SettingsView(sheetTitle: "Settings")
+                    .fontDesign(.rounded)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                    .appPreferredColorScheme()
+            }
+            .onAppear {
+                if navigation.isPresentingFindTab {
+                    Task { await model.prepare() }
+                }
+                if model.step == .result {
+                    syncResultsSchedule()
+                }
+                updateMapForCurrentState()
+            }
+            .onDisappear {
+                mapController.setFocusPath([], lineCode: nil)
+                mapController.lineMode = .myTrains
+            }
+            .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
+                now = tick
+            }
+            .onChange(of: model.query) { _, newValue in
+                model.recomputeSearch(newValue)
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.innerStopQuery) { _, newValue in
+                model.recomputeInnerStops(newValue)
+            }
+            .onChange(of: model.routeStops) { _, _ in
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.step) { _, newStep in
+                if newStep == .result {
+                    syncResultsSchedule()
+                }
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.selectedRoute) { _, _ in
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.corridorFrom) { _, _ in
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.pickedStop) { _, _ in
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.result) { _, _ in
+                updateMapForCurrentState()
+            }
+            .onChange(of: model.selectedDate) { _, newDate in
+                if model.step == .result {
+                    routeViewModel.setSelectedServiceDate(newDate)
+                }
+            }
+            .onChange(of: navigation.isPresentingFindTab) { _, presenting in
+                if presenting {
+                    Task { await model.prepare() }
+                }
+            }
+            .onChange(of: displayedTrips.count) { oldCount, newCount in
+                if newCount > 0 {
+                    displayedTripCount = min(5, newCount)
+                    if newCount > 5 {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(50))
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                displayedTripCount = newCount
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    private var activeSearchQuery: String {
+        switch model.step {
+        case .entry, .routeSearch:
+            return model.query
+        case .routeBoarding, .routeDestination:
+            return model.routeStopQuery
+        case .corridorFrom, .corridorTo, .stopPick:
+            return model.innerStopQuery
+        default:
+            return ""
+        }
+    }
+
+    private func updateMapForCurrentState() {
+        // 1. Result state (From -> To chosen)
+        if let result = model.result {
+            let fromStation = model.resolveStation(forCode: result.fromCode)
+            let toStation = model.resolveStation(forCode: result.toCode)
+
+            if let route = model.selectedRoute, route.kind == .train {
+                let lineStations = GOStation.stationsAlongLine(route.code)
+                if let fromIdx = lineStations.firstIndex(where: { $0.stopCode == fromStation.stopCode }),
+                   let toIdx = lineStations.firstIndex(where: { $0.stopCode == toStation.stopCode }) {
+                    let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
+                    let ordered = fromIdx <= toIdx ? Array(lineStations[range]) : Array(lineStations[range].reversed())
+                    let coords = ordered.compactMap { stn -> CLLocationCoordinate2D? in
+                        guard stn.hasCoordinates else { return nil }
+                        let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                        return CLLocationCoordinate2DIsValid(c) ? c : nil
+                    }
+                    if coords.count >= 2 {
+                        mapController.lineMode = .custom
+                        mapController.customLineCodes = [route.code]
+                        mapController.setFocusPath(
+                            coords,
+                            lineCode: route.code,
+                            startLabel: fromStation.routeHeadlineName,
+                            endLabel: toStation.routeHeadlineName
+                        )
+                        return
+                    }
+                }
+            }
+
+            // Bus route or station-to-station corridor:
+            // ALWAYS use custom lineMode so all 7 train lines are hidden when viewing a bus route!
+            mapController.lineMode = .custom
+            if let route = model.selectedRoute, route.kind == .train {
+                mapController.customLineCodes = [route.code]
+            } else if model.selectedRoute == nil {
+                // Station-to-station corridor: if both share a train line, show only that line
+                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
+                mapController.customLineCodes = common
+            } else {
+                // Bus route: NO train lines!
+                mapController.customLineCodes = []
+            }
+
+            var coords: [CLLocationCoordinate2D] = []
+
+            // If we have route stops loaded for this corridor, use the sequenced stops
+            if !model.routeStops.isEmpty,
+               let fromIdx = model.routeStops.firstIndex(where: { $0.code == fromStation.stopCode }),
+               let toIdx = model.routeStops.firstIndex(where: { $0.code == toStation.stopCode }) {
+                let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
+                let ordered = fromIdx <= toIdx ? Array(model.routeStops[range]) : Array(model.routeStops[range].reversed())
+                let intermediate = ordered.compactMap { stop -> CLLocationCoordinate2D? in
+                    guard let stn = GOStopSearchCatalog.shared.resolveStation(forCode: stop.code),
+                          stn.hasCoordinates else { return nil }
+                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                    return CLLocationCoordinate2DIsValid(c) ? c : nil
+                }
+                if intermediate.count >= 2 {
+                    coords = intermediate
+                }
+            }
+
+            // Fallback to origin and destination coordinates
+            if coords.count < 2 {
+                coords = []
+                if fromStation.hasCoordinates {
+                    let c = CLLocationCoordinate2D(latitude: fromStation.latitude, longitude: fromStation.longitude)
+                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
+                }
+                if toStation.hasCoordinates {
+                    let c = CLLocationCoordinate2D(latitude: toStation.latitude, longitude: toStation.longitude)
+                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
+                }
+            }
+
+            if coords.count >= 2 {
+                mapController.setFocusPath(
+                    coords,
+                    lineCode: model.selectedRoute?.code,
+                    startLabel: fromStation.routeHeadlineName,
+                    endLabel: toStation.routeHeadlineName
+                )
+            } else if let first = coords.first {
+                mapController.setFocusPath([], lineCode: nil)
+                mapController.center(on: first, label: fromStation.routeHeadlineName)
+            } else {
+                mapController.setFocusPath([], lineCode: nil)
+            }
+            return
+        }
+
+        // 2. Route chosen (e.g. Lakeshore West or Bus line 36)
+        if let route = model.selectedRoute {
+            if route.kind == .train {
+                let stations = GOStation.stations(forLine: route.code)
+                let coords = stations.compactMap { stn -> CLLocationCoordinate2D? in
+                    guard stn.hasCoordinates else { return nil }
+                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                    return CLLocationCoordinate2DIsValid(c) ? c : nil
+                }
+                if coords.count >= 2 {
+                    mapController.lineMode = .custom
+                    mapController.customLineCodes = [route.code]
+                    mapController.setFocusPath(coords, lineCode: route.code)
+                    return
+                }
+            } else {
+                mapController.lineMode = .custom
+                mapController.customLineCodes = [] // Hide train lines for bus route!
+                let coords = model.routeStops.compactMap { stop -> CLLocationCoordinate2D? in
+                    guard let stn = GOStopSearchCatalog.shared.resolveStation(forCode: stop.code),
+                          stn.hasCoordinates else { return nil }
+                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                    return CLLocationCoordinate2DIsValid(c) ? c : nil
+                }
+                if coords.count >= 2 {
+                    mapController.setFocusPath(coords, lineCode: route.code)
+                    return
+                }
+            }
+        }
+
+        // 3. Single station / From stop chosen
+        if let from = model.corridorFrom {
+            mapController.lineMode = .custom
+            mapController.customLineCodes = Set(from.lines)
+            if from.hasCoordinates {
+                let c = CLLocationCoordinate2D(latitude: from.latitude, longitude: from.longitude)
+                if CLLocationCoordinate2DIsValid(c) {
+                    mapController.setFocusPath([], lineCode: nil)
+                    mapController.center(on: c, label: from.routeHeadlineName)
+                    return
+                }
+            }
+        }
+        if let picked = model.pickedStop {
+            mapController.lineMode = .custom
+            mapController.customLineCodes = Set(picked.lines)
+            if picked.hasCoordinates {
+                let c = CLLocationCoordinate2D(latitude: picked.latitude, longitude: picked.longitude)
+                if CLLocationCoordinate2DIsValid(c) {
+                    mapController.setFocusPath([], lineCode: nil)
+                    mapController.center(on: c, label: picked.routeHeadlineName)
+                    return
+                }
+            }
+        }
+
+        // 4. Searching: user has typed in search box
+        let query = activeSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            // Check if query matches a train line
+            if let matchedLine = GOLine.all.first(where: {
+                $0.code.caseInsensitiveCompare(query) == .orderedSame ||
+                $0.name.localizedCaseInsensitiveContains(query)
+            }) {
+                mapController.lineMode = .custom
+                mapController.customLineCodes = [matchedLine.code]
+                let stations = GOStation.stations(forLine: matchedLine.code)
+                let coords = stations.compactMap { stn -> CLLocationCoordinate2D? in
+                    guard stn.hasCoordinates else { return nil }
+                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                    return CLLocationCoordinate2DIsValid(c) ? c : nil
+                }
+                if coords.count >= 2 {
+                    mapController.setFocusPath(coords, lineCode: matchedLine.code)
+                }
+                return
+            }
+
+            // Check if query matches a station
+            if let station = GOStation.all.first(where: {
+                $0.displayName.localizedCaseInsensitiveContains(query) ||
+                $0.stopCode.caseInsensitiveCompare(query) == .orderedSame
+            }), station.hasCoordinates {
+                mapController.lineMode = .custom
+                mapController.customLineCodes = Set(station.lines)
+                mapController.setFocusPath([], lineCode: nil)
+                let c = CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude)
+                if CLLocationCoordinate2DIsValid(c) {
+                    mapController.center(on: c, label: station.routeHeadlineName)
+                }
+                return
+            }
+
+            // If it's a numeric query for a bus route (e.g. "36"), suppress rail lines
+            if Int(query) != nil {
+                mapController.lineMode = .custom
+                mapController.customLineCodes = []
+                mapController.setFocusPath([], lineCode: nil)
+                return
+            }
+        }
+
+        // 5. Default entry state with no search query: clear focus and show default map
+        if model.step == .entry && model.query.isEmpty {
+            mapController.setFocusPath([], lineCode: nil)
+            mapController.lineMode = .myTrains
+            mapController.fitNetwork()
+        }
+    }
+
+    private func syncResultsSchedule() {
+        guard let result = model.result else { return }
+        let from = model.resolveStation(forCode: result.fromCode)
+        let to = model.resolveStation(forCode: result.toCode)
+        settings.routeServiceMode = result.mode
+        routeViewModel.configureInitialServiceMode(result.mode)
+        let lineCode: String? = {
+            if let selectedRoute = model.selectedRoute {
+                return selectedRoute.code
+            }
+            if let label = result.routeLabel, let firstToken = label.split(separator: " ").first {
+                return String(firstToken)
+            }
+            return nil
+        }()
+        routeViewModel.setSelectedServiceDate(model.selectedDate)
+        routeViewModel.selectRoute(from: from, to: to, lineCode: lineCode)
+    }
+
+    // MARK: Header — chained fields (Flighty "Add Flight" pattern)
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                if model.step != .entry {
+                    backButton
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .leading).combined(with: .opacity),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    ShellCompactServiceDatePicker(selection: $model.selectedDate) {
+                        ShellServiceDateChevronLabel(date: model.selectedDate)
+                    }
+
+                    Text("Find Route")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(ShellTheme.primaryText)
+
+                    Text(subtitle)
+                        .font(.system(size: 15))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+
+                Spacer(minLength: 0)
+                settingsButton
+            }
+
+            chainedFieldRow
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, ShellTheme.sheetHeaderTopPadding)
+        .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
+        .background {
+            ShellSheetChromeFadeBackground()
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private var backButton: some View {
+        Button(action: model.goBack) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+
+    private var resetButton: some View {
+        Button {
+            ShellHaptics.selection()
+            withAnimation(ShellAddRouteModel.chainAnimation) {
+                model.reset()
+            }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(ShellTheme.secondaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Reset search")
+    }
+
+    private var settingsButton: some View {
+        Button {
+            ShellHaptics.selection()
+            showSettings = true
+        } label: {
+            Image(systemName: "gear")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .layoutPriority(1)
+        .accessibilityLabel("Settings")
+    }
+
+    // MARK: Chained field row
+
+    private var chainedFieldRow: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if let route = model.selectedRoute {
+                        routeChainChip(route)
+                    }
+                    if let direction = model.selectedDirection, showsDirectionChip {
+                        chainChip(id: "direction", action: model.editDirection) {
+                            Text(direction.directionName)
+                        }
+                    }
+                    if let fromText = fromChipText {
+                        chainChip(id: "from", action: model.editFrom) {
+                            Text(fromText)
+                        }
+                    }
+                    if let toText = toChipText {
+                        chainChip(id: "to", action: model.editTo) {
+                            Text(toText)
+                        }
+                    }
+                    activeChainField
+                        .id("activeField")
+                }
+                .frame(minWidth: UIScreen.main.bounds.width - (ShellTheme.horizontalPadding * 2), alignment: .leading)
+                .padding(.vertical, 2)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: model.step) { _, _ in
+                withAnimation(ShellAddRouteModel.chainAnimation) {
+                    proxy.scrollTo("activeField", anchor: .trailing)
+                }
+            }
+        }
+    }
+
+    /// Only meaningful for buses with more than one direction/variant.
+    private var showsDirectionChip: Bool {
+        (model.selectedRoute?.directions.count ?? 0) > 1
+            && [.routeBoarding, .routeDestination, .result].contains(model.step)
+    }
+
+    private var fromChipText: String? {
+        if let boarding = model.boardingStop, [.routeDestination, .result].contains(model.step) {
+            return boarding.name
+        }
+        if let from = model.corridorFrom, [.corridorTo, .result].contains(model.step) {
+            return from.displayName
+        }
+        if let stop = model.pickedStop, [.stopDestination, .result].contains(model.step) {
+            return stop.displayName
+        }
+        return nil
+    }
+
+    private var toChipText: String? {
+        guard model.step == .result, let result = model.result else { return nil }
+        return result.toName
+    }
+
+    /// Interactive route chip that shows a contextual menu on tap rather than restarting the flow.
+    private func routeChainChip(_ route: ShellRouteEntry) -> some View {
+        RouteChainMenuChip(route: route) { selected in
+            model.selectRoute(selected)
+        }
+        .equatable()
+    }
+
+    /// The live text field for whatever the rider is entering right now — empty
+    /// (`EmptyView`) on picker-only steps (direction / stop destination / result).
+    @ViewBuilder
+    private var activeChainField: some View {
+        switch model.step {
+        case .entry:
+            chainActiveField(
+                placeholder: "Route number, stop, or line",
+                text: $model.query,
+                keyboard: .default,
+                onSubmit: model.submitEntry
+            )
+        case .routeSearch:
+            chainActiveField(
+                placeholder: "Route or line number",
+                text: $model.query,
+                keyboard: .numbersAndPunctuation,
+                onSubmit: model.submitRouteSearch
+            )
+        case .routeBoarding:
+            chainActiveField(
+                placeholder: "Departure stop",
+                text: $model.routeStopQuery,
+                onSubmit: model.submitRouteBoarding
+            )
+        case .routeDestination:
+            chainActiveField(
+                placeholder: "Arrival stop",
+                text: $model.routeStopQuery,
+                onSubmit: model.submitRouteDestination
+            )
+        case .corridorFrom:
+            chainActiveField(
+                placeholder: "Departure stop",
+                text: $model.innerStopQuery,
+                onSubmit: model.submitCorridorFrom
+            )
+        case .corridorTo:
+            chainActiveField(
+                placeholder: "Arrival stop",
+                text: $model.innerStopQuery,
+                onSubmit: model.submitCorridorTo
+            )
+        case .stopPick:
+            chainActiveField(
+                placeholder: "Stop",
+                text: $model.innerStopQuery,
+                onSubmit: model.submitStopPick
+            )
+        case .routeDirection, .stopDestination, .result:
+            EmptyView()
+        }
+    }
+
+    /// A resolved field, shrunk to hug its content. Tap to jump back and edit it.
+    private func chainChip<Content: View>(
+        id: String,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Button(action: action) {
+            content()
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 130)
+                .padding(.horizontal, 10)
+                .frame(height: 50)
+                .background(ShellTheme.fieldBackground, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+        .id(id)
+        .transition(.asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity),
+            removal: .opacity
+        ))
+    }
+
+    /// The one growing field — flexes into whatever width the committed chips
+    /// leave behind, and auto-focuses shortly after it slides in.
+    private func chainActiveField(
+        placeholder: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .default,
+        onSubmit: (() -> Void)? = nil
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.tertiaryText)
+
+            TextField(placeholder, text: text)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(ShellTheme.primaryText)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.words)
+                .keyboardType(keyboard)
+                .submitLabel(.search)
+                .focused($searchFocused)
+                .onSubmit {
+                    onSubmit?()
+                }
+
+            if !text.wrappedValue.isEmpty {
+                Button { text.wrappedValue = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 50)
+        .background(ShellTheme.fieldBackground, in: Capsule())
+        .frame(minWidth: 140, maxWidth: .infinity)
+        .transition(.asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity),
+            removal: .opacity
+        ))
+        .id(placeholder)
+        .onAppear {
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                searchFocused = true
+            }
+        }
+    }
+
+    /// Editable date chip — shown once From + To are both resolved, matching
+    /// Flighty's date row. Defaults to today; picking another date carries
+    /// through to the Routes board via `settings.pendingRouteServiceDate`.
+
+    private var subtitle: String {
+        switch model.step {
+        case .entry: return "Enter a bus number, stop, or line"
+        case .routeSearch: return "Enter a bus or line number"
+        case .routeDirection: return "Choose a direction"
+        case .routeBoarding: return "Where do you get on?"
+        case .routeDestination: return "Where do you get off?"
+        case .corridorFrom: return "Choose your starting stop"
+        case .corridorTo: return "Choose your destination"
+        case .stopPick: return "Choose a stop"
+        case .stopDestination: return "Where do you want to go?"
+        case .result: return "Upcoming departures"
+        }
+    }
+
+    // MARK: Recents
+
+    /// Structured recent searches from settings, falling back to legacy recent keys.
+    private var recentSearches: [ShellRecentSearch] {
+        if !settings.shellRecentSearches.isEmpty {
+            return Array(settings.shellRecentSearches.prefix(6))
+        }
+        var seen = Set<String>()
+        return settings.recentRouteKeys.prefix(12).compactMap { key -> ShellRecentSearch? in
+            let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            let id = "\(parts[0])|\(parts[1])"
+            guard seen.insert(id).inserted else { return nil }
+            return ShellRecentSearch(
+                fromCode: parts[0],
+                fromName: RouteStopsProvider.name(forStopCode: parts[0]),
+                toCode: parts[1],
+                toName: RouteStopsProvider.name(forStopCode: parts[1]),
+                routeCode: nil,
+                routeName: nil,
+                routeKind: nil,
+                directionCode: nil,
+                directionName: nil,
+                modeRaw: "both",
+                routeLabel: nil,
+                timestamp: Date()
+            )
+        }
+        .prefix(6)
+        .map { $0 }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.step {
+        case .entry, .routeSearch:
+            unifiedSearch
+        case .routeDirection:
+            directionList
+        case .routeBoarding, .routeDestination:
+            routeStopList
+        case .corridorFrom, .corridorTo, .stopPick:
+            innerStopList
+        case .stopDestination:
+            destinationList
+        case .result:
+            resultView
+        }
+    }
+
+    // MARK: Unified search (entry / routeSearch)
+
+    private var unifiedSearch: some View {
+        VStack(spacing: 0) {
+            List {
+                if model.isCatalogLoading && model.routeResults.isEmpty {
+                    loadingRow("Loading routes…")
+                } else {
+                    if !model.routeResults.isEmpty {
+                        Section {
+                            ForEach(model.routeResults) { route in
+                                routeRow(route)
+                            }
+                        } header: {
+                            if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
+                                sectionHeader("Routes & Lines")
+                            }
+                        }
+                    }
+                    if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
+                        Section {
+                            ForEach(model.stopResults) { stop in
+                                stopRow(stop) {
+                                    model.beginCorridor(from: model.resolveStation(stop))
+                                }
+                            }
+                        } header: {
+                            sectionHeader("Stops & Stations")
+                        }
+                    }
+                    if model.step == .entry, model.query.isEmpty, !recentSearches.isEmpty {
+                        Section {
+                            ForEach(recentSearches) { recent in
+                                Button { model.startFromRecent(recent) } label: {
+                                    HStack(spacing: 12) {
+                                        if let routeCode = recent.routeCode, !routeCode.isEmpty {
+                                            if recent.routeKind == "bus" {
+                                                ShellBusRouteBadge(number: routeCode, numberSize: 13)
+                                            } else {
+                                                GOLineBadge(lineCode: routeCode, logoHeight: 12, fontSize: 13)
+                                            }
+                                        } else {
+                                            Image(systemName: "clock.arrow.circlepath")
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(ShellTheme.accent)
+                                                .frame(width: 24)
+                                        }
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("\(recent.fromName) \u{2192} \(recent.toName)")
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(ShellTheme.primaryText)
+                                                .lineLimit(1)
+
+                                            if let dir = recent.directionName, !dir.isEmpty {
+                                                Text(dir)
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundStyle(ShellTheme.secondaryText)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+
+                                        Spacer(minLength: 8)
+
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(ShellTheme.secondaryText.opacity(0.5))
+                                    }
+                                    .contentShape(Rectangle())
+                                    .padding(.vertical, 4)
+                                }
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        withAnimation(.easeOut(duration: 0.2)) {
+                                            settings.removeShellRecentSearch(id: recent.id)
+                                        }
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                            .onDelete { indexSet in
+                                withAnimation(.easeOut(duration: 0.2)) {
+                                    settings.removeShellRecentSearch(atOffsets: indexSet)
+                                }
+                            }
+                        } header: {
+                            HStack {
+                                sectionHeader("Recently searched")
+                                Spacer()
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.2)) {
+                                        settings.clearShellRecentSearches()
+                                    }
+                                } label: {
+                                    Text("Clear History")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Color(hex: "#00853E"))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if model.step == .entry, model.query.isEmpty {
+                        moreSection
+                    }
+                    let hasResults = !model.routeResults.isEmpty || (model.step == .entry && !model.stopResults.isEmpty)
+                    if !model.query.isEmpty, !hasResults {
+                        emptyRow("No matches for \u{201C}\(model.query)\u{201D}")
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+        }
+    }
+
+    private var moreSection: some View {
+        Section {
+            moreRow("Find by route number", symbol: "number") {
+                model.beginRouteSearch()
+            }
+            moreRow("Find by stops (From \u{2192} To)", symbol: "arrow.left.and.right") {
+                model.beginCorridor()
+            }
+            moreRow("Find by stop", symbol: "mappin.and.ellipse") {
+                model.beginStopPick()
+            }
+        } header: { sectionHeader("More") }
+    }
+
+    // MARK: Direction list
+
+    private var directionList: some View {
+        let directions: [ShellRouteDirection] = {
+            if let custom = model.selectedRoute?.directions, !custom.isEmpty {
+                return custom
+            }
+            if let code = model.selectedRoute?.code {
+                return [
+                    ShellRouteDirection(lineCode: code, direction: "E", display: ""),
+                    ShellRouteDirection(lineCode: code, direction: "W", display: "")
+                ]
+            }
+            return []
+        }()
+
+        return List {
+            Section {
+                ForEach(directions, id: \.self) { direction in
+                    Button { model.selectDirection(direction) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.triangle.branch")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(ShellTheme.accent)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(direction.directionName)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(ShellTheme.primaryText)
+                                if direction.directionName != direction.cardinalDirection && !direction.cardinalDirection.isEmpty {
+                                    Text(direction.cardinalDirection)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(ShellTheme.tertiaryText)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            } header: { sectionHeader("Direction") }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func displayIfMeaningful(_ display: String) -> String? {
+        let trimmed = display.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    // MARK: Route stop list (boarding / destination)
+
+    private var routeStopList: some View {
+        VStack(spacing: 0) {
+            if model.isLoadingStops {
+                loadingState("Loading stops…")
+            } else if model.stopsError {
+                errorState("Couldn't load stops for this route.", retry: model.retryRouteStops)
+            } else {
+                let stops = model.step == .routeBoarding ? model.boardingCandidates : model.destinationCandidates
+                if stops.isEmpty {
+                    emptyState(model.step == .routeDestination
+                               ? "No stops after your boarding point."
+                               : "No stops match your search.")
+                } else {
+                    List {
+                        ForEach(stops) { stop in
+                            Button {
+                                if model.step == .routeBoarding {
+                                    model.selectBoarding(stop)
+                                } else {
+                                    model.selectRouteDestination(stop)
+                                }
+                            } label: {
+                                routeStopRowLabel(stop)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .scrollDismissesKeyboard(.immediately)
+                }
+            }
+        }
+    }
+
+    private func routeStopRowLabel(_ stop: RouteStop) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: stop.isMajor ? "smallcircle.filled.circle" : "circle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ShellTheme.accent)
+                .frame(width: 24)
+            HighlightedText(text: stop.name, query: model.routeStopQuery)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 4)
+    }
+
+    // MARK: Inner stop list (corridor + single stop)
+
+    private var innerStopList: some View {
+        VStack(spacing: 0) {
+            if model.innerStopResults.isEmpty {
+                emptyState(model.innerStopQuery.isEmpty ? "Start typing to search stops" : "No stops match your search.")
+            } else {
+                List {
+                    ForEach(model.innerStopResults) { entry in
+                        stopRow(entry) {
+                            let station = model.resolveStation(entry)
+                            switch model.step {
+                            case .corridorFrom: model.selectCorridorFrom(station)
+                            case .corridorTo:   model.selectCorridorTo(station)
+                            case .stopPick:     model.selectStop(station)
+                            default: break
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.immediately)
+            }
+        }
+    }
+
+    // MARK: Destination list (single-stop path)
+
+    private var destinationList: some View {
+        Group {
+            if model.isLoadingDestinations {
+                loadingState("Finding destinations…")
+            } else if model.destinationsError {
+                errorState("Couldn't load destinations from this stop.", retry: model.retryDestinations)
+            } else if model.destinations.isEmpty {
+                emptyState("No scheduled destinations from this stop today.")
+            } else {
+                List {
+                    Section {
+                        ForEach(model.destinations) { line in
+                            Button { model.selectDestination(line) } label: {
+                                HStack(spacing: 12) {
+                                    GOLineBadge(lineCode: line.lineCode)
+                                        .frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(RouteStopsProvider.name(forStopCode: line.destinationStop))
+                                            .font(.system(size: 16, weight: .medium))
+                                            .foregroundStyle(ShellTheme.primaryText)
+                                            .lineLimit(1)
+                                        if let display = displayIfMeaningful(line.display ?? "") {
+                                            Text(display)
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(ShellTheme.tertiaryText)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 8)
+                                }
+                                .contentShape(Rectangle())
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                    } header: { sectionHeader("Reachable destinations") }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+    }
+
+    // MARK: Result (Trips schedule view)
+
+    private var resultView: some View {
+        List {
+            if let result = model.result {
+                let from = model.resolveStation(forCode: result.fromCode)
+                let to = model.resolveStation(forCode: result.toCode)
+
+                if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Loading schedule…")
+                            .font(.system(size: 14))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 16)
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
+                } else if displayedTrips.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No upcoming trips on this corridor.")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                        Text("Try another destination or change the date.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 12)
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
+                } else {
+                    ForEach(visibleTrips, id: \.id) { trip in
+                        ShellTripScheduleRow(
+                            trip: trip,
+                            from: from,
+                            to: to,
+                            fareDual: routeViewModel.routeFareDual,
+                            now: now,
+                            onTap: { openTripDetail(trip, from: from, to: to) }
+                        )
+                        .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
+                            addTrain(trip, from: from, to: to)
+                        }
+                        .shellScheduleListRowChrome()
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: ShellTheme.chromeInset)
+        }
+        .refreshable {
+            ShellHaptics.lightImpact()
+            await routeViewModel.loadTrips(forceScheduleRefresh: true)
+            ShellHaptics.refreshCompleted()
+        }
+    }
+
+    private var viewingToday: Bool {
+        Calendar.current.isDateInToday(model.selectedDate)
+    }
+
+    private var displayedTrips: [GoViewModel.GoTrip] {
+        let trips = routeViewModel.trips.filter { trip in
+            if viewingToday {
+                guard GoTripList.isActiveTrip(trip, now: now) else { return false }
+                return trip.departDate > now
+            }
+            return Calendar.current.isDate(trip.departDate, inSameDayAs: model.selectedDate)
+        }
+        return trips.sorted { $0.departDate < $1.departDate }
+    }
+
+    private var visibleTrips: [GoViewModel.GoTrip] {
+        Array(displayedTrips.prefix(displayedTripCount))
+    }
+
+    private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        let payload = TripPayloadFactory.makePayload(
+            trip: trip,
+            from: from,
+            to: to,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        )
+        if let legs = trip.journeyLegs, !legs.isEmpty {
+            BusJourneyLegStore.shared.store(legs, forID: payload.id)
+        }
+        let selection = TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
+        navigation.presentTripDetail(selection)
+    }
+
+    private func addTrain(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        ShellScheduleRowActions.addFromSwipe(
+            trip: trip,
+            from: from,
+            to: to,
+            navigation: navigation,
+            entitlementManager: entitlementManager,
+            settings: settings
+        )
+    }
+
+    // MARK: Shared rows / states
+
+    private func routeRow(_ route: ShellRouteEntry) -> some View {
+        Button { model.selectRoute(route) } label: {
+            HStack(spacing: 12) {
+                routeLeadingBadge(route)
+                    .frame(minWidth: 42, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    HighlightedText(text: routeRowTitle(route), query: model.query)
+                        .lineLimit(1)
+                    Text(route.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    /// Trains use the coloured GO line logo (`GOLineBadge`); buses use the flat
+    /// corridor-colour capsule (`ShellBusRouteBadge`).
+    @ViewBuilder
+    private func routeLeadingBadge(_ route: ShellRouteEntry) -> some View {
+        switch route.kind {
+        case .train:
+            GOLineBadge(lineCode: route.code)
+        case .bus:
+            ShellBusRouteBadge(number: route.code, numberSize: 15)
+        }
+    }
+
+    /// Bus number now lives in the badge, so the title drops the "code · " prefix.
+    private func routeRowTitle(_ route: ShellRouteEntry) -> String {
+        switch route.kind {
+        case .train:
+            return route.name
+        case .bus:
+            return route.name.isEmpty ? "Route \(route.code)" : route.name
+        }
+    }
+
+    private func stopRow(_ entry: GOStopEntry, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: entry.kind.systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(entry.kind.servesBus && !entry.kind.isRail ? Color("TransitGreen") : ShellTheme.accent)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    HighlightedText(text: entry.name, query: activeSearchQuery)
+                        .lineLimit(1)
+                    Text(entry.kind.label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+                Spacer(minLength: 8)
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func moreRow(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .frame(width: 24)
+                Text(title)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(ShellTheme.primaryText)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .tracking(ShellTheme.sectionLabelTracking)
+            .foregroundStyle(ShellTheme.tertiaryText)
+            .textCase(nil)
+    }
+
+    private func loadingRow(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundStyle(ShellTheme.secondaryText)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func emptyRow(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 14))
+            .foregroundStyle(ShellTheme.secondaryText)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private func loadingState(_ text: String) -> some View {
+        VStack(spacing: 10) {
+            ProgressView()
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundStyle(ShellTheme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func emptyState(_ text: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "mappin.slash")
+                .font(.system(size: 26))
+                .foregroundStyle(ShellTheme.tertiaryText)
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(ShellTheme.primaryText)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func errorState(_ text: String, retry: @escaping () -> Void) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 26))
+                .foregroundStyle(ShellTheme.tertiaryText)
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(ShellTheme.primaryText)
+                .multilineTextAlignment(.center)
+            Button("Try again", action: retry)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ShellTheme.accent)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Highlighted Search Text
+
+struct HighlightedText: View {
+    let text: String
+    let query: String
+    var highlightColor: Color = Color(hex: "#00853E")
+    var baseFont: Font = .system(size: 16, weight: .medium)
+    var baseColor: Color = ShellTheme.primaryText
+
+    var body: some View {
+        composedText
+    }
+
+    private var composedText: Text {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            return Text(text).font(baseFont).foregroundColor(baseColor)
+        }
+
+        var result: Text? = nil
+        var searchRange = text.startIndex..<text.endIndex
+
+        while let matchRange = text.range(of: q, options: .caseInsensitive, range: searchRange) {
+            let before = String(text[searchRange.lowerBound..<matchRange.lowerBound])
+            let match = String(text[matchRange])
+
+            if !before.isEmpty {
+                let chunk = Text(before).font(baseFont).foregroundColor(baseColor)
+                result = (result == nil) ? chunk : (result! + chunk)
+            }
+
+            let matchChunk = Text(match).font(baseFont.weight(.bold)).foregroundColor(highlightColor)
+            result = (result == nil) ? matchChunk : (result! + matchChunk)
+
+            searchRange = matchRange.upperBound..<text.endIndex
+        }
+
+        let remaining = String(text[searchRange])
+        if !remaining.isEmpty {
+            let chunk = Text(remaining).font(baseFont).foregroundColor(baseColor)
+            result = (result == nil) ? chunk : (result! + chunk)
+        }
+
+        return result ?? Text(text).font(baseFont).foregroundColor(baseColor)
+    }
+}
+
+// MARK: - Route Menu Badge Renderer (cached in-memory icons for native menu)
+
+@MainActor
+enum RouteMenuBadgeRenderer {
+    private static var cache: [String: UIImage] = [:]
+
+    static func icon(for route: ShellRouteEntry) -> UIImage {
+        if let cached = cache[route.id] { return cached }
+        let img = render(route: route)
+        cache[route.id] = img
+        return img
+    }
+
+    private static func render(route: ShellRouteEntry) -> UIImage {
+        if route.kind == .train {
+            return renderTrainIcon(code: route.code)
+        } else {
+            return renderBusBadge(code: route.code)
+        }
+    }
+
+    private static func renderTrainIcon(code: String) -> UIImage {
+        let size = CGSize(width: 26, height: 26)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let img = renderer.image { _ in
+            let rect = CGRect(origin: .zero, size: size)
+            let path = UIBezierPath(ovalIn: rect)
+
+            let line = GOLine.find(code: code)
+            let colorHex = line?.color ?? "#00853E"
+            let uiColor = UIColor(hex: colorHex)
+            uiColor.setFill()
+            path.fill()
+
+            if let logo = UIImage(named: "GO_Transit_white") {
+                // Strictly preserve the 2.09:1 aspect ratio so the rings remain perfectly circular
+                let logoAspect = logo.size.width / max(logo.size.height, 1)
+                let logoW: CGFloat = 17.0
+                let logoH: CGFloat = logoW / logoAspect
+                let logoRect = CGRect(
+                    x: (size.width - logoW) / 2.0,
+                    y: (size.height - logoH) / 2.0,
+                    width: logoW,
+                    height: logoH
+                )
+                logo.withTintColor(.white, renderingMode: .alwaysOriginal).draw(in: logoRect)
+            } else {
+                let text = code as NSString
+                let font = UIFont.systemFont(ofSize: 10, weight: .bold)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: UIColor.white
+                ]
+                let textSize = text.size(withAttributes: attrs)
+                let textRect = CGRect(
+                    x: (size.width - textSize.width) / 2.0,
+                    y: (size.height - textSize.height) / 2.0,
+                    width: textSize.width,
+                    height: textSize.height
+                )
+                text.draw(in: textRect, withAttributes: attrs)
+            }
+        }
+        return img.withRenderingMode(.alwaysOriginal)
+    }
+
+    private static func renderBusBadge(code: String) -> UIImage {
+        let cleanCode = code.trimmingCharacters(in: .whitespaces)
+        let text = cleanCode as NSString
+        let font = UIFont.systemFont(ofSize: 11, weight: .bold)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white
+        ]
+        let textSize = text.size(withAttributes: attrs)
+        let width = max(30, textSize.width + 12)
+        let height: CGFloat = 20
+        let size = CGSize(width: width, height: height)
+
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let img = renderer.image { _ in
+            let rect = CGRect(origin: .zero, size: size)
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+
+            let hex = GOBusRouteColor.fillHex(for: cleanCode)
+            let uiColor = UIColor(hex: hex)
+            uiColor.setFill()
+            path.fill()
+
+            let textRect = CGRect(
+                x: (size.width - textSize.width) / 2,
+                y: (size.height - textSize.height) / 2,
+                width: textSize.width,
+                height: textSize.height
+            )
+            text.draw(in: textRect, withAttributes: attrs)
+        }
+        return img.withRenderingMode(.alwaysOriginal)
+    }
+}
+
+// MARK: - Route Chain Menu Chip (Isolated Equatable View)
+
+private struct RouteChainMenuChip: View, Equatable {
+    let route: ShellRouteEntry
+    let onSelect: (ShellRouteEntry) -> Void
+
+    static func == (lhs: RouteChainMenuChip, rhs: RouteChainMenuChip) -> Bool {
+        lhs.route.id == rhs.route.id && lhs.route.code == rhs.route.code && lhs.route.kind == rhs.route.kind
+    }
+
+    var body: some View {
+        Menu {
+            let trains = ShellRouteCatalog.shared.trainLines
+            if !trains.isEmpty {
+                Section("Train Lines") {
+                    ForEach(trains) { train in
+                        let isSelected = route.kind == .train && route.code.caseInsensitiveCompare(train.code) == .orderedSame
+                        Button {
+                            onSelect(train)
+                        } label: {
+                            Label {
+                                if isSelected {
+                                    Text("✓  \(train.menuTitle)")
+                                        .bold()
+                                } else {
+                                    Text(train.menuTitle)
+                                }
+                            } icon: {
+                                Image(uiImage: RouteMenuBadgeRenderer.icon(for: train))
+                            }
+                        }
+                    }
+                }
+            }
+
+            let buses = ShellRouteCatalog.shared.busRoutes
+            if !buses.isEmpty {
+                Section("Bus Routes") {
+                    ForEach(buses) { bus in
+                        let isSelected = route.kind == .bus && route.code.caseInsensitiveCompare(bus.code) == .orderedSame
+                        Button {
+                            onSelect(bus)
+                        } label: {
+                            Label {
+                                if isSelected {
+                                    Text("✓  \(bus.menuTitle)")
+                                        .bold()
+                                } else {
+                                    Text(bus.menuTitle)
+                                }
+                            } icon: {
+                                Image(uiImage: RouteMenuBadgeRenderer.icon(for: bus))
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if route.kind == .bus {
+                    Image(systemName: "bus.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(GOBusRouteColor.fill(for: route.code), in: Circle())
+
+                    Text(route.code)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(ShellTheme.primaryText)
+                } else {
+                    GOLineBadge(lineCode: route.code)
+                }
+
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(ShellTheme.primaryText)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 50)
+            .background(ShellTheme.fieldBackground, in: Capsule())
+        }
+        .id("route")
+        .transition(.asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity),
+            removal: .opacity
+        ))
+    }
+}
+

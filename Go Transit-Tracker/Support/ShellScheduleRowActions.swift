@@ -23,6 +23,9 @@ enum ShellScheduleRowActions {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
+        if let legs = trip.journeyLegs {
+            BusJourneyLegStore.shared.store(legs, forID: payload.id)
+        }
 
         if tracker.isSaved(trip: trip, from: from, to: to) {
             Task {
@@ -67,6 +70,9 @@ enum ShellScheduleRowActions {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
+        if let legs = trip.journeyLegs {
+            BusJourneyLegStore.shared.store(legs, forID: payload.id)
+        }
         Task {
             await TrainTrackingManager.shared.saveToMyTrains(
                 payload,

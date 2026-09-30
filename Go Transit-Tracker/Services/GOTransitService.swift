@@ -26,8 +26,12 @@ class GOTransitService: ObservableObject {
         subsystem: Bundle.main.bundleIdentifier ?? AppBranding.loggerSubsystem,
         category: "GOTransitService"
     )
-    /// Short TTL dedupes back-to-back identical URLs (e.g. Routes board + trip-detail alternates).
-    private static let requestCoordinator = RequestCoordinator(cacheTTL: 15)
+    /// Coordinates in-flight requests and caches responses with endpoint-appropriate TTLs.
+    private static let requestCoordinator = RequestCoordinator()
+
+    func invalidateCache() async {
+        await Self.requestCoordinator.invalidateAll()
+    }
 
     private let baseURL: String
     private let apiKey:  String
@@ -47,16 +51,44 @@ class GOTransitService: ObservableObject {
         private var inFlightRequests: [String: Task<(Data, Int), Error>] = [:]
         private var cachedResponses: [String: CachedResponse] = [:]
 
-        let cacheTTL: TimeInterval
+        let defaultTTL: TimeInterval
 
-        init(cacheTTL: TimeInterval) {
-            self.cacheTTL = cacheTTL
+        init(defaultTTL: TimeInterval = 15) {
+            self.defaultTTL = defaultTTL
+        }
+
+        /// Endpoint-aware TTL:
+        /// - Fares & Static stops: 24 hours
+        /// - Line day schedules: 1 hour
+        /// - Corridor journey schedules: 15 minutes
+        /// - Stop destinations: 30 minutes
+        /// - Service Alerts: 1 minute
+        /// - Real-time tracking / NextService / Union: 15 seconds
+        private func ttl(for key: String) -> TimeInterval {
+            let lower = key.lowercased()
+            if lower.contains("/fares/") || lower.contains("/stop/all") || lower.contains("/stop/details/") {
+                return 24 * 3600
+            }
+            if lower.contains("/schedule/line/") || lower.contains("/schedule/line/all/") {
+                return 60 * 60
+            }
+            if lower.contains("/schedule/journey/") {
+                return 15 * 60
+            }
+            if lower.contains("/stop/destinations/") {
+                return 30 * 60
+            }
+            if lower.contains("/serviceupdate/servicealert/") || lower.contains("/serviceupdate/informationalert/") {
+                return 60
+            }
+            return defaultTTL
         }
 
         func execute(request: URLRequest, context: String) async throws -> (Data, Int, Bool) {
             let cacheKey = request.url?.absoluteString ?? context
+            let itemTTL = ttl(for: cacheKey)
 
-            if let cached = cachedResponses[cacheKey], Date().timeIntervalSince(cached.timestamp) < cacheTTL {
+            if let cached = cachedResponses[cacheKey], Date().timeIntervalSince(cached.timestamp) < itemTTL {
                 return (cached.data, cached.statusCode, true)
             }
 
@@ -85,6 +117,10 @@ class GOTransitService: ObservableObject {
 
             return (result.0, result.1, false)
         }
+
+        func invalidateAll() {
+            cachedResponses.removeAll()
+        }
     }
 
     private func makeURL(path: String, queryItems: [URLQueryItem] = []) throws -> URL {
@@ -112,22 +148,13 @@ class GOTransitService: ObservableObject {
     }
 
     private func performRequest(_ request: URLRequest, context: String) async throws -> (Data, Int) {
-        let sanitizedURL = request.url?.absoluteString.replacingOccurrences(of: "key=\(apiKey)", with: "key=<redacted>") ?? "<invalid-url>"
-        Self.logger.debug("Starting \(context, privacy: .public): \(sanitizedURL, privacy: .public)")
         let started = Date()
-
         func ms() -> String { "\(Int(Date().timeIntervalSince(started) * 1000))" }
         // Only the endpoint path (no key/query) is logged, keeping exports clean.
         let endpoint = request.url?.path ?? context
 
         do {
             let (data, statusCode, usedCache) = try await Self.requestCoordinator.execute(request: request, context: context)
-
-            if usedCache {
-                Self.logger.debug("\(context, privacy: .public) served from cache with status \(statusCode), bytes \(data.count)")
-            } else {
-                Self.logger.debug("\(context, privacy: .public) completed with status \(statusCode), bytes \(data.count)")
-            }
 
             guard (200...299).contains(statusCode) else {
                 Self.logger.error("\(context, privacy: .public) failed with status \(statusCode)")

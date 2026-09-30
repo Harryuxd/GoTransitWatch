@@ -1,0 +1,35 @@
+{
+  "Lines": {
+    "Line": [
+      {
+        "Code": "40",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "40123",
+            "Display": "To Union Station GO",
+            "Stops": {
+              "Stop": [
+                { "Code": "02799", "Order": "1", "Time": "08:00", "IsMajor": true },
+                { "Code": "02730", "Order": "2", "Time": "08:20", "IsMajor": true },
+                { "Code": "02740", "Order": "3", "Time": "08:35", "IsMajor": false },
+                { "Code": "00100", "Order": "4", "Time": "09:00", "IsMajor": true }
+              ]
+            }
+          },
+          {
+            "Number": "40125",
+            "Display": "Express",
+            "Stops": {
+              "Stop": [
+                { "Code": "02799", "Order": "1", "Time": "09:00", "IsMajor": true },
+                { "Code": "00100", "Order": "2", "Time": "09:45", "IsMajor": true }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

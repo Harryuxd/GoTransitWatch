@@ -75,6 +75,7 @@ struct ShellSearchView: View {
             location.requestLocationIfNeeded()
             hydrateFromSettings()
             syncRouteViewModel()
+            applyPendingRouteServiceDateIfNeeded()
             if settings.autoRefreshDepartures, viewingToday {
                 routeViewModel.startAutoRefresh()
             }
@@ -122,6 +123,7 @@ struct ShellSearchView: View {
                 location.requestLocationIfNeeded()
                 hydrateFromSettings()
                 syncRouteViewModel()
+                applyPendingRouteServiceDateIfNeeded()
                 if settings.autoRefreshDepartures, viewingToday {
                     routeViewModel.startAutoRefresh()
                 }
@@ -319,6 +321,14 @@ struct ShellSearchView: View {
         routeViewModel.selectRoute(from: fromStation, to: toStation)
     }
 
+    /// Consumes the Add Route flow's one-shot date override, if the rider picked
+    /// something other than today in that flow's date chip.
+    private func applyPendingRouteServiceDateIfNeeded() {
+        guard let pending = settings.pendingRouteServiceDate else { return }
+        settings.pendingRouteServiceDate = nil
+        routeViewModel.setSelectedServiceDate(pending)
+    }
+
     private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
         let payload = TripPayloadFactory.makePayload(
             trip: trip,
@@ -326,7 +336,10 @@ struct ShellSearchView: View {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
-        guard let selection = ShellTripFactory.selection(from: payload) else { return }
+        if let legs = trip.journeyLegs, !legs.isEmpty {
+            BusJourneyLegStore.shared.store(legs, forID: payload.id)
+        }
+        let selection = TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
         navigation.presentTripDetail(selection)
     }
 
@@ -435,6 +448,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
 // MARK: - Upcoming trains (owns the 1s live clock)
 
 private struct ShellHomeUpcomingTrainsSection: View {
+    @EnvironmentObject private var settings: AppSettings
     @ObservedObject var routeViewModel: GoViewModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
 
@@ -445,6 +459,15 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
     @State private var now = Date()
+    @State private var displayedTripCount: Int = 5
+
+    private var sectionHeaderTitle: String {
+        switch settings.routeServiceMode {
+        case .trains: return "UPCOMING TRAINS"
+        case .buses:  return "UPCOMING BUSES"
+        case .both:   return "UPCOMING DEPARTURES"
+        }
+    }
 
     private var viewingToday: Bool {
         Calendar.current.isDateInToday(routeViewModel.selectedServiceDate)
@@ -468,12 +491,16 @@ private struct ShellHomeUpcomingTrainsSection: View {
         .sorted { $0.departDate < $1.departDate }
     }
 
+    private var visibleTrips: [GoViewModel.GoTrip] {
+        Array(displayedTrips.prefix(displayedTripCount))
+    }
+
     var body: some View {
         Section {
             routeResultsRows
         } header: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("UPCOMING TRAINS")
+                Text(sectionHeaderTitle)
                     .font(.system(size: 12, weight: .semibold))
                     .tracking(ShellTheme.sectionLabelTracking)
                     .foregroundStyle(ShellTheme.tertiaryText)
@@ -488,6 +515,19 @@ private struct ShellHomeUpcomingTrainsSection: View {
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
             now = tick
+        }
+        .onChange(of: displayedTrips.count) { oldCount, newCount in
+            if newCount > 0 {
+                displayedTripCount = min(5, newCount)
+                if newCount > 5 {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(50))
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            displayedTripCount = newCount
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -527,11 +567,12 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else {
-            ForEach(displayedTrips, id: \.id) { trip in
+            ForEach(visibleTrips, id: \.id) { trip in
                 ShellTripScheduleRow(
                     trip: trip,
                     from: fromStation,
                     to: toStation,
+                    fareDual: routeViewModel.routeFareDual,
                     now: now,
                     onTap: { onRowTap(trip) }
                 )

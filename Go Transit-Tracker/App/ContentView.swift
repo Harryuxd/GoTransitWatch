@@ -7,6 +7,39 @@
 
 import SwiftUI
 
+/// Presents a single-frame splash-colored placeholder so iOS can dismiss the
+/// system LaunchScreen before MapKit + the full tab chrome initialize.
+struct RootLaunchGate: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @State private var showMainUI = false
+
+    var body: some View {
+        Group {
+            if showMainUI {
+                RootTabView()
+                    .environmentObject(StationCatalog.shared)
+                    .environmentObject(AlertsFeed.shared)
+            } else {
+                Color("SplashBackground")
+                    .ignoresSafeArea()
+            }
+        }
+        .environmentObject(settings)
+        .environmentObject(entitlementManager)
+        .appPreferredColorScheme()
+        .fontDesign(.default)
+        .onAppear {
+            LaunchMetrics.markFirstFrame("RootLaunchGate.placeholder")
+        }
+        .task {
+            await Task.yield()
+            showMainUI = true
+            LaunchColdStart.run(settings: settings, entitlementManager: entitlementManager)
+        }
+    }
+}
+
 struct RootTabView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager

@@ -429,7 +429,7 @@ struct LineService: Codable, Identifiable {
         case trips    = "Trips"
     }
 
-    var extractedTrips: [TripService] {
+    nonisolated var extractedTrips: [TripService] {
         if let trips, !trips.isEmpty { return trips }
         guard tripNumber != nil || scheduledDepartureTime != nil || computedDepartureTime != nil else { return [] }
         return [
@@ -478,12 +478,12 @@ struct TripService: Codable, Identifiable {
         case platform       = "Platform"
     }
 
-    var departureTimeRaw: String? {
+    nonisolated var departureTimeRaw: String? {
         estimatedTime ?? computedDepartureTime ?? scheduledTime ?? scheduledDepartureTime
     }
 
     /// Parsed departure date from the raw Metrolinx timestamp (yyyy-MM-dd HH:mm:ss), if present.
-    var departureDate: Date? {
+    nonisolated var departureDate: Date? {
         guard let raw = departureTimeRaw else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_CA_POSIX")
@@ -492,7 +492,7 @@ struct TripService: Codable, Identifiable {
     }
 
     /// Prefer live/actual platform; when it differs from scheduled, keep both so UI can show the change.
-    var resolvedPlatform: String? {
+    nonisolated var resolvedPlatform: String? {
         let actual = Self.normalizedPlatform(actualPlatform)
         let scheduled = Self.normalizedPlatform(scheduledPlatform) ?? Self.normalizedPlatform(platform)
         if let actual, let scheduled, actual != scheduled {
@@ -981,13 +981,13 @@ enum AlertSeverity {
 }
 
 // MARK: - GO Lines
-struct GOLine {
+struct GOLine: Sendable {
     let code:      String
     let name:      String
     let color:     String
     let shortName: String
 
-    static let all: [GOLine] = [
+    nonisolated static let all: [GOLine] = [
         GOLine(code: "LW", name: "Lakeshore West",  color: "#98002E", shortName: "LW"),
         GOLine(code: "LE", name: "Lakeshore East",  color: "#EE3124", shortName: "LE"),
         GOLine(code: "KI", name: "Kitchener",        color: "#008652", shortName: "KI"),
@@ -1012,16 +1012,29 @@ struct GOLine {
         }
     }
 
+    nonisolated static func normalizedCode(_ code: String?) -> String {
+        guard let code else { return "" }
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        switch trimmed {
+        case "01", "1", "LW", "LAKESHORE WEST": return "LW"
+        case "09", "9", "LE", "LAKESHORE EAST": return "LE"
+        case "21", "MI", "MILTON": return "MI"
+        case "31", "GT", "KI", "KITCHENER", "GEORGETOWN": return "KI"
+        case "65", "BR", "BARRIE": return "BR"
+        case "51", "RH", "RICHMOND HILL": return "RH"
+        case "71", "ST", "STOUFFVILLE": return "ST"
+        case "UP", "UP EXPRESS": return "UP"
+        default: return trimmed
+        }
+    }
+
     static func find(code: String?) -> GOLine? {
         guard let code else { return nil }
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.caseInsensitiveCompare("GT") == .orderedSame {
-            return all.first { $0.code == "KI" }
-        }
-        if trimmed.caseInsensitiveCompare("UP") == .orderedSame {
+        let norm = normalizedCode(code)
+        if norm == "UP" {
             return GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
         }
-        return all.first { $0.code.caseInsensitiveCompare(trimmed) == .orderedSame }
+        return all.first { $0.code == norm }
     }
 
     static func match(text: String) -> GOLine? {
@@ -1662,10 +1675,12 @@ struct BusRouteVariant: Codable, Identifiable, Hashable {
 
     static func extract(from value: JSONValue) -> BusRouteVariant? {
         guard let code = value.string(forKeys: ["Code", "LineCode"]),
-              let display = value.string(forKeys: ["Display", "Name"]),
               let direction = value.string(forKeys: ["Direction", "LineDirection"]) else {
             return nil
         }
+        let display = value.string(forKeys: ["Display", "Name"])
+            ?? value.child(forKey: "Display")?.stringValue
+            ?? ""
 
         return BusRouteVariant(code: code, display: display, direction: direction)
     }
@@ -1697,8 +1712,21 @@ struct BusRouteTrip: Codable, Identifiable, Hashable {
                 guard let tripObject = tripValue.objectValue else { return nil }
                 let trip = JSONValue.object(tripObject)
                 guard let number = trip.string(forKeys: ["Number", "TripNumber"]) else { return nil }
-                let stops = trip.values(forKey: "Stops")
-                    .flatMap { $0.values(forKey: "Stop") }
+                let rawStops: [JSONValue] = {
+                    guard let stopsValue = trip.child(forKey: "Stops") else { return [] }
+                    // Nested wrapper case: "Stops": { "Stop": [ ... ] }
+                    let nested = stopsValue.values(forKey: "Stop")
+                    if !nested.isEmpty { return nested }
+                    // Array of wrappers: "Stops": [ { "Stop": ... } ]
+                    let flattenedNested = stopsValue.arrayValue?.flatMap { $0.values(forKey: "Stop") } ?? []
+                    if !flattenedNested.isEmpty { return flattenedNested }
+                    // Direct array of stops: "Stops": [ { "Code": ... }, ... ]
+                    if let array = stopsValue.arrayValue { return array }
+                    // Single stop object
+                    return [stopsValue]
+                }()
+
+                let stops = rawStops
                     .compactMap { BusRouteStop.extract(from: $0) }
                     .sorted { $0.order < $1.order }
 
@@ -1729,7 +1757,9 @@ struct BusRouteStop: Codable, Identifiable, Hashable {
         guard let object = value.objectValue else { return nil }
         let stop = JSONValue.object(object)
         guard let code = stop.string(forKeys: ["Code", "StopCode", "LocationCode"]) else { return nil }
-        let order = Int(stop.string(forKeys: ["Order"]) ?? "") ?? 0
+        let order = Int(stop.string(forKeys: ["Order"]) ?? "")
+            ?? stop.child(forKey: "Order")?.doubleValue.map(Int.init)
+            ?? 0
         return BusRouteStop(
             code: code,
             order: order,
@@ -1798,6 +1828,79 @@ struct FaresResponse: Codable {
         fares.sorted { lhs, rhs in
             FareQuote.prioritySort(lhs: lhs, rhs: rhs)
         }.first
+    }
+
+    /// Adult e-ticket (Paper "Single Ride Adult") + PRESTO (stored-value adult) fares
+    /// for the dual "$13.60 e-ticket · $11.44 PRESTO" display GO Transit shows.
+    var adultDualFare: RouteFareDual? {
+        RouteFareDual.extract(from: payload)
+    }
+}
+
+/// Typed pair of the two adult fares GO surfaces: e-ticket (paper single ride) and
+/// PRESTO stored-value. Either side may be nil if the payload omits it.
+struct RouteFareDual: Codable, Hashable {
+    let eTicketAdult: Double?
+    let prestoAdult: Double?
+
+    var hasAny: Bool { eTicketAdult != nil || prestoAdult != nil }
+
+    func money(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "CAD"
+        formatter.locale = Locale(identifier: "en_CA")
+        return formatter.string(from: NSNumber(value: value)) ?? String(format: "$%.2f", value)
+    }
+
+    /// One-line summary, e.g. "$13.60 e-ticket · $11.44 PRESTO" (drops missing sides).
+    var summaryLine: String? {
+        var parts: [String] = []
+        if let eTicketAdult { parts.append("\(money(eTicketAdult)) e-ticket") }
+        if let prestoAdult { parts.append("\(money(prestoAdult)) PRESTO") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func extract(from payload: JSONValue) -> RouteFareDual? {
+        var eTicket: Double?
+        var presto: Double?
+
+        func consider(amount: Double, media: String, name: String) {
+            guard amount > 0 else { return }
+            let m = media.lowercased()
+            let n = name.lowercased()
+            let isPresto = m.contains("presto") || n.contains("presto")
+            let isPaper = m.contains("paper") || n.contains("single ride")
+                || n.contains("e-ticket") || n.contains("eticket") || n.contains("single")
+            if isPresto {
+                presto = min(presto ?? .greatestFiniteMagnitude, amount)
+            } else if isPaper {
+                eTicket = min(eTicket ?? .greatestFiniteMagnitude, amount)
+            }
+        }
+
+        // Prefer scanning within an Adult passenger category so we don't mix in
+        // Senior/Student tickets; fall back to any adult-labelled ticket object.
+        for object in payload.objectsRecursively() {
+            let value = JSONValue.object(object)
+            let type = (value.string(forKeys: ["Type", "PassengerType", "Category", "FareType"]) ?? "").lowercased()
+            guard type.contains("adult") else { continue }
+
+            for ticket in value.objectsRecursively() {
+                let tv = JSONValue.object(ticket)
+                let amount = tv.child(forKey: "Amount")?.doubleValue
+                    ?? tv.child(forKey: "Fare")?.doubleValue
+                    ?? tv.child(forKey: "Price")?.doubleValue
+                    ?? tv.child(forKey: "Value")?.doubleValue
+                guard let amount else { continue }
+                let media = tv.string(forKeys: ["Media", "MediaType"]) ?? ""
+                let name = tv.string(forKeys: ["Name", "Label", "Description", "Title", "Product"]) ?? ""
+                consider(amount: amount, media: media, name: name)
+            }
+        }
+
+        let dual = RouteFareDual(eTicketAdult: eTicket, prestoAdult: presto)
+        return dual.hasAny ? dual : nil
     }
 }
 
@@ -1978,6 +2081,24 @@ nonisolated struct JourneyTrip: Codable, Sendable {
     let type: String?
     let stops: JourneyStopsContainer?
 
+    init(
+        number: String? = nil,
+        display: String? = nil,
+        line: String? = nil,
+        direction: String? = nil,
+        lineVariant: String? = nil,
+        type: String? = nil,
+        stops: JourneyStopsContainer? = nil
+    ) {
+        self.number = number
+        self.display = display
+        self.line = line
+        self.direction = direction
+        self.lineVariant = lineVariant
+        self.type = type
+        self.stops = stops
+    }
+
     enum CodingKeys: String, CodingKey {
         case number = "Number"
         case display = "Display"
@@ -2038,6 +2159,22 @@ extension Color {
         }
         self.init(.sRGB, red: Double(r)/255, green: Double(g)/255,
                   blue: Double(b)/255, opacity: Double(a)/255)
+    }
+}
+
+extension UIColor {
+    convenience init(hex: String) {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&int)
+        let a, r, g, b: UInt64
+        switch hex.count {
+        case 3: (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6: (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
+        case 8: (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+        default:(a, r, g, b) = (1, 1, 1, 0)
+        }
+        self.init(red: CGFloat(r)/255.0, green: CGFloat(g)/255.0, blue: CGFloat(b)/255.0, alpha: CGFloat(a)/255.0)
     }
 }
 

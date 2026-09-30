@@ -383,7 +383,7 @@ enum TransitDataCache {
 
     // MARK: - Storage
 
-    private static let dayFormatter: DateFormatter = {
+    static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_CA_POSIX")
         formatter.dateFormat = "yyyyMMdd"
