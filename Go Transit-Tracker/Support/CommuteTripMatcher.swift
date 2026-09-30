@@ -53,7 +53,7 @@ enum TripPayloadFactory {
             platformText: platformText,
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail,
-            mode: "train",
+            mode: (trip.mode == .bus || trip.isMixedMode) ? "bus" : "train",
             stopCodes: stopCodes.count >= 2 ? stopCodes : [from.stopCode, to.stopCode],
             isExpress: trip.isExpress
         )

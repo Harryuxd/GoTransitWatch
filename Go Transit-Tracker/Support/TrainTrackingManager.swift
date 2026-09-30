@@ -483,6 +483,9 @@ final class TrainTrackingManager: ObservableObject {
         for payload: TripReminderPayload,
         entitlementManager: EntitlementManager? = nil
     ) async {
+        // Live Activities are train-only (they poll the trains glance feed). Bus and
+        // mixed itineraries are saved as reminders but never start an LA.
+        guard payload.mode != "bus" else { return }
         let manager = entitlementManager ?? .shared
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }

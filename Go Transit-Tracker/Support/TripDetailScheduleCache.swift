@@ -70,6 +70,7 @@ actor TripDetailFareCache {
 
     private struct Entry {
         let fare: FareQuote?
+        let dual: RouteFareDual?
         let fetchedAt: Date
     }
 
@@ -80,15 +81,15 @@ actor TripDetailFareCache {
         "\(from.uppercased())|\(to.uppercased())"
     }
 
-    /// Returns `(true, fare)` on a fresh cache hit; `nil` when a fetch is needed.
-    func cached(from: String, to: String) -> (hit: Bool, fare: FareQuote?)? {
+    /// Returns a fresh cache hit; `nil` when a fetch is needed.
+    func cached(from: String, to: String) -> (hit: Bool, fare: FareQuote?, dual: RouteFareDual?)? {
         let entry = storage[key(from: from, to: to)]
         guard let entry, Date().timeIntervalSince(entry.fetchedAt) < ttl else { return nil }
-        return (true, entry.fare)
+        return (true, entry.fare, entry.dual)
     }
 
-    func store(from: String, to: String, fare: FareQuote?) {
-        storage[key(from: from, to: to)] = Entry(fare: fare, fetchedAt: Date())
+    func store(from: String, to: String, fare: FareQuote?, dual: RouteFareDual?) {
+        storage[key(from: from, to: to)] = Entry(fare: fare, dual: dual, fetchedAt: Date())
     }
 }
 

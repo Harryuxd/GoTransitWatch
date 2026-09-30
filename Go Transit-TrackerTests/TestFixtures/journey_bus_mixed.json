@@ -1,0 +1,92 @@
+{
+  "SchJourneys": [
+    {
+      "Date": "20260929",
+      "Time": "0800",
+      "From": "02799",
+      "To": "00100",
+      "Services": [
+        {
+          "Colour": "0074C2",
+          "Type": "B",
+          "Direction": "E",
+          "Code": "40",
+          "StartTime": "20260929 08:05",
+          "EndTime": "20260929 09:20",
+          "Duration": "75",
+          "Accessible": "1",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "40123",
+                "Display": "Hamilton / Aldershot",
+                "Line": "40",
+                "Direction": "E",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    { "Code": "02799", "StopName": "Hamilton GO Centre", "Status": "D", "Order": 1, "Time": "20260929 08:05", "IsMajor": true },
+                    { "Code": "02730", "StopName": "Aldershot GO", "Status": "A", "Order": 2, "Time": "20260929 08:35", "IsMajor": true }
+                  ]
+                }
+              },
+              {
+                "Number": "41077",
+                "Display": "Aldershot / Union",
+                "Line": "41",
+                "Direction": "E",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    { "Code": "02730", "StopName": "Aldershot GO", "Status": "D", "Order": 1, "Time": "20260929 08:50", "IsMajor": true },
+                    { "Code": "00100", "StopName": "Union Station", "Status": "A", "Order": 2, "Time": "20260929 09:20", "IsMajor": true }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "Colour": "98002E",
+          "Type": "M",
+          "Direction": "E",
+          "Code": "40-LW",
+          "StartTime": "20260929 08:10",
+          "EndTime": "20260929 09:05",
+          "Duration": "55",
+          "Accessible": "1",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "40200",
+                "Display": "Hamilton / Aldershot",
+                "Line": "40",
+                "Direction": "E",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    { "Code": "02799", "StopName": "Hamilton GO Centre", "Status": "D", "Order": 1, "Time": "20260929 08:10", "IsMajor": true },
+                    { "Code": "02730", "StopName": "Aldershot GO", "Status": "A", "Order": 2, "Time": "20260929 08:28", "IsMajor": true }
+                  ]
+                }
+              },
+              {
+                "Number": "229",
+                "Display": "Lakeshore West",
+                "Line": "LW",
+                "Direction": "E",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    { "Code": "02730", "StopName": "Aldershot GO", "Status": "D", "Order": 1, "Time": "20260929 08:40", "IsMajor": true },
+                    { "Code": "00100", "StopName": "Union Station", "Status": "A", "Order": 2, "Time": "20260929 09:05", "IsMajor": true }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

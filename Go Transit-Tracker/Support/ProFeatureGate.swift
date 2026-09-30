@@ -53,6 +53,7 @@ enum ProFeatureGate {
         platform: String?,
         likelyPlatform: String?,
         hasPlatformAccess: Bool,
+        isBus: Bool = false,
         route: RouteContext? = nil
     ) -> String {
         guard hasPlatformAccess else { return lockedPlatformBadge }
@@ -61,10 +62,10 @@ enum ProFeatureGate {
             likelyPlatform: likelyPlatform,
             hasPlatformAccess: true,
             route: route
-        )) {
+        ), isBus: isBus) {
             return label
         }
-        return "Platform --"
+        return isBus ? "Gate --" : "Platform --"
     }
 
     /// Metrolinx-style token for chips/widgets (`9`, `2 · Scheduled`, corridor fallback).
@@ -92,9 +93,9 @@ enum ProFeatureGate {
         return nil
     }
 
-    private static func platformChipText(fromRaw raw: String?) -> String? {
+    private static func platformChipText(fromRaw raw: String?, isBus: Bool = false) -> String? {
         guard let raw else { return nil }
-        return ShellPlatformChip.displayLabel(raw)
+        return ShellPlatformChip.displayLabel(raw, isBus: isBus)
     }
 
     /// Detail stat / secondary labels (Trip Detail, map sheet, etc.).
@@ -102,6 +103,7 @@ enum ProFeatureGate {
         platform: String?,
         likelyPlatform: String?,
         hasPlatformAccess: Bool,
+        isBus: Bool = false,
         fromStop: String? = nil,
         toStop: String? = nil,
         lineCode: String? = nil,
@@ -120,6 +122,7 @@ enum ProFeatureGate {
             platform: platform,
             likelyPlatform: likelyPlatform,
             hasPlatformAccess: hasPlatformAccess,
+            isBus: isBus,
             route: route
         )
     }

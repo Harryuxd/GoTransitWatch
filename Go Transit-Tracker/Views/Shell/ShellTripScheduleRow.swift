@@ -12,9 +12,11 @@ import SwiftUI
 enum ShellTripListLayout {
     static let countdownWidth: CGFloat = 75
     static let columnSpacing: CGFloat = 14
+    static let accentBarWidth: CGFloat = 3.5
+    static let accentBarSpacing: CGFloat = 10
 
     static var separatorLeadingInset: CGFloat {
-        ShellTheme.horizontalPadding + countdownWidth + columnSpacing
+        ShellTheme.horizontalPadding + accentBarWidth + accentBarSpacing + countdownWidth + columnSpacing
     }
 }
 
@@ -190,11 +192,22 @@ struct ShellTripListRow: View {
     var isExpress: Bool = false
     var endsAtLabel: String?
     var stopsSummary: String?
+    /// Bus/mixed composition, e.g. "Bus + Train" or "2 buses" (nil for direct trains).
+    var legCompositionLabel: String? = nil
+    /// Transfer summary under the title, e.g. "Transfer at Bramalea GO" or "Direct".
+    var transferDetailLabel: String? = nil
+    /// Wheelchair-accessible service glyph (from Journey `Accessible`).
+    var isAccessible: Bool = false
+    /// e.g. "Train ~20 min faster" shown on slower bus/mixed cards (Maps-style).
+    var fasterAlternativeLabel: String? = nil
     var canExpandStops: Bool = false
+    var isBus: Bool = false
     @Binding var isExpanded: Bool
     let stopItems: [ShellStopItem]
     var loadedStopItems: [ShellStopItem]?
     var onExpandTask: (() async -> Void)?
+    var journeyLegs: [GoViewModel.JourneyLeg]? = nil
+    var fareDual: RouteFareDual? = nil
     var now: Date = Date()
     let onTap: () -> Void
 
@@ -202,78 +215,196 @@ struct ShellTripListRow: View {
         if lineCode.uppercased() == UPExpressBrand.routeID {
             return Color.upBlue
         }
-        return GOLine.find(code: lineCode)?.displayColor ?? Color("TransitGreen")
+        if let gol = GOLine.find(code: lineCode) {
+            return gol.displayColor
+        }
+        if !lineCode.isEmpty {
+            return GOBusRouteColor.fill(for: lineCode)
+        }
+        return Color("TransitGreen")
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
-                ShellTripListCountdownColumn(
-                    departure: countdownDate ?? departDate,
-                    now: now,
-                    isCompleted: isCompleted,
-                    hasDeparted: hasDeparted
-                ) {
-                    EmptyView()
-                }
+            HStack(alignment: .top, spacing: 0) {
+                // Leading line/route color bar (GO Transit design parity)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(lineColor)
+                    .frame(width: ShellTripListLayout.accentBarWidth)
+                    .padding(.vertical, 2)
+                    .padding(.trailing, ShellTripListLayout.accentBarSpacing)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        GOLineBadge(lineCode: lineCode)
-                        ShellTripListStopsControl(
-                            text: stopsSummary,
-                            isExpress: isExpress,
-                            canExpand: canExpandStops,
-                            isExpanded: isExpanded,
-                            onToggle: {
-                                withAnimation(.easeInOut(duration: 0.28)) { isExpanded.toggle() }
+                HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
+                    ShellTripListCountdownColumn(
+                        departure: countdownDate ?? departDate,
+                        now: now,
+                        isCompleted: isCompleted,
+                        hasDeparted: hasDeparted
+                    ) {
+                        EmptyView()
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            GOLineBadge(lineCode: lineCode)
+                            if let legCompositionLabel {
+                                ShellLegCompositionTag(text: legCompositionLabel)
                             }
-                        )
-                        Spacer(minLength: 4)
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(statusText)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(statusColor)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            if let statusSubtext {
-                                Text(statusSubtext)
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(ShellTheme.tertiaryText)
+                            ShellTripListStopsControl(
+                                text: stopsSummary,
+                                isExpress: isExpress,
+                                canExpand: canExpandStops,
+                                isExpanded: isExpanded,
+                                onToggle: {
+                                    withAnimation(.easeInOut(duration: 0.28)) { isExpanded.toggle() }
+                                }
+                            )
+                            Spacer(minLength: 4)
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text(statusText)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(statusColor)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                if let statusSubtext {
+                                    Text(statusSubtext)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(ShellTheme.tertiaryText)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
+                            }
+                        }
+
+                        Text(title)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .minimumScaleFactor(0.85)
+
+                        if let endsAtLabel {
+                            HStack(spacing: 5) {
+                                Image(systemName: "flag.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(endsAtLabel)
+                                    .font(.system(size: 12, weight: .semibold))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.85)
                             }
+                            .foregroundStyle(ShellTheme.late)
+                            .accessibilityLabel(endsAtLabel)
+                        }
+
+                        if let legs = journeyLegs, legs.count > 1 {
+                            HStack(alignment: .center, spacing: 6) {
+                                Text("Transfers:")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(ShellTheme.tertiaryText)
+
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(Array(legs.dropFirst().enumerated()), id: \.offset) { index, leg in
+                                            HStack(spacing: 6) {
+                                                if let code = leg.lineCode, !code.isEmpty {
+                                                    Text(code)
+                                                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                                                        .foregroundStyle(.white)
+                                                        .frame(minWidth: 20, minHeight: 20)
+                                                        .padding(.horizontal, 4)
+                                                        .background(
+                                                            leg.mode == .train
+                                                                ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
+                                                                : GOBusRouteColor.fill(for: code),
+                                                            in: Circle()
+                                                        )
+                                                }
+
+                                                if let transferStation = leg.boardStopName ?? leg.alightStopName, !transferStation.isEmpty {
+                                                    Text(transferStation)
+                                                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                                                        .foregroundStyle(ShellTheme.primaryText)
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                            .padding(.leading, 2)
+                                            .padding(.trailing, 8)
+                                            .padding(.vertical, 3)
+                                            .background {
+                                                Capsule()
+                                                    .fill(Color.clear)
+                                            }
+                                            .overlay {
+                                                Capsule()
+                                                    .strokeBorder(ShellTheme.cardBorder, lineWidth: 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if let transferDetailLabel {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.triangle.swap")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(transferDetailLabel)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .accessibilityLabel(transferDetailLabel)
+                        }
+
+                        if let fasterAlternativeLabel {
+                            HStack(spacing: 5) {
+                                Image(systemName: "tram.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(fasterAlternativeLabel)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                            .foregroundStyle(ShellTheme.accent)
+                            .accessibilityLabel(fasterAlternativeLabel)
+                        }
+
+                        ShellTripEndpointTimesRow(
+                            fromCode: fromCode,
+                            fromTime: departDate,
+                            toCode: toCode,
+                            toTime: arriveDate,
+                            timeColor: timeColor,
+                            isBus: isBus,
+                            platformText: platformText,
+                            isAccessible: isAccessible
+                        )
+
+                        if let fareDual, fareDual.hasAny {
+                            HStack(spacing: 12) {
+                                if let eTicket = fareDual.eTicketAdult {
+                                    HStack(spacing: 4) {
+                                        Text("E-Ticket:")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(ShellTheme.tertiaryText)
+                                        Text(fareDual.money(eTicket))
+                                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(ShellTheme.primaryText)
+                                    }
+                                }
+                                if let presto = fareDual.prestoAdult {
+                                    HStack(spacing: 4) {
+                                        Text("PRESTO:")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(ShellTheme.tertiaryText)
+                                        Text(fareDual.money(presto))
+                                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                                            .foregroundStyle(ShellTheme.onTime)
+                                    }
+                                }
+                            }
+                            .padding(.top, 2)
                         }
                     }
-
-                    Text(title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .minimumScaleFactor(0.85)
-
-                    if let endsAtLabel {
-                        HStack(spacing: 5) {
-                            Image(systemName: "flag.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(endsAtLabel)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .foregroundStyle(ShellTheme.late)
-                        .accessibilityLabel(endsAtLabel)
-                    }
-
-                    ShellTripEndpointTimesRow(
-                        fromCode: fromCode,
-                        fromTime: departDate,
-                        toCode: toCode,
-                        toTime: arriveDate,
-                        timeColor: timeColor,
-                        platformText: platformText
-                    )
                 }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
@@ -297,6 +428,26 @@ struct ShellTripListRow: View {
                 }
             }
         }
+    }
+}
+
+/// Compact pill on bus/mixed rows conveying the itinerary composition (e.g. "Bus + Train").
+struct ShellLegCompositionTag: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "arrow.triangle.swap")
+                .font(.system(size: 9, weight: .bold))
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(ShellTheme.secondaryText)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(ShellTheme.fieldBackground))
+        .accessibilityLabel(text)
     }
 }
 
@@ -352,6 +503,9 @@ struct ShellTripScheduleRow: View {
     let from: GOStation
     let to: GOStation
     var titleStyle: ShellTripRowTitleStyle = .corridor
+    /// Fastest pure-train travel time on the corridor (for the "train is faster" hint).
+    var fastestTrainMinutes: Int? = nil
+    var fareDual: RouteFareDual? = nil
     var now: Date = Date()
     let onTap: () -> Void
 
@@ -388,6 +542,48 @@ struct ShellTripScheduleRow: View {
         return inServiceFromOrigin
     }
 
+    private var isBusRow: Bool {
+        if GOLine.find(code: trip.lineCode) != nil {
+            return false
+        }
+        if trip.mode == .train {
+            return false
+        }
+        if from.lines.contains(where: { GOLine.find(code: $0) != nil }) && to.lines.contains(where: { GOLine.find(code: $0) != nil }) && !trip.isMixedMode {
+            return false
+        }
+        return trip.mode == .bus
+    }
+
+    private var involvesBus: Bool {
+        if GOLine.find(code: trip.lineCode) != nil && !trip.isMixedMode {
+            return false
+        }
+        return trip.mode == .bus || trip.isMixedMode
+    }
+
+    /// "Train ~N min faster" when this is a bus/mixed trip meaningfully slower than
+    /// the fastest train on the corridor (Maps-style faster-alternative nudge).
+    private var fasterTrainLabel: String? {
+        guard involvesBus, let trainMinutes = fastestTrainMinutes else { return nil }
+        let tripMinutes = max(1, Int(trip.arrivalDate.timeIntervalSince(trip.departDate) / 60))
+        let delta = tripMinutes - trainMinutes
+        guard delta >= 15 else { return nil }
+        return "Train ~\(delta) min faster"
+    }
+
+    /// Planner-parity transfer summary shown on bus/mixed cards. Pure single-vehicle
+    /// bus trips read "Direct"; transfers name the interchange point when there's one.
+    private var transferDetailLabel: String? {
+        guard involvesBus else { return nil }
+        guard let legs = trip.journeyLegs, legs.count > 1 else { return "Direct" }
+        let transfers = legs.count - 1
+        if transfers == 1, let point = legs.first?.alightStopName, !point.isEmpty {
+            return "Transfer at \(point)"
+        }
+        return "\(transfers) transfers"
+    }
+
     var body: some View {
         ShellTripListRow(
             lineCode: trip.lineCode ?? "",
@@ -417,7 +613,12 @@ struct ShellTripScheduleRow: View {
             isExpress: trip.isExpress,
             endsAtLabel: TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to),
             stopsSummary: ShellTripListStopData.stopsSummary(trip: trip, from: from, to: to),
+            legCompositionLabel: trip.transferCount > 0 ? trip.legCompositionLabel : nil,
+            transferDetailLabel: transferDetailLabel,
+            isAccessible: trip.isAccessible,
+            fasterAlternativeLabel: fasterTrainLabel,
             canExpandStops: ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
+            isBus: isBusRow,
             isExpanded: $isExpanded,
             stopItems: ShellTripListStopData.placeholderStopItems(
                 trip: trip,
@@ -428,6 +629,8 @@ struct ShellTripScheduleRow: View {
             ),
             loadedStopItems: loadedStopItems,
             onExpandTask: { await loadDetailedStops() },
+            journeyLegs: trip.journeyLegs,
+            fareDual: fareDual,
             now: now,
             onTap: onTap
         )
@@ -488,6 +691,9 @@ struct ShellTripScheduleRow: View {
 
     @MainActor
     private func loadDetailedStops() async {
+        // Multi-leg / bus itineraries already carry a full combined spine in
+        // `timelineStops`; fetching a single trip number would drop the other legs.
+        guard trip.transferCount == 0, trip.mode == .train else { return }
         guard loadedStopItems == nil,
               let tripNumber = trip.tripNumber,
               !tripNumber.isEmpty else { return }

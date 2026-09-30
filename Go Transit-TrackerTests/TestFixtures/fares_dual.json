@@ -1,0 +1,23 @@
+{
+  "AllFares": {
+    "FareCategory": [
+      {
+        "Type": "Adult",
+        "Tickets": {
+          "Ticket": [
+            { "Media": "Paper", "Name": "Single Ride Adult", "Amount": "13.60" },
+            { "Media": "Presto", "Name": "PrestoTrips1-35", "Amount": "11.44" }
+          ]
+        }
+      },
+      {
+        "Type": "Student",
+        "Tickets": {
+          "Ticket": [
+            { "Media": "Presto", "Name": "PrestoTrips1-35 Student", "Amount": "9.15" }
+          ]
+        }
+      }
+    ]
+  }
+}
