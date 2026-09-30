@@ -1363,6 +1363,14 @@ struct ShellTripDetailView: View {
     private func setLiveActivity(on: Bool) {
         Task {
             if on {
+                guard NetworkMonitor.shared.isConnected else {
+                    ShellHaptics.error()
+                    reminderToast = ReminderToast(
+                        message: "Cannot track while offline",
+                        style: .error
+                    )
+                    return
+                }
                 guard entitlementManager.hasAccess(to: .tracking) else {
                     entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
                     return

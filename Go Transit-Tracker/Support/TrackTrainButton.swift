@@ -20,6 +20,7 @@ struct TrackTrainButton: View {
 
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @State private var showOfflineAlert = false
     let payload: TripReminderPayload
     var size: CGFloat = 44
     var style: Style = .circle
@@ -35,9 +36,14 @@ struct TrackTrainButton: View {
                 do {
                     try await tracker.toggleTracking(for: payload)
                 } catch {
-                    if let trackingError = error as? TrackingError,
-                       trackingError == .premiumRequired {
-                        entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+                    if let trackingError = error as? TrackingError {
+                        switch trackingError {
+                        case .premiumRequired:
+                            entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
+                        case .offline:
+                            ShellHaptics.error()
+                            showOfflineAlert = true
+                        }
                     }
                 }
             }
@@ -50,6 +56,11 @@ struct TrackTrainButton: View {
             }
         }
         .buttonStyle(.plain)
+        .alert("Cannot Track While Offline", isPresented: $showOfflineAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("You’re currently offline. Connect to the internet to track trains.")
+        }
         .accessibilityLabel(isSaved ? "Untrack train" : "Track train")
         .accessibilityHint(
             isSaved

@@ -79,7 +79,11 @@ struct ShellMainTabChrome: View {
             openPendingTripDeepLinkIfNeeded()
         }
         .overlay(alignment: .bottom) {
-            if let notice = appShellNavigation.myTrainsAddedNotice {
+            if let offlineNotice = appShellNavigation.offlineNotice {
+                ShellOfflineNoticeToast(message: offlineNotice)
+                    .padding(.bottom, ShellTheme.chromeInset - 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let notice = appShellNavigation.myTrainsAddedNotice {
                 ShellAddedToMyTrainsToast {
                     appShellNavigation.presentTripDetail(notice.tripDetailSelection)
                     appShellNavigation.dismissMyTrainsAddedNotice()
@@ -88,6 +92,7 @@ struct ShellMainTabChrome: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.easeInOut(duration: 0.28), value: appShellNavigation.offlineNotice != nil)
         .animation(.easeInOut(duration: 0.28), value: appShellNavigation.myTrainsAddedNotice != nil)
         .onChange(of: appShellNavigation.myTrainsAddedNotice?.id) { _, newID in
             guard let newID else { return }
