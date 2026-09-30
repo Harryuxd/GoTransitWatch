@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0648D3F8F9C8C41838662BF6 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4EA4992E8D43ADA1ADEBA505 /* FirebaseCore */; };
+		5CF93AFB031C39F4E4FDA8FF /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B08B34BEE30730F229A42953 /* FirebaseFirestore */; };
 		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */; };
@@ -26,6 +28,8 @@
 		70A000322F80410000A1B001 /* Go Transit-Tracker/Shared/PlatformPatternsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0002F2F80410000A1B001 /* Go Transit-Tracker/Shared/PlatformPatternsStore.swift */; };
 		70A0009A2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0009B2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift */; };
 		70A000B02F80410000A1B001 /* ShellWidgetUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */; };
+		86A108A2947263A9CADE4781 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 7D4048020FBAE8F1CE21B229 /* GoogleService-Info.plist */; };
+		C4911DF7B695DF316F0716E3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 934E989156F5A6C7B05D9550 /* FirebaseAuth */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -83,6 +87,7 @@
 		70A000302F80410000A1B001 /* Config/Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Secrets.xcconfig; sourceTree = SOURCE_ROOT; };
 		70A0009B2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Support/DiagnosticsLog.swift"; sourceTree = SOURCE_ROOT; };
 		70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellWidgetUI.swift; sourceTree = "<group>"; };
+		7D4048020FBAE8F1CE21B229 /* GoogleService-Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; name = "GoogleService-Info.plist"; path = "Go Transit-Tracker/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		80B000022F90010000A1B001 /* Go Transit-TrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		90C000022F90020000A1B001 /* Go Transit-TrackerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -110,6 +115,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0648D3F8F9C8C41838662BF6 /* FirebaseCore in Frameworks */,
+				C4911DF7B695DF316F0716E3 /* FirebaseAuth in Frameworks */,
+				5CF93AFB031C39F4E4FDA8FF /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -155,6 +163,7 @@
 				70A000092F80410000A1B001 /* GoTransitTrackerWidgets */,
 				5E72A5812F7F477C0099BDBA /* Products */,
 				5E413991305CB7E60065F74B /* Recovered References */,
+				7D4048020FBAE8F1CE21B229 /* GoogleService-Info.plist */,
 			);
 			sourceTree = "<group>";
 		};
@@ -217,6 +226,9 @@
 			);
 			name = "Go Transit-Tracker";
 			packageProductDependencies = (
+				4EA4992E8D43ADA1ADEBA505 /* FirebaseCore */,
+				934E989156F5A6C7B05D9550 /* FirebaseAuth */,
+				B08B34BEE30730F229A42953 /* FirebaseFirestore */,
 			);
 			productName = "Go Transit-Tracker";
 			productReference = 5E72A5802F7F477C0099BDBA /* Go Transit-Tracker.app */;
@@ -323,6 +335,7 @@
 			mainGroup = 5E72A5772F7F477C0099BDBA;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5E72A5812F7F477C0099BDBA /* Products */;
@@ -344,6 +357,7 @@
 			files = (
 				5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */,
 				5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */,
+				86A108A2947263A9CADE4781 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -574,7 +588,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -604,6 +618,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = "-ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -630,7 +645,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -660,6 +675,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = "-ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -682,7 +698,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -706,7 +722,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -729,7 +745,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = S2RLG3S5BV;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -754,7 +770,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = S2RLG3S5BV;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -778,7 +794,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = S2RLG3S5BV;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -802,7 +818,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				DEVELOPMENT_TEAM = S2RLG3S5BV;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -871,6 +887,35 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.19.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4EA4992E8D43ADA1ADEBA505 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		934E989156F5A6C7B05D9550 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		B08B34BEE30730F229A42953 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5E72A5782F7F477C0099BDBA /* Project object */;
 }

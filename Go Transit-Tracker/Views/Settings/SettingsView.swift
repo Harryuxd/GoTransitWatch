@@ -199,6 +199,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Support & feedback")
             settingsCard {
+                navRow(icon: "lightbulb", title: "Feature requests & ideas") {
+                    FeatureRequestsView()
+                }
+                cardDivider
                 actionRow(icon: "questionmark.circle", title: "Terms & Support") {
                     presentedLegalDocument = .termsAndSupport
                 }
