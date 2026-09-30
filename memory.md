@@ -267,6 +267,11 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 - **2026-09-04:** Onboarding welcome Metal — one full-screen animated shader (TimelineView + `time`); removed page-local gradient that made green stick to TabView bottom half; clear UIKit page bg so field shows through
 - **2026-09-04:** Onboarding canvas is pure black (`#000000`), not Flighty charcoal ink — welcome Metal gradient + all later steps
 - **2026-09-04:** Onboarding welcome — train logo bleeds off left edge (oversized); Welcome/name/tagline left-aligned tight stack; Metal gradient green pushed to true bottom half
+- **2026-09-30:** **Floating red offline banner & NetworkMonitor** — branch `feat/routes-card-ui-tweaks`.
+  - Added `NetworkMonitor.swift` (monitors network path reachability via `NWPathMonitor`).
+  - Added `OfflineBannerOverlay.swift`: floating red pill with `wifi.slash` icon and "You’re currently offline" copy that appears over all screens and sheets using a window-level overlay (`windowLevel = .statusBar + 2`, `isUserInteractionEnabled = false` for seamless touch passthrough).
+  - Automatically animates in when offline and clears when internet re-connects.
+  - Added "Simulate offline state" toggle under Developer settings in `SettingsView` for testing and regression QA.
 - **2026-09-30:** **Routes & schedule row card UI tweaks** — branch `feat/routes-card-ui-tweaks`.
   - Replaced cramped `+2m` / `Delayed +2m` with `Delayed +X min` (via `normalizeDelayText` in `ShellTripScheduleRow.swift` + `ViewModels.swift`).
   - Removed cramped secondary `Sched ...` line under delay status to give the top header row single-line breathing room.

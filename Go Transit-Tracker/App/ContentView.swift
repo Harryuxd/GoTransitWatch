@@ -29,6 +29,7 @@ struct RootLaunchGate: View {
         .environmentObject(entitlementManager)
         .appPreferredColorScheme()
         .fontDesign(.default)
+        .attachOfflineBanner()
         .onAppear {
             LaunchMetrics.markFirstFrame("RootLaunchGate.placeholder")
         }

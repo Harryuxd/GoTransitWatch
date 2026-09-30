@@ -22,6 +22,7 @@ struct SettingsView: View {
     @Environment(\.shellBottomInset) private var bottomInset
     @StateObject private var locationManager = LocationManager()
     @ObservedObject private var iconManager = AppIconManager.shared
+    @ObservedObject private var networkMonitor = NetworkMonitor.shared
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
     @State private var isRestoring = false
@@ -257,6 +258,13 @@ struct SettingsView: View {
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)
+                cardDivider
+                toggleRow(
+                    icon: "wifi.slash",
+                    title: "Simulate offline state",
+                    subtitle: "Shows the floating red offline banner",
+                    isOn: $networkMonitor.debugSimulateOffline
+                )
             }
         }
     }
