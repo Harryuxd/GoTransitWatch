@@ -56,6 +56,7 @@ struct ShellTripListCountdownColumn<Below: View>: View {
     let now: Date
     var isCompleted: Bool = false
     var hasDeparted: Bool = false
+    var showsBottomSpacer: Bool = false
     @ViewBuilder var below: () -> Below
 
     private var countdown: ShellListDepartureCountdown.Lines {
@@ -68,7 +69,7 @@ struct ShellTripListCountdownColumn<Below: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .center, spacing: 6) {
+        VStack(alignment: .center, spacing: showsBottomSpacer ? 0 : 6) {
             VStack(spacing: 3) {
                 Text(countdown.primary)
                     .font(.system(size: 28, weight: .bold))
@@ -88,6 +89,10 @@ struct ShellTripListCountdownColumn<Below: View>: View {
                 }
             }
             .frame(width: ShellTripListLayout.countdownWidth)
+
+            if showsBottomSpacer {
+                Spacer(minLength: 6)
+            }
 
             below()
                 .frame(maxWidth: .infinity, alignment: .center)

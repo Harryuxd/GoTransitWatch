@@ -263,4 +263,14 @@ final class DepartureStatusParsingTests: XCTestCase {
         )
         XCTAssertEqual(delayed.depart, scheduledDepart.addingTimeInterval(300))
     }
+
+    func testNormalizeDelayText_replacesMWithMinAndRemovesSched() {
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2m"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2min"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2 min"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("Delayed +2m"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("Delayed +5 min"), "+5 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("12 min delay"), "12 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+15"), "+15 min")
+    }
 }

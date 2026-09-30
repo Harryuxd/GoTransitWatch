@@ -267,6 +267,10 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 - **2026-09-04:** Onboarding welcome Metal — one full-screen animated shader (TimelineView + `time`); removed page-local gradient that made green stick to TabView bottom half; clear UIKit page bg so field shows through
 - **2026-09-04:** Onboarding canvas is pure black (`#000000`), not Flighty charcoal ink — welcome Metal gradient + all later steps
 - **2026-09-04:** Onboarding welcome — train logo bleeds off left edge (oversized); Welcome/name/tagline left-aligned tight stack; Metal gradient green pushed to true bottom half
+- **2026-09-30:** **Routes & schedule row card UI tweaks** — branch `feat/routes-card-ui-tweaks`.
+  - Replaced cramped `+2m` / `Delayed +2m` with `Delayed +X min` (via `normalizeDelayText` in `ShellTripScheduleRow.swift` + `ViewModels.swift`).
+  - Removed cramped secondary `Sched ...` line under delay status to give the top header row single-line breathing room.
+  - Extracted trip duration out of the crowded times row (`↗ BR 6:58 PM  ↘ KI 8:06 PM`) and repositioned it in the left countdown column underneath the ETA (`ShellTripListCountdownColumn` with `showsBottomSpacer`), vertically aligned in line with the platform/gate chip at the card's base.
 - **2026-09-04:** Onboarding welcome — train logo hero (`GoWatchLogo`); Welcome/name stacked tight above tagline; Metal `colorEffect` black→`#2A9C64` full-bleed on step 1 only (chrome clear so Start sits on green)
 - **2026-09-04:** Onboarding — real `TabView` page style + fixed `UIPageControl` chrome (dots same Y on all 5 steps; swipe + tap); content-only pages; button stack reserves 2-row height; radar in location page content
 - **2026-09-04:** Onboarding welcome — Any Distance–style dark intro (mark, Welcome to / name, tagline, Start→); entire onboarding forced `.dark` + `Color.ink` regardless of Settings appearance

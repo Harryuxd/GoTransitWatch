@@ -54,25 +54,9 @@ struct ShellTripEndpointTimesRow: View {
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(timeColor)
                     }
-
-                    Text("·")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-
-                    Text(durationText)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ShellTheme.secondaryText)
                 } else {
                     endpoint(code: fromCode, time: fromTime, symbol: "arrow.up.right")
                     endpoint(code: toCode, time: toTime, symbol: "arrow.down.right")
-
-                    Text("·")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-
-                    Text(durationText)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ShellTheme.secondaryText)
                 }
 
                 Spacer(minLength: 0)
