@@ -258,6 +258,25 @@ struct FeatureRequestsView: View {
             RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
                 .stroke(ShellTheme.cardBorder, lineWidth: 1)
         )
+        .contextMenu {
+            Menu {
+                ForEach(FeatureRequestStatus.allCases) { status in
+                    Button {
+                        service.updateStatus(for: request, newStatus: status)
+                    } label: {
+                        HStack {
+                            Text(status.title)
+                            if request.status == status {
+                                Spacer()
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label("Change Status", systemImage: "tag")
+            }
+        }
     }
 
     // MARK: - Loading & Empty States

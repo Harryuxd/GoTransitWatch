@@ -67,15 +67,17 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
+                    featureRequestsSection
                     preferencesSection
                     transitSection
                     appAndDeviceSection
-                    subscriptionsSection
                     supportSection
 
                     #if DEBUG
                     developerSection
                     #endif
+
+                    subscriptionsSection
 
                     metrolinxFooter
                     versionFooter
@@ -95,9 +97,20 @@ struct SettingsView: View {
 
     // MARK: - Sections (Matches reference UI)
 
+    private var featureRequestsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Feedback & ideas", isFirst: true)
+            settingsCard {
+                navRow(icon: "lightbulb.fill", title: "Feature requests & ideas") {
+                    FeatureRequestsView()
+                }
+            }
+        }
+    }
+
     private var preferencesSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("Preferences", isFirst: true)
+            sectionTitle("Preferences", isFirst: false)
             settingsCard {
                 navRow(icon: "bell", title: "Push notifications", value: "On") {
                     NotificationPreferencesView()
@@ -199,10 +212,6 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Support & feedback")
             settingsCard {
-                navRow(icon: "lightbulb", title: "Feature requests & ideas") {
-                    FeatureRequestsView()
-                }
-                cardDivider
                 actionRow(icon: "questionmark.circle", title: "Terms & Support") {
                     presentedLegalDocument = .termsAndSupport
                 }
