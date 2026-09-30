@@ -25,8 +25,6 @@ struct NewFeatureRequestSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    headerInfo
-
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Feature title")
                             .font(.system(size: 13, weight: .semibold))
@@ -132,34 +130,6 @@ struct NewFeatureRequestSheet: View {
         .onAppear {
             isTitleFocused = true
         }
-    }
-
-    private var headerInfo: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(ShellTheme.accent)
-                .frame(width: 32, height: 32)
-                .background(ShellTheme.accentSoft, in: Circle())
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("100% Anonymous")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(ShellTheme.primaryText)
-
-                Text("No sign-in or account required. You will automatically upvote your request, and the developer gets notified immediately.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .lineSpacing(2)
-            }
-        }
-        .padding(14)
-        .background(ShellTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
-                .stroke(ShellTheme.cardBorder, lineWidth: 1)
-        )
     }
 
     private func submit() {

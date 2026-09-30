@@ -85,7 +85,9 @@ struct FeatureRequestsView: View {
         }
         .background(ShellTheme.sheetBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showNewRequestSheet) {
+        .sheet(isPresented: $showNewRequestSheet, onDismiss: {
+            service.startListening()
+        }) {
             NewFeatureRequestSheet(service: service)
                 .presentationDetents([.fraction(0.85), .large])
                 .presentationDragIndicator(.visible)
@@ -143,12 +145,11 @@ struct FeatureRequestsView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(ShellTheme.fieldBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(ShellTheme.fieldBackground, in: Capsule())
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            Capsule()
                 .stroke(ShellTheme.cardBorder, lineWidth: 1)
         )
     }

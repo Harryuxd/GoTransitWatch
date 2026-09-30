@@ -72,7 +72,12 @@ final class FeatureRequestService: ObservableObject {
 
         Task {
             await ensureAnonymousAuth()
+            attachFirestoreListener()
         }
+    }
+
+    private func attachFirestoreListener() {
+        guard listenerRegistration == nil else { return }
 
         let query = db.collection("feature_requests")
             .order(by: "upvoteCount", descending: true)
@@ -84,6 +89,8 @@ final class FeatureRequestService: ObservableObject {
             if let error {
                 print("[FeatureRequestService] Snapshot error: \(error.localizedDescription)")
                 self.errorMessage = error.localizedDescription
+                self.listenerRegistration?.remove()
+                self.listenerRegistration = nil
                 return
             }
 
@@ -187,6 +194,26 @@ final class FeatureRequestService: ObservableObject {
         ]
 
         let docRef = try await db.collection("feature_requests").addDocument(data: payload)
+
+        // Optimistically insert into local requests list immediately
+        let newRequest = FeatureRequest(
+            id: docRef.documentID,
+            title: cleanTitle,
+            details: cleanDetails,
+            upvoteCount: 1,
+            status: .underReview,
+            createdAt: Date(),
+            authorId: currentUserId,
+            voterIds: [currentUserId]
+        )
+        if !self.requests.contains(where: { $0.id == docRef.documentID }) {
+            self.requests.insert(newRequest, at: 0)
+        }
+
+        // Ensure listener is running
+        if listenerRegistration == nil {
+            attachFirestoreListener()
+        }
 
         // Dispatch instant Discord notification
         await sendDiscordNotification(
