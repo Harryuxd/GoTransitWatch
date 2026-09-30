@@ -20,10 +20,9 @@ service cloud.firestore {
                     && request.resource.data.status == 'under_review'
                     && request.resource.data.voterIds == [request.auth.uid];
 
-      // Users can upvote/downvote and update status
+      // Users can ONLY upvote / downvote (strictly voterIds and upvoteCount)
       allow update: if request.auth != null
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterIds', 'upvoteCount', 'status'])
-                    && request.resource.data.status in ['under_review', 'planned', 'in_progress', 'completed'];
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterIds', 'upvoteCount']);
 
       // Regular users cannot delete feature requests
       allow delete: if false;

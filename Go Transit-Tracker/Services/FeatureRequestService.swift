@@ -171,28 +171,6 @@ final class FeatureRequestService: ObservableObject {
         }
     }
 
-    // MARK: - Update Status (Admin)
-
-    func updateStatus(for request: FeatureRequest, newStatus: FeatureRequestStatus) {
-        guard let docId = request.id else { return }
-        ShellHaptics.mediumImpact()
-
-        // Optimistic local update
-        if let index = requests.firstIndex(where: { $0.id == docId }) {
-            var updated = requests[index]
-            updated.status = newStatus
-            requests[index] = updated
-        }
-
-        db.collection("feature_requests").document(docId).updateData([
-            "status": newStatus.rawValue
-        ]) { error in
-            if let error {
-                print("[FeatureRequestService] Failed to update status: \(error.localizedDescription)")
-            }
-        }
-    }
-
     // MARK: - Submit New Feature Request
 
     func submitRequest(title: String, details: String) async throws {
