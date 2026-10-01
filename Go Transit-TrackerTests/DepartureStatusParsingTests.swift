@@ -252,8 +252,8 @@ final class DepartureStatusParsingTests: XCTestCase {
         // Origin train cannot depart ahead of schedule! Must remain 18:21 (scheduledDepart)
         XCTAssertEqual(displayed.depart, scheduledDepart)
 
-        // Arrival at destination can reflect early run
-        XCTAssertEqual(displayed.arrive, scheduledArrive.addingTimeInterval(-420))
+        // Arrival at destination must NOT be advanced earlier than timetable by boarding/staging equipment
+        XCTAssertEqual(displayed.arrive, scheduledArrive)
 
         // 3. Positive delay pushes departure back
         viewModel.liveDelaySeconds = 300 // +5 mins
