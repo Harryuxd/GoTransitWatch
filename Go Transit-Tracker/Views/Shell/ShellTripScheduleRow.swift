@@ -589,11 +589,11 @@ struct ShellTripScheduleRow: View {
         return "Train ~\(delta) min faster"
     }
 
-    /// Planner-parity transfer summary shown on bus/mixed cards. Pure single-vehicle
-    /// bus trips read "Direct"; transfers name the interchange point when there's one.
+    /// Planner-parity transfer summary shown on bus/mixed cards when there are transfers.
+    /// Single-vehicle trips return nil to avoid duplicate "Direct" + "Nonstop" clutter.
     private var transferDetailLabel: String? {
         guard involvesBus else { return nil }
-        guard let legs = trip.journeyLegs, legs.count > 1 else { return "Direct" }
+        guard let legs = trip.journeyLegs, legs.count > 1 else { return nil }
         let transfers = legs.count - 1
         if transfers == 1, let point = legs.first?.alightStopName, !point.isEmpty {
             return "Transfer at \(point)"
