@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-09-29 (Launch gate — defer MapKit/tabs/cold-start I/O after first frame)
-**Branch focus:** `feat/go-buses` — Routes tab gains **Trains / Buses / Both** service switcher (bus + mixed stop-to-stop itineraries via Journey API). Prior: `feat/flighty-widget-redesign` (simple GoTrack-style widgets); Fly LA on `feat/fly-live-activity-server`.
+**Last updated:** 2026-09-30 (Full GO Bus integration & Flighty Find Route)
+**Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
 ## Product summary
@@ -93,6 +93,13 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 - Fare API uses Metrolinx schedule station codes (not always app codes)
 - Trip Schedule stops may arrive as a top-level `Stops` array
 
+## Recent change log
+
+Keep newest first. One bullet per meaningful ship or decision.
+
+- **2026-09-30:** **GO Buses in Routes & Find Route Flow** — branch `feat/go-buses` merged into `main` and `release/testflight-1.0`. Full GO bus routing, multi-leg journey details, dynamic Flighty-style Find Route flow with chained pills, intelligent map background focus and bus terminal geocoding, contextual route switching with branded badges, stop deduplication, and UX polish.
+- **2026-09-29:** **TestFlight auto-Pro for testers** — `EntitlementManager.isTestFlightBuild` (Release-only; `Bundle.main.appStoreReceiptURL.lastPathComponent == "sandboxReceipt"`) unlocks the full Pro experience (all `EntitledFeature`s, no paywalls) for every TestFlight tester and App Review. Safe for production: the same binary released on the App Store carries a `receipt` (not `sandboxReceipt`), so real users still must subscribe. Requires re-archive/re-upload (new build).
+- **2026-09-29:** **TestFlight 1.0 stable cut** — branch `release/testflight-1.0` off `main` (`ded9f4f`). Marketing version 1.0, build auto-bumped by pre-commit hook. Release-config build verified. Push = Vercel (production APNs auto-selected in Release via `apnsEnvironmentLabel` `#if DEBUG`; server picks APNs host per-session, no global `APNS_ENV` override). Archive → App Store Connect → external TestFlight (requires Beta App Review).
 - **2026-09-29:** **Bus stops loading fix ("Couldn't load stops for this route")** — branch `feat/go-buses`. Selecting a GO Bus (e.g. Bus 11) previously threw `ProviderError.noStops` because `BusRouteTrip.extract(from:)` assumed `"Stops"` had an inner `{ "Stop": [ ... ] }` wrapper matching the old test fixture. In the live Metrolinx Open Data JSON API (`Schedule/Line/{date}/{code}/{dir}`), `"Stops"` is directly a JSON array of stop dictionaries, and `"Order"` is a JSON integer. Fixed `BusRouteTrip.extract` in `Models.swift` to support both direct arrays and nested wrapper formats, and updated `BusRouteStop.extract` to parse integer or string `"Order"`. Added unit test `testDecode_scheduleLine_busTrips_directArrayFormat` verifying direct array decoding. All unit tests green.
 - **2026-09-29:** **Flighty-style Search Flow Perfected (chained textfield slide & shrink animations + enter submission)** — branch `feat/go-buses`. Completed and refined the Search tab flow (`ShellAddRouteFlow.swift`) matching Flighty's multi-step chained inputs:
   1. **Header layout alignment:** Large bold "Add Route" title always remains visible at the top across all steps alongside back chevron (when navigated in), top-right reset button `(X)` (clears flow with animation back to `.entry`), and settings gear.
