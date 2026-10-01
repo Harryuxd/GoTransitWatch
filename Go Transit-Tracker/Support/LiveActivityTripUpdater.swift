@@ -264,35 +264,35 @@ enum LiveActivityTripUpdater {
                 snapshot.statusLabel = "Arrived"
                 snapshot.statusDetail = nil
                 snapshot.isInMotion = false
-            } else if let delaySeconds = glance.delaySeconds, abs(delaySeconds) >= 60 {
+            } else if let delaySeconds = glance.delaySeconds, delaySeconds >= 60 {
                 // Trip-level delay from ServiceataGlance — always shift timetable baselines
                 // (matches trip detail; per-stop Computed "E" must not contradict +DelaySeconds).
-                let minutes = max(1, Int((Double(abs(delaySeconds)) / 60.0).rounded()))
+                let minutes = max(1, Int((Double(delaySeconds) / 60.0).rounded()))
                 snapshot.arrivalDate = scheduledArrival.addingTimeInterval(TimeInterval(delaySeconds))
-                if delaySeconds > 0 {
-                    if preDeparture {
-                        snapshot.departureDate = scheduledDeparture.addingTimeInterval(TimeInterval(delaySeconds))
-                        snapshot.statusLabel = DepartureStatus.delayed.label
-                        snapshot.statusDetail = "+\(minutes)m"
-                    } else {
-                        // En route: delay belongs on the destination clock.
-                        let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
-                        snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.delayed.label
-                        snapshot.statusDetail = "+\(minutes)m"
-                    }
+                if preDeparture {
+                    snapshot.departureDate = scheduledDeparture.addingTimeInterval(TimeInterval(delaySeconds))
+                    snapshot.statusLabel = DepartureStatus.delayed.label
+                    snapshot.statusDetail = "+\(minutes)m"
                 } else {
-                    if preDeparture {
-                        // Origin trains do not depart earlier than scheduled departure time;
-                        // early arrival at the platform is for boarding, not early departure.
-                        snapshot.departureDate = scheduledDeparture
-                        snapshot.statusLabel = DepartureStatus.onTime.label
-                        snapshot.statusDetail = nil
-                    } else {
-                        snapshot.statusLabel = DepartureStatus.early.label
-                        snapshot.statusDetail = "−\(minutes)m"
-                    }
+                    // En route: delay belongs on the destination clock.
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.delayed.label
+                    snapshot.statusDetail = "+\(minutes)m"
                 }
-            } else if let delaySeconds = glance.delaySeconds, abs(delaySeconds) < 60 {
+            } else if let delaySeconds = glance.delaySeconds, delaySeconds < 60 {
+                // Origin trains staging or boarding early — timetable baseline holds.
+                snapshot.arrivalDate = scheduledArrival
+                if preDeparture {
+                    // Origin trains do not depart earlier than scheduled departure time;
+                    // early arrival at the platform is for boarding, not early departure.
+                    snapshot.departureDate = scheduledDeparture
+                    snapshot.statusLabel = DepartureStatus.onTime.label
+                    snapshot.statusDetail = nil
+                } else {
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.onTime.label
+                    snapshot.statusDetail = nil
+                }
                 // Sub-minute noise — clear a stale Delayed from NextService "M"/rounding.
                 snapshot.arrivalDate = scheduledArrival
                 if preDeparture {
