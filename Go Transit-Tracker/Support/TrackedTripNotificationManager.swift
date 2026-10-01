@@ -145,7 +145,9 @@ final class TrackedTripNotificationManager {
         persistHistory()
         center.removePendingNotificationRequests(withIdentifiers: [
             "track-\(tripID)-arrival_welcome",
-            "track-\(tripID)-arrived_dest"
+            "track-\(tripID)-arrived_dest",
+            "track-\(tripID)-sched-departed",
+            "track-\(tripID)-sched-approaching_dest"
         ])
     }
 
@@ -162,6 +164,10 @@ final class TrackedTripNotificationManager {
         pendingIslandAlert = nil
         var tripState = states[payload.id] ?? TripNotificationState()
         let now = Date()
+        // Identifiers of notifications iOS already delivered (including any
+        // pre-armed fallback milestones that fired while the app was closed).
+        // Used below to avoid double-posting a live twin on reopen.
+        let deliveredIDs = Set(await center.deliveredNotifications().map { $0.request.identifier })
         let fromCode = payload.fromCode.uppercased()
         let toCode = payload.toCode.uppercased()
 
@@ -303,17 +309,24 @@ final class TrackedTripNotificationManager {
         if !tripState.hasNotifiedDeparted,
            isDeparted {
             tripState.hasNotifiedDeparted = true
-            let title = "Train Departed"
-            let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
-            let body = "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr)."
+            // A pre-armed fallback may have already fired this milestone while the
+            // app was closed — drop any still-pending twin and skip the live post
+            // if iOS already delivered it, so the rider doesn't get a duplicate.
+            let fallbackID = "track-\(payload.id)-sched-departed"
+            center.removePendingNotificationRequests(withIdentifiers: [fallbackID])
+            if !deliveredIDs.contains(fallbackID) {
+                let title = "Train Departed"
+                let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
+                let body = "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr)."
 
-            await postNotification(
-                tripID: payload.id,
-                type: "departed",
-                title: title,
-                body: body,
-                payload: payload
-            )
+                await postNotification(
+                    tripID: payload.id,
+                    type: "departed",
+                    title: title,
+                    body: body,
+                    payload: payload
+                )
+            }
         }
 
         // 5. Intermediate Stop-by-Stop Progress (Approaching and Reached each intermediate passenger stop)
@@ -399,23 +412,29 @@ final class TrackedTripNotificationManager {
 
             if snapshot.arrivalDate > now && isWithinApproachingWindow && (isOneStopAway || isNextDest || secondsUntilArrival <= 6 * 60) {
                 tripState.hasNotifiedApproachingDestination = true
-                let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
-                let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
-                let title = "Approaching \(destName)"
-                let bodyText: String
-                if let destPlatform = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode], !destPlatform.isEmpty {
-                    bodyText = "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival)m."
-                } else {
-                    bodyText = "Next stop is your destination.\nArriving in ~\(minutesUntilArrival)m."
-                }
+                // Drop any still-pending fallback twin; skip the live post if the
+                // pre-armed one already fired while the app was closed.
+                let fallbackID = "track-\(payload.id)-sched-approaching_dest"
+                center.removePendingNotificationRequests(withIdentifiers: [fallbackID])
+                if !deliveredIDs.contains(fallbackID) {
+                    let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
+                    let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
+                    let title = "Approaching \(destName)"
+                    let bodyText: String
+                    if let destPlatform = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode], !destPlatform.isEmpty {
+                        bodyText = "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival)m."
+                    } else {
+                        bodyText = "Next stop is your destination.\nArriving in ~\(minutesUntilArrival)m."
+                    }
 
-                await postNotification(
-                    tripID: payload.id,
-                    type: "approaching_dest",
-                    title: title,
-                    body: bodyText,
-                    payload: payload
-                )
+                    await postNotification(
+                        tripID: payload.id,
+                        type: "approaching_dest",
+                        title: title,
+                        body: bodyText,
+                        payload: payload
+                    )
+                }
             }
         }
 
@@ -532,6 +551,11 @@ final class TrackedTripNotificationManager {
             payload: payload,
             tripState: &tripState
         )
+
+        // Pre-arm time-anchored milestones so they still reach a rider whose app is
+        // fully closed, even if the Live Activity push server isn't currently
+        // polling. iOS fires calendar-triggered notifications without the app running.
+        scheduleFallbackMilestones(payload: payload, snapshot: snapshot, tripState: tripState)
 
         states[payload.id] = tripState
         persistHistory()
@@ -670,7 +694,11 @@ final class TrackedTripNotificationManager {
         content.userInfo = info
 
         if type == "arrived_dest" {
-            center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
+            center.removePendingNotificationRequests(withIdentifiers: [
+                "track-\(tripID)-arrival_welcome",
+                "track-\(tripID)-sched-departed",
+                "track-\(tripID)-sched-approaching_dest"
+            ])
         }
 
         let identifier: String
@@ -759,6 +787,112 @@ final class TrackedTripNotificationManager {
         let isAlreadyArrived = isArrivedStatus || isAtDestStation || (isAtLastStop && isCloseToPlatformStop) || now >= arrivalDate
 
         return (shouldTrigger, isAlreadyArrived)
+    }
+
+    /// Pre-arms time-anchored milestone notifications (Departed, Approaching
+    /// destination) with calendar triggers so iOS delivers them while the app is
+    /// fully closed — even when the Live Activity push server is unreachable or not
+    /// polling. The live `evaluate()` path removes / dedupes a pre-armed twin before
+    /// posting its real-time version (and checks `deliveredNotifications()` on
+    /// reopen), so riders never get doubles. Re-called on every refresh: each add
+    /// with the same identifier replaces the prior pending request, keeping the
+    /// fire times aligned with the latest live-adjusted schedule.
+    private func scheduleFallbackMilestones(
+        payload: TripReminderPayload,
+        snapshot: LiveActivityTripUpdater.Snapshot,
+        tripState: TripNotificationState
+    ) {
+        let now = Date()
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        timeFormatter.dateFormat = AppSettings.shared.timeFormat.dateFormat
+
+        let toCode = payload.toCode.uppercased()
+
+        // Departed — fires at the (live-adjusted) departure time.
+        let departedID = "track-\(payload.id)-sched-departed"
+        if !tripState.hasNotifiedDeparted,
+           TripNotificationPreferences.current.allows("departed"),
+           snapshot.departureDate.timeIntervalSince(now) > 30 {
+            let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
+            let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
+            scheduleMilestone(
+                identifier: departedID,
+                type: "departed",
+                title: "Train Departed",
+                body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                fireDate: snapshot.departureDate,
+                payload: payload
+            )
+        } else {
+            center.removePendingNotificationRequests(withIdentifiers: [departedID])
+        }
+
+        // Approaching destination — fires ~5 minutes before arrival.
+        let approachingID = "track-\(payload.id)-sched-approaching_dest"
+        let approachingFireDate = snapshot.arrivalDate.addingTimeInterval(-5 * 60)
+        if !tripState.hasNotifiedApproachingDestination,
+           !tripState.hasNotifiedArrivedDestination,
+           TripNotificationPreferences.current.allows("approaching_dest"),
+           approachingFireDate.timeIntervalSince(now) > 30 {
+            let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
+            scheduleMilestone(
+                identifier: approachingID,
+                type: "approaching_dest",
+                title: "Approaching \(destName)",
+                body: "Your stop is coming up next.",
+                fireDate: approachingFireDate,
+                payload: payload
+            )
+        } else {
+            center.removePendingNotificationRequests(withIdentifiers: [approachingID])
+        }
+    }
+
+    /// Adds a single calendar-triggered milestone notification. Re-adding with the
+    /// same identifier replaces any prior pending request.
+    private func scheduleMilestone(
+        identifier: String,
+        type: String,
+        title: String,
+        body: String,
+        fireDate: Date,
+        payload: TripReminderPayload
+    ) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = Self.sound(for: type)
+        content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
+        content.interruptionLevel = .timeSensitive
+        content.relevanceScore = 1.0
+        content.userInfo = [
+            "tripID": payload.id,
+            "type": type,
+            "fallback": true,
+            "fromCode": payload.fromCode,
+            "toCode": payload.toCode,
+            "tripNumber": payload.tripNumber ?? "",
+            "lineCode": payload.lineCode ?? "",
+            "lineName": payload.lineName,
+            "departDate": payload.departureDate.timeIntervalSince1970,
+            "arrivalDate": payload.arrivalDate.timeIntervalSince1970,
+            "platformText": payload.platformText ?? ""
+        ]
+
+        let components = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second],
+            from: fireDate
+        )
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        center.add(request) { error in
+            if let error {
+                #if DEBUG
+                print("[TrackedTripNotificationManager] Failed to pre-arm \(type): \(error.localizedDescription)")
+                #endif
+            }
+        }
     }
 
     /// Pre-schedules a backup notification in system notification center so device triggers when screen is locked.
