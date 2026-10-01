@@ -214,5 +214,46 @@ final class ArrivalWelcomeNotificationTests: XCTestCase {
         XCTAssertTrue(result.shouldTrigger, "Within 90s grace window and at destination, should trigger")
         XCTAssertTrue(result.isAlreadyArrived, "After scheduled arrival time, should say Arrived, not Arriving")
     }
+
+    func testStalenessBoundaryConditions() {
+        guard let union = GOStation.station(forStopCode: "UN") else {
+            XCTFail("Missing Union in station catalog")
+            return
+        }
+
+        let arrivalDate = Date()
+
+        // Exactly 89 seconds late (within 90s window)
+        let justInTime = TrackedTripNotificationManager.shouldTriggerArrivalWelcome(
+            hasNotifiedArrivedDestination: false,
+            hasDepartedOrPassedTime: true,
+            trainLatitude: union.latitude,
+            trainLongitude: union.longitude,
+            toCode: "UN",
+            atStationCode: "UN",
+            statusLabel: "Arrived",
+            lastPassedIndex: 6,
+            stopCodesCount: 7,
+            arrivalDate: arrivalDate,
+            now: arrivalDate.addingTimeInterval(89)
+        )
+        XCTAssertTrue(justInTime.shouldTrigger, "89 seconds late is still within the 90s grace window")
+
+        // 91 seconds late (outside 90s window)
+        let tooLate = TrackedTripNotificationManager.shouldTriggerArrivalWelcome(
+            hasNotifiedArrivedDestination: false,
+            hasDepartedOrPassedTime: true,
+            trainLatitude: union.latitude,
+            trainLongitude: union.longitude,
+            toCode: "UN",
+            atStationCode: "UN",
+            statusLabel: "Arrived",
+            lastPassedIndex: 6,
+            stopCodesCount: 7,
+            arrivalDate: arrivalDate,
+            now: arrivalDate.addingTimeInterval(91)
+        )
+        XCTAssertFalse(tooLate.shouldTrigger, "91 seconds late must be suppressed to avoid late notifications")
+    }
 }
 
