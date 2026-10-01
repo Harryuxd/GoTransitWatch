@@ -1513,7 +1513,7 @@ struct ShellTripDetailView: View {
         return source.enumerated().map { index, stop in
             let scheduled = stop.scheduledTime ?? stop.time
             let live: Date = {
-                if let glanceDelay, abs(glanceDelay) >= 60 {
+                if let glanceDelay, glanceDelay >= 60 {
                     return scheduled.addingTimeInterval(TimeInterval(glanceDelay))
                 }
                 if let actual = stop.actualTime { return actual }

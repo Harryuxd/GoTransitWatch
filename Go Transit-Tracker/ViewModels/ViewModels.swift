@@ -754,7 +754,7 @@ class GoViewModel: ObservableObject {
 
         func mergedWithScheduledMetadata(_ scheduled: GoTrip) -> GoTrip {
             let adjustedArrivalDate: Date = {
-                let departureOffset = departDate.timeIntervalSince(scheduled.departDate)
+                let departureOffset = max(0, departDate.timeIntervalSince(scheduled.departDate))
                 let rawArrival = scheduled.arrivalDate.addingTimeInterval(departureOffset)
                 return TransitDateParser.sanitizeArrivalDate(departureDate: departDate, arrivalDate: rawArrival)
             }()
@@ -4433,25 +4433,26 @@ final class TripDetailViewModel: ObservableObject {
         if isBoardingAtOrigin(fromCode: fromCode, fallbackDepart: fallbackDepart) {
             liveStatus = .boarding
             liveStatusDetail = nil
+            if (liveDelaySeconds ?? 0) <= 0 {
+                liveDelaySeconds = nil
+            }
         }
     }
 
-    /// Matches Live Activity threshold: ≥60s late / early before surfacing a chip.
+    /// Matches Live Activity threshold: ≥60s late before surfacing a delay chip.
+    /// Negative delay from ServiceataGlance indicates equipment staging or boarding at origin early;
+    /// passenger trains do not depart early, so negative delay must not alter timetable schedules.
     private func applyLiveDelay(_ delaySeconds: Int?) {
-        liveDelaySeconds = delaySeconds
-        guard let delaySeconds, abs(delaySeconds) >= 60 else {
+        guard let delaySeconds, delaySeconds >= 60 else {
+            liveDelaySeconds = nil
             liveStatus = nil
             liveStatusDetail = nil
             return
         }
-        let minutes = max(1, Int((Double(abs(delaySeconds)) / 60.0).rounded()))
-        if delaySeconds > 0 {
-            liveStatus = .delayed
-            liveStatusDetail = "+\(minutes)m"
-        } else {
-            liveStatus = .early
-            liveStatusDetail = "−\(minutes)m"
-        }
+        liveDelaySeconds = delaySeconds
+        let minutes = max(1, Int((Double(delaySeconds) / 60.0).rounded()))
+        liveStatus = .delayed
+        liveStatusDetail = "+\(minutes)m"
     }
 
     /// Timetable origin/destination from the stop spine (for Live Activity seeding).
@@ -4481,8 +4482,9 @@ final class TripDetailViewModel: ObservableObject {
         }()
 
         let arrive: Date = {
-            // Significant delay shifts expected arrival.
-            if let delay, abs(delay) >= 60 {
+            // Significant positive delay shifts expected arrival. Early equipment arrival / boarding
+            // at origin platform must NEVER shift destination arrival earlier than timetable.
+            if let delay, delay >= 60 {
                 return scheduled.arrive.addingTimeInterval(TimeInterval(delay))
             }
             if let actual = stops.last?.actualTime { return actual }
