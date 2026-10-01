@@ -554,7 +554,26 @@ private struct TripLiveActivitySmallFamilyView: View {
 
     private var destinationPlatformLabel: String? {
         guard liveActivityHasKnownPlatform(state.toPlatformText) else { return nil }
-        return liveActivityCompactPlatformLabel(state.toPlatformText)
+        let compact = liveActivityCompactPlatformLabel(state.toPlatformText)
+        guard compact != "P–" else { return nil }
+
+        let parts = compact
+            .split(separator: "|")
+            .map { part -> String in
+                var s = part.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                if s.hasPrefix("P") {
+                    s = String(s.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                return s
+            }
+            .filter { !$0.isEmpty && $0.contains(where: \.isNumber) }
+
+        if parts.count >= 2 {
+            return "\(parts[0])/\(parts[1])"
+        } else if let single = parts.first {
+            return single
+        }
+        return nil
     }
 
     var body: some View {
@@ -845,7 +864,7 @@ private struct TripLiveActivitySmallFamilyView: View {
     @ViewBuilder
     private func smallFamilyDestinationPlatformPill(show: Bool) -> some View {
         if show, let platform = destinationPlatformLabel {
-            HStack(spacing: 3) {
+            HStack(spacing: 2) {
                 Image(systemName: "tram.fill")
                     .font(.system(
                         size: LiveActivitySmallFamilyMetrics.platformPillIconSize,
@@ -859,13 +878,13 @@ private struct TripLiveActivitySmallFamilyView: View {
                     ))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(Color.black)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(LiveActivityTheme.platformBadge, in: Capsule())
             .offset(y: -LiveActivitySmallFamilyMetrics.platformPillLift)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel("Platform \(platform)")
         }
     }
@@ -894,6 +913,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .frame(minWidth: 52, maxWidth: .infinity)
             .multilineTextAlignment(.center)
             smallDestinationColumn(showPlatform: true)
+                .layoutPriority(1)
         }
     }
 
@@ -1054,12 +1074,13 @@ private struct TripLiveActivitySmallFamilyView: View {
     private func smallDestinationColumn(showPlatform: Bool = false) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             HStack(spacing: 4) {
-                smallFamilyDestinationPlatformPill(show: showPlatform)
                 Text(attributes.toCode.uppercased())
                     .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
                     .foregroundStyle(LiveActivityTheme.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+
+                smallFamilyDestinationPlatformPill(show: showPlatform)
             }
 
             Text(state.arrivalDate, format: liveActivitySmallFamilyTimeFormat)
@@ -4900,6 +4921,7 @@ private let carPlayDashboardPreviewSize = CGSize(width: 168, height: 72)
         state: LiveActivityPreviewData.state(
             departureOffset: -55 * 60,
             arrivalOffset: -2 * 60,
+            toPlatform: "1",
             isInMotion: false,
             atCode: "BR",
             atName: "Brampton",
