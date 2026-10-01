@@ -325,7 +325,7 @@ private enum LiveActivitySmallFamilyMetrics {
     /// Pre-departure CarPlay card — designed for the Dashboard slot at a glance.
     static let preDepartureHeaderSize: CGFloat = 11
     static let preDepartureTimeSize: CGFloat = 17
-    static let preDepartureRouteSize: CGFloat = 9
+    static let preDepartureRouteSize: CGFloat = 11.5
     static let preDepartureCountdownSize: CGFloat = 11
     static let preDepartureStatusSize: CGFloat = 9
     static let preDeparturePlatformSize: CGFloat = 24
@@ -453,6 +453,7 @@ private enum LiveActivitySmallFamilyCommuteMode: Equatable {
     case approachingOrigin
     case atOriginPreDeparture
     case onBoard
+    case arriving
     case arrived
 }
 
@@ -477,7 +478,17 @@ private func liveActivitySmallFamilyCommuteMode(
         toCode: attributes.toCode,
         now: now
     )
-    if hasLeft { return .onBoard }
+    if hasLeft {
+        if liveActivityIsApproachingDestination(
+            state: state,
+            toCode: attributes.toCode,
+            fromCode: attributes.fromCode,
+            now: now
+        ) {
+            return .arriving
+        }
+        return .onBoard
+    }
 
     if liveActivitySmallFamilyIsBoardingAtOrigin(
         state: state,
@@ -553,8 +564,28 @@ private struct TripLiveActivitySmallFamilyView: View {
     }
 
     private var destinationPlatformLabel: String? {
-        guard liveActivityHasKnownPlatform(state.toPlatformText) else { return nil }
-        return liveActivityCompactPlatformLabel(state.toPlatformText)
+        let raw = state.toPlatformText ?? state.destinationPlatformText(fromCode: attributes.fromCode, toCode: attributes.toCode)
+        guard let text = raw, liveActivityHasKnownPlatform(text) else { return nil }
+        let compact = liveActivityCompactPlatformLabel(text)
+        guard compact != "P–" else { return nil }
+
+        let parts = compact
+            .split(separator: "|")
+            .map { part -> String in
+                var s = part.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                if s.hasPrefix("P") {
+                    s = String(s.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                return s
+            }
+            .filter { !$0.isEmpty && $0.contains(where: \.isNumber) }
+
+        if parts.count >= 2 {
+            return "\(parts[0])/\(parts[1])"
+        } else if let single = parts.first {
+            return single
+        }
+        return nil
     }
 
     var body: some View {
@@ -580,6 +611,8 @@ private struct TripLiveActivitySmallFamilyView: View {
                     // The departure clock and platform are more useful than the eventual
                     // destination or a route-progress arc.
                     smallPreDepartureCard(mode: mode, now: now)
+                } else if mode == .arriving || mode == .arrived || center.label == "Arrived" {
+                    smallArrivalCard(mode: mode, now: now)
                 } else {
                     VStack(spacing: 2) {
                         LiveActivityBrandHeader(
@@ -594,15 +627,11 @@ private struct TripLiveActivitySmallFamilyView: View {
                         smallFamilyTopRow(mode: mode, now: now)
                             .padding(.bottom, LiveActivitySmallFamilyMetrics.arcBottomClearance)
 
-                        if mode == .arrived || center.label == "Arrived" {
-                            smallArrivedColumns()
-                        } else {
-                            switch mode {
-                            case .onBoard:
-                                smallOnBoardColumns(center: center, now: now)
-                            default:
-                                smallFlightColumns(center: center, now: now)
-                            }
+                        switch mode {
+                        case .onBoard:
+                            smallOnBoardColumns(center: center, now: now)
+                        default:
+                            smallFlightColumns(center: center, now: now)
                         }
                     }
                     .padding(.horizontal, LiveActivitySmallFamilyMetrics.cardPaddingH)
@@ -615,6 +644,97 @@ private struct TripLiveActivitySmallFamilyView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private func smallFamilyHeaderBar() -> some View {
+        HStack(spacing: 4) {
+            liveActivityLineLogoImage(
+                lineCode: state.lineCode ?? attributes.lineCode,
+                lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName,
+                height: 10,
+                tint: lineAccent
+            )
+
+            Text(preDepartureLineName)
+                .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureHeaderSize, weight: .semibold, design: .rounded))
+                .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            Text("\(attributes.fromCode.uppercased()) → \(attributes.toCode.uppercased())")
+                .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureRouteSize, weight: .bold, design: .rounded))
+                .foregroundStyle(LiveActivityTheme.paper.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+        }
+        .frame(height: 29)
+        .padding(.horizontal, 8)
+    }
+
+    private func smallArrivalPlatformChip(_ platform: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "tram.fill")
+                .font(.system(
+                    size: LiveActivitySmallFamilyMetrics.platformPillIconSize + 1,
+                    weight: .bold
+                ))
+            Text(platform)
+                .font(.system(
+                    size: LiveActivitySmallFamilyMetrics.platformPillTextSize + 2,
+                    weight: .heavy,
+                    design: .rounded
+                ))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(Color.black)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(LiveActivityTheme.platformBadge, in: Capsule())
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Platform \(platform)")
+    }
+
+    /// Arrival composition matching pre-departure card UI without the arch:
+    /// brand + route header, thin divider, then "Arrived at [Station]" in big text
+    /// with the platform chip centered underneath.
+    private func smallArrivalCard(
+        mode: LiveActivitySmallFamilyCommuteMode,
+        now: Date
+    ) -> some View {
+        let destName: String = {
+            let compact = compactStationName(attributes.toName)
+            return compact.isEmpty ? attributes.toCode.uppercased() : liveActivityReadableStationName(compact)
+        }()
+        let isArrived = (mode == .arrived)
+        let headline = isArrived ? "Arrived at \(destName)" : "Arriving at \(destName)"
+
+        return VStack(spacing: 0) {
+            smallFamilyHeaderBar()
+
+            Rectangle()
+                .fill(LiveActivityTheme.paper.opacity(0.22))
+                .frame(height: 1)
+
+            VStack(spacing: 3) {
+                Text(headline)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(LiveActivityTheme.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                if let platform = destinationPlatformLabel {
+                    smallArrivalPlatformChip(platform)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(LiveActivityTheme.ink.opacity(0.76))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(headline)\(destinationPlatformLabel.map { ", Platform \($0)" } ?? "")")
     }
 
     /// Flight-style pre-departure composition: service + status, then the one thing
@@ -631,28 +751,7 @@ private struct TripLiveActivitySmallFamilyView: View {
         let countdown = liveActivityFormatCountdown(until: state.departureDate, now: now)
 
         return VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                liveActivityLineLogoImage(
-                    lineCode: state.lineCode ?? attributes.lineCode,
-                    lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName,
-                    height: 10,
-                    tint: lineAccent
-                )
-
-                Text(preDepartureLineName)
-                    .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureHeaderSize, weight: .semibold, design: .rounded))
-                    .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
-                    .lineLimit(1)
-
-                Spacer(minLength: 6)
-
-                Text("\(attributes.fromCode.uppercased()) → \(attributes.toCode.uppercased())")
-                    .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureRouteSize, weight: .semibold, design: .rounded))
-                    .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
-                    .lineLimit(1)
-            }
-            .frame(height: 29)
-            .padding(.horizontal, 8)
+            smallFamilyHeaderBar()
 
             Rectangle()
                 .fill(LiveActivityTheme.paper.opacity(0.22))
@@ -845,7 +944,7 @@ private struct TripLiveActivitySmallFamilyView: View {
     @ViewBuilder
     private func smallFamilyDestinationPlatformPill(show: Bool) -> some View {
         if show, let platform = destinationPlatformLabel {
-            HStack(spacing: 3) {
+            HStack(spacing: 2) {
                 Image(systemName: "tram.fill")
                     .font(.system(
                         size: LiveActivitySmallFamilyMetrics.platformPillIconSize,
@@ -859,13 +958,13 @@ private struct TripLiveActivitySmallFamilyView: View {
                     ))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(Color.black)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(LiveActivityTheme.platformBadge, in: Capsule())
             .offset(y: -LiveActivitySmallFamilyMetrics.platformPillLift)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel("Platform \(platform)")
         }
     }
@@ -894,6 +993,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .frame(minWidth: 52, maxWidth: .infinity)
             .multilineTextAlignment(.center)
             smallDestinationColumn(showPlatform: true)
+                .layoutPriority(1)
         }
     }
 
@@ -1054,12 +1154,13 @@ private struct TripLiveActivitySmallFamilyView: View {
     private func smallDestinationColumn(showPlatform: Bool = false) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             HStack(spacing: 4) {
-                smallFamilyDestinationPlatformPill(show: showPlatform)
                 Text(attributes.toCode.uppercased())
                     .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
                     .foregroundStyle(LiveActivityTheme.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+
+                smallFamilyDestinationPlatformPill(show: showPlatform)
             }
 
             Text(state.arrivalDate, format: liveActivitySmallFamilyTimeFormat)
@@ -4900,6 +5001,7 @@ private let carPlayDashboardPreviewSize = CGSize(width: 168, height: 72)
         state: LiveActivityPreviewData.state(
             departureOffset: -55 * 60,
             arrivalOffset: -2 * 60,
+            toPlatform: "1",
             isInMotion: false,
             atCode: "BR",
             atName: "Brampton",

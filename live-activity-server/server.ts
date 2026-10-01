@@ -6,7 +6,7 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import sessionsHandler from "./api/sessions/index.js";
-import pollHandler from "./api/cron/poll/index.js";
+import pollHandler from "./api/cron/poll.js";
 import { sendJson } from "./lib/auth.js";
 import { startFlyPollScheduler } from "./lib/fly-scheduler.js";
 
