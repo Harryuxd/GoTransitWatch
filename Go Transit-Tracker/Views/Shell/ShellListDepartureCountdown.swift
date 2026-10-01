@@ -11,9 +11,10 @@ enum ShellListDepartureCountdown {
     struct Lines {
         let primary: String
         let secondary: String
+        var isHour: Bool = false
     }
 
-    /// Big + small lines for list rows (e.g. `5` / `MIN`, `1h` / `15 MIN`).
+    /// Big + small lines for list rows (e.g. `5` / `MINUTES`, `1h` / `15 MINUTES`).
     static func lines(
         until departure: Date,
         now: Date,
@@ -38,15 +39,15 @@ enum ShellListDepartureCountdown {
 
         let totalMinutes = max(1, Int(ceil(seconds / 60)))
         if totalMinutes < 60 {
-            return Lines(primary: "\(totalMinutes)", secondary: "MIN")
+            return Lines(primary: "\(totalMinutes)", secondary: "MINUTES")
         }
 
         let hours = totalMinutes / 60
         let rem = totalMinutes % 60
         if rem == 0 {
-            return Lines(primary: "\(hours)h", secondary: "HR")
+            return Lines(primary: "\(hours)h", secondary: hours == 1 ? "HOUR" : "HOURS", isHour: true)
         }
-        return Lines(primary: "\(hours)h", secondary: "\(rem) MIN")
+        return Lines(primary: "\(hours)h", secondary: "\(rem) MINUTES", isHour: true)
     }
 }
 
@@ -88,11 +89,15 @@ extension ShellTripListCountdownColumn {
         )
     }
 
+    private var isHourLabel: Bool {
+        countdown.isHour || countdown.primary.hasSuffix("h")
+    }
+
     var body: some View {
         VStack(alignment: .center, spacing: showsBottomSpacer ? 0 : 6) {
             VStack(spacing: 3) {
                 Text(countdown.primary)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: isHourLabel ? 34 : 28, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -100,11 +105,11 @@ extension ShellTripListCountdownColumn {
                     .frame(maxWidth: .infinity, alignment: .center)
                 if !countdown.secondary.isEmpty {
                     Text(countdown.secondary)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .tracking(ShellTheme.sectionLabelTracking)
                         .foregroundStyle(ShellTheme.tertiaryText)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
