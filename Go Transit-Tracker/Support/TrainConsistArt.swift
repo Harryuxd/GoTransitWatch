@@ -2,8 +2,8 @@
 //  TrainConsistArt.swift
 //  Go Transit-Tracker
 //
-//  Maps Metrolinx ServiceataGlance `Cars` values to the bundled coach SVGs
-//  (6_coaches, 10_coaches, 12_coaches). Unknown counts snap to the nearest asset.
+//  Maps Metrolinx ServiceataGlance `Cars` values to the bundled coach assets
+//  (Train — 6 cars, Train — 10 cars, Train — 12 cars). Unknown counts snap to the nearest asset.
 //
 
 import Foundation
@@ -23,7 +23,7 @@ enum TrainConsistArt {
     /// Catalog image name for a coach count — exact match or nearest of 6 / 10 / 12.
     static func assetName(for cars: Int) -> String {
         let nearest = knownCounts.min(by: { abs($0 - cars) < abs($1 - cars) }) ?? 12
-        return "\(nearest)_coaches"
+        return "Train — \(nearest) cars"
     }
 
     /// Human-readable label using the snapped asset count (matches what we draw).

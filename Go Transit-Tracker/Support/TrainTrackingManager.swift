@@ -267,6 +267,9 @@ final class TrainTrackingManager: ObservableObject {
             await untrack(matching: payload)
             return
         }
+        guard NetworkMonitor.shared.isConnected else {
+            throw TrackingError.offline
+        }
         guard EntitlementManager.shared.hasAccess(to: .tracking) else {
             throw TrackingError.premiumRequired
         }
@@ -275,6 +278,10 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Add to Tracked list and start / replace the Live Activity when possible.
     func track(_ payload: TripReminderPayload, entitlementManager: EntitlementManager? = nil) async {
+        guard NetworkMonitor.shared.isConnected else {
+            lastError = TrackingError.offline.localizedDescription
+            return
+        }
         let manager = entitlementManager ?? .shared
         guard manager.hasAccess(to: .tracking) else {
             lastError = TrackingError.premiumRequired.localizedDescription
@@ -294,6 +301,9 @@ final class TrainTrackingManager: ObservableObject {
     }
 
     func startTracking(for payload: TripReminderPayload) async throws {
+        guard NetworkMonitor.shared.isConnected else {
+            throw TrackingError.offline
+        }
         upsertSaved(payload)
         try await startLiveActivity(for: payload)
     }
@@ -384,6 +394,10 @@ final class TrainTrackingManager: ObservableObject {
         _ payload: TripReminderPayload,
         entitlementManager: EntitlementManager? = nil
     ) async {
+        guard NetworkMonitor.shared.isConnected else {
+            lastError = TrackingError.offline.localizedDescription
+            return
+        }
         let manager = entitlementManager ?? .shared
         upsertSaved(payload)
         guard manager.hasAccess(to: .tracking) else { return }
@@ -1250,11 +1264,14 @@ final class TrainTrackingManager: ObservableObject {
 
 enum TrackingError: LocalizedError, Equatable {
     case premiumRequired
+    case offline
 
     var errorDescription: String? {
         switch self {
         case .premiumRequired:
             return "GO Train Watch Pro is required to track trains."
+        case .offline:
+            return "You’re currently offline. Connect to the internet to track trains."
         }
     }
 }

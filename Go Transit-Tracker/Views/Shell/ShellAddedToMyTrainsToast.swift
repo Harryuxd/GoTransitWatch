@@ -39,3 +39,25 @@ struct ShellAddedToMyTrainsToast: View {
         .accessibilityLabel("Added to My Trains. View trip.")
     }
 }
+
+struct ShellOfflineNoticeToast: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Color.red)
+
+            Text(message)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .shellGlassCapsule()
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .accessibilityLabel(message)
+    }
+}
+

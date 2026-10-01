@@ -54,25 +54,9 @@ struct ShellTripEndpointTimesRow: View {
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(timeColor)
                     }
-
-                    Text("·")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-
-                    Text(durationText)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ShellTheme.secondaryText)
                 } else {
                     endpoint(code: fromCode, time: fromTime, symbol: "arrow.up.right")
                     endpoint(code: toCode, time: toTime, symbol: "arrow.down.right")
-
-                    Text("·")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-
-                    Text(durationText)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ShellTheme.secondaryText)
                 }
 
                 Spacer(minLength: 0)
@@ -83,6 +67,10 @@ struct ShellTripEndpointTimesRow: View {
             HStack(spacing: 8) {
                 // Full content width so long labels (e.g. Platform 5 | 6, Gate 43, Gate —) don’t shrink.
                 ShellPlatformChip(platformText: platformText, isBus: isBus, style: .filled, listRow: true)
+
+                Text(durationText)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(ShellTheme.secondaryText)
 
                 if isAccessible {
                     Image(systemName: "figure.roll")

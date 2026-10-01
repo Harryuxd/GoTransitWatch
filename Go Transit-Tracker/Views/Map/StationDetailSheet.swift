@@ -944,6 +944,11 @@ struct StationDetailSheet: View {
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
         guard !tracker.isSaved(tripID: item.trip.id) else { return }
+        guard NetworkMonitor.shared.isConnected else {
+            ShellHaptics.error()
+            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
+            return
+        }
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
         }

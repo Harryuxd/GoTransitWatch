@@ -263,4 +263,28 @@ final class DepartureStatusParsingTests: XCTestCase {
         )
         XCTAssertEqual(delayed.depart, scheduledDepart.addingTimeInterval(300))
     }
+
+    func testNormalizeDelayText_replacesMWithMinAndRemovesSched() {
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2m"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2min"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+2 min"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("Delayed +2m"), "+2 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("Delayed +5 min"), "+5 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("12 min delay"), "12 min")
+        XCTAssertEqual(ShellTripScheduleRow.normalizeDelayText("+15"), "+15 min")
+    }
+
+    func testTrainConsistArt_assetName() {
+        XCTAssertEqual(TrainConsistArt.parseCars("6"), 6)
+        XCTAssertEqual(TrainConsistArt.parseCars("10"), 10)
+        XCTAssertEqual(TrainConsistArt.parseCars("12"), 12)
+        XCTAssertEqual(TrainConsistArt.parseCars("8 cars"), 8)
+
+        XCTAssertEqual(TrainConsistArt.assetName(for: 6), "Train — 6 cars")
+        XCTAssertEqual(TrainConsistArt.assetName(for: 10), "Train — 10 cars")
+        XCTAssertEqual(TrainConsistArt.assetName(for: 12), "Train — 12 cars")
+        XCTAssertEqual(TrainConsistArt.assetName(for: 9), "Train — 10 cars")
+        XCTAssertEqual(TrainConsistArt.assetName(for: 8), "Train — 6 cars")
+        XCTAssertEqual(TrainConsistArt.assetName(for: 4), "Train — 6 cars")
+    }
 }
