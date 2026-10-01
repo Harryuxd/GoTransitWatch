@@ -1854,9 +1854,9 @@ class GoViewModel: ObservableObject {
                 if status == .delayed, let delayMinutes = delayMinutesFromTimes {
                     if delayMinutes > 0 {
                         if let scheduledDate {
-                            statusDetail = "+\(delayMinutes)m · was \(scheduledDate.formattedTransitTime(using: settings.timeFormat))"
+                            statusDetail = "+\(delayMinutes) min · was \(scheduledDate.formattedTransitTime(using: settings.timeFormat))"
                         } else {
-                            statusDetail = "+\(delayMinutes)m"
+                            statusDetail = "+\(delayMinutes) min"
                         }
                     } else if let computedDate {
                         statusDetail = "ETA \(computedDate.formattedTransitTime(using: settings.timeFormat))"

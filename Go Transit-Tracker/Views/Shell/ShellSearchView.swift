@@ -72,6 +72,7 @@ struct ShellSearchView: View {
         .navigationTitle("")
         .navigationBarHidden(true)
         .onAppear {
+            settings.routeServiceMode = .trains
             location.requestLocationIfNeeded()
             hydrateFromSettings()
             syncRouteViewModel()
@@ -462,11 +463,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     @State private var displayedTripCount: Int = 5
 
     private var sectionHeaderTitle: String {
-        switch settings.routeServiceMode {
-        case .trains: return "UPCOMING TRAINS"
-        case .buses:  return "UPCOMING BUSES"
-        case .both:   return "UPCOMING DEPARTURES"
-        }
+        "UPCOMING TRAINS"
     }
 
     private var viewingToday: Bool {

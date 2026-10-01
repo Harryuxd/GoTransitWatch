@@ -145,6 +145,9 @@ final class AppShellNavigationModel: ObservableObject {
     /// Flighty-style confirmation after saving a trip to My Trains.
     @Published var myTrainsAddedNotice: ShellMyTrainsAddedNotice?
 
+    /// Transient offline action blocked notice (e.g. attempting to track a train while offline).
+    @Published var offlineNotice: String?
+
     /// Section the shell should return to when the top overlay closes.
     @Published var overlayReturnSection: AppSection = .myTrains
 
@@ -283,6 +286,23 @@ final class AppShellNavigationModel: ObservableObject {
 
     func dismissMyTrainsAddedNotice() {
         myTrainsAddedNotice = nil
+    }
+
+    /// Notifies the rider that an action (such as tracking a train) cannot be performed while offline.
+    func notifyOfflineActionBlocked(message: String = "Cannot track trains while offline") {
+        offlineNotice = message
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            await MainActor.run {
+                if self.offlineNotice == message {
+                    self.offlineNotice = nil
+                }
+            }
+        }
+    }
+
+    func dismissOfflineNotice() {
+        offlineNotice = nil
     }
 
     /// Opens the Union live board sheet (reachable from the Trips hub card).

@@ -30,13 +30,20 @@ enum ShellScheduleRowActions {
         if tracker.isSaved(trip: trip, from: from, to: to) {
             Task {
                 if entitlementManager.hasAccess(to: .tracking),
-                   !tracker.isTracking(tripID: payload.id) {
+                   !tracker.isTracking(tripID: payload.id),
+                   NetworkMonitor.shared.isConnected {
                     await tracker.track(payload, entitlementManager: entitlementManager)
                 }
                 guard let selection = ShellTripFactory.selection(from: payload) else { return }
                 navigation.notifyAddedToMyTrains(selection: selection)
                 navigation.presentTripDetail(selection)
             }
+            return
+        }
+
+        guard NetworkMonitor.shared.isConnected else {
+            ShellHaptics.error()
+            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
             return
         }
 
@@ -63,6 +70,15 @@ enum ShellScheduleRowActions {
         entitlementManager: EntitlementManager,
         settings: AppSettings
     ) {
+        let tracker = TrainTrackingManager.shared
+        guard !tracker.isSaved(trip: trip, from: from, to: to) else { return }
+
+        guard NetworkMonitor.shared.isConnected else {
+            ShellHaptics.error()
+            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
+            return
+        }
+
         ShellHaptics.lightImpact()
         let payload = TripPayloadFactory.makePayload(
             trip: trip,
