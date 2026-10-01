@@ -143,7 +143,10 @@ final class TrackedTripNotificationManager {
     func clearState(for tripID: String) {
         states.removeValue(forKey: tripID)
         persistHistory()
-        center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
+        center.removePendingNotificationRequests(withIdentifiers: [
+            "track-\(tripID)-arrival_welcome",
+            "track-\(tripID)-arrived_dest"
+        ])
     }
 
     /// Evaluates a fresh live snapshot against the previous state and fires Flighty-styled notifications if warranted.
@@ -429,6 +432,13 @@ final class TrackedTripNotificationManager {
                 // Trip already arrived in the past; mark notified and clean up any pending requests
                 tripState.hasNotifiedArrivedDestination = true
                 center.removePendingNotificationRequests(withIdentifiers: ["track-\(payload.id)-arrival_welcome"])
+                let lateSecs = Int(now.timeIntervalSince(snapshot.arrivalDate))
+                DiagnosticsStore.shared.append(
+                    category: .app,
+                    level: .info,
+                    message: "Suppressed stale arrival alert (>90s past arrival: \(lateSecs)s late)",
+                    trip: payload.tripNumber
+                )
             } else {
                 let (shouldTrigger, isAlreadyArrived) = Self.shouldTriggerArrivalWelcome(
                     hasNotifiedArrivedDestination: tripState.hasNotifiedArrivedDestination,
@@ -497,11 +507,11 @@ final class TrackedTripNotificationManager {
                         body: body,
                         payload: payload
                     )
-                } else if hasDepartedOrPassedTime {
+                } else {
                     // Pre-schedule arrival welcome notification in system notification center
-                    // so it fires right on time even if the phone is locked in the rider's pocket.
-                    // We target 60 seconds before arrival.
-                    let leadTime: TimeInterval = 60
+                    // so it fires right on time even if the phone is locked in the rider's pocket for the entire ride.
+                    // Pre-schedule whenever tracking is active, targeting ~45 seconds before arrival.
+                    let leadTime: TimeInterval = 45
                     let fireDate = snapshot.arrivalDate.addingTimeInterval(-leadTime)
                     if fireDate.timeIntervalSince(now) > 5 {
                         scheduleArrivalWelcomeNotification(
@@ -663,12 +673,26 @@ final class TrackedTripNotificationManager {
             center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
         }
 
-        let identifier = "track-\(tripID)-\(type)-\(UUID().uuidString.prefix(6))"
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false)
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        let identifier: String
+        if type == "arrived_dest" {
+            // Deterministic identifier replaces any pending arrival welcome alert seamlessly
+            identifier = "track-\(tripID)-arrival_welcome"
+        } else {
+            identifier = "track-\(tripID)-\(type)-\(UUID().uuidString.prefix(6))"
+        }
+
+        // Pass trigger: nil to deliver immediately to the display system.
+        // UNTimeIntervalNotificationTrigger(0.1) causes iOS background timer coalescing to delay alerts by 5-15m.
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
 
         do {
             try await center.add(request)
+            DiagnosticsStore.shared.append(
+                category: .app,
+                level: .info,
+                message: "Immediate notification posted [\(type)]: \(title)",
+                trip: payload.tripNumber
+            )
         } catch {
             #if DEBUG
             print("[TrackedTripNotificationManager] Failed to post notification: \(error.localizedDescription)")
@@ -789,14 +813,31 @@ final class TrackedTripNotificationManager {
         content.interruptionLevel = .timeSensitive
         content.relevanceScore = 1.0
 
-        let timeInterval = max(1, fireDate.timeIntervalSinceNow)
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: timeInterval, repeats: false)
+        let components = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second],
+            from: fireDate
+        )
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         let request = UNNotificationRequest(
             identifier: "track-\(payload.id)-arrival_welcome",
             content: content,
             trigger: trigger
         )
-        center.add(request, withCompletionHandler: nil)
+        center.add(request) { error in
+            if let error {
+                #if DEBUG
+                print("[TrackedTripNotificationManager] Failed to pre-schedule arrival: \(error.localizedDescription)")
+                #endif
+            } else {
+                let timeStr = fireDate.formatted(date: .omitted, time: .standard)
+                DiagnosticsStore.shared.append(
+                    category: .app,
+                    level: .info,
+                    message: "Pre-scheduled arrival welcome for \(timeStr)",
+                    trip: payload.tripNumber
+                )
+            }
+        }
     }
 
     #if DEBUG
