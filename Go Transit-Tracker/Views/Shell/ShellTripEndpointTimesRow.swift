@@ -68,6 +68,10 @@ struct ShellTripEndpointTimesRow: View {
                 // Full content width so long labels (e.g. Platform 5 | 6, Gate 43, Gate —) don’t shrink.
                 ShellPlatformChip(platformText: platformText, isBus: isBus, style: .filled, listRow: true)
 
+                Text(durationText)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(ShellTheme.secondaryText)
+
                 if isAccessible {
                     Image(systemName: "figure.roll")
                         .font(.system(size: 12, weight: .semibold))

@@ -106,36 +106,50 @@ struct MyTrainsV2View: View {
     }
 
     private var emptyState: some View {
-            VStack(spacing: 12) {
-                Text("Keep your next train handy")
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(Color.elevatedInk)
+                    .frame(width: 56, height: 56)
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+
+            VStack(spacing: 6) {
+                Text("No Saved Trains")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
 
-                Text("In Routes, choose your stations, then swipe left on a train and tap Add.")
-                .font(.system(size: 15))
-                .foregroundStyle(ShellTheme.secondaryText)
-                .multilineTextAlignment(.center)
-
-                Text("Find it here to check departure times and trip details without searching again.")
-                    .font(.system(size: 15))
+                Text("Swipe left on any train in Routes to track it here.")
+                    .font(.system(size: 14))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .multilineTextAlignment(.center)
-
-                Button {
-                    ShellHaptics.selection()
-                    navigation.isPresentingUPExpressTab = false
-                    navigation.isPresentingSearchTab = true
-                } label: {
-                    Label("Find a train", systemImage: "signpost.right.and.left.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(ShellTheme.accent)
-                .accessibilityHint("Opens Routes to choose stations and add a train.")
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
+
+            Button {
+                ShellHaptics.selection()
+                navigation.isPresentingUPExpressTab = false
+                navigation.isPresentingSearchTab = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .bold))
+                    Text("Find a train")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundStyle(Color.contrastTextOnLime)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(Color.lime, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            .accessibilityHint("Opens Routes to choose stations and track a train.")
+        }
+        .padding(.horizontal, 32)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
     private func openDetail(for payload: TripReminderPayload) {

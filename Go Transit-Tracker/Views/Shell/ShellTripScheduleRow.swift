@@ -254,18 +254,8 @@ struct ShellTripListRow: View {
                             departure: countdownDate ?? departDate,
                             now: now,
                             isCompleted: isCompleted,
-                            hasDeparted: hasDeparted,
-                            showsBottomSpacer: durationText != nil
-                        ) {
-                            if let durationText {
-                                Text(durationText)
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(hasDeparted || isCompleted ? ShellTheme.tertiaryText : ShellTheme.secondaryText)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                    .frame(height: 22, alignment: .center)
-                            }
-                        }
+                            hasDeparted: hasDeparted
+                        )
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
@@ -398,6 +388,7 @@ struct ShellTripListRow: View {
                                 toTime: arriveDate,
                                 timeColor: timeColor,
                                 isBus: isBus,
+                                duration: durationText,
                                 platformText: platformText,
                                 isAccessible: isAccessible
                             )
@@ -956,15 +947,15 @@ extension View {
                     Label {
                         Text("Add")
                             .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.contrastTextOnLime)
                     } icon: {
                         Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .bold))
-                            .frame(width: 32, height: 32)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay { Circle().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Color.contrastTextOnLime)
                     }
                 }
-                .tint(Color(white: 0.94))
+                .tint(Color.lime)
+                .foregroundStyle(Color.contrastTextOnLime)
             }
         }
     }

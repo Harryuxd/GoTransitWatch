@@ -50,7 +50,6 @@ enum ShellListDepartureCountdown {
     }
 }
 
-/// Shared left column: countdown + optional status line below.
 struct ShellTripListCountdownColumn<Below: View>: View {
     let departure: Date
     let now: Date
@@ -58,6 +57,27 @@ struct ShellTripListCountdownColumn<Below: View>: View {
     var hasDeparted: Bool = false
     var showsBottomSpacer: Bool = false
     @ViewBuilder var below: () -> Below
+}
+
+extension ShellTripListCountdownColumn where Below == EmptyView {
+    init(
+        departure: Date,
+        now: Date,
+        isCompleted: Bool = false,
+        hasDeparted: Bool = false
+    ) {
+        self.init(
+            departure: departure,
+            now: now,
+            isCompleted: isCompleted,
+            hasDeparted: hasDeparted,
+            showsBottomSpacer: false,
+            below: { EmptyView() }
+        )
+    }
+}
+
+extension ShellTripListCountdownColumn {
 
     private var countdown: ShellListDepartureCountdown.Lines {
         ShellListDepartureCountdown.lines(
