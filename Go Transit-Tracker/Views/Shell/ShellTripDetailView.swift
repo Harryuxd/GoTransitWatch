@@ -752,8 +752,6 @@ struct ShellTripDetailView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
-                    .colorInvert()          // consist art is drawn light-on-dark
-                    .opacity(0.85)
                     .accessibilityHidden(true)
             }
         }
