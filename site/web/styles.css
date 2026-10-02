@@ -13,6 +13,7 @@
   --green-dark: #00853f;   /* Brand/TransitGreen */
   --green-soft: rgba(62, 131, 20, .12); /* Theme/ThemeAccentSoft (light) */
   --lime: #b6dc79;         /* Brand/GOGreen, Theme/WidgetLime, Theme/ThemeAccent (dark) */
+  --screens-bg: #f8f9fb;   /* lighter wash behind "The complete system" marquee */
   --maxw: 1180px;
   --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
@@ -33,13 +34,13 @@ body.page-home > main:not(#template-port), body.page-home > footer:not(#template
 .tp-badge:hover{transform:translateY(-2px)}
 .tp-badge img{height:40px;width:auto;display:block}
 .tp-badge--large img{height:54px}
-.tp-hero-copy { text-align:center; max-width:749px; margin:64px auto 56px; }.tp-tag{color:var(--green-dark);text-transform:uppercase;font-size:11px;font-weight:750}.tp-hero h1,.tp-head h2{margin:16px 0 18px;font-weight:650}.tp-hero h1{font-size:clamp(48px,6.15vw,78px);line-height:.98}.tp-hero p,.tp-head p{font-size:17px;line-height:1.55;color:var(--muted);max-width:550px;margin:0 auto}.tp-hero-copy>div{margin-top:31px;display:flex;gap:24px;justify-content:center;align-items:center}.tp-text-link{font-size:14px;color:var(--green-dark);font-weight:650;text-decoration:none}
+.tp-hero-copy { text-align:center; max-width:749px; margin:64px auto 56px; }.tp-tag{display:block;color:var(--green-dark);text-transform:uppercase;font-size:14px;font-weight:750;line-height:1.35}.tp-hero h1,.tp-head h2{margin:16px 0 18px;font-weight:650}.tp-hero h1{font-size:clamp(48px,6.15vw,78px);line-height:.98}.tp-hero p,.tp-head p{font-size:17px;line-height:1.55;color:var(--muted);max-width:550px;margin:0 auto}.tp-hero-copy>div{margin-top:31px;display:flex;gap:24px;justify-content:center;align-items:center}.tp-text-link{font-size:14px;color:var(--green-dark);font-weight:650;text-decoration:none}
 .tp-hero-phones{max-width:1140px;margin:auto;display:flex;justify-content:center;align-items:flex-end;gap:40px}
 .tp-hero-phones .tp-shot{height:430px}
 .tp-hero-phones .tp-shot--large{height:540px}
 .tp-hero-phones .tp-shot:first-child{transform:rotate(-7deg) translateY(16px)}
 .tp-hero-phones .tp-shot:last-child{transform:rotate(7deg) translateY(16px)}
-.tp-brands{padding:54px 0 70px;text-align:center;box-sizing:border-box;overflow:hidden}.tp-brands p{font-size:13px;color:var(--muted-soft);margin:0 0 28px;text-transform:uppercase;padding:0 30px}
+.tp-brands{padding:54px 0 70px;text-align:center;box-sizing:border-box;overflow:hidden}.tp-brands p{font-size:14px;font-weight:750;line-height:1.35;color:var(--muted-soft);margin:0 0 28px;text-transform:uppercase;padding:0 30px}
 /* Ticker of GO line + station chips, each with a GO-logo mark masked into the line's official colour. */
 .tp-ticker{width:100%;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .tp-ticker + .tp-ticker{margin-top:14px}
@@ -63,12 +64,22 @@ body.page-home > main:not(#template-port), body.page-home > footer:not(#template
 .tp-work-card--reverse .tp-shot-pair .tp-shot:first-child{transform:rotate(-6deg) translateY(10px)}
 .tp-work-card--reverse .tp-shot-pair .tp-shot:last-child{transform:rotate(6deg)}
 /* App features — same alternating screenshot/copy rows as "How it works". */
-.tp-features{padding-top:64px;padding-bottom:72px;background:var(--mist)}
-.tp-screens{padding:132px 0;background:var(--mist)}.tp-screens .tp-head{padding:0 30px}.tp-screen-marquee{display:flex;gap:26px;overflow:auto;padding:5px max(30px,calc((100vw - 1140px)/2));scroll-snap-type:x mandatory}.tp-screen-marquee img{height:395px;filter:drop-shadow(0 18px 40px rgba(17,17,20,.14));scroll-snap-align:start}
+.tp-features{padding-top:64px;padding-bottom:72px;background:var(--surface)}
+.tp-screens{padding:132px 0;background:var(--screens-bg)}.tp-screens .tp-head{padding:0 30px}.tp-screen-marquee{display:flex;gap:26px;overflow:auto;padding:5px max(30px,calc((100vw - 1140px)/2));scroll-snap-type:x mandatory}.tp-screen-marquee img{height:395px;filter:drop-shadow(0 18px 40px rgba(17,17,20,.14));scroll-snap-align:start}
 .tp-faq{padding-top:160px;padding-bottom:80px;background:var(--green-soft);max-width:none}.tp-faq .tp-head{max-width:689px}.tp-links{max-width:884px;margin:auto;border-top:1px solid var(--line)}.tp-links a{min-height:84px;padding:23px 0;display:grid;grid-template-columns:240px 1fr 20px;align-items:center;gap:16px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}.tp-links strong{font-size:16px}.tp-links span{font-size:14px;color:var(--muted)}.tp-links i{font-style:normal;font-size:20px}
 .tp-contact{padding:80px 30px 160px;background:var(--green-soft)}.tp-contact-bottom{max-width:1140px;margin:0 auto;min-height:390px;border-radius:28px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;overflow:hidden}.tp-contact-bottom .tp-phone{width:210px;transform:translateY(60px)}
-#template-footer{padding:26px 30px;display:flex;gap:22px;align-items:center;justify-content:center;font-size:12px;color:var(--muted);background:var(--green-soft);border-top:1px solid var(--line)}#template-footer a{color:var(--green-dark);text-decoration:none;font-weight:600}
-@media(max-width:700px){.tp-hero{padding-inline:18px}.tp-nav nav{display:none}.tp-nav .tp-button{padding:11px 15px}.tp-hero-copy{margin-top:40px}.tp-hero h1{font-size:50px}.tp-hero-phones{gap:14px}.tp-hero-phones .tp-shot{height:270px}.tp-hero-phones .tp-shot--large{height:330px}.tp-brands{padding:40px 0}.tp-chip{font-size:12px;padding:7px 13px 7px 9px}.tp-chip--line{padding:7px 15px 7px 11px}.tp-chip-logo{width:13px;height:13px}.tp-chip-logo--up{width:19px;height:11px}.tp-section{padding:72px 20px}.tp-proof{grid-template-columns:1fr}.tp-proof article{min-height:0}.tp-proof h3{margin-top:34px}.tp-work-card,.tp-work-card--reverse{padding:32px 24px;min-height:0;display:flex;flex-direction:column;gap:24px;margin-bottom:24px}.tp-shot-pair{gap:16px}.tp-shot{height:230px}.tp-screen-marquee{padding-inline:20px}.tp-screen-marquee img{height:330px}.tp-links a{grid-template-columns:1fr 18px}.tp-links span{grid-column:1}.tp-links i{grid-column:2;grid-row:1}.tp-contact{padding:72px 20px 105px}.tp-contact-bottom{flex-direction:column;padding:44px 0 0}.tp-contact-bottom .tp-phone{transform:translateY(45px)}#template-footer{flex-wrap:wrap;gap:13px}}
+/* Footer — Figma 276:280: lime field, CN tower overlapping into full-bleed train scene, links on a dark-green bar
+   (same #006847 as the scene's own base fill, so it reads as one continuous band regardless of text wrapping). */
+.tp-footer{position:relative;background:var(--lime);overflow:hidden;display:flex;flex-direction:column;align-items:stretch;padding:0;box-sizing:border-box}
+.tp-footer-top{display:flex;justify-content:center;padding:48px 24px 0}
+.tp-footer-mark{width:71px;height:auto;display:block;margin:0 0 -3.4vw;flex:0 0 auto;position:relative;z-index:1}
+.tp-footer-scene-wrap{position:relative;width:100vw;max-width:100vw;margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);line-height:0}
+.tp-footer-scene{width:100%;height:auto;display:block}
+.tp-footer-nav{background:#006847;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;padding:18px 20px;box-sizing:border-box;font-size:13px;font-weight:600;color:#fff;text-align:center}
+.tp-footer-nav a{color:#fff;text-decoration:none}
+.tp-footer-nav a:hover{text-decoration:underline;opacity:.92}
+.tp-footer-nav-sep,.tp-footer-nav>span:not(.tp-footer-nav-sep){color:rgba(255,255,255,.88)}
+@media(max-width:700px){.tp-hero{padding-inline:18px}.tp-nav nav{display:none}.tp-nav .tp-button{padding:11px 15px}.tp-hero-copy{margin-top:40px}.tp-hero h1{font-size:50px}.tp-hero-phones{gap:14px}.tp-hero-phones .tp-shot{height:270px}.tp-hero-phones .tp-shot--large{height:330px}.tp-brands{padding:40px 0}.tp-chip{font-size:12px;padding:7px 13px 7px 9px}.tp-chip--line{padding:7px 15px 7px 11px}.tp-chip-logo{width:13px;height:13px}.tp-chip-logo--up{width:19px;height:11px}.tp-section{padding:72px 20px}.tp-proof{grid-template-columns:1fr}.tp-proof article{min-height:0}.tp-proof h3{margin-top:34px}.tp-work-card,.tp-work-card--reverse{padding:32px 24px;min-height:0;display:flex;flex-direction:column;gap:24px;margin-bottom:24px}.tp-shot-pair{gap:16px}.tp-shot{height:230px}.tp-screen-marquee{padding-inline:20px}.tp-screen-marquee img{height:330px}.tp-links a{grid-template-columns:1fr 18px}.tp-links span{grid-column:1}.tp-links i{grid-column:2;grid-row:1}.tp-contact{padding:72px 20px 105px}.tp-contact-bottom{flex-direction:column;padding:44px 0 0}.tp-contact-bottom .tp-phone{transform:translateY(45px)}.tp-footer-top{padding-top:32px}.tp-footer-mark{width:50px;margin-bottom:-3.4vw}.tp-footer-nav{gap:6px 10px;font-size:12px;padding:16px 16px}}
 
 /* Raw-screenshot phone frame — only used for the single untrimmed closing shot. */
 .tp-phone{position:relative;border:7px solid var(--ink-soft);border-radius:38px;background:var(--ink-soft);box-shadow:0 24px 50px rgba(17,17,20,.16);overflow:hidden;width:246px;line-height:0}
