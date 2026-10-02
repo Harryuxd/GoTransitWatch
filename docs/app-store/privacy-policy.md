@@ -1,17 +1,29 @@
 # Go train watch Privacy Policy
 
-Last updated: August 26, 2026
+Last updated: October 2026
 
-Go train watch is a transit companion app for GO Transit schedules, route planning, Union departures, widgets, and trip reminders.
+Go train watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, Apple Watch, and CarPlay. No account is required to use the app.
 
-Public web copy: https://gotrainwatch.ca/legal/privacy (Framer).
+Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
 ## What the app accesses
 
-- Location: only when the user enables nearby station sorting or automatic departure-station suggestions.
+- Location: only when the user enables nearby station sorting, automatic departure-station suggestions, or a Commute Routine.
 - Calendar: only when the user taps Add to Calendar for a trip.
-- Notifications and Live Activities: only when the user creates trip reminders.
-- Subscription status: checked through Apple's StoreKit APIs to unlock GO Rider Pro features.
+- Notifications and Live Activities: only when the user creates trip reminders, tracks a train, or sets up a Commute Routine.
+- Subscription status: checked through Apple's StoreKit APIs to unlock GO Train Watch Pro features.
+
+## Live train tracking & Live Activities
+
+When a user tracks a train, the app registers a single-use Apple push token for that Live Activity with our own update server (`live-activity-server/`, deployed on Fly.io/Vercel — not a third-party ad or analytics network). The server polls Metrolinx's live schedule for that specific trip and sends Lock Screen / Dynamic Island / CarPlay push updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to the user's name or Apple ID, and are discarded once the trip ends or tracking stops.
+
+## Feature Requests board
+
+Submitting or upvoting an idea on the in-app Feature Requests board (`FeatureRequestService.swift`) stores the request text and an anonymous, random device identifier (Firebase Anonymous Authentication) in our Firebase/Firestore database so other users can see and vote on open ideas. New requests are also forwarded to a private team Discord webhook so we see feedback quickly. Users are told not to include personal information in a request, since request text is visible to other app users.
+
+## Sharing a trip
+
+Sharing a trip creates a link containing only public route details (stations, line, time) — never location or identity. Link previews are rendered by our Cloudflare Worker (`workers/trip-og/`) before handing off to the app or web trip page.
 
 ## Tracking
 
@@ -21,12 +33,24 @@ Public web copy: https://gotrainwatch.ca/legal/privacy (Framer).
 
 ## Data sharing
 
-- Transit requests are sent to Metrolinx Open Data services to load schedules, departures, fares, and service updates.
-- Subscription purchase and billing data are handled by Apple.
+- Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).
+- Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
+- Firebase (Google): anonymous Feature Requests board storage only, as described above.
+- Our own servers (Fly.io / Vercel): Live Activity push updates only, as described above.
 - Support emails are sent only when the user chooses to contact support.
+- No data is shared with marketing, analytics, or advertising companies.
+
+## Children's privacy
+
+Go train watch is not directed at children under 13, and we do not knowingly collect personal information from children.
 
 ## User choices
 
 - Users can deny or revoke location, calendar, and notification permissions in iOS Settings.
-- Users can manage or cancel GO Rider Pro in App Store subscription settings.
+- Users can stop train tracking at any time, which ends push updates for that trip immediately.
+- Users can manage or cancel GO Train Watch Pro in App Store subscription settings.
 - Support requests can be sent to `harryux@outlook.com`.
+
+## Changes to this policy
+
+Material changes will be reflected on this page (and the in-app copy) with an updated "Last updated" date.

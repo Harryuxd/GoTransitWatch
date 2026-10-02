@@ -68,7 +68,7 @@ struct LegalDocumentView: View {
                 HStack {
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 20) {
-                        Text("Last updated: September 2026")
+                        Text("Last updated: October 2026")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Color.black.opacity(0.5))
                             .padding(.top, 4)
@@ -112,23 +112,43 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Overview",
-                    body: "\(AppBranding.displayName) helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the minimum information needed to provide those features and keep the app running reliably."
+                    body: "\(AppBranding.displayName) helps you browse GO train and GO bus schedules, plan routes, track Union and UP Express departures, and follow your trip with Live Activities and widgets — on iPhone, iPad, Apple Watch, and CarPlay. We collect only the minimum information needed to provide those features and keep the app running reliably. We do not require an account to use the app."
                 ),
                 LegalSection(
                     heading: "What The App Accesses",
-                    body: "• Location — Used only when you enable nearby station sorting or auto-switching your departure station. Never tracked in the background without explicit user action.\n• Calendar — Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities — Used only when you create departure reminders or pin active train tracking.\n• Subscription Status — Verified securely through Apple's StoreKit APIs to unlock GO Train Watch Pro features."
+                    body: "• Location — Used only when you enable nearby station sorting, auto-switching your departure station, or a Commute Routine. Never tracked in the background without explicit user action.\n• Calendar — Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities — Used only when you create departure reminders, start train tracking, or set up a Commute Routine.\n• Subscription Status — Verified securely through Apple's StoreKit APIs to unlock GO Train Watch Pro features."
+                ),
+                LegalSection(
+                    heading: "Live Train Tracking & Live Activities",
+                    body: "When you track a train, the app registers a single-use Apple push token for your Live Activity with our own update server (not a third-party ad or analytics network). That server checks Metrolinx's live schedule for your specific trip and sends Lock Screen / Dynamic Island / CarPlay updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to your name or Apple ID, and are discarded once the trip ends or tracking stops."
+                ),
+                LegalSection(
+                    heading: "Feature Requests Board",
+                    body: "If you submit or upvote an idea on the in-app Feature Requests board, the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) are stored in our Firebase database so everyone can see and vote on open ideas. A copy of new requests is also sent to our private team Discord so we see feedback quickly. Don't include personal information in a request — anything you type there is visible to other users of the app."
+                ),
+                LegalSection(
+                    heading: "Sharing A Trip",
+                    body: "When you share a trip, the app creates a link containing only public route details (stations, line, and time) — never your location or identity. Opening that link, or sharing it on social apps that generate link previews, routes through our preview service so the recipient sees a rich card before tapping through to the app."
                 ),
                 LegalSection(
                     heading: "Zero Advertising & Zero Tracking",
                     body: "The app contains no third-party advertising SDKs, does not display an App Tracking Transparency prompt, and never sells, rents, or shares personal data with data brokers or marketing networks."
                 ),
                 LegalSection(
-                    heading: "Data Sharing & Metrolinx Open Data",
-                    body: "Transit data requests connect directly to Metrolinx Open Data public services so the app can retrieve schedules, live vehicle positions, and service alerts. Subscription purchases are securely processed by Apple."
+                    heading: "Who We Share Data With",
+                    body: "• Metrolinx Open Data — public schedule, live departure, and service alert requests (no personal data attached).\n• Apple — StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google) — anonymous Feature Requests board storage only, as described above.\n• Our own servers (Fly.io / Vercel) — Live Activity push updates only, as described above.\nWe do not share data with marketing, analytics, or advertising companies."
+                ),
+                LegalSection(
+                    heading: "Children's Privacy",
+                    body: "\(AppBranding.displayName) is not directed at children under 13, and we do not knowingly collect personal information from children."
                 ),
                 LegalSection(
                     heading: "Your Controls",
-                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can manage or cancel your GO Train Watch Pro subscription in your Apple ID subscription settings."
+                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can stop train tracking at any time, which ends push updates for that trip immediately. You can manage or cancel your GO Train Watch Pro subscription in your Apple ID subscription settings."
+                ),
+                LegalSection(
+                    heading: "Changes To This Policy",
+                    body: "If we materially change how the app handles your data, we'll update this page and the \"Last updated\" date above, and reflect the change at gotrainwatch.ca/legal/privacy."
                 ),
                 LegalSection(
                     heading: "Contact & Support",
@@ -139,15 +159,27 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Service Terms",
-                    body: "\(AppBranding.displayName) is provided as an independent companion tool for live schedule lookup, Union Station departures, Dynamic Island widgets, and commute notifications. Transit platform information, delays, and service updates depend on third-party Metrolinx Open Data services and are provided as-is without guarantee."
+                    body: "\(AppBranding.displayName) is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities — available on iPhone, iPad, Apple Watch, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding."
                 ),
                 LegalSection(
                     heading: "GO Train Watch Pro In-App Purchases",
-                    body: "• Included Features: Live Platform Numbers, Dynamic Island Live Activities, Lock Screen widgets, and unlimited train tracking.\n• Yearly Subscriptions: Billed through Apple App Store subscriptions. Subscriptions renew automatically unless cancelled in iOS Settings at least 24 hours before the end of the current period.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges."
+                    body: "• Included Features: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine.\n• Monthly Subscription: Billed through Apple App Store subscriptions and renews automatically unless cancelled in iOS Settings at least 24 hours before the end of the current period. New installs may include a limited free trial of full Pro access.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges.\nCurrent pricing for both options is always shown on the in-app paywall before you buy."
+                ),
+                LegalSection(
+                    heading: "Free vs Pro",
+                    body: "Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes — with no account required.\n\nGO Train Watch Pro adds: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine."
+                ),
+                LegalSection(
+                    heading: "Feature Requests",
+                    body: "The in-app Feature Requests board lets you suggest and upvote ideas anonymously. Submitting a request does not guarantee it will be built, and status labels (Under Review, Planned, In Progress, Completed) reflect our current plans, which can change."
                 ),
                 LegalSection(
                     heading: "Managing Billing & Refunds",
                     body: "You can restore purchases anytime via the in-app restore button and manage or cancel subscriptions in your Apple ID settings. All payments and refunds are handled directly by Apple under App Store terms."
+                ),
+                LegalSection(
+                    heading: "Disclaimer",
+                    body: "\(AppBranding.displayName) is not affiliated with, endorsed by, or operated by Metrolinx, GO Transit, UP Express, or any transit agency. Schedule and service data is provided \"as is\" from Metrolinx Open Data without warranty of accuracy, and we are not responsible for missed trains, fare disputes, or service disruptions."
                 ),
                 LegalSection(
                     heading: "Support & Feedback",

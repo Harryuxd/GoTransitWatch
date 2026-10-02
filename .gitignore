@@ -22,6 +22,7 @@ Config/LocalSecrets.xcconfig
 legal-site/node_modules/
 workers/trip-og/node_modules/
 workers/trip-og/.wrangler/
+.wrangler/
 .playwright-cli/
 output/playwright/
 .agents/

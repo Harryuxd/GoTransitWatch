@@ -5,8 +5,8 @@ import { tripPreviewPng } from './trip-image';
 
 export interface Env {
   ORIGIN?: string;
-  /** Framer publish host, e.g. https://alive-orchid-139333.framer.app */
-  FRAMER_ORIGIN: string;
+  /** Static site origin to proxy human browsers to, e.g. https://gotrainwatch-web.pages.dev */
+  PAGES_ORIGIN: string;
 }
 
 const securityHeaders: Record<string, string> = {
@@ -23,9 +23,9 @@ function isPreviewPath(pathname: string) {
   return pathname === '/trip/preview-v2.png' || pathname === '/trip/preview.png';
 }
 
-async function proxyFramer(request: Request, env: Env): Promise<Response> {
+async function proxySite(request: Request, env: Env): Promise<Response> {
   const incoming = new URL(request.url);
-  const target = new URL(incoming.pathname + incoming.search, env.FRAMER_ORIGIN);
+  const target = new URL(incoming.pathname + incoming.search, env.PAGES_ORIGIN);
   const headers = new Headers(request.headers);
   headers.set('Host', target.host);
   return fetch(target.toString(), {
@@ -89,7 +89,7 @@ export default {
           });
         }
       }
-      return proxyFramer(request, env);
+      return proxySite(request, env);
     }
 
     return new Response('Not Found', { status: 404 });

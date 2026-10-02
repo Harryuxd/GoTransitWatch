@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Go train watch — Live GO Transit schedules, platforms & tracking</title>
+  <meta name="description" content="Go train watch is a native iPhone companion for GO Transit: live departures, Union Station platform numbers, trip planning, Live Activities and train tracking across the GTHA." />
+  <link rel="canonical" href="https://gotrainwatch.ca/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Go train watch" />
+  <meta property="og:title" content="Go train watch — Live GO Transit schedules & tracking" />
+  <meta property="og:description" content="Live departures, Union platform numbers, trip planning, Live Activities and train tracking for GO Transit riders." />
+  <meta property="og:url" content="https://gotrainwatch.ca/" />
+  <meta property="og:image" content="https://gotrainwatch.ca/assets/og-default.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="icon" type="image/png" href="/assets/app-logo.png" />
+  <link rel="apple-touch-icon" href="/assets/app-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="page-home">
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="/">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#B6DC79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span>Go train watch</span>
+      </a>
+      <nav class="nav" id="nav" aria-label="Primary">
+        <a href="#routes">Routes</a>
+        <a href="#network">Network</a>
+        <a href="#union">Union &amp; UP</a>
+        <a class="nav__legal" href="#legal">Legal</a>
+      </nav>
+      <a class="btn btn--primary" href="#download">Download</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="top">
+      <div class="container hero__content">
+        <div class="hero__copy">
+          <p class="eyebrow">GO Transit, at a glance</p>
+          <h1>Your ride, already figured out.</h1>
+          <p>Live train and bus departures, platforms, maps, Union, and UP Express—built for the way you actually move through the GTHA.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#screens">See the app</a>
+            <a class="btn btn--ghost" href="#legal">Privacy &amp; terms</a>
+          </div>
+          <p class="hero__note"><b>iPhone &amp; Apple Watch</b><span>·</span><span>GO rail, GO bus, UP Express</span></p>
+        </div>
+        <div class="hero__visual" aria-label="Go train watch route and map screens">
+          <div class="device device--hero">
+            <img src="/assets/screens/map-route-light.jpg" alt="Routes screen showing Union Station to Kitchener over the GO network map" />
+          </div>
+          <div class="device device--hero-alt">
+            <img src="/assets/screens/map-union-dark.jpg" alt="Union departures shown in dark mode over a transit map" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--light" id="screens">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">The product</p>
+          <h2>One calm place for the whole GO network.</h2>
+          <p>Every screen is designed to answer the question in front of you—where to go, when to leave, and what platform to use.</p>
+        </div>
+
+        <article class="feature-story" id="routes">
+          <div class="feature-story__copy">
+            <p class="eyebrow">Routes · GO train &amp; bus</p>
+            <h3>Plan the fastest way through the region.</h3>
+            <p>Search a line, bus number, station, or stop. The route board combines rail and bus options, shows transfers, accessibility, and the next departure without making you decode a timetable.</p>
+            <ul class="feature-list">
+              <li>Train, bus, or mixed journeys in one search</li>
+              <li>Live countdowns, stops, duration, and service status</li>
+              <li>Platform and gate details when available</li>
+            </ul>
+          </div>
+          <div class="feature-story__screens">
+            <div class="device device--screen"><img src="/assets/screens/find-bus-light.png" alt="Find Route screen with upcoming GO bus departures" loading="lazy" /></div>
+            <div class="device device--screen"><img src="/assets/screens/bus-train-light.png" alt="Routes screen with Union to Brampton Innovation District train departures" loading="lazy" /></div>
+          </div>
+        </article>
+
+        <article class="feature-story feature-story--reverse" id="network">
+          <div class="feature-story__copy">
+            <p class="eyebrow">The network map</p>
+            <h3>See the system, then pick your trip.</h3>
+            <p>The map puts every GO rail line, interchange, station, and route into one legible view. The live route sheet stays on top, so planning never feels disconnected from the network around you.</p>
+            <ul class="feature-list">
+              <li>Full GO network with line colors and station labels</li>
+              <li>Route search stays available over the map</li>
+              <li>Adaptive light and dark appearance</li>
+            </ul>
+          </div>
+          <div class="feature-story__screens">
+            <div class="device device--screen"><img src="/assets/screens/map-route-light.jpg" alt="Light network map with Union to Kitchener route sheet" loading="lazy" /></div>
+            <div class="device device--screen"><img src="/assets/screens/map-routes-dark.jpg" alt="Dark network map with live Kitchener route departures" loading="lazy" /></div>
+          </div>
+        </article>
+
+        <article class="feature-story" id="union">
+          <div class="feature-story__copy">
+            <p class="eyebrow">Union Station</p>
+            <h3>Know where to be before the platform rush.</h3>
+            <p>The Union board is a focused list of live departures and arrivals, with route colors, countdowns, stop counts, and platform assignments when they are posted.</p>
+            <ul class="feature-list">
+              <li>Upcoming Union departures and arrivals</li>
+              <li>Platform chips surfaced right in the list</li>
+              <li>Works beautifully in light and dark mode</li>
+            </ul>
+          </div>
+          <div class="feature-story__screens">
+            <div class="device device--screen"><img src="/assets/screens/union-light.png" alt="Light Union Station departures board with platform numbers" loading="lazy" /></div>
+            <div class="device device--screen"><img src="/assets/screens/map-union-dark-2.jpg" alt="Dark Union departures board over the GO network map" loading="lazy" /></div>
+          </div>
+        </article>
+
+        <article class="feature-story feature-story--reverse">
+          <div class="feature-story__copy">
+            <p class="eyebrow">UP Express</p>
+            <h3>Your airport connection is part of the same plan.</h3>
+            <p>UP Express gets its own clear schedule view, route selector, service alerts, and platform context—without switching to a second app.</p>
+            <ul class="feature-list">
+              <li>Union–Pearson departures and stops</li>
+              <li>Live service alerts in context</li>
+              <li>Light and dark app appearances</li>
+            </ul>
+          </div>
+          <div class="feature-story__screens">
+            <div class="device device--screen"><img src="/assets/screens/up-light.png" alt="UP Express light schedule screen showing Union to Pearson trains" loading="lazy" /></div>
+            <div class="device device--screen"><img src="/assets/screens/up-dark.png" alt="UP Express dark schedule screen showing Union to Pearson trains" loading="lazy" /></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section section--mist">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Real screens, real detail</p>
+          <h2>Made for the moments between trains.</h2>
+          <p>Every supporting surface keeps the same information hierarchy: what matters first, what you can do next, and no wasted space.</p>
+        </div>
+
+        <div class="screen-grid">
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/lakeshore-light.png" alt="Lakeshore West route board in light mode" loading="lazy" /></div><figcaption><strong>Line-aware route boards</strong>Filter Lakeshore West and see platforms at a glance.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/kitchener-dark.png" alt="Kitchener route board in dark mode" loading="lazy" /></div><figcaption><strong>Adaptive dark mode</strong>The same live board, built for a low-light commute.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/line-picker-light.png" alt="Line picker with GO train lines and bus routes" loading="lazy" /></div><figcaption><strong>Line &amp; bus discovery</strong>Choose a train line or jump straight to a bus route.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/search-light.png" alt="Search screen listing GO train lines" loading="lazy" /></div><figcaption><strong>Quick search</strong>Start from a line, route number, stop, or station.</figcaption></figure>
+        </div>
+
+        <div class="gallery-divider"><h3>Useful beyond the departure board</h3></div>
+        <div class="screen-grid">
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/alerts-light.png" alt="Light service alerts list for GO bus delays" loading="lazy" /></div><figcaption><strong>Service alerts</strong>Recent disruptions, grouped and readable.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/alerts-dark.png" alt="Dark service alerts list for GO bus delays" loading="lazy" /></div><figcaption><strong>Alerts at night</strong>The same operational detail in dark mode.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/transit-maps-light.png" alt="Transit maps library including GO regional overview and Union concourse" loading="lazy" /></div><figcaption><strong>Transit maps</strong>Regional, rail, bus, and Union Station reference maps.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/icon-seasonal-light.png" alt="Seasonal app icon picker" loading="lazy" /></div><figcaption><strong>Seasonal icon</strong>Let the app icon follow Ontario through the year.</figcaption></figure>
+        </div>
+
+        <div class="gallery-divider"><h3>A route flow from search to map</h3></div>
+        <div class="screen-grid">
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/search-light-duplicate.png" alt="Find Route screen with iPhone keyboard open for route search" loading="lazy" /></div><figcaption><strong>Search as you type</strong>Enter a bus number, stop, or line without leaving the route flow.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-bus-light.jpg" alt="GO network map behind an upcoming bus departures sheet" loading="lazy" /></div><figcaption><strong>Bus on the map</strong>Keep the surrounding network in view while choosing a bus.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-exhibition-light.jpg" alt="GO network map with Exhibition to Union Station route board" loading="lazy" /></div><figcaption><strong>Station-to-station</strong>Change endpoints and immediately see the next route options.</figcaption></figure>
+          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-overlay-light.jpg" alt="Transit maps selector displayed over a GO route board" loading="lazy" /></div><figcaption><strong>Map layers</strong>Switch between the regional, rail, bus, and Union maps in context.</figcaption></figure>
+        </div>
+
+        <div class="capability-strip">
+          <article><h3>Save what matters</h3><p>Add a departure to My Trains and keep the live route visible when you need it.</p></article>
+          <article><h3>Share a trip</h3><p>Send a clear trip link with the route and schedule. Recipients can open it in the app.</p></article>
+          <article><h3>Built natively</h3><p>Fast SwiftUI screens designed for iPhone, iPad, widgets, Apple Watch, and CarPlay.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing" id="download">
+      <div class="container closing__grid">
+        <div>
+          <p class="eyebrow" style="color: var(--lime)">Go train watch</p>
+          <h2>Catch the train, not the chaos.</h2>
+          <p>Open the app before you leave. Know the route, the platform, and the next stop.</p>
+          <div class="hero__actions">
+            <a class="btn btn--accent" href="#top">Download on the App Store</a>
+            <a class="btn btn--ghost" href="#legal">Read our privacy policy</a>
+          </div>
+        </div>
+        <div class="closing__device device">
+          <img src="/assets/screens/my-trains-dark.jpg" alt="My Trains screen with an active tracked Kitchener train" loading="lazy" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="legal">
+    <div class="container site-footer__inner">
+      <div>
+        <a class="brand" href="#top">
+          <span class="brand__mark" aria-hidden="true"><svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#1f8a4c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#16181d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span>Go train watch</span>
+        </a>
+        <p class="site-footer__about">A native transit companion for riders across the GTHA.</p>
+      </div>
+      <div class="site-footer__col">
+        <h4>Explore</h4>
+        <a href="#screens">App screens</a>
+        <a href="#download">Download</a>
+        <a href="/trip">Shared trip</a>
+      </div>
+      <div class="site-footer__col">
+        <h4>Legal</h4>
+        <a href="/legal/privacy">Privacy policy</a>
+        <a href="/legal/terms">Terms &amp; support</a>
+        <a href="mailto:harryux@outlook.com">Contact support</a>
+      </div>
+      <div class="site-footer__col">
+        <h4>Independent</h4>
+        <p class="site-footer__about">Not affiliated with Metrolinx or GO Transit. Data comes from Metrolinx Open Data.</p>
+      </div>
+    </div>
+    <div class="container site-footer__fine">
+      <span>&copy; <span id="year">2026</span> Go train watch</span>
+      <span>Available on iPhone, iPad, Apple Watch, and CarPlay.</span>
+    </div>
+  </footer>
+
+  <main id="template-port">
+    <section class="tp-hero" id="top">
+      <div class="tp-nav">
+        <a class="tp-logo" href="#top">Go train watch</a>
+        <nav><a href="#about">About</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#contact">Contact</a></nav>
+        <a class="tp-badge" href="#contact"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
+      </div>
+      <div class="tp-hero-copy">
+        <span class="tp-tag">The GO Transit companion</span>
+        <h1>Everything you need for your GO commute.</h1>
+        <p>Routes, platforms, service alerts, Union, and UP Express—beautifully organized on your iPhone.</p>
+        <div><a class="tp-button tp-button--dark" href="#how">Explore the app</a></div>
+      </div>
+      <div class="tp-hero-phones">
+        <img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes">
+        <img class="tp-shot tp-shot--large" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map">
+        <img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets and alerts">
+      </div>
+    </section>
+
+    <section class="tp-brands">
+      <p>Built around every way you move</p>
+      <div class="tp-ticker tp-ticker--lines" aria-label="GO Transit train lines">
+        <div class="tp-ticker-track"><span class="tp-chip tp-chip--line" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>GO Lakeshore West</span><span class="tp-chip tp-chip--line" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>GO Lakeshore East</span><span class="tp-chip tp-chip--line" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>GO Kitchener</span><span class="tp-chip tp-chip--line" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>GO Barrie</span><span class="tp-chip tp-chip--line" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>GO Richmond Hill</span><span class="tp-chip tp-chip--line" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>GO Stouffville</span><span class="tp-chip tp-chip--line" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>GO Milton</span><span class="tp-chip tp-chip--line" style="--chip-color:#0075D2"><i class="tp-chip-logo tp-chip-logo--up" aria-hidden="true"></i>UP Express</span><span class="tp-chip tp-chip--line" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>GO Lakeshore West</span><span class="tp-chip tp-chip--line" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>GO Lakeshore East</span><span class="tp-chip tp-chip--line" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>GO Kitchener</span><span class="tp-chip tp-chip--line" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>GO Barrie</span><span class="tp-chip tp-chip--line" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>GO Richmond Hill</span><span class="tp-chip tp-chip--line" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>GO Stouffville</span><span class="tp-chip tp-chip--line" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>GO Milton</span><span class="tp-chip tp-chip--line" style="--chip-color:#0075D2"><i class="tp-chip-logo tp-chip-logo--up" aria-hidden="true"></i>UP Express</span></div>
+      </div>
+      <div class="tp-ticker tp-ticker--stations" aria-label="GO Transit stations">
+        <div class="tp-ticker-track tp-ticker-track--reverse"><span class="tp-chip" style="--chip-color:#3e8314"><i class="tp-chip-logo" aria-hidden="true"></i>Union Station GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Exhibition GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Mimico GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Long Branch GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Port Credit GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Clarkson GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Oakville GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Bronte GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Appleby GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Burlington GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Aldershot GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Hamilton GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>West Harbour GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Confederation GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>St. Catharines GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Niagara Falls GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Danforth GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Scarborough GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Eglinton GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Guildwood GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Rouge Hill GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Pickering GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Ajax GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Whitby GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Oshawa GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Bloor GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Mount Dennis GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Weston GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Etobicoke North GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Malton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Bramalea GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Brampton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Mount Pleasant GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Georgetown GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Acton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Guelph Central GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Kitchener GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Stratford GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Downsview Park GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Rutherford GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Maple GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>King City GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Aurora GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Newmarket GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>East Gwillimbury GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Barrie South GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Allandale Waterfront GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Old Cummer GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Langstaff GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Richmond Hill GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Gormley GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Bloomington GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Kennedy GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Agincourt GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Milliken GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Unionville GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Centennial GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Stouffville GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Old Elm GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Kipling GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Dixie GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Cooksville GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Erindale GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Streetsville GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Meadowvale GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Lisgar GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Milton GO</span><span class="tp-chip" style="--chip-color:#3e8314"><i class="tp-chip-logo" aria-hidden="true"></i>Union Station GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Exhibition GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Mimico GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Long Branch GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Port Credit GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Clarkson GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Oakville GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Bronte GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Appleby GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Burlington GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Aldershot GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Hamilton GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>West Harbour GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Confederation GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>St. Catharines GO</span><span class="tp-chip" style="--chip-color:#98002E"><i class="tp-chip-logo" aria-hidden="true"></i>Niagara Falls GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Danforth GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Scarborough GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Eglinton GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Guildwood GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Rouge Hill GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Pickering GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Ajax GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Whitby GO</span><span class="tp-chip" style="--chip-color:#EE3124"><i class="tp-chip-logo" aria-hidden="true"></i>Oshawa GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Bloor GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Mount Dennis GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Weston GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Etobicoke North GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Malton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Bramalea GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Brampton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Mount Pleasant GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Georgetown GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Acton GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Guelph Central GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Kitchener GO</span><span class="tp-chip" style="--chip-color:#008652"><i class="tp-chip-logo" aria-hidden="true"></i>Stratford GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Downsview Park GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Rutherford GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Maple GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>King City GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Aurora GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Newmarket GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>East Gwillimbury GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Barrie South GO</span><span class="tp-chip" style="--chip-color:#003768"><i class="tp-chip-logo" aria-hidden="true"></i>Allandale Waterfront GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Old Cummer GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Langstaff GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Richmond Hill GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Gormley GO</span><span class="tp-chip" style="--chip-color:#0097A9"><i class="tp-chip-logo" aria-hidden="true"></i>Bloomington GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Kennedy GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Agincourt GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Milliken GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Unionville GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Centennial GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Stouffville GO</span><span class="tp-chip" style="--chip-color:#7C4D25"><i class="tp-chip-logo" aria-hidden="true"></i>Old Elm GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Kipling GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Dixie GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Cooksville GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Erindale GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Streetsville GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Meadowvale GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Lisgar GO</span><span class="tp-chip" style="--chip-color:#F58220"><i class="tp-chip-logo" aria-hidden="true"></i>Milton GO</span></div>
+      </div>
+    </section>
+
+    <section class="tp-section" id="about">
+      <header class="tp-head"><span class="tp-tag">Why Go train watch?</span><h2>A calmer way to get there.</h2><p>Live information should be legible in one glance, even while you are moving.</p></header>
+      <div class="tp-proof">
+        <article><b>01</b><h3>Plan every connection</h3><p>Search train lines, bus routes, stations, and stops from one route flow.</p></article>
+        <article><b>02</b><h3>Leave with confidence</h3><p>Live timing, platforms, stops, gates, and service status travel with the trip.</p></article>
+        <article><b>03</b><h3>Stay in the moment</h3><p>Light and dark modes keep every route board clear at any time of day.</p></article>
+      </div>
+    </section>
+
+    <section class="tp-section tp-work" id="how">
+      <header class="tp-head"><span class="tp-tag">How it works</span><h2>One app. Every step of the ride.</h2><p>Open the route you need, see what is happening now, and keep the next move obvious.</p></header>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>Find the route</h3><p>Start with a line, a bus number, a station, or a stop. Go train watch keeps GO rail and GO bus in the same route search.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, light mode"><img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-dark-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, dark mode"></div></article>
+      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Read the next departure</h3><p>Upcoming trips show the information riders actually need: countdown, route, stops, duration, and platforms.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures board, light mode"><img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures board, dark mode"></div></article>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>Use the network around you</h3><p>Keep the GO network map behind the route board, so the trip makes sense in the context of the whole region.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map, light mode"><img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-dark-trimmed.png" alt="Union to Kitchener route over the GO network map, dark mode"></div></article>
+    </section>
+
+    <section class="tp-section tp-work tp-features" id="features">
+      <header class="tp-head"><span class="tp-tag">App features</span><h2>Designed for the details that matter.</h2><p>Native screens for your whole trip—not a web timetable in an app shell.</p></header>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>Everything about this trip, in one sheet</h3><p>Tickets, live status, service alerts, and every upcoming stop for the train you're riding, all in one card.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets, alerts, and stops"></div></article>
+      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Union board, light or dark</h3><p>See departures, route colors, countdowns, and platforms in a purpose-built Union view.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures with platforms, light mode"><img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures with platforms, dark mode"></div></article>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>Know the station before you get there</h3><p>Facilities, accessibility, ticket machines, and alerts for every GO and UP station.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/station-detail-kitchener-facilities-light-trimmed.png" alt="Station detail page for Kitchener GO showing facilities"></div></article>
+      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Watch your train move, live</h3><p>My Trains keeps a Live Activity-style card over the map, so you always know exactly where your train is.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/my-trains-live-map-light-trimmed.png" alt="My Trains screen with live map tracking"></div></article>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>UP Express, in the same app</h3><p>Union–Pearson has its own schedule, service alert, and platform context—no second app required.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/up-express-alert-light-trimmed.png" alt="UP Express departures with a service alert"></div></article>
+      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Service alerts, grouped and readable</h3><p>Recent disruptions are grouped, readable, and attached to the routes they affect, light or dark.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/service-alerts-light-trimmed.png" alt="Service alerts list, light mode"><img class="tp-shot" src="/assets/screens/figma/service-alerts-dark-trimmed.png" alt="Service alerts list, dark mode"></div></article>
+      <article class="tp-work-card"><div class="tp-work-copy"><h3>Transit maps, right where you plan</h3><p>Regional, rail, bus, and Union Station reference maps are one tap away.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/settings-transit-maps-light-trimmed.png" alt="Transit maps library"></div></article>
+    </section>
+
+    <section class="tp-screens">
+      <header class="tp-head"><span class="tp-tag">The complete system</span><h2>Light or dark. Train or bus.</h2><p>The same clear hierarchy follows you through every mode and screen.</p></header>
+      <div class="tp-screen-marquee" aria-label="Go train watch app screenshots">
+        <img src="/assets/screens/figma/fr-bus36-light-trimmed.png" alt="Find Route with upcoming GO bus departures" loading="lazy"><img src="/assets/screens/figma/routes-lakeshore-exhibition-union-light-trimmed.png" alt="Lakeshore West Exhibition to Union route board" loading="lazy"><img src="/assets/screens/figma/fr-line-bus-picker-light-trimmed.png" alt="Train line and bus route picker" loading="lazy"><img src="/assets/screens/figma/routes-union-brampton-light-trimmed.png" alt="Union to Brampton Innovation District route board" loading="lazy"><img src="/assets/screens/figma/settings-seasonal-icon-light-trimmed.png" alt="Seasonal app icon settings" loading="lazy"><img src="/assets/screens/figma/my-trains-live-activity-dark-trimmed.png" alt="My Trains with a Live Activity tracked train, dark mode" loading="lazy"><img src="/assets/screens/figma/routes-map-transit-menu-light-trimmed.png" alt="Transit maps menu open over the network map" loading="lazy">
+      </div>
+    </section>
+
+    <section class="tp-section tp-faq" id="legal">
+      <header class="tp-head"><span class="tp-tag">Good to know</span><h2>Privacy and support, without the fine print maze.</h2></header>
+      <div class="tp-links"><a href="/legal/privacy"><strong>Privacy policy</strong><span>How Go train watch handles location, transit data, and permissions.</span><i>→</i></a><a href="/legal/terms"><strong>Terms &amp; support</strong><span>Subscription terms, support contact, and service information.</span><i>→</i></a><a href="mailto:harryux@outlook.com"><strong>Contact support</strong><span>Need help with a route, device, or purchase? Send a note.</span><i>→</i></a></div>
+    </section>
+
+    <section class="tp-contact" id="contact">
+      <header class="tp-head"><span class="tp-tag">Go train watch</span><h2>Leave knowing what comes next.</h2><p>Download the companion for your next GO ride.</p></header>
+      <div class="tp-contact-bottom"><a class="tp-badge tp-badge--large" href="#top"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a><div class="tp-phone"><img src="/assets/screens/my-trains-dark.jpg" alt="My Trains live tracking screen"></div></div>
+    </section>
+  </main>
+  <footer id="template-footer"><a href="#top">Go train watch</a><span>Independent app. Not affiliated with Metrolinx.</span><a href="/legal/privacy">Privacy</a><a href="/legal/terms">Terms</a><a href="mailto:harryux@outlook.com">Support</a></footer>
+  <script src="/main.js" defer></script>
+</body>
+</html>

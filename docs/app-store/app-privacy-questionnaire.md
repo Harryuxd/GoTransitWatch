@@ -39,7 +39,11 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 ### User Content
 
-- Not collected on servers (favorites, routes, reminders stored on device / App Group only)
+- **Collected:** Yes — Feature Requests board only (request title/details text, stored in Firebase/Firestore)
+- **Linked to user:** No (anonymous Firebase UID, not tied to Apple ID or an account)
+- **Used for tracking:** No
+- **Purpose:** App Functionality (public feature voting board)
+- Favorites, routes, and reminders remain stored on device / App Group only (not collected on servers)
 
 ### Contact Info
 
@@ -47,8 +51,10 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 ### Identifiers
 
-- Not collected for advertising
-- Device identifiers not sent to developer servers
+- **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board) and ActivityKit push token (Live Activity tracking)
+- Not collected for advertising; not sent to any ad network
+- **Push tokens:** sent only to our own `live-activity-server` (Fly.io/Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops
+- Device identifiers otherwise not sent to developer servers
 
 ## Permission matrix (Info.plist)
 

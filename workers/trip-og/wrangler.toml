@@ -4,7 +4,9 @@ compatibility_date = "2024-09-01"
 
 [vars]
 ORIGIN = "https://gotrainwatch.ca"
-FRAMER_ORIGIN = "https://alive-orchid-139333.framer.app"
+# Static site origin (Cloudflare Pages) that human browsers are proxied to.
+# Use the *.pages.dev domain to avoid a proxy loop back through this zone.
+PAGES_ORIGIN = "https://gotrainwatch-web.pages.dev"
 
 [[routes]]
 pattern = "gotrainwatch.ca/trip*"

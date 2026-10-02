@@ -1,12 +1,12 @@
 # gotrainwatch.ca trip link previews (Cloudflare Worker)
 
-Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Framer** serves the human-facing site.
+Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Cloudflare Pages** (`site/web/`) serves the human-facing site.
 
 | Path | Who | Behavior |
 |------|-----|----------|
 | `/trip/preview-v2.png?…` | Crawlers / OG | 1200×630 PNG (Live Activity style) |
 | `/trip?…` | Crawler UA | Minimal HTML + `og:image` → preview URL with same query |
-| `/trip?…` | Normal browser | Proxied to `FRAMER_ORIGIN` |
+| `/trip?…` | Normal browser | Proxied to `PAGES_ORIGIN` (the `*.pages.dev` site) |
 
 ## Setup
 
@@ -19,7 +19,7 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Fra
    - `gotrainwatch.ca/trip/preview-v2.png`
    - `gotrainwatch.ca/trip/preview.png`
 
-5. Set `FRAMER_ORIGIN` in `wrangler.toml` (or dashboard) to your Framer publish URL if it changes.
+5. Set `PAGES_ORIGIN` in `wrangler.toml` (or dashboard) to the Pages `*.pages.dev` origin if it changes.
 
 ## Dev
 
