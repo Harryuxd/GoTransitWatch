@@ -86,6 +86,7 @@ export interface LiveActivitySession extends RegisterSessionBody {
     delay?: number;
     boarded?: boolean;
     approaching?: boolean;
+    arrived?: boolean;
     unverified?: boolean;
   };
 }

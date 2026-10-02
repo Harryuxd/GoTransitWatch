@@ -165,6 +165,8 @@ struct ShellMapLayer: View {
     @State private var shouldRecenterOnUser = false
 
     private static let userLocationFill = Color("MapLocationGreen")
+    /// Extra top inset so the native map compass clears the status bar / notch.
+    private static let compassTopInset: CGFloat = 50
     private var hasFocusPath: Bool { controller.focusPath.count >= 2 }
 
     private var focusPathColor: Color {
@@ -321,6 +323,10 @@ struct ShellMapLayer: View {
             }
         }
         .mapStyle(mapStyle)
+        // The map fills under the status bar (parent ignores safe area), so the
+        // native compass would otherwise hug the very top. Nudge the map's top
+        // safe area down so the compass sits comfortably below the status bar.
+        .safeAreaPadding(.top, Self.compassTopInset)
         .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
         .task {
             guard !hasSetInitialRegion else { return }

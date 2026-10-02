@@ -5,6 +5,7 @@ export interface AttentionHistory {
   delay?: number;
   boarded?: boolean;
   approaching?: boolean;
+  arrived?: boolean;
   unverified?: boolean;
 }
 export interface AttentionAlert { title: string; body: string; sound: string }
@@ -64,6 +65,19 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     && ((destinationIndex > 0 && next.lastPassedIndex === destinationIndex - 1) || remaining <= 300)) {
     offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`);
     updated.approaching = true;
+  }
+  // Welcome to destination — fires once as the train reaches/arrives. Routed
+  // through the same server push pipeline (rather than only the client's local
+  // pre-scheduled fallback) so the arrival time + on-time/late note reflect the
+  // live schedule even if the app was closed when a late delay was detected.
+  const arrivedNow = /arrived/i.test(next.statusLabel)
+    || (destinationIndex >= 0 && next.lastPassedIndex >= destinationIndex);
+  if (arrivedNow && !history.arrived) {
+    updated.arrived = true;
+    const diffSeconds = Math.round(next.arrivalDate - payload.arrivalDate);
+    const diffMins = Math.max(1, Math.round(Math.abs(diffSeconds) / 60));
+    const timingNote = diffSeconds >= 120 ? `${diffMins}m late` : diffSeconds <= -120 ? `${diffMins}m early` : "on time";
+    offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`);
   }
   return { alert, history: updated };
 }
