@@ -21,6 +21,41 @@
     });
   }
 
+  // Nav app icon: cycle Default → Fall → Winter → Spring (same previews as in-app Settings).
+  var appIconCycle = document.getElementById("appIconCycle");
+  var appIconImg = document.getElementById("appIconImg");
+  if (appIconCycle && appIconImg) {
+    var appIcons = [
+      { src: "/assets/brand/app-icons/default.png", label: "Default" },
+      { src: "/assets/brand/app-icons/fall.png", label: "Fall" },
+      { src: "/assets/brand/app-icons/winter.png", label: "Winter" },
+      { src: "/assets/brand/app-icons/spring.png", label: "Spring" }
+    ];
+    var iconIndex = 0;
+    try {
+      var saved = localStorage.getItem("gtw-site-app-icon");
+      if (saved !== null) iconIndex = parseInt(saved, 10) || 0;
+    } catch (e) { /* private mode */ }
+
+    function applyAppIcon(index) {
+      iconIndex = ((index % appIcons.length) + appIcons.length) % appIcons.length;
+      var icon = appIcons[iconIndex];
+      appIconImg.src = icon.src;
+      appIconCycle.setAttribute(
+        "aria-label",
+        "App icon: " + icon.label + ". Click for the next seasonal icon."
+      );
+      try { localStorage.setItem("gtw-site-app-icon", String(iconIndex)); } catch (e) { /* noop */ }
+      var favicon = document.querySelector('link[rel="icon"]');
+      if (favicon) favicon.setAttribute("href", icon.src);
+    }
+
+    applyAppIcon(iconIndex);
+    appIconCycle.addEventListener("click", function () {
+      applyAppIcon(iconIndex + 1);
+    });
+  }
+
   // Product-gallery entrance: content earns attention as it enters the viewport.
   var revealables = Array.prototype.slice.call(
     document.querySelectorAll(".feature-story, .screen-card, .capability-strip article")

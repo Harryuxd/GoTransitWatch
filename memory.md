@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-02 (Server-pushed arrival alert; alerts light-mode text color; map compass inset)
+**Last updated:** 2026-10-02 (Marketing site: fixed top nav bar; server-pushed arrival alert; alerts light-mode text color; map compass inset)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -97,6 +97,8 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 Keep newest first. One bullet per meaningful ship or decision.
 
+- **2026-10-02:** **Marketing site nav app icon + seasonal easter egg.** Nav uses `AppIconPreview-*` assets copied to `site/web/assets/brand/app-icons/`; clicking the icon cycles Default → Fall → Winter → Spring (persisted in `localStorage`, updates favicon too). `app-logo.png` / `app-icon.png` aligned to default preview.
+- **2026-10-02:** **Marketing site fixed top nav.** `.tp-nav` is `position:fixed` with frosted white bar; hero `padding-top` accounts for 64px bar; `scroll-padding-top: 72px` for in-page anchors.
 - **2026-10-02:** **Server-pushed "Welcome to destination" alert; map compass inset; alerts light-mode text fix.**
   - **Stale arrival notification fixed server-side:** the local "Welcome to {dest}!" tap-off notification is pre-scheduled client-side with content baked in at schedule time, so if a delay was detected later while the app stayed closed, it could fire with stale "On time" / wrong ETA text even though the Live Activity (server-pushed) showed the correct delay. Added a matching **"arrived" milestone** to `live-activity-server/lib/attention-policy.ts` (`attentionUpdate`) — fires once when the train reaches the destination, computed from the live server snapshot, pushed via the same reliable alert pipeline as platform/delay/departed/approaching (`api/cron/poll.ts` → `lib/poll-runner.ts`). `AttentionHistory`/`LiveActivitySession.attentionHistory` gained an `arrived` flag (`lib/types.ts`). Deployed to production and verified live via Vercel runtime logs. Client's richer local Welcome notification (weather, platform) stays as the foreground-fresh version; no cross-channel dedup between the local calendar-trigger and the server push (acceptable edge-case double-banner when a delay lands late and the app stays closed the whole time).
   - **Map compass nudged below the status bar:** `ShellMapLayer`'s `Map` sits in a `ZStack` with `.ignoresSafeArea()`, so the native compass hugged the very top edge. Added `.safeAreaPadding(.top, Self.compassTopInset)` (50pt) to the `Map` so the compass clears the status bar/notch without affecting full-bleed map tiles.
