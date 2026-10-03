@@ -95,7 +95,7 @@ struct MyTrainsV2View: View {
                 await tracker.refreshMyTrainsWhileVisible(now: now)
             }
         }
-        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { value in
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
             now = value
             Task { await tracker.refreshMyTrainsWhileVisible(now: value) }
         }

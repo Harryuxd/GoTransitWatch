@@ -40,22 +40,33 @@ struct ShellAddedToMyTrainsToast: View {
     }
 }
 
-/// Warm heads-up shown when the app *automatically* swaps its seasonal icon —
-/// appears just before iOS's own unskippable "You have changed the icon…" alert,
-/// so the change reads as an intentional touch rather than a surprise.
+/// Offers the new seasonal app icon — tap to switch. We never apply a seasonal
+/// icon automatically: iOS's own confirmation always says "**You** have changed
+/// the icon…", so the rider needs to actually tap this for that to be true.
 struct ShellSeasonalIconToast: View {
     let message: String
+    let onSwitch: () -> Void
 
     var body: some View {
-        Text(message)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(ShellTheme.primaryText)
-            .multilineTextAlignment(.center)
+        Button(action: onSwitch) {
+            HStack(spacing: 8) {
+                Text(message)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .multilineTextAlignment(.leading)
+
+                Image(systemName: "chevron.right.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .shellGlassCapsule()
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-            .accessibilityLabel(message)
+        }
+        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .accessibilityLabel(message)
+        .accessibilityHint("Switches the app icon")
     }
 }
 

@@ -100,9 +100,12 @@ struct ShellMainTabChrome: View {
                 .padding(.bottom, ShellTheme.chromeInset - 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let announcement = iconManager.seasonalChangeAnnouncement {
-                ShellSeasonalIconToast(message: announcement.message)
-                    .padding(.bottom, ShellTheme.chromeInset - 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                ShellSeasonalIconToast(message: announcement.message) {
+                    ShellHaptics.selection()
+                    iconManager.confirmPendingSeasonalIcon()
+                }
+                .padding(.bottom, ShellTheme.chromeInset - 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.28), value: appShellNavigation.offlineNotice != nil)

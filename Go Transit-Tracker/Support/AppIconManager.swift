@@ -76,9 +76,11 @@ final class AppIconManager: ObservableObject {
         }
     }
 
-    /// Warm, in-app heads-up shown right before iOS's own (unskippable, flatly-worded)
-    /// "You have changed the icon for ..." confirmation — so an *automatic* seasonal
-    /// swap reads as an intentional, friendly touch instead of a jarring surprise.
+    /// iOS's own icon-change confirmation is unskippable and always says "**You**
+    /// have changed the icon…" — wrong for a seasonal swap nobody actually tapped.
+    /// So we never call `setAlternateIconName` on the rider's behalf: this banner
+    /// *offers* the seasonal icon and only applies it (making that system wording
+    /// literally accurate) once the rider taps to accept.
     struct SeasonalIconAnnouncement: Equatable, Identifiable {
         let id = UUID()
         let message: String
@@ -87,6 +89,9 @@ final class AppIconManager: ObservableObject {
     @Published private(set) var currentIcon: AppIconOption = .primary
     @Published private(set) var isAutoSeasonalEnabled: Bool
     @Published private(set) var seasonalChangeAnnouncement: SeasonalIconAnnouncement?
+    /// The seasonal icon offered by `seasonalChangeAnnouncement`, applied only if
+    /// the rider taps the banner to accept it.
+    @Published private(set) var pendingSeasonalIcon: AppIconOption?
 
     init() {
         if let stored = UserDefaults.standard.object(forKey: Self.autoSeasonalKey) as? Bool {
@@ -168,30 +173,43 @@ final class AppIconManager: ObservableObject {
         }
     }
 
-    /// Checks if the season changed while auto-seasonal is active, and applies the new icon if needed.
+    /// Checks if the season changed while auto-seasonal is active, and — if so —
+    /// *offers* the new icon rather than applying it outright. iOS's confirmation
+    /// alert always claims "**You** have changed the icon…", so we only ever call
+    /// `setAlternateIconName` after the rider actually taps to accept.
     func checkAndApplySeasonalIconIfNeeded() {
         guard isAutoSeasonalEnabled else { return }
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let target = Self.seasonalIcon()
-        if currentIcon != target {
-            seasonalChangeAnnouncement = SeasonalIconAnnouncement(message: Self.warmSeasonalChangeMessage(for: target))
-            selectIcon(target, disableAutoSeasonal: false)
-        }
+        guard currentIcon != target, pendingSeasonalIcon != target else { return }
+        pendingSeasonalIcon = target
+        seasonalChangeAnnouncement = SeasonalIconAnnouncement(message: Self.warmSeasonalChangeMessage(for: target))
     }
 
+    /// Rider tapped the seasonal-icon banner — apply the offered icon now.
+    func confirmPendingSeasonalIcon() {
+        guard let target = pendingSeasonalIcon else { return }
+        pendingSeasonalIcon = nil
+        seasonalChangeAnnouncement = nil
+        selectIcon(target, disableAutoSeasonal: false)
+    }
+
+    /// Rider dismissed (or ignored) the banner — leave the icon as-is. We'll
+    /// offer it again next time the app opens while this season is still current.
     func dismissSeasonalChangeAnnouncement() {
+        pendingSeasonalIcon = nil
         seasonalChangeAnnouncement = nil
     }
 
-    /// Our own warm framing for an *automatic* seasonal icon swap. iOS's system
-    /// confirmation ("You have changed the icon for …") can't be reworded or
-    /// suppressed, so this appears first to give the change friendly context.
+    /// Our own warm framing, phrased as an offer the rider taps to accept — not
+    /// something already done — so iOS's "You have changed the icon…" that
+    /// follows is actually true.
     private static func warmSeasonalChangeMessage(for option: AppIconOption) -> String {
         switch option {
-        case .fall:    return "🍁 It's fall! We've switched to our cozy Fall icon."
-        case .winter:  return "❄️ Winter's here — enjoy our new Winter icon."
-        case .spring:  return "🌸 Spring has sprung! Here's our fresh Spring icon."
-        case .primary: return "☀️ Summer's here! We're back to our classic icon."
+        case .fall:    return "🍁 It's fall! Switch to our cozy Fall icon?"
+        case .winter:  return "❄️ Winter's here — switch to our Winter icon?"
+        case .spring:  return "🌸 Spring has sprung! Switch to our Spring icon?"
+        case .primary: return "☀️ Summer's here! Switch back to our classic icon?"
         }
     }
 }

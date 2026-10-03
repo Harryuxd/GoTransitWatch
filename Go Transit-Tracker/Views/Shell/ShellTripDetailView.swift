@@ -150,9 +150,7 @@ struct ShellTripDetailView: View {
                         if isStopSpineReady, busJourneyLegs == nil {
                         ShellWheresMyTrainSection(
                             mode: trip.mode,
-                            liveContext: wheresMyTrainLiveContext,
                             showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
-                            liveMapCaption: hasLoadedLive ? wheresMyTrainLiveCaption : nil,
                             liveMapDetail: hasLoadedLive ? wheresMyTrainLocationText : nil,
                             liveMapLastUpdated: Self.showsRouteDetailMap ? liveMapLastUpdated : nil,
                             liveMapRefreshNote: Self.showsRouteDetailMap && hasLoadedLive
@@ -749,6 +747,7 @@ struct ShellTripDetailView: View {
 
     private func coachConsistCard(assetName: String, count: Int) -> some View {
         let displayCount = TrainConsistArt.displayCount(for: count)
+        let isMoving = viewModel.liveIsInMotion == true
         return ShellCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -761,15 +760,84 @@ struct ShellTripDetailView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ShellTheme.secondaryText)
                 }
+                ShellTrainMotionGraphic(assetName: assetName, isMoving: isMoving)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(isMoving ? "\(displayCount) coach train, moving" : "\(displayCount) coach train, stopped")
+    }
+
+    // MARK: - Train motion graphic
+    //
+    // Holds perfectly still (matches the old static artwork) when the train
+    // isn't moving. While it's actually in motion, the illustration drifts
+    // rightward and fades out at the trailing edge, looping seamlessly —
+    // the loop point is invisible because the handoff frame between the two
+    // copies looks identical to the resting frame.
+    private struct ShellTrainMotionGraphic: View {
+        let assetName: String
+        let isMoving: Bool
+
+        @State private var isAtRest = true
+
+        var body: some View {
+            ZStack(alignment: .leading) {
                 Image(assetName)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
+                    .opacity(isMoving ? 0 : 1)
+
+                if isMoving {
+                    GeometryReader { geo in
+                        let width = geo.size.width
+                        let height = geo.size.height
+                        HStack(spacing: 0) {
+                            trainImage(width: width, height: height)
+                            trainImage(width: width, height: height)
+                        }
+                        .offset(x: isAtRest ? -width : 0)
+                    }
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.82),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipped()
+                }
+            }
+            .aspectRatio(TrainConsistArt.artworkAspectRatio, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+            .onAppear { updateAnimation() }
+            .onChange(of: isMoving) { _, _ in updateAnimation() }
+        }
+
+        private func trainImage(width: CGFloat, height: CGFloat) -> some View {
+            Image(assetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: width, height: height)
+        }
+
+        private func updateAnimation() {
+            if isMoving {
+                isAtRest = true
+                withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
+                    isAtRest = false
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    isAtRest = true
+                }
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(displayCount) coach train")
     }
 
     // MARK: - Route map
@@ -923,22 +991,16 @@ struct ShellTripDetailView: View {
         await viewModel.loadLiveTrainSnapshot()
         hasLoadedLive = true
         recomputeDerivedStops()
-        if viewModel.liveTrainCoordinate != nil {
-            liveMapLastUpdated = Date()
-        }
+        // Stamp "Updated …" on every completed poll, not just when the feed
+        // happens to include a GPS fix — otherwise trips without a live lat/lon
+        // (common; not every GO train broadcasts position) look like they've
+        // stopped refreshing even though we're polling right on schedule.
+        liveMapLastUpdated = Date()
     }
 
     private var unionBusConnectionsRailStop: String? {
         let touchesUnion = from.stopCode.uppercased() == "UN" || to.stopCode.uppercased() == "UN"
         return touchesUnion ? "UN" : nil
-    }
-
-    private var wheresMyTrainLiveContext: WheresMyTrainLiveContext? {
-        WheresMyTrainBuilder.liveContext(
-            train: viewModel.liveActiveTrain,
-            tripStatus: displayedStatus,
-            tripStatusDetail: displayedStatusDetail
-        )
     }
 
     private var wheresMyTrainLiveCaption: String? {
