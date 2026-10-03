@@ -576,6 +576,62 @@ final class TrackedTripNotificationManager {
         }
     }
 
+    /// Fired once, right when a trip is added to My Trains (any trip — free or
+    /// Pro, bus or train, tracked or not): if there are already-active service
+    /// alerts on this corridor, tell the rider right away instead of staying
+    /// silent until something *changes* about one of them. Seeds the same
+    /// baseline bookkeeping `processServiceAlertNotifications` uses so the
+    /// Live-Activity poll path (Pro-only) doesn't re-notify about these same
+    /// alerts the moment tracking starts.
+    func notifyNewSavedTripServiceAlerts(for payload: TripReminderPayload) async {
+        guard TripNotificationPreferences.current.serviceAlerts else { return }
+        let authStatus = await center.notificationSettings().authorizationStatus
+        guard authStatus == .authorized || authStatus == .provisional || authStatus == .ephemeral else {
+            return
+        }
+
+        var tripState = states[payload.id] ?? TripNotificationState()
+        guard !tripState.hasSeededServiceAlertBaselines else { return }
+
+        await AlertsFeed.ensureLoaded(forceRefresh: false)
+        let matching = ServiceAlertPushPolicy.matchingAlerts(
+            from: AlertsFeed.shared.allAlerts,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            tripNumber: payload.tripNumber
+        )
+
+        var session = tripState.serviceAlertSessionState()
+        ServiceAlertPushPolicy.seedBaselinesIfNeeded(matching: matching, session: &session)
+
+        if !matching.isEmpty,
+           let plan = ServiceAlertPushPolicy.buildPushPlan(
+               eligible: matching,
+               deliveryMode: .summary,
+               tripNumber: payload.tripNumber
+           ) {
+            let alertIDs = plan.alerts.map(\.id).joined(separator: ",")
+            await postNotification(
+                tripID: payload.id,
+                type: "service_alert",
+                title: plan.title,
+                body: plan.body,
+                payload: payload,
+                alertID: plan.primaryAlertID,
+                serviceAlertDigest: plan.isDigest,
+                serviceAlertIDs: alertIDs,
+                focusTripServiceAlerts: plan.isDigest,
+                timeSensitive: plan.requiresTimeSensitive
+            )
+            ServiceAlertPushAckStore.recordNotifications(for: plan.alerts)
+            ServiceAlertPushPolicy.applyBaselinesAfterPush(plan: plan, session: &session)
+        }
+
+        tripState.applyServiceAlertSessionState(session)
+        states[payload.id] = tripState
+        persistHistory()
+    }
+
     private func processServiceAlertNotifications(
         payload: TripReminderPayload,
         tripState: inout TripNotificationState

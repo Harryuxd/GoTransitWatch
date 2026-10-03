@@ -400,6 +400,10 @@ final class TrainTrackingManager: ObservableObject {
         }
         let manager = entitlementManager ?? .shared
         upsertSaved(payload)
+        // Any trip saved to My Trains — free or Pro, bus or train — gets a single
+        // heads-up right away if there are already-active alerts on its corridor,
+        // rather than staying silent until something about one of them changes.
+        await TrackedTripNotificationManager.shared.notifyNewSavedTripServiceAlerts(for: payload)
         guard manager.hasAccess(to: .tracking) else { return }
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()

@@ -18,6 +18,44 @@
 import SwiftUI
 import Combine
 
+/// Keep every serving route visible, including at terminals with many bus routes.
+private struct SearchRouteChipLayout: Layout {
+    private let spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let positions = arrange(width: bounds.width, subviews: subviews).positions
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + positions[index].x, y: bounds.minY + positions[index].y),
+                       anchor: .topLeading, proposal: ProposedViewSize(view.sizeThatFits(.unspecified)))
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, positions: [CGPoint]) {
+        var positions: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            positions.append(CGPoint(x: x, y: y))
+            usedWidth = max(usedWidth, x + size.width)
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (CGSize(width: usedWidth, height: y + rowHeight), positions)
+    }
+}
+
 // MARK: - Model
 
 @MainActor
@@ -51,6 +89,7 @@ final class ShellAddRouteModel: ObservableObject {
     @Published var query = ""
     @Published var routeResults: [ShellRouteEntry] = []
     @Published var stopResults: [GOStopEntry] = []
+    @Published private(set) var servingRoutesByStop: [String: [String]] = [:]
     @Published var isCatalogLoading = false
 
     // Route path
@@ -124,6 +163,39 @@ final class ShellAddRouteModel: ObservableObject {
 
     private let catalog = ShellRouteCatalog.shared
     private let stopCatalog = GOStopSearchCatalog.shared
+    private var loadedServingRoutes = Set<String>()
+    private var loadingServingRoutes = Set<String>()
+
+    func servingRouteCodes(for entry: GOStopEntry) -> [String] {
+        if let routes = servingRoutesByStop[entry.code] { return routes }
+        guard entry.kind.isRail else { return [] }
+        return GOStation.station(forStopCode: entry.code)?.lines.map { GOLine.normalizedCode($0) } ?? []
+    }
+
+    /// Enrich visible suggestions without delaying the stop search itself.
+    func loadServingRoutes(for entry: GOStopEntry, service: GOTransitService = .shared) async {
+        guard !loadedServingRoutes.contains(entry.code), loadingServingRoutes.insert(entry.code).inserted else { return }
+        defer { loadingServingRoutes.remove(entry.code) }
+        let railCodes = servingRouteCodes(for: entry)
+        guard entry.kind.servesBus else {
+            servingRoutesByStop[entry.code] = railCodes
+            loadedServingRoutes.insert(entry.code)
+            return
+        }
+        // Combined hubs also have a separate bus boarding location.
+        let stopCode = entry.kind.isRail ? BusConnectionPlanner.busEndpoint(for: entry.code) : entry.code
+        guard let response = try? await service.getStopDestinations(stopCode: stopCode, from: "0000", to: "2359"),
+              !Task.isCancelled else { return }
+        let confirmedCodes = response.destinationLines.map { GOLine.normalizedCode($0.lineCode) }
+            .filter { code in entry.kind.isRail || code.first?.isNumber == true }
+        servingRoutesByStop[entry.code] = Set(railCodes + confirmedCodes).sorted { lhs, rhs in
+            let lhsRail = GOLine.find(code: lhs) != nil || lhs == UPExpressBrand.routeID
+            let rhsRail = GOLine.find(code: rhs) != nil || rhs == UPExpressBrand.routeID
+            if lhsRail != rhsRail { return lhsRail }
+            return lhs.localizedStandardCompare(rhs) == .orderedAscending
+        }
+        loadedServingRoutes.insert(entry.code)
+    }
 
     // MARK: Lifecycle
 
@@ -1980,16 +2052,22 @@ struct ShellAddRouteFlow: View {
     private func stopRow(_ entry: GOStopEntry, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: entry.kind.systemImage)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(entry.kind.servesBus && !entry.kind.isRail ? Color("TransitGreen") : ShellTheme.accent)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     HighlightedText(text: entry.name, query: activeSearchQuery)
                         .lineLimit(1)
                     Text(entry.kind.label)
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.tertiaryText)
+                    let routes = model.servingRouteCodes(for: entry)
+                    if !routes.isEmpty {
+                        SearchRouteChipLayout {
+                            ForEach(routes, id: \.self) { code in
+                                servingRouteChip(code)
+                                    .fixedSize()
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
                 }
                 Spacer(minLength: 8)
             }
@@ -1999,6 +2077,19 @@ struct ShellAddRouteFlow: View {
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        .task(id: entry.code) { await model.loadServingRoutes(for: entry) }
+    }
+
+    @ViewBuilder
+    private func servingRouteChip(_ code: String) -> some View {
+        if GOLine.find(code: code) != nil || code == UPExpressBrand.routeID {
+            GOLineBadge(lineCode: code, logoHeight: 12, fontSize: 13)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(ShellTheme.fieldBackground, in: Capsule())
+        } else {
+            ShellBusRouteBadge(number: code, numberSize: 13)
+        }
     }
 
     private func moreRow(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -2332,4 +2423,3 @@ private struct RouteChainMenuChip: View, Equatable {
         ))
     }
 }
-

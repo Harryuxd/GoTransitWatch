@@ -7,10 +7,16 @@
 //
 
 import Foundation
+import CoreGraphics
 
 enum TrainConsistArt {
     /// Asset catalog names we ship for GO consist lengths.
     static let knownCounts = [6, 10, 12]
+
+    /// Native width/height ratio shared by every bundled consist illustration
+    /// (they're exported as one long strip). Used to size the moving-train
+    /// animation without distorting the artwork.
+    static let artworkAspectRatio: CGFloat = 30720.0 / 833.0
 
     /// Parses API `Cars` (e.g. "12", "6") into an integer coach count.
     static func parseCars(_ raw: String?) -> Int? {

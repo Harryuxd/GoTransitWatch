@@ -40,7 +40,8 @@ nonisolated struct GOStopEntry: Codable, Identifiable, Hashable, Sendable {
             switch self {
             case .trainStation: return "tram.fill"
             case .trainAndBusStation: return "arrow.triangle.swap"
-            case .busTerminal, .parkAndRide: return "bus.fill"
+            case .busTerminal: return "bus.fill"
+            case .parkAndRide: return "parkingsign.circle"
             case .busStop: return "bus"
             }
         }
@@ -49,7 +50,7 @@ nonisolated struct GOStopEntry: Codable, Identifiable, Hashable, Sendable {
         var label: String {
             switch self {
             case .trainStation: return "Train station"
-            case .trainAndBusStation: return "Train & bus"
+            case .trainAndBusStation: return "Train & bus station"
             case .busTerminal: return "Bus terminal"
             case .busStop: return "Bus stop"
             case .parkAndRide: return "Park & Ride"
