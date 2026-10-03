@@ -360,6 +360,7 @@ final class TrainTrackingManager: ObservableObject {
         Task {
             await restoreIfNeeded()
             await pruneArrivedSavedTrips()
+            AppStoreReviewPromptCoordinator.shared.handleAppBecameActive()
         }
         guard isTracking else { return }
         #if DEBUG
@@ -400,6 +401,7 @@ final class TrainTrackingManager: ObservableObject {
         }
         let manager = entitlementManager ?? .shared
         upsertSaved(payload)
+        AppStoreReviewPromptCoordinator.shared.registerMyTrainsSave(payload: payload)
         // Any trip saved to My Trains — free or Pro, bus or train — gets a single
         // heads-up right away if there are already-active alerts on its corridor,
         // rather than staying silent until something about one of them changes.
@@ -541,6 +543,7 @@ final class TrainTrackingManager: ObservableObject {
     func pruneArrivedSavedTrips(now: Date = Date()) async {
         let expired = savedTrips.filter { savedTripShouldPrune($0, now: now) }
         for payload in expired {
+            AppStoreReviewPromptCoordinator.shared.registerTripFinished(payload: payload)
             TransitHistoryStore.shared.recordCompleted(
                 payload: payload,
                 completedAt: max(now, payload.arrivalDate)

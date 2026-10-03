@@ -31,8 +31,6 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
             return "Where's My Bus?"
         case .train:
             return "Where's My Train?"
-        default:
-            return "Where's My Trip?"
         }
     }
 

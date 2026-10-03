@@ -18,6 +18,7 @@ struct FlightyTripDetailSheet: View {
     let selection: TripDetailSelection
 
     var body: some View {
+        Group {
         if ShellTripDetailPerfExperiment.blankSheet {
             ShellTripDetailBlankSheet()
         } else if selection.trip.mode == .bus {
@@ -34,6 +35,14 @@ struct FlightyTripDetailSheet: View {
                 focusServiceAlerts: selection.focusServiceAlerts
             )
                 .environmentObject(AlertsFeed.shared)
+        }
+        }
+        .onAppear {
+            AppStoreReviewPromptCoordinator.shared.registerTripDetailOpened(
+                trip: selection.trip,
+                from: selection.from,
+                to: selection.to
+            )
         }
     }
 }
