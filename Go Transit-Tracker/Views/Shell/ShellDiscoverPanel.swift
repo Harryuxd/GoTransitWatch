@@ -127,11 +127,31 @@ struct ShellPopularLinesStrip: View {
     }
 
     private func lineChip(line: GOLine, code: String) -> some View {
-        let selected = isSelected(code)
-        return Button {
-            ShellHaptics.selection()
+        ShellSelectableLineChip(
+            line: line,
+            selected: isSelected(code),
+            unselectedFill: Self.unselectedFill
+        ) {
             let pair = ShellRouteSearch.routeForPopularLine(code)
             onApplyRoute?(pair.from, pair.to)
+        }
+        .accessibilityLabel("\(line.name) line")
+        .accessibilityAddTraits(isSelected(code) ? .isSelected : [])
+    }
+}
+
+/// GO line pill used on Routes discover strips and onboarding favourites.
+struct ShellSelectableLineChip: View {
+    let line: GOLine
+    let selected: Bool
+    var unselectedFill: Color = ShellTheme.fieldBackground
+    var unselectedForeground: Color = ShellTheme.secondaryText
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            ShellHaptics.selection()
+            action()
         } label: {
             HStack(spacing: 6) {
                 Text(line.name)
@@ -142,17 +162,14 @@ struct ShellPopularLinesStrip: View {
                         .font(.system(size: 12, weight: .bold))
                 }
             }
-            .foregroundStyle(selected ? Color.white : ShellTheme.secondaryText)
-            // Selected chip uses the saturated GO line color as its fill, so white reads on both themes.
+            .foregroundStyle(selected ? Color.white : unselectedForeground)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(selected ? line.displayColor : Self.unselectedFill)
+                    .fill(selected ? line.displayColor : unselectedFill)
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(line.name) line")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

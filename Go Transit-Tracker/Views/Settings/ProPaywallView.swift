@@ -3,13 +3,13 @@ import StoreKit
 
 //
 //  ProPaywallView.swift
-//  Ink canvas, benefit list, monthly/lifetime plans, and one lime purchase CTA.
-//  Debug StoreKit diagnostics are DEBUG-only and never shown in release builds.
+//  Gold paywall chrome, benefit list, monthly/yearly/lifetime plans, and purchase CTA.
 //
 
 struct ProPaywallView: View {
     private enum SelectedPlan {
         case monthly
+        case yearly
         case lifetime
     }
 
@@ -22,23 +22,27 @@ struct ProPaywallView: View {
     @State private var message: String?
     @State private var isRestoring = false
     @State private var presentedLegalDocument: LegalDocument?
-    @State private var selectedPlan: SelectedPlan = .monthly
+    @State private var selectedPlan: SelectedPlan = .yearly
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    heroSection
-                    benefitsSection
-                    planSelectionSection
+            VStack(spacing: 0) {
+                paywallTopBar
 
-                    if let message {
-                        Text(message)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(bodyTextColor)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        heroSection
+                        comparisonSection
+                        planSelectionSection
+
+                        if let message {
+                            Text(message)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(bodyTextColor)
+                        }
                     }
+                    .padding(20)
                 }
-                .padding(20)
             }
             .background(
                 ZStack {
@@ -46,33 +50,21 @@ struct ProPaywallView: View {
                         .fill(paywallBackground)
                         .ignoresSafeArea()
 
-                    if selectedPlan == .lifetime {
-                        RadialGradient(
-                            colors: [
-                                lifetimeAccent.opacity(0.55),
-                                Color.clear
-                            ],
-                            center: .topTrailing,
-                            startRadius: 40,
-                            endRadius: 340
-                        )
-                        .ignoresSafeArea()
-                    }
+                    RadialGradient(
+                        colors: [
+                            lifetimeAccent.opacity(0.55),
+                            Color.clear
+                        ],
+                        center: .topTrailing,
+                        startRadius: 40,
+                        endRadius: 340
+                    )
+                    .ignoresSafeArea()
                 }
             )
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("GO Train Watch Pro")
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(sectionTitleColor)
-                }
-            }
-            .toolbarBackground(toolbarBackgroundColor, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .preferredColorScheme(.dark)
         .sheet(item: $presentedLegalDocument) { document in
             LegalDocumentView(document: document)
                 .presentationBackground(Color.white)
@@ -86,12 +78,12 @@ struct ProPaywallView: View {
 
     private var heroSection: some View {
         VStack(spacing: 18) {
-            Image(selectedPlan == .lifetime ? "LifetimeSub" : "AppGOtrain3dLarge")
+            Image("LifetimeSub")
                 .resizable()
                 .scaledToFit()
-                .frame(maxWidth: selectedPlan == .lifetime ? 320 : 280, maxHeight: selectedPlan == .lifetime ? 220 : 180)
+                .frame(maxWidth: 320, maxHeight: 220)
                 .frame(maxWidth: .infinity)
-                .shadow(color: selectedPlan == .lifetime ? lifetimeAccent.opacity(0.35) : Color.black.opacity(0.18), radius: 30, y: 12)
+                .shadow(color: lifetimeAccent.opacity(0.35), radius: 30, y: 12)
 
             Text("Unlock GO Train Watch Pro")
                 .font(.system(size: 32, weight: .black, design: .rounded))
@@ -111,18 +103,25 @@ struct ProPaywallView: View {
         }
         if entitlementManager.isInGracePeriod, let end = entitlementManager.gracePeriodEndsAt {
             let endText = end.formatted(date: .abbreviated, time: .omitted)
-            return "Your first month of full access ends \(endText). Subscribe monthly or unlock lifetime to keep Pro features."
+            return "Your first month of full access ends \(endText). Subscribe or unlock lifetime to keep Pro features."
         }
-        return "Subscribe monthly or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
+        return "Subscribe yearly or monthly, or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
     }
 
-    private var benefitsSection: some View {
-        VStack(spacing: 12) {
-            benefitRow(icon: "square.grid.2x2.fill", title: "Home Screen widgets", detail: "Put your route on the Home Screen with live departures and platform status.")
-            benefitRow(icon: "tram.fill.tunnel", title: "Platform numbers", detail: "See confirmed and scheduled platform numbers across departures and trip details.")
-            benefitRow(icon: "bell.badge.fill", title: "Trip reminders", detail: "Get leave-soon notifications and reminder Live Activities before departure.")
-            benefitRow(icon: "star.fill", title: "Train tracking", detail: "Star trains on the Tracked tab and follow them with Live Activities until arrival.")
-        }
+    private var comparisonSection: some View {
+        PaywallComparisonTable(style: comparisonTableStyle)
+    }
+
+    private var comparisonTableStyle: PaywallComparisonTable.Style {
+        PaywallComparisonTable.Style(
+            sectionTitleColor: sectionTitleColor,
+            bodyTextColor: bodyTextColor,
+            includedColor: lifetimeHighlight,
+            excludedColor: bodyTextColor.opacity(0.5),
+            proColumnFill: lifetimeHighlight.opacity(0.12),
+            cardFill: benefitCardFill,
+            dividerColor: lifetimeHighlight.opacity(0.14)
+        )
     }
 
     private var planSelectionSection: some View {
@@ -133,6 +132,22 @@ struct ProPaywallView: View {
 
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                    selectedPlan = .yearly
+                }
+            } label: {
+                planCard(
+                    title: "GO Train Watch Pro Yearly",
+                    subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
+                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$19.99/year",
+                    badge: "Best value",
+                    isSelected: selectedPlan == .yearly
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(entitlementManager.isPurchasing)
+
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
                     selectedPlan = .monthly
                 }
             } label: {
@@ -140,7 +155,7 @@ struct ProPaywallView: View {
                     title: "GO Train Watch Pro Monthly",
                     subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
                     priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
-                    badge: "Best value",
+                    badge: "Flexible",
                     isSelected: selectedPlan == .monthly
                 )
             }
@@ -155,8 +170,8 @@ struct ProPaywallView: View {
                 planCard(
                     title: "GO Train Watch Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
-                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$49.99",
-                    badge: "Gold tier",
+                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99",
+                    badge: "Big fan tier",
                     isSelected: selectedPlan == .lifetime
                 )
             }
@@ -172,9 +187,12 @@ struct ProPaywallView: View {
     private var purchaseButton: some View {
         Button {
             Task {
-                if selectedPlan == .lifetime {
+                switch selectedPlan {
+                case .lifetime:
                     await purchaseLifetime()
-                } else {
+                case .yearly:
+                    await purchaseYearly()
+                case .monthly:
                     await purchaseMonthly()
                 }
             }
@@ -184,26 +202,26 @@ struct ProPaywallView: View {
                 HStack(spacing: 10) {
                     if entitlementManager.isPurchasing {
                         ProgressView()
-                            .tint(selectedPlan == .lifetime ? lifetimeBackgroundStart : Color.lime)
+                            .tint(lifetimeBackgroundStart)
                     }
-                    Text(selectedPlan == .lifetime ? entitlementManager.lifetimePurchaseButtonTitle : entitlementManager.monthlyPurchaseButtonTitle)
+                    Text(purchaseButtonTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .multilineTextAlignment(.center)
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selectedPlan == .lifetime ? lifetimeButtonText : Color.ink)
+            .foregroundStyle(lifetimeButtonText)
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .background {
                 Capsule(style: .continuous)
-                    .fill(selectedPlan == .lifetime ? AnyShapeStyle(lifetimeButtonFill) : AnyShapeStyle(Color.lime))
+                    .fill(AnyShapeStyle(lifetimeButtonFill))
             }
             .overlay {
                 Capsule(style: .continuous)
-                    .stroke(selectedPlan == .lifetime ? lifetimeAccent.opacity(0.35) : Color.white.opacity(0.18), lineWidth: 1)
+                    .stroke(lifetimeAccent.opacity(0.35), lineWidth: 1)
             }
-            .shadow(color: selectedPlan == .lifetime ? lifetimeAccent.opacity(0.25) : Color.black.opacity(0.12), radius: 18, y: 10)
+            .shadow(color: lifetimeAccent.opacity(0.25), radius: 18, y: 10)
         }
         .buttonStyle(.plain)
         .disabled(entitlementManager.isPurchasing)
@@ -231,11 +249,11 @@ struct ProPaywallView: View {
             .padding(.vertical, 14)
             .background {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(selectedPlan == .lifetime ? 0.12 : 0.18))
+                    .fill(Color.white.opacity(0.12))
             }
             .overlay {
                 Capsule(style: .continuous)
-                    .stroke(Color.white.opacity(selectedPlan == .lifetime ? 0.25 : 0.18), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.25), lineWidth: 1)
             }
         }
         .buttonStyle(.plain)
@@ -284,38 +302,48 @@ struct ProPaywallView: View {
                 .foregroundStyle(sectionTitleColor)
             }
 
-            #if DEBUG
-            Text(entitlementManager.storeKitDebugMessage)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(bodyTextColor.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
-            #endif
         }
     }
 
-    private func benefitRow(icon: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(selectedPlan == .lifetime ? lifetimeHighlight : .white)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
+    /// In-content header (not `toolbar`) so the close control matches other sheets
+    /// without NavigationStack layering an extra glass/chrome pass on top.
+    private var paywallTopBar: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                ShellHaptics.heavyImpact()
+                entitlementManager.dismissPaywall()
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(sectionTitleColor)
-                Text(detail)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(bodyTextColor)
+                    .foregroundStyle(closeButtonColor)
+                    .frame(width: 46, height: 46)
+                    .background(closeButtonFill, in: Circle())
+                    .overlay {
+                        Circle().stroke(closeButtonStroke, lineWidth: 1)
+                    }
             }
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+
+            Spacer(minLength: 8)
+
+            Text("GO Train Watch Pro")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(sectionTitleColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+
+            Spacer(minLength: 8)
+
+            Color.clear
+                .frame(width: 46, height: 46)
+                .accessibilityHidden(true)
         }
-        .padding(14)
-        .background(benefitCardFill)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(selectedPlan == .lifetime ? lifetimeHighlight.opacity(0.14) : Color.white.opacity(0.08), lineWidth: 1)
-        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(toolbarBackgroundColor)
     }
 
     private func planCard(title: String, subtitle: String, priceLabel: String, badge: String, isSelected: Bool) -> some View {
@@ -340,7 +368,7 @@ struct ProPaywallView: View {
                     .padding(.vertical, 6)
                     .background {
                         Capsule(style: .continuous)
-                            .fill(isSelected ? AnyShapeStyle(selectedBadgeFill) : AnyShapeStyle(Color.white.opacity(0.08)))
+                            .fill(isSelected ? AnyShapeStyle(selectedBadgeFill) : AnyShapeStyle(Color.paper.opacity(0.08)))
                     }
             }
 
@@ -362,14 +390,33 @@ struct ProPaywallView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(isSelected ? selectedBorderColor : Color.white.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
+                .stroke(isSelected ? selectedBorderColor : Color.paper.opacity(0.08), lineWidth: isSelected ? 1.5 : 1)
         }
         .shadow(color: isSelected ? selectedShadowColor : Color.clear, radius: 24, y: 10)
+    }
+
+    private var purchaseButtonTitle: String {
+        switch selectedPlan {
+        case .lifetime: return entitlementManager.lifetimePurchaseButtonTitle
+        case .yearly:   return entitlementManager.yearlyPurchaseButtonTitle
+        case .monthly:  return entitlementManager.monthlyPurchaseButtonTitle
+        }
     }
 
     @MainActor
     private func purchaseMonthly() async {
         switch await entitlementManager.purchaseMonthlyPro() {
+        case .success:
+            entitlementManager.dismissPaywall()
+            dismiss()
+        case .failure(let error):
+            message = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func purchaseYearly() async {
+        switch await entitlementManager.purchaseYearlyPro() {
         case .success:
             entitlementManager.dismissPaywall()
             dismiss()
@@ -408,96 +455,105 @@ struct ProPaywallView: View {
 
     private var subscriptionDisclosureText: String {
         let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
-        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$49.99"
-        return "GO Train Watch Pro Monthly is an auto-renewing subscription. Your Apple Account will be charged \(monthlyPrice) each month unless you cancel at least 24 hours before renewal. GO Train Watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
+        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$19.99"
+        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99"
+        return "GO Train Watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO Train Watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 
     private var paywallBackground: some ShapeStyle {
-        if selectedPlan == .lifetime {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        lifetimeBackgroundTop,
-                        lifetimeBackgroundStart,
-                        lifetimeBackgroundEnd
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        AnyShapeStyle(
+            LinearGradient(
+                colors: [
+                    lifetimeBackgroundTop,
+                    lifetimeBackgroundStart,
+                    lifetimeBackgroundEnd
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-        }
-
-        return AnyShapeStyle(Color.ink)
+        )
     }
 
     private var toolbarBackgroundColor: Color {
-        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color.ink
+        lifetimeBackgroundTop
+    }
+
+    private var closeButtonColor: Color {
+        lifetimeHighlight.opacity(0.95)
+    }
+
+    /// Circular bordered close button to match the shell's header buttons
+    /// (`ShellSubpageHeader` / `ShellHeaderCircleButton`).
+    private var closeButtonFill: Color {
+        lifetimeHighlight.opacity(0.12)
+    }
+
+    private var closeButtonStroke: Color {
+        lifetimeHighlight.opacity(0.3)
     }
 
     private var heroTitleColor: Color {
-        selectedPlan == .lifetime ? Color("LifetimeTitle") : .white
+        Color("LifetimeTitle")
     }
 
     private var heroSubtitleColor: Color {
-        selectedPlan == .lifetime ? Color("LifetimeSubtitle") : .white.opacity(0.82)
+        Color("LifetimeSubtitle")
     }
 
     private var sectionTitleColor: Color {
-        selectedPlan == .lifetime ? Color("LifetimePrice") : .white
+        Color("LifetimePrice")
     }
 
     private var bodyTextColor: Color {
-        selectedPlan == .lifetime ? Color("LifetimeDetail") : .white.opacity(0.78)
+        Color("LifetimeDetail")
     }
 
     private var benefitCardFill: Color {
-        selectedPlan == .lifetime ? Color.black.opacity(0.22) : Color.black.opacity(0.2)
+        Color.black.opacity(0.22)
     }
 
     private var priceTextColor: Color {
-        selectedPlan == .lifetime ? lifetimeHighlight : sectionTitleColor
+        lifetimeHighlight
     }
 
     private var restoreAccentColor: Color {
-        selectedPlan == .lifetime ? Color("LifetimeButtonText") : .white
+        Color("LifetimeButtonText")
     }
 
     private var selectedBadgeFill: LinearGradient {
         LinearGradient(
-            colors: selectedPlan == .lifetime ? [lifetimeHighlight, lifetimeAccent] : [Color.white, Color.white.opacity(0.84)],
+            colors: [lifetimeHighlight, lifetimeAccent],
             startPoint: .leading,
             endPoint: .trailing
         )
     }
 
     private var selectedBadgeTextColor: Color {
-        selectedPlan == .lifetime ? lifetimeBackgroundTop : Color.lime
+        lifetimeBackgroundTop
     }
 
     private var selectedPlanCardFill: LinearGradient {
         LinearGradient(
-            colors: selectedPlan == .lifetime
-                ? [Color.white.opacity(0.12), lifetimeAccent.opacity(0.18)]
-                : [Color.white.opacity(0.18), Color.white.opacity(0.08)],
+            colors: [Color.white.opacity(0.12), lifetimeAccent.opacity(0.18)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
     }
 
     private var unselectedPlanCardFill: Color {
-        Color.black.opacity(selectedPlan == .lifetime ? 0.18 : 0.14)
+        Color.black.opacity(0.18)
     }
 
     private var selectedBorderColor: Color {
-        selectedPlan == .lifetime ? lifetimeHighlight.opacity(0.9) : .white.opacity(0.72)
+        lifetimeHighlight.opacity(0.9)
     }
 
     private var selectedIndicatorColor: Color {
-        selectedPlan == .lifetime ? lifetimeHighlight : .white
+        lifetimeHighlight
     }
 
     private var selectedShadowColor: Color {
-        selectedPlan == .lifetime ? lifetimeAccent.opacity(0.28) : Color.black.opacity(0.18)
+        lifetimeAccent.opacity(0.28)
     }
 
     private var lifetimeButtonFill: LinearGradient {

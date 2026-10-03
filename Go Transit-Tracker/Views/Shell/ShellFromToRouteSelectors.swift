@@ -19,6 +19,12 @@ struct ShellRouteStationPickerField: View {
     let selectedID: String
     let options: [ShellRouteStationMenuOption]
     let onPick: (ShellRouteStationMenuOption) -> Void
+    /// True while the *other* field in the row is being picked — this field
+    /// collapses down to a small chip to give the active field room to breathe.
+    var isShrunk: Bool = false
+    /// Notifies the parent row when this field's popover opens/closes so it can
+    /// shrink the sibling field.
+    var onActiveChange: (Bool) -> Void = { _ in }
     @State private var isPresentingStations = false
 
     var body: some View {
@@ -26,29 +32,38 @@ struct ShellRouteStationPickerField: View {
             isPresentingStations = true
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
+                if !isShrunk {
+                    Text(label)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                        .transition(.opacity)
+                }
                 HStack(spacing: 6) {
                     Text(fieldTitle)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(ShellTheme.primaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ShellTheme.tertiaryText)
+                    if !isShrunk {
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(ShellTheme.tertiaryText)
+                    }
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: isShrunk ? nil : .infinity, alignment: .leading)
             .background(ShellTheme.fieldBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: isShrunk, vertical: false)
         .accessibilityLabel(label)
         .accessibilityValue(fieldTitle)
+        .onChange(of: isPresentingStations) { _, presenting in
+            onActiveChange(presenting)
+        }
         .popover(isPresented: $isPresentingStations) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -106,6 +121,9 @@ struct ShellFromToSelectorRow: View {
     var onSwap: () -> Void
     var swapAccessibilityLabel: String = "Swap stations"
 
+    private enum ActiveField { case from, to }
+    @State private var activeField: ActiveField?
+
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             ShellRouteStationPickerField(
@@ -113,8 +131,15 @@ struct ShellFromToSelectorRow: View {
                 fieldTitle: fromFieldTitle,
                 selectedID: fromSelectedID,
                 options: fromOptions,
-                onPick: onPickFrom
+                onPick: onPickFrom,
+                isShrunk: activeField == .to,
+                onActiveChange: { presenting in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        activeField = presenting ? .from : nil
+                    }
+                }
             )
+            .frame(maxWidth: activeField == .to ? nil : .infinity)
 
             Button(action: onSwap) {
                 Image(systemName: "arrow.left.arrow.right")
@@ -131,8 +156,15 @@ struct ShellFromToSelectorRow: View {
                 fieldTitle: toFieldTitle,
                 selectedID: toSelectedID,
                 options: toOptions,
-                onPick: onPickTo
+                onPick: onPickTo,
+                isShrunk: activeField == .from,
+                onActiveChange: { presenting in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        activeField = presenting ? .to : nil
+                    }
+                }
             )
+            .frame(maxWidth: activeField == .from ? nil : .infinity)
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
         .padding(.bottom, 6)

@@ -17,7 +17,7 @@ final class EntitlementManager: ObservableObject {
     enum MonetizationConfig {
         static let monthlyProductID = "go_transit_rider_pro_monthly"
         static let yearlyProductID = "go_train_watch_pro_yearly"
-        static let lifetimeProductID = "go_transit_rider_pro_lifetime"
+        static let lifetimeProductID = "go_train_watch_pro_lifetime"
         // Legacy ASC / StoreKit IDs kept so older builds and migrations still resolve.
         static let monthlyFallbackProductIDs = ["go_rider_pro_monthly"]
         static let yearlyFallbackProductIDs = ["go_transit_rider_pro_yearly", "go_train_watch_pro_yearly"]
@@ -89,17 +89,31 @@ final class EntitlementManager: ObservableObject {
     /// Developer override: unlock the full Pro experience regardless of any real
     /// entitlement. The reverse of `debugForceFreeTier` — lets us test Pro UI
     /// without an active subscription or grace period.
-    @Published var debugGrantPro: Bool = SharedDefaults.userDefaults().bool(forKey: Keys.debugGrantPro) {
+    @Published var debugGrantPro: Bool = EntitlementManager.initialDebugGrantProValue() {
         didSet {
             SharedDefaults.userDefaults().set(debugGrantPro, forKey: Keys.debugGrantPro)
             if debugGrantPro, debugForceFreeTier { debugForceFreeTier = false }
             Task { await refreshEntitlements() }
         }
     }
+
+    /// Default **on** for fresh installs so TestFlight/dev builds don't spam the paywall
+    /// before someone finds Settings → Developer. Explicitly turning it off is persisted.
+    private static func initialDebugGrantProValue() -> Bool {
+        let defaults = SharedDefaults.userDefaults()
+        if defaults.object(forKey: Keys.debugGrantPro) == nil {
+            defaults.set(true, forKey: Keys.debugGrantPro)
+            return true
+        }
+        return defaults.bool(forKey: Keys.debugGrantPro)
+    }
     #endif
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        #if DEBUG
+        _ = Self.initialDebugGrantProValue()
+        #endif
         recordFirstLaunchIfNeeded()
     }
 
@@ -202,6 +216,11 @@ final class EntitlementManager: ObservableObject {
         return "Subscribe monthly"
     }
 
+    var yearlyPurchaseButtonTitle: String {
+        if let product = yearlyProduct { return "Subscribe for \(product.displayPrice)/year" }
+        return "Subscribe yearly"
+    }
+
     var lifetimePurchaseButtonTitle: String {
         if let product = lifetimeProduct {
             return "Unlock lifetime for \(product.displayPrice)"
@@ -217,16 +236,25 @@ final class EntitlementManager: ObservableObject {
         subscriptionState == .subscribed && !isInGracePeriod
     }
 
-    /// TestFlight builds carry a `sandboxReceipt` App Store receipt; production App
-    /// Store builds carry `receipt`; Xcode/dev builds carry neither. Used to
-    /// auto-unlock Pro for beta testers (and App Review) without affecting the
-    /// paid experience for real users once the same binary ships to the App Store.
+    /// TestFlight builds report the StoreKit `.sandbox` environment via
+    /// `AppTransaction`; production App Store builds report `.production`; Xcode /
+    /// simulator builds report `.xcode`. Used to auto-unlock Pro for beta testers
+    /// (and App Review) without affecting the paid experience for real users once
+    /// the same binary ships to the App Store.
     static var isTestFlightBuild: Bool {
-        #if DEBUG
-        return false
-        #else
-        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-        #endif
+        get async {
+            #if DEBUG
+            return false
+            #else
+            do {
+                let result = try await AppTransaction.shared
+                guard case .verified(let appTransaction) = result else { return false }
+                return appTransaction.environment == .sandbox
+            } catch {
+                return false
+            }
+            #endif
+        }
     }
 
     func hasAccess(to feature: EntitledFeature) -> Bool {
@@ -247,6 +275,14 @@ final class EntitlementManager: ObservableObject {
 
     func dismissPaywall() {
         presentedPaywallSource = nil
+    }
+
+    /// Auto-presents the subscribe sheet once per cold launch for free users.
+    /// `hasPresentedPaywallThisSession` (an instance flag on the process-lifetime
+    /// singleton) caps this to a single appearance per launch. Guards mirror
+    /// `presentPaywall`: never shown to Pro, grace-period, or TestFlight users.
+    func presentLaunchPaywallIfNeeded() {
+        presentPaywall(source: .launch)
     }
 
     func presentHomeUpsellIfNeeded() {
@@ -270,6 +306,17 @@ final class EntitlementManager: ObservableObject {
         guard let product = monthlyProduct else {
             await loadProducts()
             guard let product = monthlyProduct else {
+                return .failure(StoreKitPurchaseError.productUnavailable)
+            }
+            return await purchase(product: product)
+        }
+        return await purchase(product: product)
+    }
+
+    func purchaseYearlyPro() async -> Result<Void, Error> {
+        guard let product = yearlyProduct else {
+            await loadProducts()
+            guard let product = yearlyProduct else {
                 return .failure(StoreKitPurchaseError.productUnavailable)
             }
             return await purchase(product: product)
@@ -364,7 +411,7 @@ final class EntitlementManager: ObservableObject {
         // purchases — and no paywalls interrupt testing. Safe for production: once
         // this binary is released on the App Store its receipt is `receipt`, not
         // `sandboxReceipt`, so real users still have to subscribe.
-        if Self.isTestFlightBuild {
+        if await Self.isTestFlightBuild {
             isProActive = true
             hasLifetimePurchase = false
             isInGracePeriod = false

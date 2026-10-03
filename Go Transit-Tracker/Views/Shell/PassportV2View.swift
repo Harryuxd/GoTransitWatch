@@ -62,12 +62,6 @@ struct PassportV2View: View {
         }
         .background(ShellTheme.sheetBackground)
         .toolbar(showsBackButton ? .hidden : .visible, for: .navigationBar)
-        .sheet(item: $entitlementManager.presentedPaywallSource) { source in
-            ProPaywallView(source: source)
-                .fontDesign(.rounded)
-                .presentationDetents([.fraction(0.95)])
-                .environmentObject(entitlementManager)
-        }
     }
 
     // MARK: - Scope picker (All-Time / current year)

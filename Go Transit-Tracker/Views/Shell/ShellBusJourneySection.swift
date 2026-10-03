@@ -30,7 +30,7 @@ struct ShellBusJourneySection: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
 
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
                         legRow(leg, isLastLeg: index == legs.count - 1)
 
@@ -223,7 +223,13 @@ struct ShellBusJourneySection: View {
                                before next: GoViewModel.JourneyLeg) -> String {
         let atStop = next.boardStopName ?? previous.alightStopName
         if let arrive = previous.arriveDate, let depart = next.departDate {
-            let wait = max(0, Int(depart.timeIntervalSince(arrive) / 60))
+            // Use reconcileCorridorTravelDates to handle midnight boundary correctly
+            let (reconciledArrive, reconciledDepart) = TransitDateParser.reconcileCorridorTravelDates(
+                departure: arrive,
+                arrival: depart,
+                maxPlausibleMinutes: 12 * 60  // 12 hour max wait is reasonable
+            )
+            let wait = max(0, Int(reconciledDepart.timeIntervalSince(reconciledArrive) / 60))
             if wait > 0 {
                 if let atStop { return "Transfer at \(atStop) · \(wait) min wait" }
                 return "\(wait) min transfer wait"

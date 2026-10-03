@@ -1,0 +1,68 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-03 13:05:33",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "NextService": {
+    "Lines": [
+      {
+        "StopCode": "BR",
+        "LineCode": "GT",
+        "LineName": "Kitchener",
+        "ServiceType": "T",
+        "DirectionCode": "GT",
+        "DirectionName": "GT - Mount Dennis GO",
+        "ScheduledDepartureTime": "2026-10-03 13:53:00",
+        "ComputedDepartureTime": "2026-10-03 13:53:00",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "2",
+        "ActualPlatform": "",
+        "TripOrder": 1,
+        "TripNumber": "3420",
+        "UpdateTime": "2026-10-03 12:17:50",
+        "Status": "S",
+        "Latitude": -1.0,
+        "Longitude": -1.0
+      },
+      {
+        "StopCode": "BR",
+        "LineCode": "GT",
+        "LineName": "Kitchener",
+        "ServiceType": "T",
+        "DirectionCode": "GT   ",
+        "DirectionName": "GT - Mount Pleasant GO",
+        "ScheduledDepartureTime": "2026-10-03 13:31:00",
+        "ComputedDepartureTime": "2026-10-03 13:31:39",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "2",
+        "ActualPlatform": "",
+        "TripOrder": 1,
+        "TripNumber": "3517",
+        "UpdateTime": "2026-10-03 13:04:35",
+        "Status": "M",
+        "Latitude": 43.690702,
+        "Longitude": -79.494081
+      },
+      {
+        "StopCode": "BR",
+        "LineCode": "GT",
+        "LineName": "Kitchener",
+        "ServiceType": "T",
+        "DirectionCode": "GT",
+        "DirectionName": "GT - Mount Pleasant GO",
+        "ScheduledDepartureTime": "2026-10-03 14:31:00",
+        "ComputedDepartureTime": "2026-10-03 14:31:00",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "2",
+        "ActualPlatform": "",
+        "TripOrder": 2,
+        "TripNumber": "3519",
+        "UpdateTime": "2026-10-03 12:33:54",
+        "Status": "S",
+        "Latitude": -1.0,
+        "Longitude": -1.0
+      }
+    ]
+  }
+}

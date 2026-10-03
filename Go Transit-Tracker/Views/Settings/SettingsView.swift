@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UIKit
+import UserNotifications
 
 struct SettingsView: View {
     var sheetTitle: String = "Settings"
@@ -28,6 +29,9 @@ struct SettingsView: View {
     @State private var isRestoring = false
     @State private var showRestoreAlert = false
     @State private var restoreAlertMessage = ""
+    #if DEBUG
+    @State private var showResetForTestingConfirm = false
+    #endif
 
     private var isPadLayout: Bool {
         isPadRegularLayout(horizontalSizeClass)
@@ -39,6 +43,9 @@ struct SettingsView: View {
 
     var body: some View {
         content
+        // Settings is presented as its own sheet; it keeps a local paywall binding
+        // so the paywall stacks on top of Settings. The chrome-level binding
+        // (ShellMainTabChrome) handles launch + all other tabs.
         .sheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
@@ -265,8 +272,41 @@ struct SettingsView: View {
                     subtitle: "Shows the floating red offline banner",
                     isOn: $networkMonitor.debugSimulateOffline
                 )
+                cardDivider
+                Button {
+                    showResetForTestingConfirm = true
+                } label: {
+                    cardRowContent(
+                        icon: "arrow.counterclockwise",
+                        title: "Reset app for testing",
+                        subtitle: "Re-runs onboarding and clears favourites & caches"
+                    ) {
+                        chevron
+                    }
+                }
+                .buttonStyle(.plain)
             }
         }
+        .alert("Reset app for testing?", isPresented: $showResetForTestingConfirm) {
+            Button("Reset", role: .destructive) { resetAppForTesting() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restarts onboarding and clears favourites, the saved route, and cached catalogs/alerts.\n\niOS won't let the app re-ask for Location or Notifications once you've answered — reset those under Settings → \(AppBranding.displayName), or on Simulator run: xcrun simctl privacy <device> reset all <bundle-id>.")
+        }
+    }
+
+    /// DEBUG: wipe onboarding-owned state + data caches so the whole first-run flow
+    /// can be re-tested. System permission prompts can only be re-armed by the user
+    /// (iOS Settings) or via `simctl privacy reset` on Simulator.
+    private func resetAppForTesting() {
+        settings.resetOnboardingForDebug()
+        let defaults = SharedDefaults.userDefaults()
+        defaults.removeObject(forKey: "station.catalog.cache.v1")
+        defaults.removeObject(forKey: SharedDefaults.stopSearchCatalogCacheKey)
+        defaults.removeObject(forKey: "alerts.pushAcknowledged.v1")
+        defaults.removeObject(forKey: "alerts.feedFingerprints.v1")
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
     }
     #endif
 

@@ -22,6 +22,7 @@ enum TrialState: String, Codable {
 }
 
 enum PurchaseSource: String, Codable, Hashable, Identifiable {
+    case launch
     case homeUpsell
     case promoBanner
     case reminders

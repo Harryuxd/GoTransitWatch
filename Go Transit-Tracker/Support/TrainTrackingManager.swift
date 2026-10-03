@@ -504,17 +504,33 @@ final class TrainTrackingManager: ObservableObject {
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
         if trackingKindActivities().count >= Self.maxConcurrentTrackingLiveActivities { return }
+        // NOTE: deliberately no extra "past arrival" cutoff here — callers already gate
+        // eligibility (`syncLiveActivitiesForSavedTrips` allows up to arrival + 20 min for
+        // delayed trains still genuinely en route; `recoverLiveActivityForRecentlyAddedSavedTrip`
+        // gates on how recently the trip was tracked). A stricter check here previously
+        // blocked legitimate restarts for delayed trips still within those windows.
 
         do {
             try await startLiveActivity(for: payload)
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            // `Activity.request` can only succeed while the app is foreground. Background
+            // refresh / recovery sweeps will legitimately hit this when they fire during a
+            // scene transition — it's expected, not a real failure, so skip the noisy log
+            // and let the next foreground sweep retry instead of spamming the trace.
+            guard !Self.isActivityNotForegroundError(error) else { return }
             LiveActivityDebugTrace.logLifecycle(
                 "Tracking Live Activity failed to start",
                 detail: "\(payload.id)\n\(error.localizedDescription)"
             )
         }
+    }
+
+    /// Whether `error` is ActivityKit's foreground-only restriction on `Activity.request`,
+    /// as opposed to a real failure (e.g. activities disabled, budget exceeded).
+    nonisolated private static func isActivityNotForegroundError(_ error: Error) -> Bool {
+        (error as NSError).localizedDescription.localizedCaseInsensitiveContains("not foreground")
     }
 
     /// Drops saved trips that have reached their destination (scheduled arrival + grace).

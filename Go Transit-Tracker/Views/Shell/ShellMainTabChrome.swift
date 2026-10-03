@@ -14,6 +14,7 @@ struct ShellMainTabChrome: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+    @ObservedObject private var iconManager = AppIconManager.shared
 
     @Binding var selection: AppSection
 
@@ -72,8 +73,16 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
+        .sheet(item: $entitlementManager.presentedPaywallSource) { source in
+            ProPaywallView(source: source)
+                .fontDesign(.rounded)
+                .presentationDetents([.fraction(0.95)])
+                .presentationDragIndicator(.visible)
+                .environmentObject(entitlementManager)
+        }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
+            scheduleLaunchPaywallIfNeeded()
         }
         .onChange(of: appShellNavigation.pendingTripDeepLink) { _, _ in
             openPendingTripDeepLinkIfNeeded()
@@ -90,10 +99,15 @@ struct ShellMainTabChrome: View {
                 }
                 .padding(.bottom, ShellTheme.chromeInset - 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let announcement = iconManager.seasonalChangeAnnouncement {
+                ShellSeasonalIconToast(message: announcement.message)
+                    .padding(.bottom, ShellTheme.chromeInset - 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.28), value: appShellNavigation.offlineNotice != nil)
         .animation(.easeInOut(duration: 0.28), value: appShellNavigation.myTrainsAddedNotice != nil)
+        .animation(.easeInOut(duration: 0.28), value: iconManager.seasonalChangeAnnouncement != nil)
         .onChange(of: appShellNavigation.myTrainsAddedNotice?.id) { _, newID in
             guard let newID else { return }
             Task {
@@ -104,6 +118,35 @@ struct ShellMainTabChrome: View {
                     }
                 }
             }
+        }
+        .onChange(of: iconManager.seasonalChangeAnnouncement?.id) { _, newID in
+            guard let newID else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                await MainActor.run {
+                    if iconManager.seasonalChangeAnnouncement?.id == newID {
+                        iconManager.dismissSeasonalChangeAnnouncement()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Auto-presents the subscribe sheet once per cold launch for free users.
+    /// A short delay lets the home sheet settle; the deep-link guard avoids
+    /// interrupting a trip/notification/widget open. `isProActive` (subscribers,
+    /// lifetime, grace period, TestFlight) is checked inside
+    /// `presentLaunchPaywallIfNeeded`, so this never fires for those users.
+    private func scheduleLaunchPaywallIfNeeded() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            // StoreKit / TestFlight detection runs in `refreshEntitlements` — wait so we
+            // don't flash the paywall for beta testers before sandbox is recognized.
+            await entitlementManager.refreshEntitlements()
+            guard !entitlementManager.isProActive else { return }
+            guard appShellNavigation.pendingTripDeepLink == nil else { return }
+            guard appShellNavigation.shellOverlays.isEmpty else { return }
+            entitlementManager.presentLaunchPaywallIfNeeded()
         }
     }
 

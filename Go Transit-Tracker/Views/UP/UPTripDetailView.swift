@@ -117,13 +117,8 @@ struct UPTripDetailView: View {
             VStack(spacing: 24) {
                 VStack(spacing: 16) {
                     HStack(alignment: .top) {
-                        Text(UPExpressBrand.displayName.uppercased())
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.paper)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.upBlue, in: Capsule())
-                        Spacer()
+                        ShellUPExpressLogo(height: 28, tint: Color.upBlue)
+                        Spacer(minLength: 0)
                         tripFareBadge
                     }
 
@@ -247,7 +242,7 @@ struct UPTripDetailView: View {
             .padding(20)
         }
         .background(Color.ink.ignoresSafeArea())
-        .navigationTitle("Trip \(UPExpressService.tripIDSuffix(trip.tripNumber ?? ""))")
+        .navigationTitle(trip.displayTripNumber.map { "Trip \($0)" } ?? "Trip")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.ink, for: .navigationBar)
         .task {

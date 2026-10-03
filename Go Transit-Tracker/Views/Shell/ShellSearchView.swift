@@ -72,7 +72,8 @@ struct ShellSearchView: View {
         .navigationTitle("")
         .navigationBarHidden(true)
         .onAppear {
-            settings.routeServiceMode = .trains
+            // Routes is a train board. Search owns its bus / mixed mode locally.
+            routeViewModel.configureInitialServiceMode(.trains)
             location.requestLocationIfNeeded()
             hydrateFromSettings()
             syncRouteViewModel()
@@ -121,6 +122,7 @@ struct ShellSearchView: View {
         }
         .onChange(of: navigation.isPresentingSearchTab) { _, presenting in
             if presenting {
+                routeViewModel.configureInitialServiceMode(.trains)
                 location.requestLocationIfNeeded()
                 hydrateFromSettings()
                 syncRouteViewModel()
@@ -189,15 +191,6 @@ struct ShellSearchView: View {
                 }
             )
             .equatable()
-
-            if !settings.hasChosenShellHomeRoute {
-                ShellPopularStationsStrip(currentFromStopCode: fromStation.stopCode) {
-                    hasManuallyChangedFromThisSession = true
-                    selectFromPopularStation($0)
-                }
-                .padding(.top, 4)
-                .padding(.bottom, 2)
-            }
         }
         .background {
             ShellSheetChromeFadeBackground()
@@ -222,8 +215,13 @@ struct ShellSearchView: View {
     // MARK: - Actions
 
     private func hydrateFromSettings() {
-        let savedFrom = GOStation.station(forStopCode: settings.lastFromStopCode)
-        let savedTo = GOStation.station(forStopCode: settings.lastToStopCode)
+        let savedRoute = ShellRouteSearch.savedTrainRoute(
+            fromCode: settings.lastFromStopCode,
+            toCode: settings.lastToStopCode,
+            recentKeys: settings.recentRouteKeys
+        )
+        let savedFrom = savedRoute?.0
+        let savedTo = savedRoute?.1
 
         if settings.allowAutoSwitchFromStation,
            !hasManuallyChangedFromThisSession,
@@ -271,11 +269,6 @@ struct ShellSearchView: View {
         fromStation = pair.from
         toStation = pair.to
         syncRouteViewModel()
-    }
-
-    private func selectFromPopularStation(_ station: GOStation) {
-        guard station.stopCode != fromStation.stopCode else { return }
-        applyFromStationPick(station)
     }
 
     private func applyFromStationPick(_ picked: GOStation) {
@@ -472,6 +465,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
 
     private var displayedTrips: [GoViewModel.GoTrip] {
         routeViewModel.trips.filter { trip in
+            guard trip.mode == .train, !trip.isMixedMode else { return false }
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
                 return trip.departDate > now

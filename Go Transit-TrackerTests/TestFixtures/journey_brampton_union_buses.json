@@ -1,0 +1,461 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-03 02:31:51",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "SchJourneys": [
+    {
+      "Date": "2026-10-03",
+      "Time": "04:00",
+      "To": "UN",
+      "From": "BR",
+      "Services": [
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "31",
+          "StartTime": "2026-10-03 05:30:00",
+          "EndTime": "2026-10-03 06:30:00",
+          "Duration": "01:00:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "31010",
+                "Display": "",
+                "Line": "31",
+                "Direction": "E",
+                "LineVariant": "31E",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 20,
+                      "Time": "05:30",
+                      "sortingTime": "0530",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01313",
+                      "Order": 21,
+                      "Time": "05:31",
+                      "sortingTime": "0531",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02750",
+                      "Order": 22,
+                      "Time": "05:32",
+                      "sortingTime": "0532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01317",
+                      "Order": 23,
+                      "Time": "05:33",
+                      "sortingTime": "0533",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01308",
+                      "Order": 24,
+                      "Time": "05:34",
+                      "sortingTime": "0534",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00223",
+                      "Order": 25,
+                      "Time": "05:35",
+                      "sortingTime": "0535",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01373",
+                      "Order": 26,
+                      "Time": "05:39",
+                      "sortingTime": "0539",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01459",
+                      "Order": 27,
+                      "Time": "05:40",
+                      "sortingTime": "0540",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "08041",
+                      "Order": 28,
+                      "Time": "05:50",
+                      "sortingTime": "0550",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00228",
+                      "Order": 29,
+                      "Time": "06:00",
+                      "sortingTime": "0600",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02300",
+                      "Order": 30,
+                      "Time": "06:30",
+                      "sortingTime": "0630",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "02300",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 16218
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "0530",
+          "EndSortTime": "0630",
+          "tripHash": "31010_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "31",
+          "StartTime": "2026-10-03 05:50:00",
+          "EndTime": "2026-10-03 06:35:00",
+          "Duration": "00:45:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "31020",
+                "Display": "",
+                "Line": "31",
+                "Direction": "E",
+                "LineVariant": "31K",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 8,
+                      "Time": "05:50",
+                      "sortingTime": "0550",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01313",
+                      "Order": 9,
+                      "Time": "05:51",
+                      "sortingTime": "0551",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02750",
+                      "Order": 10,
+                      "Time": "05:52",
+                      "sortingTime": "0552",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01317",
+                      "Order": 11,
+                      "Time": "05:53",
+                      "sortingTime": "0553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01308",
+                      "Order": 12,
+                      "Time": "05:54",
+                      "sortingTime": "0554",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00223",
+                      "Order": 13,
+                      "Time": "05:55",
+                      "sortingTime": "0555",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01373",
+                      "Order": 14,
+                      "Time": "05:59",
+                      "sortingTime": "0559",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01459",
+                      "Order": 15,
+                      "Time": "06:00",
+                      "sortingTime": "0600",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02300",
+                      "Order": 16,
+                      "Time": "06:35",
+                      "sortingTime": "0635",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "02300",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 16219
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "0550",
+          "EndSortTime": "0635",
+          "tripHash": "31020_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "31",
+          "StartTime": "2026-10-03 06:05:00",
+          "EndTime": "2026-10-03 07:10:00",
+          "Duration": "01:05:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "31030",
+                "Display": "",
+                "Line": "31",
+                "Direction": "E",
+                "LineVariant": "31X",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 8,
+                      "Time": "06:05",
+                      "sortingTime": "0605",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01313",
+                      "Order": 9,
+                      "Time": "06:06",
+                      "sortingTime": "0606",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02750",
+                      "Order": 10,
+                      "Time": "06:07",
+                      "sortingTime": "0607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01317",
+                      "Order": 11,
+                      "Time": "06:08",
+                      "sortingTime": "0608",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01308",
+                      "Order": 12,
+                      "Time": "06:09",
+                      "sortingTime": "0609",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00223",
+                      "Order": 13,
+                      "Time": "06:10",
+                      "sortingTime": "0610",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01373",
+                      "Order": 14,
+                      "Time": "06:14",
+                      "sortingTime": "0614",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01459",
+                      "Order": 15,
+                      "Time": "06:15",
+                      "sortingTime": "0615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "08041",
+                      "Order": 16,
+                      "Time": "06:25",
+                      "sortingTime": "0625",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00228",
+                      "Order": 17,
+                      "Time": "06:35",
+                      "sortingTime": "0635",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02300",
+                      "Order": 18,
+                      "Time": "07:10",
+                      "sortingTime": "0710",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "02300",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 16220
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "0605",
+          "EndSortTime": "0710",
+          "tripHash": "31030_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "31",
+          "StartTime": "2026-10-03 06:30:00",
+          "EndTime": "2026-10-03 07:15:00",
+          "Duration": "00:45:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "31040",
+                "Display": "",
+                "Line": "31",
+                "Direction": "E",
+                "LineVariant": "31F",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 20,
+                      "Time": "06:30",
+                      "sortingTime": "0630",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01313",
+                      "Order": 21,
+                      "Time": "06:31",
+                      "sortingTime": "0631",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02750",
+                      "Order": 22,
+                      "Time": "06:32",
+                      "sortingTime": "0632",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01317",
+                      "Order": 23,
+                      "Time": "06:33",
+                      "sortingTime": "0633",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01308",
+                      "Order": 24,
+                      "Time": "06:34",
+                      "sortingTime": "0634",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00223",
+                      "Order": 25,
+                      "Time": "06:35",
+                      "sortingTime": "0635",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01373",
+                      "Order": 26,
+                      "Time": "06:39",
+                      "sortingTime": "0639",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01459",
+                      "Order": 27,
+                      "Time": "06:40",
+                      "sortingTime": "0640",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02300",
+                      "Order": 28,
+                      "Time": "07:15",
+                      "sortingTime": "0715",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "02300",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 16221
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "0630",
+          "EndSortTime": "0715",
+          "tripHash": "31040_",
+          "transferCount": 0
+        }
+      ]
+    }
+  ]
+}

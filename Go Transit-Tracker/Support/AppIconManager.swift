@@ -76,8 +76,17 @@ final class AppIconManager: ObservableObject {
         }
     }
 
+    /// Warm, in-app heads-up shown right before iOS's own (unskippable, flatly-worded)
+    /// "You have changed the icon for ..." confirmation — so an *automatic* seasonal
+    /// swap reads as an intentional, friendly touch instead of a jarring surprise.
+    struct SeasonalIconAnnouncement: Equatable, Identifiable {
+        let id = UUID()
+        let message: String
+    }
+
     @Published private(set) var currentIcon: AppIconOption = .primary
     @Published private(set) var isAutoSeasonalEnabled: Bool
+    @Published private(set) var seasonalChangeAnnouncement: SeasonalIconAnnouncement?
 
     init() {
         if let stored = UserDefaults.standard.object(forKey: Self.autoSeasonalKey) as? Bool {
@@ -165,7 +174,24 @@ final class AppIconManager: ObservableObject {
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let target = Self.seasonalIcon()
         if currentIcon != target {
+            seasonalChangeAnnouncement = SeasonalIconAnnouncement(message: Self.warmSeasonalChangeMessage(for: target))
             selectIcon(target, disableAutoSeasonal: false)
+        }
+    }
+
+    func dismissSeasonalChangeAnnouncement() {
+        seasonalChangeAnnouncement = nil
+    }
+
+    /// Our own warm framing for an *automatic* seasonal icon swap. iOS's system
+    /// confirmation ("You have changed the icon for …") can't be reworded or
+    /// suppressed, so this appears first to give the change friendly context.
+    private static func warmSeasonalChangeMessage(for option: AppIconOption) -> String {
+        switch option {
+        case .fall:    return "🍁 It's fall! We've switched to our cozy Fall icon."
+        case .winter:  return "❄️ Winter's here — enjoy our new Winter icon."
+        case .spring:  return "🌸 Spring has sprung! Here's our fresh Spring icon."
+        case .primary: return "☀️ Summer's here! We're back to our classic icon."
         }
     }
 }

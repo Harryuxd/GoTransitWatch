@@ -372,3 +372,17 @@ struct UPLiveTripOverlay {
     /// stop_id → predicted departure epoch
     let predictedDepartByStop: [String: Date]
 }
+
+// MARK: - Trip display
+
+extension GoViewModel.GoTrip {
+    /// User-facing trip id. UP Express GTFS uses `YYYYMMDD-4337`; show `4337` only.
+    var displayTripNumber: String? {
+        guard let raw = tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        if (lineCode ?? "").uppercased() == UPExpressBrand.routeID {
+            return UPExpressService.tripIDSuffix(raw)
+        }
+        return raw
+    }
+}

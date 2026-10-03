@@ -40,6 +40,25 @@ struct ShellAddedToMyTrainsToast: View {
     }
 }
 
+/// Warm heads-up shown when the app *automatically* swaps its seasonal icon —
+/// appears just before iOS's own unskippable "You have changed the icon…" alert,
+/// so the change reads as an intentional touch rather than a surprise.
+struct ShellSeasonalIconToast: View {
+    let message: String
+
+    var body: some View {
+        Text(message)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(ShellTheme.primaryText)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .shellGlassCapsule()
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            .accessibilityLabel(message)
+    }
+}
+
 struct ShellOfflineNoticeToast: View {
     let message: String
 

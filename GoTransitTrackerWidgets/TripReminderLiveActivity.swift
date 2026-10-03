@@ -186,7 +186,7 @@ private struct TripLiveActivityFullView: View {
             if state.kind == .tracking {
                 // Flighty-style split: dark trip card on top, colored status band flush below.
                 // Clip card+strip+background together so lime fills the bottom rounded corners.
-                VStack(spacing: expandedIsland ? 4 : 0) {
+                VStack(spacing: 0) {
                     LiveActivityTripCardView(
                         attributes: attributes,
                         state: state,
@@ -195,27 +195,30 @@ private struct TripLiveActivityFullView: View {
                         expandedIsland: expandedIsland
                     )
                     .frame(maxHeight: expandedIsland ? nil : .infinity)
-                    if liveActivityShouldShowTrainApproachProgressLine(
-                        state: state,
-                        fromCode: attributes.fromCode,
-                        toCode: attributes.toCode
-                    ) {
-                        LiveActivityTrainApproachProgressLine(
+
+                    if !expandedIsland {
+                        if liveActivityShouldShowTrainApproachProgressLine(
                             state: state,
                             fromCode: attributes.fromCode,
+                            toCode: attributes.toCode
+                        ) {
+                            LiveActivityTrainApproachProgressLine(
+                                state: state,
+                                fromCode: attributes.fromCode,
+                                toCode: attributes.toCode,
+                                fromName: attributes.fromName
+                            )
+                        }
+                        LiveActivityStatusStrip(
+                            state: state,
+                            isStale: isStale,
+                            fromCode: attributes.fromCode,
                             toCode: attributes.toCode,
-                            fromName: attributes.fromName
+                            fromName: attributes.fromName,
+                            toName: attributes.toName,
+                            expandedIsland: false
                         )
                     }
-                    LiveActivityStatusStrip(
-                        state: state,
-                        isStale: isStale,
-                        fromCode: attributes.fromCode,
-                        toCode: attributes.toCode,
-                        fromName: attributes.fromName,
-                        toName: attributes.toName,
-                        expandedIsland: expandedIsland
-                    )
                 }
                 .frame(maxWidth: .infinity, maxHeight: expandedIsland ? nil : .infinity)
                 .background {
@@ -3473,11 +3476,12 @@ private struct LiveActivityExpandedBoard: View {
         TripLiveActivityFullView(
             attributes: attributes,
             state: state,
-            isStale: isStale,            expandedIsland: true
+            isStale: isStale,
+            expandedIsland: true
         )
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
-        .padding(.bottom, 8)
+        .padding(.bottom, 4)
     }
 }
 
@@ -3642,7 +3646,7 @@ private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> S
     return String(format: "%d:%02dh", hours, minutes)
 }
 
-/// Unified Flighty-style countdown for Lock Screen banner and status strip: `15m` / `1h` / `1h 05m`.
+/// Unified Flighty-style countdown for Lock Screen banner and status strip: `15 min` / `1h` / `1h 05 min`.
 private func liveActivityFormatCountdown(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
     if seconds <= 60 { return "Now" }
@@ -3650,11 +3654,11 @@ private func liveActivityFormatCountdown(until date: Date, now: Date) -> String 
     let hours = totalMinutes / 60
     let minutes = totalMinutes % 60
     if hours == 0 {
-        return "\(totalMinutes)m"
+        return "\(totalMinutes) min"
     } else if minutes == 0 {
         return "\(hours)h"
     } else {
-        return String(format: "%dh %02dm", hours, minutes)
+        return String(format: "%dh %02d min", hours, minutes)
     }
 }
 
@@ -4073,7 +4077,7 @@ private func liveActivityIsWithinArrivingWindow(
     return delta <= 12 * 60 && delta >= -5 * 60
 }
 
-/// Formats delay detail into Flighty-style format: "9m late" or "Delayed".
+/// Formats delay detail into Flighty-style format: "9 min late" or "Delayed".
 private func liveActivityFormatDelayDetail(_ raw: String) -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return "Delayed" }
@@ -4088,7 +4092,7 @@ private func liveActivityFormatDelayDetail(_ raw: String) -> String {
         .replacingOccurrences(of: "m", with: "")
         .trimmingCharacters(in: .whitespacesAndNewlines)
     if let mins = Int(digits), mins > 0 {
-        return "\(mins)m late"
+        return "\(mins) min late"
     }
     if lower.contains("delay") {
         return trimmed

@@ -1,0 +1,186 @@
+{
+  "PA": {
+    "Stop": {
+      "Code": "PA",
+      "Line": [
+        {
+          "Code": "35",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02300"
+        },
+        {
+          "Code": "35",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02673"
+        },
+        {
+          "Code": "94",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "00147"
+        },
+        {
+          "Code": "94",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00133"
+        }
+      ]
+    }
+  },
+  "00019": {
+    "Stop": {
+      "Code": "00019",
+      "Line": [
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "00011"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00201"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00221"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00296"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "01305"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "02413"
+        },
+        {
+          "Code": "94",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "00147"
+        },
+        {
+          "Code": "94",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00133"
+        }
+      ]
+    }
+  },
+  "00221": {
+    "Stop": {
+      "Code": "00221",
+      "Line": [
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02300"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02673"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02728"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00201"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "02186"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "00011"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "E",
+          "DestinationStop": "02728"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00201"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00296"
+        },
+        {
+          "Code": "33",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "02413"
+        }
+      ]
+    }
+  },
+  "02300": {
+    "Stop": {
+      "Code": "02300",
+      "Line": [
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00201"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "00296"
+        },
+        {
+          "Code": "31",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "02728"
+        },
+        {
+          "Code": "35",
+          "Display": "",
+          "Direction": "W",
+          "DestinationStop": "PA"
+        }
+      ]
+    }
+  }
+}

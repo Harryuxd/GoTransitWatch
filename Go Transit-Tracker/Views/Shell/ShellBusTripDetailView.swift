@@ -104,7 +104,7 @@ struct ShellBusTripDetailView: View {
                 pinnedHeader
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 0) {
                         TripContextAlertsSection(
                             trip: trip,
                             from: from,
@@ -117,16 +117,18 @@ struct ShellBusTripDetailView: View {
                         )
                         .frame(maxWidth: .infinity)
 
-                        journeyCard
+                        VStack(alignment: .leading, spacing: 18) {
+                            journeyCard
 
-                        if let fare = routeFareDual, fare.hasAny {
-                            fareCard(fare)
+                            if let fare = routeFareDual, fare.hasAny {
+                                fareCard(fare)
+                            }
+
+                            quickActionsRow
                         }
-
-                        quickActionsRow
+                        .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.top, 18)
                     }
-                    .padding(.horizontal, ShellTheme.horizontalPadding)
-                    .padding(.top, 16)
                     .padding(.bottom, 48)
                 }
             }
@@ -244,28 +246,9 @@ struct ShellBusTripDetailView: View {
     private var journeyCard: some View {
         ShellCard(padding: 20) {
             VStack(alignment: .leading, spacing: 0) {
-                // Origin Location Row
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: "circle.circle.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .frame(width: 24, alignment: .center)
-
-                    Text(from.displayName)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 8)
-
-                    Text(formatTransitTime(trip.departDate))
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .monospacedDigit()
-                }
-                .padding(.bottom, 14)
-
-                // Render Each Leg
+                // Each leg's own boarding/alighting rows already show the trip's true
+                // origin (first leg's board) and destination (last leg's alight) — no
+                // separate summary rows, so the first/last stop isn't shown twice.
                 ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
                     legSection(leg: leg, isLastLeg: index == legs.count - 1)
 
@@ -273,27 +256,6 @@ struct ShellBusTripDetailView: View {
                         transferSection(after: leg, before: legs[index + 1])
                     }
                 }
-
-                // Final Destination Row
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: "mappin.circle.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.red)
-                        .frame(width: 24, alignment: .center)
-
-                    Text(to.displayName)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 8)
-
-                    Text(formatTransitTime(trip.arrivalDate))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .monospacedDigit()
-                }
-                .padding(.top, 14)
             }
         }
     }
@@ -338,7 +300,8 @@ struct ShellBusTripDetailView: View {
                         Text(routeDestinationName(for: leg))
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(ShellTheme.primaryText)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
                     }
 
                     // Status & Accessibility
@@ -436,19 +399,28 @@ struct ShellBusTripDetailView: View {
                 }
             }
 
-            // 3. Alighting Row
-            HStack(alignment: .center, spacing: 14) {
-                // Hollow circle on spine
-                Circle()
-                    .strokeBorder(color, lineWidth: 3.5)
-                    .background(Circle().fill(ShellTheme.cardBackground))
-                    .frame(width: 16, height: 16)
-                    .frame(width: 24, alignment: .center)
+            // 3. Alighting Row — final leg uses a destination pin instead of the plain
+            // transfer-stop circle, so the trip's true endpoint still reads distinctly
+            // without a separate (duplicate) destination row.
+            HStack(alignment: .top, spacing: 14) {
+                if isLastLeg {
+                    Image(systemName: "mappin.circle.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.red)
+                        .frame(width: 24, alignment: .center)
+                } else {
+                    Circle()
+                        .strokeBorder(color, lineWidth: 3.5)
+                        .background(Circle().fill(ShellTheme.cardBackground))
+                        .frame(width: 16, height: 16)
+                        .frame(width: 24, alignment: .center)
+                }
 
                 Text(leg.alightStopName ?? leg.alightStopCode ?? "Transfer Stop")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 8)
 

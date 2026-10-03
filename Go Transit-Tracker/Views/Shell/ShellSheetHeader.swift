@@ -35,7 +35,8 @@ struct ShellSheetHeader<Trailing: View>: View {
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 Spacer(minLength: 8)
                 trailing
             }

@@ -174,6 +174,35 @@ final class DepartureStatusParsingTests: XCTestCase {
             route: ProFeatureGate.RouteContext(fromStop: "WE", toStop: "UN", lineCode: "KI", destination: "UN")
         )
         XCTAssertNotEqual(goRaw, ProFeatureGate.noPlatformInfoBadge)
+
+        let freeRaw = ProFeatureGate.platformChipRawText(
+            platform: nil,
+            likelyPlatform: nil,
+            hasPlatformAccess: false,
+            route: ProFeatureGate.RouteContext(fromStop: "UN", toStop: "PA", lineCode: "UP", destination: "PA")
+        )
+        XCTAssertEqual(freeRaw, ProFeatureGate.noPlatformInfoBadge)
+    }
+
+    func testGoTrip_displayTripNumber_stripsUPServiceDayPrefix() {
+        let depart = Date()
+        let trip = GoViewModel.GoTrip(
+            tripNumber: "20261002-4337",
+            lineCode: "UP",
+            lineName: "UP Express",
+            departDate: depart,
+            arrivalDate: depart.addingTimeInterval(1800),
+            duration: "25 min",
+            platform: nil,
+            likelyPlatform: nil,
+            likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil,
+            status: .onTime,
+            statusDetail: nil,
+            mode: .train,
+            timelineStops: nil
+        )
+        XCTAssertEqual(trip.displayTripNumber, "4337")
     }
 
     func testDualPlatformNormalization() {

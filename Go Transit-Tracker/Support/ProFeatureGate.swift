@@ -80,6 +80,10 @@ enum ProFeatureGate {
         hasPlatformAccess: Bool,
         route: RouteContext? = nil
     ) -> String? {
+        // UP Express never publishes platform/track — not a Pro feature, just no data.
+        if route?.lineCode?.uppercased() == "UP" {
+            return noPlatformInfoBadge
+        }
         guard hasPlatformAccess else { return lockedPlatformBadge }
         let resolved = resolvePlatformSources(
             platform: platform,
@@ -95,15 +99,63 @@ enum ProFeatureGate {
             if isScheduledToken(likely) { return likely }
             return "\(likely) · Scheduled"
         }
-        if route?.lineCode?.uppercased() == "UP" {
-            return noPlatformInfoBadge
-        }
         return nil
     }
 
     private static func platformChipText(fromRaw raw: String?, isBus: Bool = false) -> String? {
         guard let raw else { return nil }
         return ShellPlatformChip.displayLabel(raw, isBus: isBus)
+    }
+
+    /// Large stat-card value — number only (`"9"`), with `"—"` / Pro / no-info fallbacks.
+    static func platformStatValue(
+        platform: String?,
+        likelyPlatform: String?,
+        hasPlatformAccess: Bool,
+        isBus: Bool = false,
+        fromStop: String? = nil,
+        toStop: String? = nil,
+        lineCode: String? = nil,
+        destination: String? = nil
+    ) -> String {
+        if lineCode?.uppercased() == "UP" {
+            return "—"
+        }
+        guard hasPlatformAccess else { return lockedPlatformBadge }
+        let route: RouteContext? = {
+            guard let fromStop, let toStop else { return nil }
+            return RouteContext(
+                fromStop: fromStop,
+                toStop: toStop,
+                lineCode: lineCode,
+                destination: destination ?? toStop
+            )
+        }()
+        guard let raw = platformChipRawText(
+            platform: platform,
+            likelyPlatform: likelyPlatform,
+            hasPlatformAccess: true,
+            route: route
+        ) else {
+            return "—"
+        }
+        if raw.caseInsensitiveCompare(noPlatformInfoBadge) == .orderedSame {
+            return "—"
+        }
+        if let scheduled = ScheduledPlatformFormatting.platformNumber(fromCorridorDefault: raw) {
+            return scheduled
+        }
+        if let chip = ShellPlatformChip.displayLabel(raw, isBus: isBus) {
+            let prefixes = isBus ? ["Gate ", "Bay ", "Zone "] : ["Platform "]
+            for prefix in prefixes where chip.hasPrefix(prefix) {
+                let tail = String(chip.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+                if !tail.isEmpty { return tail }
+            }
+            if chip.contains("|") || chip.first?.isNumber == true || chip.hasPrefix("Zone") {
+                return chip
+            }
+        }
+        return TripService.normalizedPlatform(raw) ?? "—"
     }
 
     /// Detail stat / secondary labels (Trip Detail, map sheet, etc.).

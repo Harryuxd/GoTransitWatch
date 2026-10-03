@@ -194,6 +194,23 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(favoriteRouteKeys, forKey: Keys.favoriteRouteKeys) }
     }
 
+    /// Line codes (LW, LE, KI, …) the rider favourited in onboarding / settings.
+    /// Drives favourite-based service-alert notifications. Shared with the widget target.
+    @Published var favoriteLineCodes: [String] {
+        didSet { defaults.set(favoriteLineCodes, forKey: Keys.favoriteLineCodes) }
+    }
+
+    /// Station stop codes (UN, BR, …) the rider favourited. Drives favourite-based alerts.
+    @Published var favoriteStationCodes: [String] {
+        didSet { defaults.set(favoriteStationCodes, forKey: Keys.favoriteStationCodes) }
+    }
+
+    /// Fingerprints of favourite-alert local notifications already delivered, so a
+    /// still-active alert isn't re-notified on every scene-active refresh. Capped FIFO.
+    @Published var notifiedFavouriteAlertIDs: [String] {
+        didSet { defaults.set(notifiedFavouriteAlertIDs, forKey: Keys.notifiedFavouriteAlertIDs) }
+    }
+
     @Published var recentRouteKeys: [String] {
         didSet { defaults.set(recentRouteKeys, forKey: Keys.recentRouteKeys) }
     }
@@ -248,6 +265,9 @@ final class AppSettings: ObservableObject {
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
+        static let favoriteLineCodes = "settings.favoriteLineCodes"
+        static let favoriteStationCodes = "settings.favoriteStationCodes"
+        static let notifiedFavouriteAlertIDs = "settings.notifiedFavouriteAlertIDs"
         static let recentRouteKeys = "settings.recentRouteKeys"
         static let shellRecentSearches = "settings.shellRecentSearches"
         static let stationCodeMigrationVersion = "settings.stationCodeMigrationVersion"
@@ -267,6 +287,8 @@ final class AppSettings: ObservableObject {
         Keys.lastFromStopCode,
         Keys.lastToStopCode,
         Keys.favoriteRouteKeys,
+        Keys.favoriteLineCodes,
+        Keys.favoriteStationCodes,
         Keys.recentRouteKeys,
         Keys.shellRecentSearches,
     ]
@@ -289,6 +311,9 @@ final class AppSettings: ObservableObject {
         lastFromStopCode = storedFromStopCode
         lastToStopCode = storedToStopCode
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
+        favoriteLineCodes = self.defaults.stringArray(forKey: Keys.favoriteLineCodes) ?? []
+        favoriteStationCodes = self.defaults.stringArray(forKey: Keys.favoriteStationCodes) ?? []
+        notifiedFavouriteAlertIDs = self.defaults.stringArray(forKey: Keys.notifiedFavouriteAlertIDs) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
 
         if let data = self.defaults.data(forKey: Keys.shellRecentSearches),
@@ -386,14 +411,81 @@ final class AppSettings: ObservableObject {
         hasCompletedOnboarding = true
     }
 
+    // MARK: - Favourite lines & stations
+
+    func isFavoriteLine(_ code: String) -> Bool {
+        favoriteLineCodes.contains(GOLine.normalizedCode(code))
+    }
+
+    func toggleFavoriteLine(_ code: String) {
+        let norm = GOLine.normalizedCode(code)
+        guard !norm.isEmpty else { return }
+        if let index = favoriteLineCodes.firstIndex(of: norm) {
+            favoriteLineCodes.remove(at: index)
+        } else {
+            favoriteLineCodes.append(norm)
+        }
+    }
+
+    func isFavoriteStation(_ code: String) -> Bool {
+        favoriteStationCodes.contains(code.uppercased())
+    }
+
+    func toggleFavoriteStation(_ code: String) {
+        let norm = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !norm.isEmpty else { return }
+        if let index = favoriteStationCodes.firstIndex(of: norm) {
+            favoriteStationCodes.remove(at: index)
+        } else {
+            favoriteStationCodes.append(norm)
+        }
+    }
+
+    // MARK: - Favourite-alert notification bookkeeping
+
+    /// True once a favourite-alert notification with this fingerprint has been delivered.
+    func hasNotifiedFavouriteAlert(_ fingerprint: String) -> Bool {
+        notifiedFavouriteAlertIDs.contains(fingerprint)
+    }
+
+    /// Records a delivered favourite-alert fingerprint (FIFO-capped to avoid unbounded growth).
+    func markFavouriteAlertNotified(_ fingerprint: String, limit: Int = 200) {
+        guard !notifiedFavouriteAlertIDs.contains(fingerprint) else { return }
+        notifiedFavouriteAlertIDs.append(fingerprint)
+        if notifiedFavouriteAlertIDs.count > limit {
+            notifiedFavouriteAlertIDs = Array(notifiedFavouriteAlertIDs.suffix(limit))
+        }
+    }
+
+    /// Prunes delivered fingerprints that are no longer in the active alert feed, so a
+    /// resolved-then-recurring alert can notify again.
+    func retainNotifiedFavouriteAlerts(_ activeFingerprints: Set<String>) {
+        let retained = notifiedFavouriteAlertIDs.filter { activeFingerprints.contains($0) }
+        if retained.count != notifiedFavouriteAlertIDs.count {
+            notifiedFavouriteAlertIDs = retained
+        }
+    }
+
     /// Skips onboarding and other first-launch flows when `Go Transit-TrackerUITests` launches the app.
     func prepareForUITesting() {
         hasCompletedOnboarding = true
     }
 
-    /// DEBUG: send the user back through welcome → location → notifications → finish (always dark).
+    /// DEBUG: send the user back through welcome → feature highlights → favourites →
+    /// permissions → finish. Clears onboarding-owned state (favourites, chosen route,
+    /// notified-alert bookkeeping) so the whole flow can be re-tested from scratch.
+    ///
+    /// NOTE: this canNOT reset the *system* location / notification permission prompts —
+    /// iOS only lets the user do that (Settings → GO Train Watch, or delete + reinstall).
+    /// On Simulator run `xcrun simctl privacy <device> reset all <bundle-id>` to re-arm them.
     func resetOnboardingForDebug() {
         hasCompletedOnboarding = false
+        hasChosenShellHomeRoute = false
+        favoriteLineCodes = []
+        favoriteStationCodes = []
+        notifiedFavouriteAlertIDs = []
+        lastFromStopCode = nil
+        lastToStopCode = nil
     }
 
     func enableLocationBasedSuggestions() {

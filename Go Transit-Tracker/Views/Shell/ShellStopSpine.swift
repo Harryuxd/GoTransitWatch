@@ -51,15 +51,15 @@ struct ShellStopSpine: View {
                 HStack(alignment: .center, spacing: 12) {
                     railDot(index: index, stop: stop, passed: passed, progressIndex: progressIndex)
                     Text(stop.name)
-                        .font(.system(size: 14, weight: (stop.isEndpoint || passed) ? .semibold : .regular))
-                        .foregroundStyle((stop.isEndpoint || passed) ? ShellTheme.primaryText : ShellTheme.secondaryText)
+                        .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
+                        .foregroundStyle(passed ? ShellTheme.primaryText : ShellTheme.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     Spacer(minLength: 8)
                     if let time = stop.time {
                         Text(time)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(passed || stop.isEndpoint ? ShellTheme.primaryText : ShellTheme.secondaryText)
+                            .foregroundStyle(passed ? ShellTheme.primaryText : ShellTheme.secondaryText)
                     }
                 }
                 .frame(height: rowHeight)
@@ -83,7 +83,7 @@ struct ShellStopSpine: View {
     }
 
     private func railDot(index: Int, stop: ShellStopItem, passed: Bool, progressIndex: Int) -> some View {
-        let filled = stop.isEndpoint || passed
+        let filled = passed
         let railBelow = index < stops.count - 1 && passed
         let railAbove = index > 0 && hasPassed(stops[index - 1], index: index - 1, progressIndex: progressIndex)
         return ZStack {
