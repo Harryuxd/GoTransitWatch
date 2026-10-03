@@ -173,7 +173,8 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     /// Enrich visible suggestions without delaying the stop search itself.
-    func loadServingRoutes(for entry: GOStopEntry, service: GOTransitService = .shared) async {
+    func loadServingRoutes(for entry: GOStopEntry, service: GOTransitService? = nil) async {
+        let service = service ?? GOTransitService.shared
         guard !loadedServingRoutes.contains(entry.code), loadingServingRoutes.insert(entry.code).inserted else { return }
         defer { loadingServingRoutes.remove(entry.code) }
         let railCodes = servingRouteCodes(for: entry)

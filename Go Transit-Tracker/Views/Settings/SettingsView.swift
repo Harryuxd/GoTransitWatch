@@ -300,6 +300,7 @@ struct SettingsView: View {
     /// (iOS Settings) or via `simctl privacy reset` on Simulator.
     private func resetAppForTesting() {
         settings.resetOnboardingForDebug()
+        AppStoreReviewPromptCoordinator.shared.resetForDebug()
         let defaults = SharedDefaults.userDefaults()
         defaults.removeObject(forKey: "station.catalog.cache.v1")
         defaults.removeObject(forKey: SharedDefaults.stopSearchCatalogCacheKey)

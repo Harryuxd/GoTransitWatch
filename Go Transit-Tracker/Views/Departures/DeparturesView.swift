@@ -419,6 +419,13 @@ struct GoTripList: View {
                 .environmentObject(AlertsFeed.shared)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .onAppear {
+                    AppStoreReviewPromptCoordinator.shared.registerTripDetailOpened(
+                        trip: selection.trip,
+                        from: selection.from,
+                        to: selection.to
+                    )
+                }
         }
         .frame(maxHeight: .infinity)
         .background(Color.ink)
