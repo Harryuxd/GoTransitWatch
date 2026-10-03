@@ -15,7 +15,7 @@
   ],
   "products" : [
     {
-      "displayPrice" : "30.00",
+      "displayPrice" : "29.99",
       "familyShareable" : true,
       "internalID" : "6762024121",
       "localizations" : [
@@ -62,7 +62,35 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "10.00",
+          "displayPrice" : "1.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "6762023918",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
+              "displayName" : "GO Rider Pro Monthly",
+              "locale" : "en_CA"
+            }
+          ],
+          "productID" : "go_transit_rider_pro_monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "GO Rider Pro Monthly",
+          "subscriptionGroupID" : "22026045",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "19.99",
           "familyShareable" : true,
           "groupNumber" : 1,
           "internalID" : "6762023917",

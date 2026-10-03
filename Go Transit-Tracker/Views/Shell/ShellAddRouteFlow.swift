@@ -723,16 +723,29 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func resolveStation(_ entry: GOStopEntry) -> GOStation {
-        stopCatalog.resolveStation(forCode: entry.code)
+        // Trust the tapped entry's own kind. A bus terminal/stop can share a
+        // code with a nearby rail station (same hub, different LocationCode
+        // alias) — resolving purely by code would silently swap in the rail
+        // station and turn a bus corridor into a train search. Only resolve via
+        // the rail catalog when the entry itself is actually rail.
+        guard entry.kind.isRail else {
+            return .transient(code: entry.code, name: entry.name, locationType: entry.type)
+        }
+        return stopCatalog.resolveStation(forCode: entry.code)
             ?? .transient(code: entry.code, name: entry.name, locationType: entry.type)
     }
 
     func resolveStation(forCode code: String) -> GOStation {
-        if let st = GOStation.station(forStopCode: code) {
-            return st
-        }
+        // Catalog-first: `stopCatalog.resolveStation` already prefers a non-rail
+        // catalog entry over the ambiguous rail-alias lookup (bus terminal
+        // sharing a legacy code with a nearby rail station). Checking
+        // `GOStation.station(forStopCode:)` first here would bypass that and
+        // silently resolve a bus terminal's code to the rail station.
         if let resolved = stopCatalog.resolveStation(forCode: code) {
             return resolved
+        }
+        if let st = GOStation.station(forStopCode: code) {
+            return st
         }
         let name = RouteStopsProvider.name(forStopCode: code)
         return .transient(code: code, name: name, locationType: "4")
@@ -779,7 +792,6 @@ final class ShellAddRouteModel: ObservableObject {
 
     func finish(settings: AppSettings, navigation: AppShellNavigationModel) {
         guard let result else { return }
-        settings.routeServiceMode = result.mode
         // Only stash an override when the rider picked something other than today —
         // Routes already defaults to today, so this avoids an unnecessary reset.
         settings.pendingRouteServiceDate = Calendar.current.isDateInToday(selectedDate) ? nil : selectedDate
@@ -796,7 +808,7 @@ struct ShellAddRouteFlow: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var mapController: ShellMapController
     @StateObject private var model = ShellAddRouteModel()
-    @StateObject private var routeViewModel = GoViewModel()
+    @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true)
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @FocusState private var searchFocused: Bool
     @State private var showSettings = false
@@ -1109,7 +1121,6 @@ struct ShellAddRouteFlow: View {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
         let to = model.resolveStation(forCode: result.toCode)
-        settings.routeServiceMode = result.mode
         routeViewModel.configureInitialServiceMode(result.mode)
         let lineCode: String? = {
             if let selectedRoute = model.selectedRoute {
@@ -1839,6 +1850,12 @@ struct ShellAddRouteFlow: View {
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(visibleTrips, id: \.id) { trip in
+                        if viewingToday, !Calendar.current.isDateInToday(trip.departDate) {
+                            Text(trip.departDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(ShellTheme.secondaryText)
+                                .shellScheduleListRowChrome()
+                        }
                         ShellTripScheduleRow(
                             trip: trip,
                             from: from,

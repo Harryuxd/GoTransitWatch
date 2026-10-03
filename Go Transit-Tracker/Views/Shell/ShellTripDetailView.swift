@@ -58,8 +58,7 @@ struct ShellTripDetailView: View {
     @ObservedObject private var reminderManager = ReminderManager.shared
 
     private static let liveMapRefreshIntervalSeconds = 15
-    /// Trip-detail route map experiment — `false` removes inline + expanded maps (CPU test).
-    private static let showsRouteDetailMap = false
+    private static let showsRouteDetailMap = true
 
     /// History entries intentionally carry no trip number and are static
     /// records. They should not trigger live alert/network sections.
@@ -150,11 +149,15 @@ struct ShellTripDetailView: View {
                         // have no live train to track — keep Where's My Train train-only.
                         if isStopSpineReady, busJourneyLegs == nil {
                         ShellWheresMyTrainSection(
+                            mode: trip.mode,
+                            liveContext: wheresMyTrainLiveContext,
                             showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
-                            liveMapCaption: Self.showsRouteDetailMap && hasLoadedLive && viewModel.liveTrainCoordinate != nil ? liveTrainMapCaption : nil,
-                            liveMapDetail: Self.showsRouteDetailMap && hasLoadedLive ? liveTrainMapDetail : nil,
+                            liveMapCaption: hasLoadedLive ? wheresMyTrainLiveCaption : nil,
+                            liveMapDetail: hasLoadedLive ? wheresMyTrainLocationText : nil,
                             liveMapLastUpdated: Self.showsRouteDetailMap ? liveMapLastUpdated : nil,
-                            liveMapRefreshNote: Self.showsRouteDetailMap ? "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec" : nil,
+                            liveMapRefreshNote: Self.showsRouteDetailMap && hasLoadedLive
+                                ? "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec"
+                                : nil,
                             onExpandMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1 ? { isTripMapExpanded = true } : nil,
                             mapContent: {
                                 if isTripMapExpanded {
@@ -175,6 +178,13 @@ struct ShellTripDetailView: View {
                             }
 
                             statsRow
+
+                            if unionBusConnectionsRailStop != nil {
+                                ShellTripBusConnectionsSection(
+                                    railStopCode: unionBusConnectionsRailStop!,
+                                    subtitle: "Union Station Bus Terminal · Bay Street"
+                                )
+                            }
 
                             if isAlternatesReady {
                                 ShellCorridorAlternatesSection(
@@ -337,7 +347,10 @@ struct ShellTripDetailView: View {
         guard !Task.isCancelled else { return }
         hasLoadedStops = true
         recomputeDerivedStops()
-        if Self.showsRouteDetailMap { updateMapCamera() }
+        if Self.showsRouteDetailMap {
+            updateMapCamera()
+            mountTripMapIfReady()
+        }
     }
 
     private func loadRouteFareIfNeeded() async {
@@ -393,7 +406,7 @@ struct ShellTripDetailView: View {
         let dateText = trip.departDate
             .formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             .uppercased()
-        if let number = trip.tripNumber {
+        if let number = trip.displayTripNumber {
             return "Trip \(number) · \(dateText)"
         }
         return dateText
@@ -515,7 +528,7 @@ struct ShellTripDetailView: View {
                     stationDetailPoint = mapStationPoint(for: station)
                 } label: {
                     HStack(spacing: 4) {
-                        Text(station.displayName)
+                        Text(station.routeHeadlineName)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
                             .lineLimit(1)
@@ -526,9 +539,9 @@ struct ShellTripDetailView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(station.displayName), station details")
+                .accessibilityLabel("\(station.routeHeadlineName), station details")
             } else {
-                Text(station.displayName)
+                Text(station.routeHeadlineName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .lineLimit(1)
@@ -696,7 +709,7 @@ struct ShellTripDetailView: View {
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
                 title: trip.mode == .bus ? "GATE" : "PLATFORM",
-                value: ProFeatureGate.platformDetailValue(
+                value: ProFeatureGate.platformStatValue(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
                     hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
@@ -773,7 +786,7 @@ struct ShellTripDetailView: View {
                     if viewModel.liveTrainCoordinate != nil {
                         HStack(spacing: 4) {
                             Circle().fill(ShellTheme.onTime).frame(width: 6, height: 6)
-                            Text(liveTrainMapCaption)
+                            Text(wheresMyTrainLiveCaption ?? "Live position")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(ShellTheme.onTime)
                                 .lineLimit(1)
@@ -915,10 +928,50 @@ struct ShellTripDetailView: View {
         }
     }
 
-    private var liveTrainMapCaption: String {
-        if viewModel.liveIsInMotion == true { return "Live · Moving" }
-        if viewModel.liveIsInMotion == false { return "Live · Stopped" }
-        return "Live position"
+    private var unionBusConnectionsRailStop: String? {
+        let touchesUnion = from.stopCode.uppercased() == "UN" || to.stopCode.uppercased() == "UN"
+        return touchesUnion ? "UN" : nil
+    }
+
+    private var wheresMyTrainLiveContext: WheresMyTrainLiveContext? {
+        WheresMyTrainBuilder.liveContext(
+            train: viewModel.liveActiveTrain,
+            tripStatus: displayedStatus,
+            tripStatusDetail: displayedStatusDetail
+        )
+    }
+
+    private var wheresMyTrainLiveCaption: String? {
+        if viewModel.liveTrainCoordinate != nil || viewModel.liveAtStationCode != nil {
+            if viewModel.liveIsInMotion == true { return "Live · Moving" }
+            if viewModel.liveIsInMotion == false { return "Live · Stopped" }
+            return "Live position"
+        }
+        if viewModel.liveActiveTrain != nil { return "Live tracking" }
+        return nil
+    }
+
+    private var wheresMyTrainLocationText: String? {
+        if let atCode = viewModel.liveAtStationCode?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !atCode.isEmpty {
+            let atName = GOStation.station(forStopCode: atCode)?.routeHeadlineName
+                ?? GOStation.displayName(forStopCode: atCode)
+            if GOStation.glanceStopCodesMatch(atCode, from.stopCode) {
+                if viewModel.liveIsInMotion == false || isBoardingAtOrigin {
+                    return "At \(from.routeHeadlineName)"
+                }
+                return "Leaving \(from.routeHeadlineName)"
+            }
+            if GOStation.glanceStopCodesMatch(atCode, to.stopCode) {
+                return "At \(to.routeHeadlineName)"
+            }
+            return "At \(atName)"
+        }
+        if let gpsDetail = liveTrainMapDetail { return gpsDetail }
+        if hasLoadedLive, now < displayedDepartDate, viewModel.liveActiveTrain == nil {
+            return "Train not at \(from.routeHeadlineName) yet · updates as it approaches"
+        }
+        return nil
     }
 
     private var liveTrainMapDetail: String? {
@@ -1008,9 +1061,11 @@ struct ShellTripDetailView: View {
         guard !timeline.isEmpty else { return [] }
         let last = timeline.count - 1
         return timeline.enumerated().map { index, stop in
-            ShellStopItem(
+            let displayName = GOStation.station(forStopCode: stop.code)?.routeHeadlineName
+                ?? GOStation.compactGlanceStationName(stop.name)
+            return ShellStopItem(
                 id: "\(stop.code)-\(index)",
-                name: stop.name,
+                name: displayName,
                 time: stop.time,
                 stopDate: stop.date,
                 isEndpoint: index == 0 || index == last,
@@ -1465,7 +1520,7 @@ struct ShellTripDetailView: View {
     /// Prefilled support email describing the current trip for data corrections.
     private func reportDataIssue() {
         let subject = "\(AppBranding.displayName) data issue"
-        let tripLine = trip.tripNumber.map { "Trip \($0)" } ?? "Trip"
+        let tripLine = trip.displayTripNumber.map { "Trip \($0)" } ?? "Trip"
         let body = """
         I noticed a data issue on this trip:
 

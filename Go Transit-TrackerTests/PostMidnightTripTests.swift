@@ -67,6 +67,28 @@ final class PostMidnightTripTests: XCTestCase {
         XCTAssertEqual(comps.minute, 30)
     }
 
+    func testReconcileCorridorTravelDatesFixes25HourSpan() {
+        var depComps = DateComponents()
+        depComps.year = 2026
+        depComps.month = 10
+        depComps.day = 2
+        depComps.hour = 0
+        depComps.minute = 8
+        let departure = torontoCalendar.date(from: depComps)!
+
+        var arrComps = DateComponents()
+        arrComps.year = 2026
+        arrComps.month = 10
+        arrComps.day = 3
+        arrComps.hour = 1
+        arrComps.minute = 33
+        let arrival = torontoCalendar.date(from: arrComps)!
+
+        let minutes = TransitDateParser.corridorTravelMinutes(departure: departure, arrival: arrival)
+        XCTAssertLessThanOrEqual(minutes, 6 * 60, "Corridor travel should not read as ~25h when only the calendar day slipped")
+        XCTAssertGreaterThan(minutes, 60)
+    }
+
     func testSanitizeArrivalDateGuaranteesArrivalAfterDeparture() {
         var depComps = DateComponents()
         depComps.year = 2026

@@ -25,13 +25,6 @@ struct ShellUPExpressView: View {
     var body: some View {
         List {
             if !viewModel.sameStation {
-                if let headline = viewModel.alerts.first {
-                    Section {
-                        ShellUPAlertBanner(alert: headline, totalCount: viewModel.alerts.count)
-                            .shellScheduleListRowChrome()
-                    }
-                }
-
                 ShellUPUpcomingTrainsSection(
                     viewModel: viewModel,
                     from: viewModel.fromGOStation,
@@ -194,34 +187,6 @@ private struct ShellUPHomeRouteSelectors: View, Equatable {
     private func pick(_ option: ShellRouteStationMenuOption, handler: (UPStation) -> Void) {
         guard let station = stations.first(where: { $0.stopID == option.id }) else { return }
         handler(station)
-    }
-}
-
-// MARK: - Alerts
-
-private struct ShellUPAlertBanner: View {
-    let alert: UPAlertItem
-    let totalCount: Int
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(totalCount == 1 ? "Service alert" : "\(totalCount) UP alerts")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
-                Text(alert.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.vertical, 12)
-        .listRowSeparator(.hidden)
     }
 }
 

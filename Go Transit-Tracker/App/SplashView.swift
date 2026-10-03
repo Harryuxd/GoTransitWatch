@@ -7,10 +7,11 @@
 
 import SwiftUI
 
-struct SplashView: View {
+/// Shared launch + onboarding welcome art (lime field, train, wordmark, bottom illustration).
+struct SplashBrandingLayout: View {
     var body: some View {
         ZStack {
-            Color("SplashBackground").ignoresSafeArea()
+            Color("SplashBackground")
 
             GeometryReader { proxy in
                 let width = proxy.size.width
@@ -37,7 +38,14 @@ struct SplashView: View {
                     .position(x: width / 2, y: height * 0.46)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(AppBranding.displayName) loading")
+    }
+}
+
+struct SplashView: View {
+    var body: some View {
+        SplashBrandingLayout()
+            .ignoresSafeArea()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(AppBranding.displayName) loading")
     }
 }

@@ -1258,5 +1258,39 @@ nonisolated public enum TransitDateParser {
         }
         return departureDate.addingTimeInterval(TimeInterval(max(15, fallbackMinutes) * 60))
     }
+
+    /// GO corridor trips are rarely longer than a few hours; ~24h+ spans are almost always a
+    /// post-midnight calendar mismatch (departure on service day, arrival on the real next day).
+    nonisolated public static func reconcileCorridorTravelDates(
+        departure: Date,
+        arrival: Date,
+        maxPlausibleMinutes: Int = 6 * 60
+    ) -> (departure: Date, arrival: Date) {
+        let minutes = Int(round(arrival.timeIntervalSince(departure) / 60))
+        if minutes > 0 && minutes <= maxPlausibleMinutes {
+            return (departure, arrival)
+        }
+
+        let departForward = departure.addingTimeInterval(86400)
+        let forwardMinutes = Int(round(arrival.timeIntervalSince(departForward) / 60))
+        if forwardMinutes > 0 && forwardMinutes <= maxPlausibleMinutes {
+            return (departForward, arrival)
+        }
+
+        let arrivalBack = arrival.addingTimeInterval(-86400)
+        let backMinutes = Int(round(arrivalBack.timeIntervalSince(departure) / 60))
+        if backMinutes > 0 && backMinutes <= maxPlausibleMinutes {
+            return (departure, arrivalBack)
+        }
+
+        let sanitized = sanitizeArrivalDate(departureDate: departure, arrivalDate: arrival)
+        return (departure, sanitized)
+    }
+
+    /// Travel time between two corridor endpoints, correcting implausible multi-hour spans.
+    nonisolated public static func corridorTravelMinutes(departure: Date, arrival: Date) -> Int {
+        let reconciled = reconcileCorridorTravelDates(departure: departure, arrival: arrival)
+        return max(1, Int(round(reconciled.arrival.timeIntervalSince(reconciled.departure) / 60)))
+    }
 }
 

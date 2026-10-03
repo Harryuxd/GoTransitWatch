@@ -549,6 +549,12 @@ nonisolated extension GOStation {
 
     static func compactGlanceStationName(_ name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Special case: shorten Brampton Innovation District to just Brampton
+        if trimmed.hasPrefix("Brampton Innovation District") {
+            return "Brampton"
+        }
+        
         if trimmed.hasSuffix(" GO") {
             return String(trimmed.dropLast(3))
         }

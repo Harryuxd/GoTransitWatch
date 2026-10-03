@@ -530,6 +530,14 @@ struct ShellTripScheduleRow: View {
     @State private var loadedStopItems: [ShellStopItem]?
 
     private var rowTitle: String {
+        // For direct bus trips, show the route number prominently (e.g. "Route 31K" or "31K Direct")
+        if isBusRow, let lineCode = trip.lineCode, !lineCode.isEmpty, trip.transferCount == 0 {
+            if trip.isExpress {
+                return "Route \(lineCode) Express"
+            }
+            return "Route \(lineCode)"
+        }
+
         switch titleStyle {
         case .corridor:
             return ShellRouteSearch.corridorTitle(from: from, to: to)
@@ -560,23 +568,11 @@ struct ShellTripScheduleRow: View {
     }
 
     private var isBusRow: Bool {
-        if GOLine.find(code: trip.lineCode) != nil {
-            return false
-        }
-        if trip.mode == .train {
-            return false
-        }
-        if from.lines.contains(where: { GOLine.find(code: $0) != nil }) && to.lines.contains(where: { GOLine.find(code: $0) != nil }) && !trip.isMixedMode {
-            return false
-        }
-        return trip.mode == .bus
+        trip.mode == .bus
     }
 
     private var involvesBus: Bool {
-        if GOLine.find(code: trip.lineCode) != nil && !trip.isMixedMode {
-            return false
-        }
-        return trip.mode == .bus || trip.isMixedMode
+        trip.mode == .bus || trip.isMixedMode
     }
 
     /// "Train ~N min faster" when this is a bus/mixed trip meaningfully slower than
@@ -590,10 +586,10 @@ struct ShellTripScheduleRow: View {
     }
 
     /// Planner-parity transfer summary shown on bus/mixed cards when there are transfers.
-    /// Single-vehicle trips return nil to avoid duplicate "Direct" + "Nonstop" clutter.
+    /// Identify direct bus service as well as transfers, matching the GO planner.
     private var transferDetailLabel: String? {
         guard involvesBus else { return nil }
-        guard let legs = trip.journeyLegs, legs.count > 1 else { return nil }
+        guard let legs = trip.journeyLegs, legs.count > 1 else { return "Direct Trip" }
         let transfers = legs.count - 1
         if transfers == 1, let point = legs.first?.alightStopName, !point.isEmpty {
             return "Transfer at \(point)"

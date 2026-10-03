@@ -116,12 +116,8 @@ struct GOLineBadge: View {
         case .inline:
             ShellUPExpressLogo(height: markHeight, tint: Color.upBlue)
         case .stacked:
-            VStack(spacing: 3) {
-                ShellUPExpressLogo(height: markHeight, tint: Color.upBlue)
-                Text("UP")
-                    .font(.system(size: fontSize, weight: .bold))
-                    .foregroundStyle(Color.upBlue)
-            }
+            // Trip detail header: wordmark only (no redundant "UP" under the logo).
+            ShellUPExpressLogo(height: markHeight + 2, tint: Color.upBlue)
         }
     }
 
@@ -259,19 +255,16 @@ struct ShellPlatformChip: View {
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                .scheduledTextGradient(active: presentation.isScheduled)
                 .foregroundStyle(presentation.isScheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
                 .padding(.horizontal, hPadding)
                 .padding(.vertical, vPadding)
                 .background {
-                    if presentation.isScheduled {
-                        Capsule()
-                            .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
-                    } else {
+                    if !presentation.isScheduled {
                         Capsule()
                             .stroke(outlineInk, lineWidth: 1.5)
                     }
                 }
+                .scheduledPlatformAppearance(active: presentation.isScheduled, borderLineWidth: 1.2)
             default:
                 filledChip(
                     label: presentation.label,
@@ -318,7 +311,6 @@ struct ShellPlatformChip: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
-        .scheduledTextGradient(active: isScheduled)
         .foregroundStyle(
             isScheduled ? AnyShapeStyle(Color.primary) :
             (isKnown ? AnyShapeStyle(Color.black) : AnyShapeStyle(ShellTheme.secondaryText))
@@ -326,17 +318,17 @@ struct ShellPlatformChip: View {
         .padding(.horizontal, hPadding)
         .padding(.vertical, vPadding)
         .background {
-            if isScheduled {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1)
-            } else if isKnown {
-                Capsule()
-                    .fill(Self.fill)
-            } else {
-                Capsule()
-                    .fill(Self.pendingFill)
+            if !isScheduled {
+                if isKnown {
+                    Capsule()
+                        .fill(Self.fill)
+                } else {
+                    Capsule()
+                        .fill(Self.pendingFill)
+                }
             }
         }
+        .scheduledPlatformAppearance(active: isScheduled, borderLineWidth: 1.2)
     }
 
     private struct PlatformChipPresentation {
@@ -453,84 +445,3 @@ struct ShellPlatformChip: View {
         return String(clean.dropFirst())
     }
 }
-
-// MARK: - Animated Scheduled Platform Gradient Modifier
-
-private struct ScheduledTextGradientModifier: ViewModifier {
-    let active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase: CGFloat = 0
-
-    private static let colors: [Color] = [
-        Color(hex: "#FFB300"), // Amber / Warm Yellow
-        Color(hex: "#FF5E3A"), // Orange
-        Color(hex: "#FF2D55"), // Pink
-        Color(hex: "#AF52DE"), // Purple
-        Color(hex: "#FF2D55"), // Pink
-        Color(hex: "#FF5E3A"), // Orange
-        Color(hex: "#FFB300")  // Amber / Warm Yellow
-    ]
-
-    private static let staticGradient = LinearGradient(
-        colors: [
-            Color(hex: "#FFB300"),
-            Color(hex: "#FF3B30"),
-            Color(hex: "#FF2D55"),
-            Color(hex: "#AF52DE")
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-
-    func body(content: Content) -> some View {
-        if !active {
-            content
-        } else if reduceMotion {
-            content
-                .opacity(0)
-                .overlay {
-                    Self.staticGradient
-                        .allowsHitTesting(false)
-                }
-                .mask(content)
-        } else {
-            content
-                .opacity(0)
-                .overlay {
-                    GeometryReader { proxy in
-                        let width = proxy.size.width
-                        let height = proxy.size.height
-                        let gradientWidth = max(width * 2.5, 140)
-                        let maxOffset = (gradientWidth - width) * 0.45
-
-                        LinearGradient(
-                            colors: Self.colors,
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: gradientWidth, height: height)
-                        .position(x: width / 2, y: height / 2)
-                        .offset(x: (phase * 2 - 1) * maxOffset, y: 0)
-                    }
-                    .allowsHitTesting(false)
-                }
-                .mask(content)
-                .onAppear {
-                    guard phase == 0 else { return }
-                    withAnimation(
-                        .easeInOut(duration: 2.8)
-                        .repeatForever(autoreverses: true)
-                    ) {
-                        phase = 1
-                    }
-                }
-        }
-    }
-}
-
-extension View {
-    fileprivate func scheduledTextGradient(active: Bool) -> some View {
-        modifier(ScheduledTextGradientModifier(active: active))
-    }
-}
-

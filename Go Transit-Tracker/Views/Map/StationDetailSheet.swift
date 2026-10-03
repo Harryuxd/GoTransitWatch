@@ -586,6 +586,10 @@ struct StationDetailSheet: View {
                     Text("Board at Brampton Bus Terminal · Nearby")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(p.primary.opacity(0.65))
+                } else if station.stopCode.uppercased() == "UN" {
+                    Text("Union Station Bus Terminal · Bay Street")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(p.primary.opacity(0.65))
                 }
                 if viewModel.isLoadingBuses && viewModel.busConnections.isEmpty {
                     TripDetailLoadingSkeleton(label: "Loading bus connections")
@@ -1234,12 +1238,14 @@ final class StationDetailViewModel: ObservableObject {
         isLoadingBoard = true
         defer {
             isLoadingBoard = false
-            if stopCode != "BR" { isLoadingBuses = false }
+            if Self.connectingBusNextServiceStopCode(forRailStop: stopCode) == nil {
+                isLoadingBuses = false
+            }
         }
         do {
             let response = try await service.getNextService(stopCode: stopCode)
             let next = response.nextService
-            if stopCode != "BR" {
+            if Self.connectingBusNextServiceStopCode(forRailStop: stopCode) == nil {
                 busConnections = Self.makeBusConnections(from: next)
                 busesAreCached = false
             }
@@ -1258,25 +1264,39 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    /// Verified GO terminal paired with Brampton's rail stop; other stations
-    /// continue to use their station board until their bus stops are mapped.
+    /// Verified GO bus terminals paired with rail stops (Brampton, Union).
     private func refreshConnectingBuses() async {
-        guard stopCode == "BR" else { return }
+        guard let busBoardStopCode = Self.connectingBusNextServiceStopCode(forRailStop: stopCode) else { return }
         isLoadingBuses = true
         defer { isLoadingBuses = false }
-        if let cached = TransitDataCache.loadNextService(stopCode: "00221") {
+        if let cached = TransitDataCache.loadNextService(stopCode: busBoardStopCode) {
             busConnections = Self.makeBusConnections(from: cached.nextService)
             busesAreCached = true
         }
         do {
-            let response = try await service.getNextService(stopCode: "00221")
+            let response = try await service.getNextService(stopCode: busBoardStopCode)
             busConnections = Self.makeBusConnections(from: response.nextService)
-            TransitDataCache.saveNextService(.init(stopCode: "00221", nextService: response.nextService, savedAt: Date()))
+            TransitDataCache.saveNextService(
+                .init(stopCode: busBoardStopCode, nextService: response.nextService, savedAt: Date())
+            )
             busesAreCached = false
             busError = nil
         } catch {
             busError = "Bus connections are temporarily unavailable. Pull down to retry."
         }
+    }
+
+    /// Metrolinx NextService stop for the paired bus terminal (not the rail platform board).
+    static func connectingBusNextServiceStopCode(forRailStop railStopCode: String) -> String? {
+        switch railStopCode.uppercased() {
+        case "BR": return "00221"
+        case "UN": return "02300"
+        default: return nil
+        }
+    }
+
+    static func busConnections(from data: NextServiceData?) -> [BusConnection] {
+        makeBusConnections(from: data)
     }
 
     private func refreshStopDetails() async {

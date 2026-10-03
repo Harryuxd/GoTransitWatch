@@ -76,7 +76,7 @@ enum WheresMyTrainBuilder {
 // MARK: - View
 
 struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
-    var sectionTitle: String = "Where's My Train?"
+    var mode: GoViewModel.ServiceMode = .train
     var liveContext: WheresMyTrainLiveContext?
     var showsRouteMap: Bool
     var liveMapCaption: String?
@@ -89,9 +89,20 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
     var onExpandMap: (() -> Void)?
     @ViewBuilder var mapContent: () -> MapContent
     @ViewBuilder var stopsContent: () -> StopsContent
+    
+    private var sectionTitle: String {
+        switch mode {
+        case .bus:
+            return "Where's My Bus?"
+        case .train:
+            return "Where's My Train?"
+        default:
+            return "Where's My Trip?"
+        }
+    }
 
     init(
-        sectionTitle: String = "Where's My Train?",
+        mode: GoViewModel.ServiceMode = .train,
         liveContext: WheresMyTrainLiveContext? = nil,
         showsRouteMap: Bool = false,
         liveMapCaption: String? = nil,
@@ -103,7 +114,7 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
         @ViewBuilder mapContent: @escaping () -> MapContent = { EmptyView() },
         @ViewBuilder stopsContent: @escaping () -> StopsContent
     ) {
-        self.sectionTitle = sectionTitle
+        self.mode = mode
         self.liveContext = liveContext
         self.showsRouteMap = showsRouteMap
         self.liveMapCaption = liveMapCaption
@@ -125,6 +136,10 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
 
                 if let liveContext {
                     liveStatusRow(liveContext)
+                }
+
+                if liveMapCaption != nil || liveMapDetail != nil || liveMapLastUpdated != nil {
+                    wheresMyTrainLocationBlock
                 }
 
                 if showsRouteMap {
@@ -168,36 +183,37 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
         return "checkmark.circle.fill"
     }
 
-    private var wheresMyTrainMapBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if liveMapCaption != nil || liveMapDetail != nil || liveMapLastUpdated != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let liveMapCaption {
-                        HStack(spacing: 4) {
-                            Circle().fill(ShellTheme.onTime).frame(width: 6, height: 6)
-                            Text(liveMapCaption)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(ShellTheme.onTime)
-                        }
-                    }
-                    if let liveMapDetail {
-                        Text(liveMapDetail)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(ShellTheme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let liveMapLastUpdated {
-                        HStack(spacing: 0) {
-                            ShellRelativeUpdatedLabel(updated: liveMapLastUpdated)
-                            if let liveMapRefreshNote {
-                                Text(" · \(liveMapRefreshNote)")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(ShellTheme.tertiaryText)
-                            }
-                        }
+    private var wheresMyTrainLocationBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let liveMapCaption {
+                HStack(spacing: 4) {
+                    Circle().fill(ShellTheme.onTime).frame(width: 6, height: 6)
+                    Text(liveMapCaption)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ShellTheme.onTime)
+                }
+            }
+            if let liveMapDetail {
+                Text(liveMapDetail)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let liveMapLastUpdated {
+                HStack(spacing: 0) {
+                    ShellRelativeUpdatedLabel(updated: liveMapLastUpdated)
+                    if let liveMapRefreshNote {
+                        Text(" · \(liveMapRefreshNote)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(ShellTheme.tertiaryText)
                     }
                 }
             }
+        }
+    }
+
+    private var wheresMyTrainMapBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
                 mapContent()
                     .frame(height: mapHeight)

@@ -247,6 +247,13 @@ enum ShellRouteSearch {
         return (from, to)
     }
 
+    /// Recover the Routes board's rail corridor if older Search builds persisted
+    /// bus-terminal endpoints into the same settings.
+    static func savedTrainRoute(fromCode: String?, toCode: String?, recentKeys: [String]) -> (GOStation, GOStation)? {
+        route(from: "\(fromCode ?? "")|\(toCode ?? "")")
+            ?? recentKeys.lazy.compactMap { route(from: $0) }.first
+    }
+
     /// Merged discover list: recent routes first, then popular corridors (deduped).
     static func discoverRouteKeys(recent: [String]) -> [String] {
         var seen = Set<String>()

@@ -5,7 +5,7 @@
 //  Shared Flighty-inspired tokens and small reusable pieces for the GO rebuild.
 //  Canvas is charcoal (#231F20), accent is lime (#B6DC79), type is white.
 //  Official GO line hex values stay on badges, map polylines, and filter chips.
-//  Duration helper: under 60m stays `45m`; longer rides use `1hr` / `1hr 1m`.
+//  Duration helper: under 60 min stays `45 min`; longer rides use `1hr` / `1hr 1 min`.
 //
 
 import SwiftUI
@@ -63,24 +63,25 @@ enum FlightyTheme {
         return "\(trimmed) line"
     }
 
-    /// Formats delay detail like "+2" or "2" into "Delayed +2m".
+    /// Formats delay detail like "+2", "2", or the stored "+2m" into "Delayed +2 min".
     static func delayLabel(detail: String?) -> String {
         guard let raw = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return "Delayed"
         }
         let lower = raw.lowercased()
-        if lower.contains("min") || lower.hasSuffix("m") {
-            if lower.hasPrefix("delayed") { return raw }
-            return "Delayed \(raw)"
-        }
-        let digits = raw.replacingOccurrences(of: "+", with: "")
-        if Int(digits) != nil {
-            return "Delayed +\(digits)m"
+        if lower.hasPrefix("delayed") { return raw }
+        let digits = raw
+            .replacingOccurrences(of: "+", with: "")
+            .replacingOccurrences(of: "min", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let minutes = Int(digits) {
+            return "Delayed +\(minutes) min"
         }
         return "Delayed \(raw)"
     }
 
-    /// Formats early detail into "Early 1m" (no bullet, no minus sign).
+    /// Formats early detail into "Early 1 min" (no bullet, no minus sign).
     static func earlyLabel(detail: String?) -> String {
         guard let raw = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return "Early"
@@ -88,24 +89,25 @@ enum FlightyTheme {
         let digits = raw
             .replacingOccurrences(of: "−", with: "")
             .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "min", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "early", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let minutes = Int(digits), minutes > 0 {
-            return "Early \(minutes)m"
+            return "Early \(minutes) min"
         }
         return "Early"
     }
 
-    /// Compact ride length for trip cards: `45m`, `1hr`, `1hr 1m`.
+    /// Compact ride length for trip cards: `45 min`, `1hr`, `1hr 1 min`.
     /// Uses hours once the trip is longer than 60 minutes.
     static func durationLabel(minutes: Int) -> String {
         let total = max(1, minutes)
         let hours = total / 60
         let mins = total % 60
-        if hours == 0 { return "\(mins)m" }
+        if hours == 0 { return "\(mins) min" }
         if mins == 0 { return "\(hours)hr" }
-        return "\(hours)hr \(mins)m"
+        return "\(hours)hr \(mins) min"
     }
 
     /// Card subtitle: "Ride 6 stops (45m)" when stop count is known.
@@ -131,7 +133,7 @@ enum FlightyTheme {
         let result = trimmed
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .replacingOccurrences(of: #"(\d+)\s*h(?:ou)?rs?\b"#, with: "$1hr", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: #"(\d+)\s*mins?\b"#, with: "$1m", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"(\d+)\s*mins?\b"#, with: "$1 min", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: #"(\d+)h\b"#, with: "$1hr", options: .regularExpression)
         return result.trimmingCharacters(in: .whitespaces)
     }

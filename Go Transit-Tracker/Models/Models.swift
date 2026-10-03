@@ -1012,17 +1012,19 @@ struct GOLine: Sendable {
         }
     }
 
+    // Numeric codes identify GO bus routes. Corridor buses (31, 21, 65, etc.)
+    // must not be rewritten into rail line codes.
     nonisolated static func normalizedCode(_ code: String?) -> String {
         guard let code else { return "" }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         switch trimmed {
-        case "01", "1", "LW", "LAKESHORE WEST": return "LW"
-        case "09", "9", "LE", "LAKESHORE EAST": return "LE"
-        case "21", "MI", "MILTON": return "MI"
-        case "31", "GT", "KI", "KITCHENER", "GEORGETOWN": return "KI"
-        case "65", "BR", "BARRIE": return "BR"
-        case "51", "RH", "RICHMOND HILL": return "RH"
-        case "71", "ST", "STOUFFVILLE": return "ST"
+        case "LW", "LAKESHORE WEST": return "LW"
+        case "LE", "LAKESHORE EAST": return "LE"
+        case "MI", "MILTON": return "MI"
+        case "GT", "KI", "KITCHENER", "GEORGETOWN": return "KI"
+        case "BR", "BARRIE": return "BR"
+        case "RH", "RICHMOND HILL": return "RH"
+        case "ST", "STOUFFVILLE": return "ST"
         case "UP", "UP EXPRESS": return "UP"
         default: return trimmed
         }
@@ -2080,6 +2082,8 @@ nonisolated struct JourneyTrip: Codable, Sendable {
     let lineVariant: String?
     let type: String?
     let stops: JourneyStopsContainer?
+    let departFromCode: String?
+    let destinationStopCode: String?
 
     init(
         number: String? = nil,
@@ -2088,7 +2092,9 @@ nonisolated struct JourneyTrip: Codable, Sendable {
         direction: String? = nil,
         lineVariant: String? = nil,
         type: String? = nil,
-        stops: JourneyStopsContainer? = nil
+        stops: JourneyStopsContainer? = nil,
+        departFromCode: String? = nil,
+        destinationStopCode: String? = nil
     ) {
         self.number = number
         self.display = display
@@ -2097,6 +2103,8 @@ nonisolated struct JourneyTrip: Codable, Sendable {
         self.lineVariant = lineVariant
         self.type = type
         self.stops = stops
+        self.departFromCode = departFromCode
+        self.destinationStopCode = destinationStopCode
     }
 
     enum CodingKeys: String, CodingKey {
@@ -2107,6 +2115,8 @@ nonisolated struct JourneyTrip: Codable, Sendable {
         case lineVariant = "LineVariant"
         case type = "Type"
         case stops = "Stops"
+        case departFromCode
+        case destinationStopCode
     }
 }
 

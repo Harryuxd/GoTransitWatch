@@ -56,6 +56,11 @@ struct GoTransitTrackerApp: App {
                             await entitlementManager.refreshEntitlements()
                             await StationCatalog.shared.refreshIfNeeded()
                             await AlertsFeed.ensureLoaded(forceRefresh: false)
+                            // Fire favourite line/station alert notifications off the fresh feed.
+                            await FavouriteAlertNotifier.process(
+                                alerts: AlertsFeed.shared.allAlerts,
+                                settings: settings
+                            )
                         }
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()

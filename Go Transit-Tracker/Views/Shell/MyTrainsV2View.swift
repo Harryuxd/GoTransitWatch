@@ -30,13 +30,17 @@ struct MyTrainsV2View: View {
     var body: some View {
         Group {
             if rows.isEmpty {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    emptyState
-                    Spacer(minLength: 0)
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            emptyState
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: geometry.size.height)
+                    }
+                    .scrollIndicators(.hidden)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, ShellTheme.horizontalPadding)
                 .padding(.bottom, ShellTheme.chromeInset)
             } else {
                 List {
@@ -132,19 +136,10 @@ struct MyTrainsV2View: View {
                 navigation.isPresentingUPExpressTab = false
                 navigation.isPresentingSearchTab = true
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .bold))
-                    Text("Find a train")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(Color.contrastTextOnLime)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(Color.lime, in: Capsule())
+                findTrainButtonLabel
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
+            .padding(.top, 8)
             .accessibilityHint("Opens Routes to choose stations and track a train.")
         }
         .padding(.horizontal, 32)
@@ -152,9 +147,43 @@ struct MyTrainsV2View: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var findTrainButtonLabel: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .bold))
+            Text("Find a train")
+                .font(.system(size: 17, weight: .semibold))
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 14)
+        .modifier(MyTrainsFindTrainCapsuleStyle())
+    }
+
     private func openDetail(for payload: TripReminderPayload) {
         guard let selection = ShellTripFactory.selection(from: payload, now: now) else { return }
         ShellHaptics.lightImpact()
         navigation.presentTripDetail(selection)
+    }
+}
+
+// MARK: - Find a train CTA
+
+private struct MyTrainsFindTrainCapsuleStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .foregroundStyle(Color.lime)
+                .shellGlassCapsule()
+        } else {
+            content
+                .foregroundStyle(Color.contrastTextOnLime)
+                .background(Color.lime, in: Capsule())
+        }
+        #else
+        content
+            .foregroundStyle(Color.contrastTextOnLime)
+            .background(Color.lime, in: Capsule())
+        #endif
     }
 }

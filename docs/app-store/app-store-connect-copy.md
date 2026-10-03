@@ -59,8 +59,8 @@ One-time unlock for widgets, platform numbers, reminders, and tracking
 
 ## Product IDs
 
-- Yearly subscription: `go_train_watch_pro_yearly` — $10.00 CAD/year
-- Lifetime non-consumable: `go_train_watch_pro_lifetime` — $30.00 CAD
+- Yearly subscription: `go_train_watch_pro_yearly` — $19.99 CAD/year
+- Lifetime non-consumable: `go_train_watch_pro_lifetime` — $29.99 CAD
 
 ## Pricing notes
 

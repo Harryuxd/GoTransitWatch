@@ -32,14 +32,15 @@ enum TransitDataCache {
     static let maxTripsRouteDayEntries = 30
 
     private static let prefix = "transit.cache.v1."
-    private static let tripsPrefix = "\(prefix)trips."
+    // Older snapshots can contain bus trips mislabeled with rail corridor codes.
+    private static let tripsPrefix = "\(prefix)trips.v2."
     private static let timelinePrefix = "\(prefix)timeline."
 
     // MARK: - Keys
 
-    static func tripsKey(from: String, to: String, serviceDate: Date) -> String {
+    static func tripsKey(from: String, to: String, serviceDate: Date, mode: RouteServiceMode = .trains, upcoming: Bool = false) -> String {
         let day = dayFormatter.string(from: serviceDate)
-        return "\(tripsPrefix)\(from.uppercased())|\(to.uppercased())|\(day)"
+        return "\(tripsPrefix)\(from.uppercased())|\(to.uppercased())|\(day)|\(mode.rawValue)|\(upcoming)"
     }
 
     static var alertsKey: String { "\(prefix)alerts" }

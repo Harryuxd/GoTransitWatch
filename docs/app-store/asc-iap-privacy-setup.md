@@ -13,7 +13,7 @@ Manual steps for **Go train watch**. Sign in at [App Store Connect](https://apps
 3. Product ID: `go_train_watch_pro_yearly`
 4. Reference name: `GO Rider Pro Yearly`
 5. Duration: **1 Year**
-6. Price: **$10.00 CAD** (Tier as close as possible in your storefront)
+6. Price: **$19.99 CAD** (Tier as close as possible in your storefront)
 7. Display name: `GO Rider Pro Yearly`
 8. Description: `Unlock widgets, platform numbers, trip reminders, and train tracking.`
 9. **No introductory offer** (first-month access is handled in-app)
@@ -24,7 +24,7 @@ Manual steps for **Go train watch**. Sign in at [App Store Connect](https://apps
 1. **In-App Purchases** → **+** → **Non-Consumable**
 2. Product ID: `go_train_watch_pro_lifetime`
 3. Reference name: `GO Rider Pro Lifetime`
-4. Price: **$30.00 CAD**
+4. Price: **$29.99 CAD**
 5. Display name: `GO Rider Pro Lifetime`
 6. Description: `One-time unlock for widgets, platform numbers, reminders, and tracking.`
 7. Family Sharing: **On** (optional, matches StoreKit config)
@@ -67,7 +67,7 @@ Publish when complete. Full notes: `docs/app-store/app-privacy-questionnaire.md`
 
 Xcode scheme uses `GoTransitTracker.storekit` with:
 
-- `go_train_watch_pro_yearly` — $10/year
-- `go_train_watch_pro_lifetime` — $30 one-time
+- `go_train_watch_pro_yearly` — $19.99/year
+- `go_train_watch_pro_lifetime` — $29.99 one-time
 
 Run on simulator/device with StoreKit configuration attached to test purchases without ASC.

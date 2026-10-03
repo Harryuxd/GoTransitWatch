@@ -125,6 +125,15 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
     /// stop catalog. App-only (kept off `GOStation` so the widget target, which is
     /// train-only and lacks this catalog, stays buildable).
     nonisolated func resolveStation(forCode code: String?) -> GOStation? {
+        // Check the stop catalog first. Some bus terminals share a legacy/alias
+        // code with a nearby rail station (e.g. a terminal physically attached to
+        // a GO station) — `GOStation.canonicalStopCode` would otherwise silently
+        // rewrite that bus-only code into the rail station, turning a bus corridor
+        // search into a train search. Trust an explicit non-rail catalog entry
+        // over the ambiguous rail-alias lookup.
+        if let entry = entry(forCode: code), !entry.kind.isRail {
+            return .transient(code: entry.code, name: entry.name, locationType: entry.type)
+        }
         if let rail = GOStation.station(forStopCode: code) { return rail }
         guard let entry = entry(forCode: code) else { return nil }
         return .transient(code: entry.code, name: entry.name, locationType: entry.type)

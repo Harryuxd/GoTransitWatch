@@ -43,11 +43,19 @@ enum WidgetShellTheme {
     }
 
     static func departureListRowSpacing(family: WidgetFamily) -> CGFloat {
-        family == .systemMedium ? 8 : 14
+        switch family {
+        case .systemMedium: return 10
+        case .systemLarge: return 22
+        default: return 14
+        }
     }
 
     static func departureListTopSpacing(family: WidgetFamily) -> CGFloat {
-        family == .systemMedium ? 6 : 10
+        switch family {
+        case .systemMedium: return 16
+        case .systemLarge: return 12
+        default: return 10
+        }
     }
 
     static func usesFullPlatformLabel(family: WidgetFamily) -> Bool {
@@ -285,6 +293,8 @@ enum WidgetCompactPlatform {
 
 /// Routes / Union parity: scheduled = gradient + border; confirmed = yellow box + walk icon.
 struct WidgetCompactPlatformPill: View {
+    @Environment(\.widgetFamily) private var family
+
     let platformText: String?
     var scheduledOnly: Bool = false
     var hasConfirmedPlatform: Bool = false
@@ -311,8 +321,17 @@ struct WidgetCompactPlatformPill: View {
         return compact ? 14 : 15
     }
 
-    private var horizontalPadding: CGFloat { inlineWithText ? 6 : (compact ? 10 : 11) }
-    private var verticalPadding: CGFloat { inlineWithText ? 2 : (compact ? 6 : 7) }
+    private var horizontalPadding: CGFloat {
+        if inlineWithText { return 6 }
+        if family == .systemLarge, useFullPlatformLabel { return 14 }
+        return compact ? 10 : 11
+    }
+
+    private var verticalPadding: CGFloat {
+        if inlineWithText { return 2 }
+        if family == .systemLarge, useFullPlatformLabel { return 9 }
+        return compact ? 6 : 7
+    }
     private var sparklesSize: CGFloat { max(10, labelFontSize - 2) }
 
     private var isKnown: Bool {
@@ -350,14 +369,10 @@ struct WidgetCompactPlatformPill: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .widgetScheduledPlatformGradient(active: true)
         .foregroundStyle(WidgetShellTheme.primaryText)
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
-        .background {
-            Capsule()
-                .strokeBorder(WidgetShellTheme.primaryText.opacity(0.22), lineWidth: 1)
-        }
+        .widgetScheduledPlatformAppearance(active: true, borderLineWidth: 1.2)
     }
 
     private var confirmedOrPendingChip: some View {
@@ -377,80 +392,6 @@ struct WidgetCompactPlatformPill: View {
                             : WidgetShellTheme.fieldBackground.opacity(0.72)
                     )
             }
-    }
-}
-
-// MARK: - Scheduled platform gradient (matches `ShellPlatformChip` / Union rows)
-
-private struct WidgetScheduledPlatformGradientModifier: ViewModifier {
-    let active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase: CGFloat = 0
-
-    private static let colors: [Color] = [
-        Color(hex: "#FFB300"),
-        Color(hex: "#FF5E3A"),
-        Color(hex: "#FF2D55"),
-        Color(hex: "#AF52DE"),
-        Color(hex: "#FF2D55"),
-        Color(hex: "#FF5E3A"),
-        Color(hex: "#FFB300"),
-    ]
-
-    private static let staticGradient = LinearGradient(
-        colors: [
-            Color(hex: "#FFB300"),
-            Color(hex: "#FF3B30"),
-            Color(hex: "#FF2D55"),
-            Color(hex: "#AF52DE"),
-        ],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-
-    func body(content: Content) -> some View {
-        if !active {
-            content
-        } else if reduceMotion {
-            content
-                .opacity(0)
-                .overlay { Self.staticGradient.allowsHitTesting(false) }
-                .mask(content)
-        } else {
-            content
-                .opacity(0)
-                .overlay {
-                    GeometryReader { proxy in
-                        let width = proxy.size.width
-                        let height = proxy.size.height
-                        let gradientWidth = max(width * 2.5, 140)
-                        let maxOffset = (gradientWidth - width) * 0.45
-
-                        LinearGradient(
-                            colors: Self.colors,
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: gradientWidth, height: height)
-                        .position(x: width / 2, y: height / 2)
-                        .offset(x: (phase * 2 - 1) * maxOffset, y: 0)
-                    }
-                    .allowsHitTesting(false)
-                }
-                .mask(content)
-                .onAppear {
-                    guard phase == 0 else { return }
-                    withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                        phase = 1
-                    }
-                }
-        }
-    }
-}
-
-private extension View {
-    func widgetScheduledPlatformGradient(active: Bool) -> some View {
-        modifier(WidgetScheduledPlatformGradientModifier(active: active))
     }
 }
 
@@ -800,5 +741,135 @@ struct WidgetFlightyPremiumLockedView: View {
             .padding(WidgetShellTheme.contentPadding(for: family))
         }
         .widgetURL(SharedDefaults.paywallURL(source: .lockedWidget))
+    }
+}
+
+// MARK: - Scheduled platform chip styling (widget module)
+
+private enum WidgetScheduledPlatformPalette {
+    static let colors: [Color] = [
+        Color(hex: "#FFB300"),
+        Color(hex: "#FF5E3A"),
+        Color(hex: "#FF2D55"),
+        Color(hex: "#AF52DE"),
+        Color(hex: "#FF2D55"),
+        Color(hex: "#FF5E3A"),
+        Color(hex: "#FFB300"),
+    ]
+
+    static let staticGradient = LinearGradient(
+        colors: [
+            Color(hex: "#FFB300"),
+            Color(hex: "#FF3B30"),
+            Color(hex: "#FF2D55"),
+            Color(hex: "#AF52DE"),
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+}
+
+private struct WidgetScheduledPlatformGradientSlab: View {
+    let phase: CGFloat
+    let reduceMotion: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let gradientWidth = max(width * 2.5, 140)
+            let maxOffset = (gradientWidth - width) * 0.45
+
+            Group {
+                if reduceMotion {
+                    WidgetScheduledPlatformPalette.staticGradient
+                } else {
+                    LinearGradient(
+                        colors: WidgetScheduledPlatformPalette.colors,
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: gradientWidth, height: height)
+                    .position(x: width / 2, y: height / 2)
+                    .offset(x: (phase * 2 - 1) * maxOffset, y: 0)
+                }
+            }
+            .frame(width: width, height: height)
+        }
+    }
+}
+
+private struct WidgetScheduledPlatformCapsuleBorder: View {
+    var lineWidth: CGFloat = 1.2
+    let phase: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        WidgetScheduledPlatformGradientSlab(phase: phase, reduceMotion: reduceMotion)
+            .mask {
+                Capsule()
+                    .strokeBorder(lineWidth: lineWidth)
+            }
+            .allowsHitTesting(false)
+    }
+}
+
+private struct WidgetScheduledPlatformTextGradientModifier: ViewModifier {
+    let active: Bool
+    let phase: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .opacity(0)
+                .overlay {
+                    WidgetScheduledPlatformGradientSlab(phase: phase, reduceMotion: reduceMotion)
+                        .allowsHitTesting(false)
+                }
+                .mask(content)
+        } else {
+            content
+        }
+    }
+}
+
+private struct WidgetScheduledPlatformAppearanceModifier: ViewModifier {
+    let active: Bool
+    var borderLineWidth: CGFloat = 1.2
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(WidgetScheduledPlatformTextGradientModifier(active: active, phase: phase))
+            .background {
+                if active {
+                    WidgetScheduledPlatformCapsuleBorder(lineWidth: borderLineWidth, phase: phase)
+                        .padding(1)
+                }
+            }
+            .onAppear {
+                guard active, !reduceMotion, phase == 0 else { return }
+                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                    phase = 1
+                }
+            }
+            .onChange(of: active) { _, isActive in
+                guard isActive, !reduceMotion else { return }
+                if isActive, phase == 0 {
+                    withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                        phase = 1
+                    }
+                }
+            }
+    }
+}
+
+private extension View {
+    /// Widget copy of `Shared/ScheduledPlatformGradient.swift` (widget target does not compile that file).
+    func widgetScheduledPlatformAppearance(active: Bool, borderLineWidth: CGFloat = 1.2) -> some View {
+        modifier(WidgetScheduledPlatformAppearanceModifier(active: active, borderLineWidth: borderLineWidth))
     }
 }

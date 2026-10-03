@@ -17,14 +17,22 @@ struct RootLaunchGate: View {
     var body: some View {
         Group {
             if showMainUI {
-                RootTabView()
-                    .environmentObject(StationCatalog.shared)
-                    .environmentObject(AlertsFeed.shared)
+                if settings.hasCompletedOnboarding {
+                    RootTabView()
+                        .environmentObject(StationCatalog.shared)
+                        .environmentObject(AlertsFeed.shared)
+                        .transition(.opacity)
+                } else {
+                    OnboardingView()
+                        .environmentObject(StationCatalog.shared)
+                        .transition(.opacity)
+                }
             } else {
                 Color("SplashBackground")
                     .ignoresSafeArea()
             }
         }
+        .animation(.easeInOut(duration: 0.35), value: settings.hasCompletedOnboarding)
         .environmentObject(settings)
         .environmentObject(entitlementManager)
         .appPreferredColorScheme()

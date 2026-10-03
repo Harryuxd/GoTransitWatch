@@ -1,0 +1,707 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-03 02:31:50",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "Lines": {
+    "Line": [
+      {
+        "Code": "31E",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "31010",
+            "Display": "",
+            "Stops": [
+              {
+                "Code": "02413",
+                "Order": 1,
+                "Time": "2026-10-03 04:55:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02802",
+                "Order": 2,
+                "Time": "2026-10-03 04:56:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02809",
+                "Order": 3,
+                "Time": "2026-10-03 04:57:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00210",
+                "Order": 4,
+                "Time": "2026-10-03 04:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00841",
+                "Order": 5,
+                "Time": "2026-10-03 04:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00838",
+                "Order": 6,
+                "Time": "2026-10-03 04:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00823",
+                "Order": 7,
+                "Time": "2026-10-03 04:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00827",
+                "Order": 8,
+                "Time": "2026-10-03 05:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02696",
+                "Order": 9,
+                "Time": "2026-10-03 05:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00212",
+                "Order": 10,
+                "Time": "2026-10-03 05:02:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00822",
+                "Order": 11,
+                "Time": "2026-10-03 05:02:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02861",
+                "Order": 12,
+                "Time": "2026-10-03 05:05:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00296",
+                "Order": 13,
+                "Time": "2026-10-03 05:10:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00942",
+                "Order": 14,
+                "Time": "2026-10-03 05:12:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00216",
+                "Order": 15,
+                "Time": "2026-10-03 05:13:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01150",
+                "Order": 16,
+                "Time": "2026-10-03 05:14:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01462",
+                "Order": 17,
+                "Time": "2026-10-03 05:17:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02745",
+                "Order": 18,
+                "Time": "2026-10-03 05:18:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01426",
+                "Order": 19,
+                "Time": "2026-10-03 05:19:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00221",
+                "Order": 20,
+                "Time": "2026-10-03 05:30:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01313",
+                "Order": 21,
+                "Time": "2026-10-03 05:31:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02750",
+                "Order": 22,
+                "Time": "2026-10-03 05:32:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01317",
+                "Order": 23,
+                "Time": "2026-10-03 05:33:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01308",
+                "Order": 24,
+                "Time": "2026-10-03 05:34:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00223",
+                "Order": 25,
+                "Time": "2026-10-03 05:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01373",
+                "Order": 26,
+                "Time": "2026-10-03 05:39:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01459",
+                "Order": 27,
+                "Time": "2026-10-03 05:40:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "08041",
+                "Order": 28,
+                "Time": "2026-10-03 05:50:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00228",
+                "Order": 29,
+                "Time": "2026-10-03 06:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02300",
+                "Order": 30,
+                "Time": "2026-10-03 06:30:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Code": "31F",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "31040",
+            "Display": "",
+            "Stops": [
+              {
+                "Code": "02413",
+                "Order": 1,
+                "Time": "2026-10-03 05:55:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02802",
+                "Order": 2,
+                "Time": "2026-10-03 05:56:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02809",
+                "Order": 3,
+                "Time": "2026-10-03 05:57:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00210",
+                "Order": 4,
+                "Time": "2026-10-03 05:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00841",
+                "Order": 5,
+                "Time": "2026-10-03 05:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00838",
+                "Order": 6,
+                "Time": "2026-10-03 05:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00823",
+                "Order": 7,
+                "Time": "2026-10-03 05:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00827",
+                "Order": 8,
+                "Time": "2026-10-03 06:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02696",
+                "Order": 9,
+                "Time": "2026-10-03 06:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00212",
+                "Order": 10,
+                "Time": "2026-10-03 06:02:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00822",
+                "Order": 11,
+                "Time": "2026-10-03 06:02:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02861",
+                "Order": 12,
+                "Time": "2026-10-03 06:05:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00296",
+                "Order": 13,
+                "Time": "2026-10-03 06:10:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00942",
+                "Order": 14,
+                "Time": "2026-10-03 06:12:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00216",
+                "Order": 15,
+                "Time": "2026-10-03 06:13:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01150",
+                "Order": 16,
+                "Time": "2026-10-03 06:14:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01462",
+                "Order": 17,
+                "Time": "2026-10-03 06:17:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02745",
+                "Order": 18,
+                "Time": "2026-10-03 06:18:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01426",
+                "Order": 19,
+                "Time": "2026-10-03 06:19:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00221",
+                "Order": 20,
+                "Time": "2026-10-03 06:30:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01313",
+                "Order": 21,
+                "Time": "2026-10-03 06:31:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02750",
+                "Order": 22,
+                "Time": "2026-10-03 06:32:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01317",
+                "Order": 23,
+                "Time": "2026-10-03 06:33:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01308",
+                "Order": 24,
+                "Time": "2026-10-03 06:34:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00223",
+                "Order": 25,
+                "Time": "2026-10-03 06:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01373",
+                "Order": 26,
+                "Time": "2026-10-03 06:39:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01459",
+                "Order": 27,
+                "Time": "2026-10-03 06:40:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02300",
+                "Order": 28,
+                "Time": "2026-10-03 07:15:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Code": "31K",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "31020",
+            "Display": "",
+            "Stops": [
+              {
+                "Code": "00296",
+                "Order": 1,
+                "Time": "2026-10-03 05:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00942",
+                "Order": 2,
+                "Time": "2026-10-03 05:37:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00216",
+                "Order": 3,
+                "Time": "2026-10-03 05:38:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01150",
+                "Order": 4,
+                "Time": "2026-10-03 05:39:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01462",
+                "Order": 5,
+                "Time": "2026-10-03 05:42:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02745",
+                "Order": 6,
+                "Time": "2026-10-03 05:43:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01426",
+                "Order": 7,
+                "Time": "2026-10-03 05:44:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "2026-10-03 05:50:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01313",
+                "Order": 9,
+                "Time": "2026-10-03 05:51:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02750",
+                "Order": 10,
+                "Time": "2026-10-03 05:52:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01317",
+                "Order": 11,
+                "Time": "2026-10-03 05:53:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01308",
+                "Order": 12,
+                "Time": "2026-10-03 05:54:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00223",
+                "Order": 13,
+                "Time": "2026-10-03 05:55:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01373",
+                "Order": 14,
+                "Time": "2026-10-03 05:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01459",
+                "Order": 15,
+                "Time": "2026-10-03 06:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02300",
+                "Order": 16,
+                "Time": "2026-10-03 06:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Code": "31X",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "31030",
+            "Display": "",
+            "Stops": [
+              {
+                "Code": "00296",
+                "Order": 1,
+                "Time": "2026-10-03 05:50:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00942",
+                "Order": 2,
+                "Time": "2026-10-03 05:52:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00216",
+                "Order": 3,
+                "Time": "2026-10-03 05:53:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01150",
+                "Order": 4,
+                "Time": "2026-10-03 05:54:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01462",
+                "Order": 5,
+                "Time": "2026-10-03 05:57:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02745",
+                "Order": 6,
+                "Time": "2026-10-03 05:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01426",
+                "Order": 7,
+                "Time": "2026-10-03 05:59:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "2026-10-03 06:05:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01313",
+                "Order": 9,
+                "Time": "2026-10-03 06:06:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02750",
+                "Order": 10,
+                "Time": "2026-10-03 06:07:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01317",
+                "Order": 11,
+                "Time": "2026-10-03 06:08:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01308",
+                "Order": 12,
+                "Time": "2026-10-03 06:09:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00223",
+                "Order": 13,
+                "Time": "2026-10-03 06:10:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01373",
+                "Order": 14,
+                "Time": "2026-10-03 06:14:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "01459",
+                "Order": 15,
+                "Time": "2026-10-03 06:15:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "08041",
+                "Order": 16,
+                "Time": "2026-10-03 06:25:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00228",
+                "Order": 17,
+                "Time": "2026-10-03 06:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02300",
+                "Order": 18,
+                "Time": "2026-10-03 07:10:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
