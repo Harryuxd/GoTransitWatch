@@ -349,6 +349,16 @@ struct ShellPlatformChip: View {
     }
 
     private static func presentation(for raw: String?, isBus: Bool = false) -> PlatformChipPresentation {
+        let trimmedRaw = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmedRaw.caseInsensitiveCompare(ProFeatureGate.noPlatformInfoBadge) == .orderedSame {
+            return PlatformChipPresentation(
+                label: ProFeatureGate.noPlatformInfoBadge,
+                isKnown: false,
+                isScheduled: false,
+                accessibilityLabel: "No platform information available for this trip"
+            )
+        }
+
         let scheduled = isScheduledPlatform(raw)
 
         if let label = displayLabel(raw, isBus: isBus) {
@@ -398,6 +408,9 @@ struct ShellPlatformChip: View {
         }
         if trimmed.caseInsensitiveCompare(ProFeatureGate.lockedPlatformBadge) == .orderedSame {
             return nil
+        }
+        if trimmed.caseInsensitiveCompare(ProFeatureGate.noPlatformInfoBadge) == .orderedSame {
+            return trimmed
         }
 
         let lower = trimmed.lowercased()

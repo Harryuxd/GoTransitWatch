@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-02 (Marketing site: fixed top nav bar; server-pushed arrival alert; alerts light-mode text color; map compass inset)
+**Last updated:** 2026-10-02 (Trip History keeps last-known trip details; UP Express "No platform info"; launch subscribe sheet + Free-vs-Pro comparison table)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -53,6 +53,8 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 
 **GO Train Watch Pro:** Home Screen widgets, platform numbers, trip reminders + Live Activities, train tracking (Tracked tab), commute routine.
 
+**Paywall (`ProPaywallView`):** Monthly + Yearly + Lifetime plans (Yearly default/"Best value"), a Free-vs-Pro comparison table (`PaywallComparisonTable`), and a top-left X close. Auto-presents once per cold launch for free users past their grace window (`EntitlementManager.presentLaunchPaywallIfNeeded`, `PurchaseSource.launch`), triggered from `ShellMainTabChrome.onAppear` (600ms delay, skipped if a trip deep link / overlay is pending or `isProActive`). Canonical paywall `.sheet(item:)` lives on `ShellMainTabChrome`; `SettingsView` keeps its own (Settings is a separate sheet so the paywall stacks on it); `PassportV2View`'s was removed (chrome covers it).
+
 > **Ask GO (AI assistant) removed 2026-09-22 (am128).** All on-device (Apple FoundationModels) + cloud (Gemini) chat code deleted. Deterministic Siri/Shortcuts departure/alert/platform cards (`GOAssistantTools` + `GOAssistantIntents`) were kept. The Vercel `/api/assistant` route + Gemini key still exist server-side but are now unused.
 
 ## Key features (current)
@@ -94,6 +96,11 @@ Launch: **splash** (`SplashView`, ~1.35s) then main shell; multi-step onboarding
 - Trip Schedule stops may arrive as a top-level `Stops` array
 
 ## Recent change log
+
+- **2026-10-02:** **Trip History reopens with real last-known details; UP Express platform chip reads "No platform info."**
+  - **Trip History data loss fixed.** `CompletedTrackedTrip` (`TransitHistoryStore.swift`) only ever stored route/line/date/distance — `recordCompleted` silently discarded the richer, already-available last-known `TripReminderPayload` fields (platform, final on-time/delay status, trip number, mode, express flag) every time a tracked trip completed. Added those fields to the struct (optional + custom `Codable init` so pre-existing saved history still decodes) and now populate them in `recordCompleted`. `MyTrainsHistoryView.openDetail` rebuilds the reopened `GoTrip` from this saved snapshot (`platform:`, `statusDetail:`, `mode:`, `isExpress:`) instead of blank placeholders — `tripNumber` stays `nil` on purpose so `ShellTripDetailView.isHistoryTrip` still suppresses live alert/network fetches for a trip that may be months old.
+  - **UP Express never has platform data — stopped guessing it and fixed the copy.** UP Express's GTFS + GTFS-RT feeds (`UPExpressModels.swift`) carry schedule, delay, and vehicle position only, never a platform/track field. `StationDefaultPlatforms.defaultPlatform` (`GOStations.swift`) was nonetheless emitting a GO-pattern directional guess (e.g. `"2 · Scheduled"`) for UP trips at stations shared with a GO line (Weston explicitly, plus Bloor/Union/Pearson via the generic per-station cases) — a fabricated number, not just an unconfirmed one. Added a top-level `lineCode == "UP"` bail-out. Added `ProFeatureGate.noPlatformInfoBadge` ("No platform info") returned by `platformChipRawText` for UP when no real platform exists, and taught `ShellPlatformChip` (`presentation`/`displayLabel`) to render it as its own neutral state rather than falling through the number-parser to the generic "Platform —" (which implies "pending", not "doesn't exist"). Also swapped the hardcoded `"UP"` placeholder in `UPTripDetailView`'s reminder payload for the same sentinel.
+- **2026-10-02:** **Launch subscribe sheet + Free-vs-Pro comparison table (branch `release/testflight-1.0`).** Added `PaywallComparisonTable.swift` (10-row Free vs Pro grid, lifted PRO column, ink/lime + lifetime-gold theming) and reworked `ProPaywallView` to show it in place of the old icon benefit list, add a **Yearly** plan card (default, "Best value") alongside Monthly ("Flexible") and Lifetime, and a top-left **X** close button. New `PurchaseSource.launch`; `EntitlementManager.presentLaunchPaywallIfNeeded()` + `purchaseYearlyPro()`/`yearlyPurchaseButtonTitle`. The sheet **auto-presents once per cold launch** for free users (guarded by `isProActive`, so never for subscribers/lifetime/grace/TestFlight), fired from `ShellMainTabChrome.onAppear` after a 600ms delay and skipped if a trip deep link or overlay is pending. Canonical paywall `.sheet(item:)` moved to `ShellMainTabChrome` (always mounted inside the home sheet); removed the duplicate from `PassportV2View`; **kept** the one in `SettingsView` because Settings is itself a separately-presented sheet and the paywall must stack on top of it. Local StoreKit configs (both `GoTransitTracker.storekit` copies) gained the Monthly product (`go_transit_rider_pro_monthly`, $1.99) next to Yearly ($19.99) + Lifetime. **Open item:** real App Store Connect product/pricing state for Monthly/Yearly is unverified after earlier pricing pivots — confirm in ASC before shipping.
 
 Keep newest first. One bullet per meaningful ship or decision.
 
@@ -351,7 +358,7 @@ Keep newest first. One bullet per meaningful ship or decision.
 - **2026-08:** Trips load performance — paint NextService first, parallel Journeys, schedule TTL cache, adaptive poll
 - **2026-08:** GO buses toggle; fare priority fix; trip stops parser fix
 
-- **2026-09-21 (pm124):** Renamed Pro branding to **GO Train Watch Pro**. StoreKit now prioritizes the existing App Store product IDs `go_transit_rider_pro_monthly` and `go_transit_rider_pro_lifetime`; paywall copy uses monthly pricing and lifetime pricing. App Store Connect monthly price is $1.99 CAD with a one-month introductory offer. Annual $19.99 product still needs to be created/configured before enabling the annual plan.
+- **2026-09-21 (pm124):** Renamed Pro branding to **GO Train Watch Pro**. StoreKit now prioritizes the existing App Store product IDs `go_transit_rider_pro_monthly` and `go_train_watch_pro_lifetime` (old `go_transit_rider_pro_lifetime` kept as a resolve fallback); paywall copy uses monthly pricing and lifetime pricing. App Store Connect monthly price is $1.99 CAD with a one-month introductory offer. Annual $19.99 product still needs to be created/configured before enabling the annual plan.
 
 ## Agent update rules
 

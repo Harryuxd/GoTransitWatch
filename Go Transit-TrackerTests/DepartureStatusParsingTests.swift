@@ -143,6 +143,39 @@ final class DepartureStatusParsingTests: XCTestCase {
         XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "LO", lineCode: "LW"), "2 · Scheduled")
     }
 
+    /// UP Express never publishes a platform/track field (GTFS + GTFS-RT have no such
+    /// field) — the GO-pattern directional guess must never apply, even at stations
+    /// (Weston, Bloor, Union, Pearson) shared with a GO line that *does* guess.
+    func testStationDefaultPlatforms_UPExpressNeverGuesses() {
+        XCTAssertNil(StationDefaultPlatforms.defaultPlatform(fromStop: "WE", toStop: "UN", lineCode: "UP"))
+        XCTAssertNil(StationDefaultPlatforms.defaultPlatform(fromStop: "BL", toStop: "PA", lineCode: "UP"))
+        XCTAssertNil(StationDefaultPlatforms.defaultPlatform(fromStop: "PA", toStop: "UN", lineCode: "UP"))
+        // Sanity: the same station still guesses for an actual GO line.
+        XCTAssertNotNil(StationDefaultPlatforms.defaultPlatform(fromStop: "WE", toStop: "UN", lineCode: "KI"))
+    }
+
+    /// UP Express platform chips should read "No platform info" (data genuinely
+    /// doesn't exist) rather than "Platform —" (implies it's merely pending).
+    func testProFeatureGate_UPExpressShowsNoPlatformInfo() {
+        let raw = ProFeatureGate.platformChipRawText(
+            platform: nil,
+            likelyPlatform: nil,
+            hasPlatformAccess: true,
+            route: ProFeatureGate.RouteContext(fromStop: "UN", toStop: "PA", lineCode: "UP", destination: "PA")
+        )
+        XCTAssertEqual(raw, ProFeatureGate.noPlatformInfoBadge)
+        XCTAssertEqual(ShellPlatformChip.displayLabel(raw), ProFeatureGate.noPlatformInfoBadge)
+
+        // A real GO line at the same stations still gets its directional guess.
+        let goRaw = ProFeatureGate.platformChipRawText(
+            platform: nil,
+            likelyPlatform: nil,
+            hasPlatformAccess: true,
+            route: ProFeatureGate.RouteContext(fromStop: "WE", toStop: "UN", lineCode: "KI", destination: "UN")
+        )
+        XCTAssertNotEqual(goRaw, ProFeatureGate.noPlatformInfoBadge)
+    }
+
     func testDualPlatformNormalization() {
         XCTAssertEqual(TripService.normalizedPlatform("7 & 8"), "7/8")
         XCTAssertEqual(TripService.normalizedPlatform("9 & 10"), "9/10")

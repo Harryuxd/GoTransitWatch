@@ -104,7 +104,7 @@ struct UPTripDetailView: View {
             lineName: trip.lineName ?? UPExpressBrand.displayName,
             lineCode: trip.lineCode,
             tripNumber: trip.tripNumber,
-            platformText: "UP",
+            platformText: ProFeatureGate.noPlatformInfoBadge,
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail,
             mode: "train",

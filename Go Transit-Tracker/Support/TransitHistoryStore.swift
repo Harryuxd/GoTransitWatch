@@ -23,7 +23,86 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     let completedAt: Date
     let distanceKilometres: Double
 
+    /// Last-known trip snapshot at the moment it was recorded as completed — lets
+    /// Trip History reopen a historical trip with its real final details (platform,
+    /// on-time/delay status, mode, express flag) instead of blank placeholders.
+    /// All optional/defaulted so entries saved before these fields existed still decode.
+    let fromName: String?
+    let toName: String?
+    let tripNumber: String?
+    let platformText: String?
+    let statusLabel: String?
+    let statusDetail: String?
+    let mode: String?
+    let isExpress: Bool
+    let stopCodes: [String]?
+
     var rideDuration: TimeInterval { arrivalDate.timeIntervalSince(departureDate) }
+
+    init(
+        id: String,
+        routeLabel: String,
+        fromCode: String,
+        toCode: String,
+        lineCode: String?,
+        lineName: String,
+        departureDate: Date,
+        arrivalDate: Date,
+        completedAt: Date,
+        distanceKilometres: Double,
+        fromName: String? = nil,
+        toName: String? = nil,
+        tripNumber: String? = nil,
+        platformText: String? = nil,
+        statusLabel: String? = nil,
+        statusDetail: String? = nil,
+        mode: String? = nil,
+        isExpress: Bool = false,
+        stopCodes: [String]? = nil
+    ) {
+        self.id = id
+        self.routeLabel = routeLabel
+        self.fromCode = fromCode
+        self.toCode = toCode
+        self.lineCode = lineCode
+        self.lineName = lineName
+        self.departureDate = departureDate
+        self.arrivalDate = arrivalDate
+        self.completedAt = completedAt
+        self.distanceKilometres = distanceKilometres
+        self.fromName = fromName
+        self.toName = toName
+        self.tripNumber = tripNumber
+        self.platformText = platformText
+        self.statusLabel = statusLabel
+        self.statusDetail = statusDetail
+        self.mode = mode
+        self.isExpress = isExpress
+        self.stopCodes = stopCodes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        routeLabel = try container.decode(String.self, forKey: .routeLabel)
+        fromCode = try container.decode(String.self, forKey: .fromCode)
+        toCode = try container.decode(String.self, forKey: .toCode)
+        lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
+        lineName = try container.decode(String.self, forKey: .lineName)
+        departureDate = try container.decode(Date.self, forKey: .departureDate)
+        arrivalDate = try container.decode(Date.self, forKey: .arrivalDate)
+        completedAt = try container.decode(Date.self, forKey: .completedAt)
+        distanceKilometres = try container.decode(Double.self, forKey: .distanceKilometres)
+        fromName = try container.decodeIfPresent(String.self, forKey: .fromName)
+        toName = try container.decodeIfPresent(String.self, forKey: .toName)
+        tripNumber = try container.decodeIfPresent(String.self, forKey: .tripNumber)
+        platformText = try container.decodeIfPresent(String.self, forKey: .platformText)
+        statusLabel = try container.decodeIfPresent(String.self, forKey: .statusLabel)
+        statusDetail = try container.decodeIfPresent(String.self, forKey: .statusDetail)
+        mode = try container.decodeIfPresent(String.self, forKey: .mode)
+        isExpress = try container.decodeIfPresent(Bool.self, forKey: .isExpress) ?? false
+        stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
+    }
 }
 
 @MainActor
@@ -54,7 +133,16 @@ final class TransitHistoryStore: ObservableObject {
             departureDate: payload.departureDate,
             arrivalDate: payload.arrivalDate,
             completedAt: completedAt,
-            distanceKilometres: distance
+            distanceKilometres: distance,
+            fromName: payload.fromName,
+            toName: payload.toName,
+            tripNumber: payload.tripNumber,
+            platformText: payload.platformText,
+            statusLabel: payload.statusLabel,
+            statusDetail: payload.statusDetail,
+            mode: payload.mode,
+            isExpress: payload.isExpress,
+            stopCodes: payload.stopCodes
         )
         completedTrips.insert(entry, at: 0)
         persist()

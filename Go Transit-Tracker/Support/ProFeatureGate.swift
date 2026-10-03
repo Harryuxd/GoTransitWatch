@@ -14,6 +14,11 @@ enum ProFeatureGate {
     /// Short label shown on trip cards when platform numbers require Pro.
     static let lockedPlatformBadge = "Pro"
 
+    /// Shown instead of a platform/gate number when the service structurally never
+    /// publishes one (e.g. UP Express — its GTFS/GTFS-RT feeds carry no platform
+    /// field) — distinct from "Platform —" which implies the number is just pending.
+    static let noPlatformInfoBadge = "No platform info"
+
     struct RouteContext {
         var fromStop: String
         var toStop: String
@@ -89,6 +94,9 @@ enum ProFeatureGate {
            !likely.isEmpty {
             if isScheduledToken(likely) { return likely }
             return "\(likely) · Scheduled"
+        }
+        if route?.lineCode?.uppercased() == "UP" {
+            return noPlatformInfoBadge
         }
         return nil
     }

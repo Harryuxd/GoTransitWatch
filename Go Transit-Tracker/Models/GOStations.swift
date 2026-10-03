@@ -758,12 +758,20 @@ public enum StationDefaultPlatforms: Sendable {
     }
 
     /// Returns the scheduled directional platform for a station if known (e.g. `"2 · Scheduled"`).
+    ///
+    /// **UP Express never publishes a platform/track field** (its GTFS + GTFS-RT feeds
+    /// carry schedule, delay, and vehicle position only — see `UPExpressModels.swift`),
+    /// so these GO-pattern directional guesses would be fabricated for UP trips, not
+    /// just unconfirmed. Bail out entirely for `lineCode == "UP"`; callers show
+    /// `ProFeatureGate.noPlatformInfoBadge` instead.
     public static func defaultPlatform(
         fromStop: String,
         toStop: String? = nil,
         lineCode: String? = nil,
         destination: String? = nil
     ) -> String? {
+        guard lineCode?.uppercased() != "UP" else { return nil }
+
         let canonicalFrom = GOStation.canonicalStopCode(for: fromStop) ?? fromStop.uppercased()
         let direction = travelDirection(
             fromStop: canonicalFrom,
@@ -784,10 +792,7 @@ public enum StationDefaultPlatforms: Sendable {
             return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
         case "ET": // Etobicoke North
             return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
-        case "WE": // Weston
-            if lineCode?.uppercased() == "UP" {
-                return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
-            }
+        case "WE": // Weston (GO only — UP Express has no platform data, guarded above)
             return isTowardUnion ? "2 · Scheduled" : "3 · Scheduled"
         case "BL": // Bloor
             return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"

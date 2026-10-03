@@ -103,22 +103,27 @@ struct MyTrainsHistoryView: View {
               let to = GOStation.station(forStopCode: trip.toCode) else { return }
 
         let minutes = max(1, Int(round(trip.rideDuration / 60)))
+        // Reopen with the real last-known snapshot (platform, delay status, mode) that
+        // was captured when this trip was marked completed — not blank placeholders.
+        // `tripNumber` stays nil on purpose: history entries are static records and
+        // `ShellTripDetailView.isHistoryTrip` uses an empty trip number to suppress
+        // live alert/network fetches for a trip that may be months old.
         let goTrip = GoViewModel.GoTrip(
-            tripNumber: "",
+            tripNumber: nil,
             lineCode: trip.lineCode,
             lineName: trip.lineName,
             departDate: trip.departureDate,
             arrivalDate: trip.arrivalDate,
             duration: FlightyTheme.durationLabel(minutes: minutes),
-            platform: nil,
+            platform: trip.platformText,
             likelyPlatform: nil,
             likelyPlatformConfidence: nil,
             likelyPlatformSampleSize: nil,
             status: .departed,
-            statusDetail: nil,
-            mode: .train,
+            statusDetail: trip.statusDetail,
+            mode: trip.mode == "bus" ? .bus : .train,
             timelineStops: nil,
-            isExpress: false
+            isExpress: trip.isExpress
         )
         let selection = TripDetailSelection(id: trip.id, trip: goTrip, from: from, to: to)
         dismiss()
