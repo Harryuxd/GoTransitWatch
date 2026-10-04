@@ -1333,7 +1333,12 @@ indirect enum JSONValue: Codable {
 }
 
 extension JSONValue {
-    var stringValue: String? {
+    // These are pure, synchronous data-extraction helpers over an immutable
+    // enum payload — no reason for them to inherit the project's default
+    // MainActor isolation. Marked `nonisolated` so parsing code (e.g.
+    // `ScheduleExceptionParsing`, background decode tasks, unit tests) can
+    // call them from a non-MainActor context without hopping actors.
+    nonisolated var stringValue: String? {
         switch self {
         case .string(let value):
             return value
@@ -1349,7 +1354,7 @@ extension JSONValue {
         }
     }
 
-    var doubleValue: Double? {
+    nonisolated var doubleValue: Double? {
         switch self {
         case .number(let value):
             return value
@@ -1364,7 +1369,7 @@ extension JSONValue {
         }
     }
 
-    var boolValue: Bool? {
+    nonisolated var boolValue: Bool? {
         switch self {
         case .bool(let value):
             return value
@@ -1380,21 +1385,21 @@ extension JSONValue {
         }
     }
 
-    var objectValue: [String: JSONValue]? {
+    nonisolated var objectValue: [String: JSONValue]? {
         guard case .object(let value) = self else { return nil }
         return value
     }
 
-    var arrayValue: [JSONValue]? {
+    nonisolated var arrayValue: [JSONValue]? {
         guard case .array(let value) = self else { return nil }
         return value
     }
 
-    func child(forKey key: String) -> JSONValue? {
+    nonisolated func child(forKey key: String) -> JSONValue? {
         objectValue?.first(where: { Self.normalizedKey($0.key) == Self.normalizedKey(key) })?.value
     }
 
-    func string(forKeys keys: [String]) -> String? {
+    nonisolated func string(forKeys keys: [String]) -> String? {
         for key in keys {
             if let value = child(forKey: key)?.stringValue, !value.isEmpty {
                 return value
@@ -1446,7 +1451,7 @@ extension JSONValue {
         }
     }
 
-    static func normalizedKey(_ key: String) -> String {
+    nonisolated static func normalizedKey(_ key: String) -> String {
         key.lowercased().replacingOccurrences(of: "[^a-z0-9]", with: "", options: .regularExpression)
     }
 }
