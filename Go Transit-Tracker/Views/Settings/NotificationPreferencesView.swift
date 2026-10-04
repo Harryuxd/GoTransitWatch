@@ -29,7 +29,7 @@ struct TripNotificationPreferences: Codable {
         case "platform_assigned", "platform_changed": return platforms
         case "delay_update": return delays
         case "approaching_stop", "reached_stop": return stopAnnouncements
-        case "service_alert": return serviceAlerts
+        case "service_alert", "stop_skip": return serviceAlerts
         default: return milestones
         }
     }

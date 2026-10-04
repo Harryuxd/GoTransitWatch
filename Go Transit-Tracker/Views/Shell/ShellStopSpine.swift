@@ -18,6 +18,8 @@ struct ShellStopItem: Identifiable {
     let isEndpoint: Bool
     /// Metrolinx “passed” when available from trip stops API.
     let apiPassed: Bool
+    /// Schedule exception: train runs but will not stop here.
+    let isNotStopping: Bool
 
     init(
         id: String,
@@ -25,7 +27,8 @@ struct ShellStopItem: Identifiable {
         time: String?,
         stopDate: Date? = nil,
         isEndpoint: Bool,
-        apiPassed: Bool = false
+        apiPassed: Bool = false,
+        isNotStopping: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -33,6 +36,7 @@ struct ShellStopItem: Identifiable {
         self.stopDate = stopDate
         self.isEndpoint = isEndpoint
         self.apiPassed = apiPassed
+        self.isNotStopping = isNotStopping
     }
 }
 
@@ -50,19 +54,28 @@ struct ShellStopSpine: View {
                 let passed = hasPassed(stop, index: index, progressIndex: progressIndex)
                 HStack(alignment: .center, spacing: 12) {
                     railDot(index: index, stop: stop, passed: passed, progressIndex: progressIndex)
-                    Text(stop.name)
-                        .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
-                        .foregroundStyle(passed ? ShellTheme.primaryText : ShellTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(stop.name)
+                            .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
+                            .foregroundStyle(stopNameColor(stop: stop, passed: passed))
+                            .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.85))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        if stop.isNotStopping {
+                            Text("Not stopping")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(ShellTheme.late)
+                        }
+                    }
                     Spacer(minLength: 8)
                     if let time = stop.time {
                         Text(time)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(passed ? ShellTheme.primaryText : ShellTheme.secondaryText)
+                            .foregroundStyle(stop.isNotStopping ? ShellTheme.late.opacity(0.75) : (passed ? ShellTheme.primaryText : ShellTheme.secondaryText))
+                            .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.6))
                     }
                 }
-                .frame(height: rowHeight)
+                .frame(minHeight: rowHeight)
             }
         }
     }
@@ -76,14 +89,21 @@ struct ShellStopSpine: View {
     }
 
     private func hasPassed(_ stop: ShellStopItem, index: Int, progressIndex: Int) -> Bool {
+        if stop.isNotStopping { return false }
         if stop.apiPassed { return true }
         if let stopDate = stop.stopDate, stopDate <= now { return true }
         if progressIndex >= 0, index <= progressIndex { return true }
         return false
     }
 
+    private func stopNameColor(stop: ShellStopItem, passed: Bool) -> Color {
+        if stop.isNotStopping { return ShellTheme.late }
+        return passed ? ShellTheme.primaryText : ShellTheme.secondaryText
+    }
+
     private func railDot(index: Int, stop: ShellStopItem, passed: Bool, progressIndex: Int) -> some View {
-        let filled = passed
+        let filled = passed && !stop.isNotStopping
+        let dotColor = stop.isNotStopping ? ShellTheme.late : lineColor
         let railBelow = index < stops.count - 1 && passed
         let railAbove = index > 0 && hasPassed(stops[index - 1], index: index - 1, progressIndex: progressIndex)
         return ZStack {
@@ -92,22 +112,31 @@ struct ShellStopSpine: View {
             // `maxHeight` segments can otherwise collapse inside the row.
             if index > 0 {
                 Rectangle()
-                    .fill(lineColor.opacity(railAbove ? 0.85 : 0.35))
+                    .fill(dotColor.opacity(railAbove ? 0.85 : 0.35))
                     .frame(width: 2)
                     .frame(height: rowHeight / 2)
                     .offset(y: -rowHeight / 4)
             }
             if index < stops.count - 1 {
                 Rectangle()
-                    .fill(lineColor.opacity(railBelow ? 0.85 : 0.35))
+                    .fill(dotColor.opacity(railBelow ? 0.85 : 0.35))
                     .frame(width: 2)
                     .frame(height: rowHeight / 2)
                     .offset(y: rowHeight / 4)
             }
             Circle()
-                .fill(filled ? lineColor : ShellTheme.sheetBackground)
+                .fill(filled ? dotColor : ShellTheme.sheetBackground)
                 .frame(width: filled ? 11 : 7, height: filled ? 11 : 7)
-                .overlay { Circle().stroke(lineColor, lineWidth: 2) }
+                .overlay {
+                    Circle().stroke(dotColor, lineWidth: stop.isNotStopping ? 1.5 : 2)
+                }
+                .overlay {
+                    if stop.isNotStopping {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 6, weight: .black))
+                            .foregroundStyle(ShellTheme.late)
+                    }
+                }
         }
         .frame(width: 16, height: rowHeight)
     }

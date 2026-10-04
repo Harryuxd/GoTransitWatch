@@ -22,6 +22,7 @@ struct ShellSearchView: View {
     @State private var toStation: GOStation = GOStation.station(forStopCode: "KI") ?? .union
     @State private var selectedLineCode: String?
     @State private var hasManuallyChangedFromThisSession: Bool = false
+    @State private var routesListViewportHeight: CGFloat = 0
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
 
@@ -49,10 +50,22 @@ struct ShellSearchView: View {
                     fromStation: fromStation,
                     toStation: toStation,
                     lineFilterCode: selectedLineCode,
+                    listViewportHeight: routesListViewportHeight,
                     onRowTap: { handleUpcomingRowTap($0, from: fromStation, to: toStation) },
                     onAddTrain: { addTrain($0, from: fromStation, to: toStation) }
                 )
             }
+        }
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: ShellRoutesListViewportHeightKey.self,
+                    value: geometry.size.height
+                )
+            }
+        }
+        .onPreferenceChange(ShellRoutesListViewportHeightKey.self) { height in
+            routesListViewportHeight = height
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -441,6 +454,14 @@ private struct ShellHomeRouteSelectors: View, Equatable {
 
 // MARK: - Upcoming trains (owns the 1s live clock)
 
+private struct ShellRoutesListViewportHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 private struct ShellHomeUpcomingTrainsSection: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject var routeViewModel: GoViewModel
@@ -449,6 +470,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let fromStation: GOStation
     let toStation: GOStation
     var lineFilterCode: String?
+    var listViewportHeight: CGFloat = 0
     let onRowTap: (GoViewModel.GoTrip) -> Void
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
@@ -484,6 +506,34 @@ private struct ShellHomeUpcomingTrainsSection: View {
 
     private var visibleTrips: [GoViewModel.GoTrip] {
         Array(displayedTrips.prefix(displayedTripCount))
+    }
+
+    /// Weekday name for the next-service CTA, e.g. "Monday". Falls back to
+    /// "tomorrow" when the next service day is literally the following day.
+    private func nextServiceDayLabel(for date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInTomorrow(date) { return "tomorrow's" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE"
+        formatter.locale = .current
+        return formatter.string(from: date)
+    }
+
+    /// Splits a two-sentence `serviceDateNotice` into lead + follow-up lines.
+    private func serviceDateNoticeParts(_ notice: String) -> (lead: String, followUp: String?) {
+        guard let split = notice.range(of: ". ") else {
+            return (notice, nil)
+        }
+        let lead = String(notice[..<split.upperBound]).trimmingCharacters(in: .whitespaces)
+        let followUp = String(notice[split.upperBound...]).trimmingCharacters(in: .whitespaces)
+        return (lead, followUp.isEmpty ? nil : followUp)
+    }
+
+    private var serviceDateNoticeCenteredMinHeight: CGFloat {
+        let headerAllowance: CGFloat = 36
+        let minimum: CGFloat = 280
+        guard listViewportHeight > headerAllowance else { return minimum }
+        return max(minimum, listViewportHeight - headerAllowance)
     }
 
     var body: some View {
@@ -536,13 +586,48 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
-            Text(notice)
-                .font(.system(size: 13))
-                .foregroundStyle(ShellTheme.secondaryText)
+            let parts = serviceDateNoticeParts(notice)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(spacing: 24) {
+                    VStack(spacing: 14) {
+                        Text(parts.lead)
+                            .font(.system(size: 17, weight: .regular))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if let followUp = parts.followUp {
+                            Text(followUp)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(ShellTheme.primaryText)
+                                .multilineTextAlignment(.center)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
+                    if let nextTrip = routeViewModel.nextAvailableTrip {
+                        Button {
+                            routeViewModel.showNextServiceDay()
+                        } label: {
+                            Text("Show \(nextServiceDayLabel(for: nextTrip.departDate)) trains")
+                                .font(.system(size: 15, weight: .semibold))
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 13)
+                                .modifier(ShellRoutesNextServiceDayButtonChrome())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 .padding(.horizontal, ShellTheme.horizontalPadding)
-                .padding(.vertical, 12)
-                .shellScheduleListRowChrome()
-                .listRowSeparator(.hidden)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: serviceDateNoticeCenteredMinHeight)
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
         } else if displayedTrips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("No upcoming trains on this corridor.")
@@ -573,6 +658,27 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 .shellScheduleListRowChrome()
             }
         }
+    }
+}
+
+/// Green next-service CTA — dark label on lime/glass so it stays readable on light Routes.
+private struct ShellRoutesNextServiceDayButtonChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .foregroundStyle(Color.contrastTextOnLime)
+                .shellGreenGlassCapsule()
+        } else {
+            content
+                .foregroundStyle(Color.contrastTextOnLime)
+                .background(ShellTheme.onTime, in: Capsule())
+        }
+        #else
+        content
+            .foregroundStyle(Color.contrastTextOnLime)
+            .background(ShellTheme.onTime, in: Capsule())
+        #endif
     }
 }
 

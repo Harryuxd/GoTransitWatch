@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-03 (App Store review prompt after first My Trains journey)
+**Last updated:** 2026-10-03 (per-stop skip exceptions + notifications)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -104,6 +104,7 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 
 ## Recent change log
 
+- **2026-10-03 (late):** **Per-stop schedule exceptions (trip detail + My Trains push).** Metrolinx `/ServiceUpdate/Exceptions/Train` (`ScheduleExceptionsStore`) marks stops with `IsStopping == 0` / `IsCancelled == 1` while the trip still runs. Trip detail spine (`ShellStopSpine`) shows strikethrough + “Not stopping” + warning banner when boarding/destination/intermediate skips affect the rider. `TrackedTripNotificationManager` posts `stop_skip` local notifications (gated by **Line & station service alerts**) when a saved or tracked trip gains new skipped stops on the from→to corridor; re-checked on save, foreground, My Trains refresh, and live tracking evaluate.
 - **2026-10-03 (late):** **App Store review prompt (`AppStoreReviewPromptCoordinator`).** After the rider's **first** My Trains save, arms a one-time native `AppStore.requestReview` — fires on whichever comes first: opening that trip's detail sheet, trip finish while the app is active (prune/arrival), or next foreground if the trip finished while away. Cleared on DEBUG "Reset app for testing."
 - **2026-10-03 (late):** **Figma — Onboarding page.** [Go train watch — Main Screens](https://www.figma.com/design/rrasvVFIfFMEm4wYttiOEO/) now has an **Onboarding** canvas with all seven flow steps (402×874, SF Pro Rounded, lime Skip, white pill CTAs, 7-dot page control): Welcome (`SplashTrain` + `SplashBottomIllustration` SVGs imported), three `OnboardingShowcases` feature pages (visual placeholder slots), Favourites (line chips + station search), Location (default + **denied** variant), Notifications (phone glow + sample banner). Showcase slots still match code — no in-app screenshots yet.
 - **2026-10-03 (late):** **Bus trip detail duplication/truncation fix + full-width alert banner.** `ShellBusTripDetailView`'s `journeyCard` showed the trip's origin/destination twice — once in a standalone summary row, once again in the first leg's boarding row / last leg's alighting row. Removed the standalone rows; the last leg's alighting row now shows a red `mappin.circle.fill` pin (was a plain hollow circle) so the true destination still reads distinctly. Relaxed `.lineLimit(1)` → `.lineLimit(2)` + `.minimumScaleFactor(0.85)` on the route-pill destination text and the alighting-row station name so long names (e.g. "Union Station Bus Terminal") wrap instead of truncating mid-word. Also moved the service-alert banner (`TripContextAlertsSection`) outside the horizontally-padded content stack so it spans edge-to-edge, matching the train trip detail sheet (`ShellTripDetailView`) instead of sitting inset like a card.

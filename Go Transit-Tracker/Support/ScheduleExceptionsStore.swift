@@ -1,0 +1,181 @@
+//
+//  ScheduleExceptionsStore.swift
+//  Go Transit-Tracker
+//
+//  Metrolinx `/ServiceUpdate/Exceptions/*` — per-stop skips and trip cancellations
+//  while the train still runs. Coalesced fetch + short TTL (same cadence as alerts).
+//
+
+import Foundation
+
+/// One trip row from the Exceptions feed.
+struct TripScheduleException: Hashable, Sendable {
+    let tripNumber: String
+    let isTripCancelled: Bool
+    /// Train runs but will not stop (`IsStopping` == 0).
+    let skippedStopCodes: Set<String>
+    /// Stop explicitly marked cancelled in the feed.
+    let cancelledStopCodes: Set<String>
+
+    var nonServingStopCodes: Set<String> {
+        skippedStopCodes.union(cancelledStopCodes)
+    }
+}
+
+enum ScheduleExceptionParsing {
+    nonisolated static func tripExceptions(from response: ServiceExceptionsResponse) -> [TripScheduleException] {
+        parseTrips(from: response.payload)
+    }
+
+    nonisolated static func parseTrips(from payload: JSONValue) -> [TripScheduleException] {
+        guard let trips = payload.child(forKey: "Trip")?.arrayValue else { return [] }
+        return trips.compactMap(parseTrip)
+    }
+
+    nonisolated private static func parseTrip(_ value: JSONValue) -> TripScheduleException? {
+        guard let object = value.objectValue else { return nil }
+        let tripValue = JSONValue.object(object)
+        let tripNumber = tripValue.string(forKeys: ["TripNumber", "Number"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !tripNumber.isEmpty else { return nil }
+
+        let isTripCancelled = tripValue.child(forKey: "IsCancelled")?.boolValue == true
+
+        let stopValues: [JSONValue] = {
+            guard let raw = tripValue.child(forKey: "Stop") else { return [] }
+            if let array = raw.arrayValue { return array }
+            if raw.objectValue != nil { return [raw] }
+            return []
+        }()
+
+        var skipped = Set<String>()
+        var cancelled = Set<String>()
+        for stopValue in stopValues {
+            guard let stopObject = stopValue.objectValue else { continue }
+            let stop = JSONValue.object(stopObject)
+            let code = stop.string(forKeys: ["Code", "StopCode", "LocationCode"])?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .uppercased() ?? ""
+            guard !code.isEmpty else { continue }
+
+            let isStopping = stop.child(forKey: "IsStopping")?.boolValue ?? true
+            let isStopCancelled = stop.child(forKey: "IsCancelled")?.boolValue ?? false
+            if isStopCancelled {
+                cancelled.insert(code)
+            }
+            if !isStopping {
+                skipped.insert(code)
+            }
+        }
+
+        return TripScheduleException(
+            tripNumber: tripNumber,
+            isTripCancelled: isTripCancelled,
+            skippedStopCodes: skipped,
+            cancelledStopCodes: cancelled
+        )
+    }
+}
+
+enum ScheduleExceptionMatcher {
+    static func exception(
+        forTripNumber tripNumber: String,
+        in exceptions: [TripScheduleException]
+    ) -> TripScheduleException? {
+        let needle = tripNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return nil }
+        return exceptions.first {
+            LiveActivityTripUpdater.tripNumbersMatch($0.tripNumber, needle)
+        }
+    }
+
+    /// Skipped / non-serving stops on the rider's corridor (inclusive from → to).
+    static func nonServingStopsOnCorridor(
+        stopCodes: [String],
+        fromCode: String,
+        toCode: String,
+        exception: TripScheduleException
+    ) -> [String] {
+        guard !exception.isTripCancelled else { return [] }
+        let affected = exception.nonServingStopCodes
+        guard !affected.isEmpty else { return [] }
+
+        guard let fromIndex = indexOfPassengerStop(fromCode, in: stopCodes),
+              let toIndex = indexOfPassengerStop(toCode, in: stopCodes) else {
+            return []
+        }
+        let lower = min(fromIndex, toIndex)
+        let upper = max(fromIndex, toIndex)
+        let segment = stopCodes[lower...upper]
+        return segment.filter { code in
+            affected.contains { LiveActivityStopProgress.passengerCodesMatch($0, code) }
+        }
+    }
+
+    private static func indexOfPassengerStop(_ code: String, in stopCodes: [String]) -> Int? {
+        stopCodes.firstIndex { LiveActivityStopProgress.passengerCodesMatch(code, $0) }
+    }
+
+    @MainActor
+    static func displayName(forStopCode code: String) -> String {
+        GOStation.station(forStopCode: code)?.routeHeadlineName
+            ?? GOStation.compactGlanceStationName(GOStation.displayName(forStopCode: code))
+    }
+}
+
+@MainActor
+enum ScheduleExceptionsStore {
+    private static var cached: [TripScheduleException] = []
+    private static var loadedAt: Date?
+    private static var inFlight: Task<[TripScheduleException], Error>?
+
+    static let freshTTL: TimeInterval = TransitDataCache.alertsFreshTTL
+
+    static func ensureLoaded(forceRefresh: Bool = false) async {
+        if !forceRefresh,
+           let loadedAt,
+           Date().timeIntervalSince(loadedAt) < freshTTL,
+           !cached.isEmpty {
+            return
+        }
+
+        if let inFlight {
+            _ = try? await inFlight.value
+            return
+        }
+
+        let task = Task<[TripScheduleException], Error> {
+            let response = try await GOTransitService.shared.getExceptions(mode: "Train")
+            return ScheduleExceptionParsing.tripExceptions(from: response)
+        }
+        inFlight = task
+        defer { inFlight = nil }
+
+        do {
+            cached = try await task.value
+            loadedAt = Date()
+        } catch {
+            // Keep the last good snapshot when refresh fails offline.
+        }
+    }
+
+    static func allExceptions() -> [TripScheduleException] {
+        cached
+    }
+
+    static func exception(forTripNumber tripNumber: String) -> TripScheduleException? {
+        ScheduleExceptionMatcher.exception(forTripNumber: tripNumber, in: cached)
+    }
+
+    #if DEBUG
+    static func replaceForTesting(_ exceptions: [TripScheduleException]) {
+        cached = exceptions
+        loadedAt = Date()
+    }
+
+    static func resetForTesting() {
+        cached = []
+        loadedAt = nil
+        inFlight = nil
+    }
+    #endif
+}

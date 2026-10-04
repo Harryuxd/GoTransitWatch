@@ -361,6 +361,7 @@ final class TrainTrackingManager: ObservableObject {
             await restoreIfNeeded()
             await pruneArrivedSavedTrips()
             AppStoreReviewPromptCoordinator.shared.handleAppBecameActive()
+            await evaluateStopSkipNotificationsForSavedTrips()
         }
         guard isTracking else { return }
         #if DEBUG
@@ -406,6 +407,7 @@ final class TrainTrackingManager: ObservableObject {
         // heads-up right away if there are already-active alerts on its corridor,
         // rather than staying silent until something about one of them changes.
         await TrackedTripNotificationManager.shared.notifyNewSavedTripServiceAlerts(for: payload)
+        await TrackedTripNotificationManager.shared.notifyNewSavedTripStopSkips(for: payload)
         guard manager.hasAccess(to: .tracking) else { return }
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
@@ -478,6 +480,21 @@ final class TrainTrackingManager: ObservableObject {
         await syncLiveActivitiesForSavedTrips(now: now)
         await pruneArrivedSavedTrips(now: now)
         await recoverLiveActivityForRecentlyAddedSavedTrip(now: now)
+        await evaluateStopSkipNotificationsForSavedTrips(now: now)
+    }
+
+    /// Re-check Metrolinx schedule exceptions for every in-window My Trains save.
+    private func evaluateStopSkipNotificationsForSavedTrips(now: Date = Date()) async {
+        await ScheduleExceptionsStore.ensureLoaded(forceRefresh: false)
+        let candidates = savedTrips.filter { trip in
+            guard trip.mode != "bus" else { return false }
+            guard !savedTripShouldPrune(trip, now: now) else { return false }
+            guard let tripNumber = trip.tripNumber, !tripNumber.isEmpty else { return false }
+            return now <= trip.arrivalDate.addingTimeInterval(30 * 60)
+        }
+        for payload in candidates {
+            await TrackedTripNotificationManager.shared.notifyNewSavedTripStopSkips(for: payload)
+        }
     }
 
     /// If add-to-My-Trains succeeded but `Activity.request` failed, retry while the tab is visible.

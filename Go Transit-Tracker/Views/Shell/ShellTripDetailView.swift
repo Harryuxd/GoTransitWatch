@@ -136,6 +136,12 @@ struct ShellTripDetailView: View {
                                 requestExpandBanner: focusServiceAlerts
                             )
                             .frame(maxWidth: .infinity)
+
+                            if let skipBanner = tripStopSkipBannerText {
+                                tripStopSkipBanner(text: skipBanner)
+                                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                                    .padding(.top, 8)
+                            }
                         }
 
                         VStack(spacing: 18) {
@@ -1131,9 +1137,46 @@ struct ShellTripDetailView: View {
                 time: stop.time,
                 stopDate: stop.date,
                 isEndpoint: index == 0 || index == last,
-                apiPassed: stop.passed
+                apiPassed: stop.passed,
+                isNotStopping: stop.isNotStopping
             )
         }
+    }
+
+    private var tripStopSkipBannerText: String? {
+        let skipped = derivedStops.filter(\.isNotStopping)
+        guard !skipped.isEmpty else { return nil }
+
+        let affectsBoarding = skipped.contains { LiveActivityStopProgress.passengerCodesMatch(from.stopCode, $0.code) }
+        let affectsDestination = skipped.contains { LiveActivityStopProgress.passengerCodesMatch(to.stopCode, $0.code) }
+
+        if affectsBoarding {
+            let name = from.routeHeadlineName
+            return "GO isn’t stopping at \(name) on this run. Check another train or boarding stop before you head out."
+        }
+        if affectsDestination {
+            let name = to.routeHeadlineName
+            return "This train won’t stop at \(name). You may need a different trip to reach your destination."
+        }
+
+        let names = skipped.map(\.name).prefix(3).joined(separator: ", ")
+        let suffix = skipped.count > 3 ? " and others" : ""
+        return "Some stops are skipped on this trip (\(names)\(suffix)). The train is still running."
+    }
+
+    private func tripStopSkipBanner(text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ShellTheme.late)
+            Text(text)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(ShellTheme.late.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - Floating Liquid Glass controls
@@ -1620,6 +1663,7 @@ struct ShellTripDetailView: View {
         let actualTime: String?
         let date: Date
         let passed: Bool
+        let isNotStopping: Bool
     }
 
     private func computeStopTimeline() -> [DerivedStop] {
@@ -1649,7 +1693,8 @@ struct ShellTripDetailView: View {
                 scheduledTime: dual ? scheduled.formattedTransitTime(using: settings.timeFormat) : nil,
                 actualTime: dual ? live.formattedTransitTime(using: settings.timeFormat) : nil,
                 date: live,
-                passed: passed
+                passed: passed,
+                isNotStopping: stop.isNotStopping
             )
         }
     }
