@@ -889,6 +889,21 @@ class GoViewModel: ObservableObject {
     }
 
     func selectRoute(from newFrom: GOStation, to newTo: GOStation, lineCode: String? = nil) {
+        // Routes tab calls this on every `onAppear` (including tab-switch-back),
+        // not just on an actual From/To change. Without this guard, returning to
+        // the tab wiped the already-loaded list and relaunched a full reload every
+        // time — a visible flash + delay on every tab switch. Skip the reset when
+        // nothing about the route actually changed and we already have data.
+        if newFrom.stopCode == fromStation.stopCode,
+           newTo.stopCode == toStation.stopCode,
+           lineCode == preferredLineCode,
+           !trips.isEmpty {
+            hasManualFrom = true
+            showFromPicker = false
+            showToPicker = false
+            return
+        }
+
         hasManualFrom = true
         loadTripsTask?.cancel()
         fromStation = newFrom

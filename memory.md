@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-03 (per-stop skip exceptions + notifications)
+**Last updated:** 2026-10-04 (Routes tab-switch reload fix)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -104,6 +104,7 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 
 ## Recent change log
 
+- **2026-10-04:** **Fixed Routes-tab navigation delay.** `ShellSearchView.onAppear` unconditionally called `syncRouteViewModel()` → `GoViewModel.selectRoute(from:to:)` on *every* appearance, including just switching back to the Routes tab — this wiped `trips = []`, flipped `isLoading = true`, and kicked off a brand-new load even when the From/To/line hadn't changed, causing a visible flash + delay on every tab switch back to Routes (the default/most-visited tab). `selectRoute` now early-returns (no reset, no reload) when From/To/line match the current selection and trips are already loaded. Other tabs (My Trains, Union, UP Express) were checked and don't have this pattern — their `onAppear`/`.task` hooks refresh in place without clearing state first.
 - **2026-10-03 (late):** **Per-stop schedule exceptions (trip detail + My Trains push).** Metrolinx `/ServiceUpdate/Exceptions/Train` (`ScheduleExceptionsStore`) marks stops with `IsStopping == 0` / `IsCancelled == 1` while the trip still runs. Trip detail spine (`ShellStopSpine`) shows strikethrough + “Not stopping” + warning banner when boarding/destination/intermediate skips affect the rider. `TrackedTripNotificationManager` posts `stop_skip` local notifications (gated by **Line & station service alerts**) when a saved or tracked trip gains new skipped stops on the from→to corridor; re-checked on save, foreground, My Trains refresh, and live tracking evaluate.
 - **2026-10-03 (late):** **App Store review prompt (`AppStoreReviewPromptCoordinator`).** After the rider's **first** My Trains save, arms a one-time native `AppStore.requestReview` — fires on whichever comes first: opening that trip's detail sheet, trip finish while the app is active (prune/arrival), or next foreground if the trip finished while away. Cleared on DEBUG "Reset app for testing."
 - **2026-10-03 (late):** **Figma — Onboarding page.** [Go train watch — Main Screens](https://www.figma.com/design/rrasvVFIfFMEm4wYttiOEO/) now has an **Onboarding** canvas with all seven flow steps (402×874, SF Pro Rounded, lime Skip, white pill CTAs, 7-dot page control): Welcome (`SplashTrain` + `SplashBottomIllustration` SVGs imported), three `OnboardingShowcases` feature pages (visual placeholder slots), Favourites (line chips + station search), Location (default + **denied** variant), Notifications (phone glow + sample banner). Showcase slots still match code — no in-app screenshots yet.
