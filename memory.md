@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-04 (Routes tab-switch reload fix)
+**Last updated:** 2026-10-05 (CarPlay Live Activity polish)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -104,6 +104,7 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 
 ## Recent change log
 
+- **2026-10-05:** **CarPlay Live Activity polish.** Pre-departure card (`TripReminderLiveActivity.smallPreDepartureCard`): line name (e.g. "Lakeshore West") was truncating to "Lakeshore…" at the Dashboard slot width — reduced `preDepartureHeaderSize` 11→9.5pt + added `.minimumScaleFactor(0.75)`. Countdown read "in Now" when the train departs within 60s (`liveActivityFormatCountdown` returns the literal string `"Now"`) — now shows bare "Now" instead of "in Now" (display + accessibility label). Arrival card's destination-platform chip (`smallArrivalCard` → `destinationPlatformLabel`) already shows the platform under "Arriving at [station]" whenever Metrolinx's feed has published it (`toPlatformText`/`stopPlatforms`); when the feed hasn't assigned a platform yet (common right as a train nears Union) the chip is correctly omitted — no code change needed there.
 - **2026-10-04:** **Fixed Routes-tab navigation delay.** `ShellSearchView.onAppear` unconditionally called `syncRouteViewModel()` → `GoViewModel.selectRoute(from:to:)` on *every* appearance, including just switching back to the Routes tab — this wiped `trips = []`, flipped `isLoading = true`, and kicked off a brand-new load even when the From/To/line hadn't changed, causing a visible flash + delay on every tab switch back to Routes (the default/most-visited tab). `selectRoute` now early-returns (no reset, no reload) when From/To/line match the current selection and trips are already loaded. Other tabs (My Trains, Union, UP Express) were checked and don't have this pattern — their `onAppear`/`.task` hooks refresh in place without clearing state first.
 - **2026-10-03 (late):** **Per-stop schedule exceptions (trip detail + My Trains push).** Metrolinx `/ServiceUpdate/Exceptions/Train` (`ScheduleExceptionsStore`) marks stops with `IsStopping == 0` / `IsCancelled == 1` while the trip still runs. Trip detail spine (`ShellStopSpine`) shows strikethrough + “Not stopping” + warning banner when boarding/destination/intermediate skips affect the rider. `TrackedTripNotificationManager` posts `stop_skip` local notifications (gated by **Line & station service alerts**) when a saved or tracked trip gains new skipped stops on the from→to corridor; re-checked on save, foreground, My Trains refresh, and live tracking evaluate.
 - **2026-10-03 (late):** **App Store review prompt (`AppStoreReviewPromptCoordinator`).** After the rider's **first** My Trains save, arms a one-time native `AppStore.requestReview` — fires on whichever comes first: opening that trip's detail sheet, trip finish while the app is active (prune/arrival), or next foreground if the trip finished while away. Cleared on DEBUG "Reset app for testing."

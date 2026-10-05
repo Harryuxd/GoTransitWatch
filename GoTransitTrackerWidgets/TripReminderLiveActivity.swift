@@ -326,7 +326,7 @@ private enum LiveActivitySmallFamilyMetrics {
     static let nextStopProgressHeight: CGFloat = 3
 
     /// Pre-departure CarPlay card — designed for the Dashboard slot at a glance.
-    static let preDepartureHeaderSize: CGFloat = 11
+    static let preDepartureHeaderSize: CGFloat = 9.5
     static let preDepartureTimeSize: CGFloat = 17
     static let preDepartureRouteSize: CGFloat = 11.5
     static let preDepartureCountdownSize: CGFloat = 11
@@ -662,6 +662,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                 .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureHeaderSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
             Spacer(minLength: 6)
 
@@ -762,7 +763,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("in \(countdown)")
+                    Text(countdown == "Now" ? "Now" : "in \(countdown)")
                         .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureCountdownSize, weight: .medium, design: .rounded))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
                         .monospacedDigit()
@@ -799,7 +800,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .background(LiveActivityTheme.ink.opacity(0.76))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs \(countdown) from now\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
+        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs \(countdown == "Now" ? "now" : "in \(countdown)")\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
     }
 
     /// Keeps the platform visible without spending a whole row on a capsule.
