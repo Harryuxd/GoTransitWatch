@@ -576,8 +576,15 @@ final class TrackedTripNotificationManager {
                 // A configured push session owns attention alerts, including in the
                 // background. Keep this path for devices without push registration.
                 if LiveActivityPushConfig.isConfigured && activity.pushToken != nil { continue }
+                // IMPORTANT: `update(_:)` fully replaces the activity's staleDate, not just
+                // its content. This call previously set a 120s staleDate just to flash the
+                // alert — but if no further poll/push landed inside that tiny window (e.g.
+                // app backgrounded, flaky network), the activity went stale almost
+                // immediately and visibly froze (CarPlay/Lock Screen stuck on stale copy)
+                // for the rest of the ride. Use the same long-lived staleDate as the normal
+                // tracking refresh so flashing an alert can never doom the whole session.
                 await activity.update(
-                    ActivityContent(state: state, staleDate: min(snapshot.arrivalDate, Date().addingTimeInterval(120))),
+                    ActivityContent(state: state, staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)),
                     alertConfiguration: AlertConfiguration(
                         title: "\(alert.title)", body: "\(alert.body)", sound: .default
                     )

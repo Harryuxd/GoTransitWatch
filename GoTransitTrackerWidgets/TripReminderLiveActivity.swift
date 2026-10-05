@@ -3128,15 +3128,32 @@ private func liveActivityBannerContent(
         isStale: isStale
     )
     if !isUnavailable && isStale && !confirmedAtDestination && !effectivelyArrived {
+        // Failsafe: a stale live feed must never freeze the countdown. Keep ticking
+        // against the known schedule (departure/arrival time) until a fresh live
+        // update arrives — a static "Last estimate" timestamp doesn't move and is
+        // useless to someone actively watching a countdown.
+        let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
+        let target = hasLeft ? state.arrivalDate : state.departureDate
+        let seconds = target.timeIntervalSince(now)
+        let primary: String
+        let countdownTarget: Date?
+        if seconds > 60 {
+            primary = hasLeft ? "Arriving in " : "Platform departure in "
+            countdownTarget = target
+        } else {
+            primary = hasLeft ? "Arriving shortly" : "Platform departure shortly"
+            countdownTarget = nil
+        }
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.paper.opacity(0.85),
-            primary: "Awaiting live update",
+            primary: primary,
             emphasizedStation: nil,
-            secondary: "Last estimate: " + state.arrivalDate.formatted(date: .omitted, time: .shortened),
+            secondary: "Reconnecting to live updates…",
             usesDelayedBarColor: false,
             leadingIcon: .none,
             platformStyle: .plainDashes,
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: countdownTarget
         )
     }
 
