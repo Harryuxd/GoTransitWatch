@@ -958,6 +958,16 @@ final class TrackedTripNotificationManager {
         return (shouldTrigger, isAlreadyArrived)
     }
 
+    /// Re-arms calendar milestone notifications from the latest Metrolinx snapshot.
+    /// Call when saving a trip or backgrounding so "Train Departed" still fires
+    /// without reopening the app (delay alerts still need a live poll).
+    func refreshScheduledMilestones(for payload: TripReminderPayload) async {
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else { return }
+        let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        let tripState = states[payload.id] ?? TripNotificationState()
+        scheduleFallbackMilestones(payload: payload, snapshot: snapshot, tripState: tripState)
+    }
+
     /// Pre-arms time-anchored milestone notifications (Departed, Approaching
     /// destination) with calendar triggers so iOS delivers them while the app is
     /// fully closed — even when the Live Activity push server is unreachable or not
@@ -981,18 +991,35 @@ final class TrackedTripNotificationManager {
         // Departed — fires at the (live-adjusted) departure time.
         let departedID = "track-\(payload.id)-sched-departed"
         if !tripState.hasNotifiedDeparted,
-           TripNotificationPreferences.current.allows("departed"),
-           snapshot.departureDate.timeIntervalSince(now) > 30 {
+           TripNotificationPreferences.current.allows("departed") {
+            let secondsUntil = snapshot.departureDate.timeIntervalSince(now)
             let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
             let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
-            scheduleMilestone(
-                identifier: departedID,
-                type: "departed",
-                title: "Train Departed",
-                body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
-                fireDate: snapshot.departureDate,
-                payload: payload
-            )
+            if secondsUntil > 1 {
+                scheduleMilestone(
+                    identifier: departedID,
+                    type: "departed",
+                    title: "Train Departed",
+                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    fireDate: snapshot.departureDate,
+                    payload: payload
+                )
+            } else if secondsUntil > -20 * 60 {
+                // Never drop the pending request in the last 30s before departure — that
+                // was cancelling the only closed-app path and riders only saw "Train
+                // Departed" after reopening. Arm a near-term trigger instead.
+                let fireDate = max(snapshot.departureDate, now.addingTimeInterval(2))
+                scheduleMilestone(
+                    identifier: departedID,
+                    type: "departed",
+                    title: "Train Departed",
+                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    fireDate: fireDate,
+                    payload: payload
+                )
+            } else {
+                center.removePendingNotificationRequests(withIdentifiers: [departedID])
+            }
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [departedID])
         }

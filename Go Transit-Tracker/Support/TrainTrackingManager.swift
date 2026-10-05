@@ -417,6 +417,9 @@ final class TrainTrackingManager: ObservableObject {
         // Make sure this save keeps getting checked for new alerts even if the
         // rider backgrounds the app right away without starting live tracking.
         scheduleBackgroundRefresh()
+        if manager.hasAccess(to: .tracking) {
+            await TrackedTripNotificationManager.shared.refreshScheduledMilestones(for: payload)
+        }
         guard manager.hasAccess(to: .tracking) else { return }
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
@@ -1231,7 +1234,18 @@ final class TrainTrackingManager: ObservableObject {
     private func runBackgroundTrackingRefreshBurst() async {
         beginBackgroundTaskIfNeeded()
         defer { endBackgroundTaskIfNeeded() }
-        await refreshAllTrackingLiveActivities()
+        // A few spaced refreshes while iOS still grants background time — improves
+        // odds delay / progress notifications fire before suspend (BGAppRefresh alone
+        // is too opportunistic to rely on).
+        for pass in 0..<3 {
+            await refreshAllTrackingLiveActivities()
+            if pass < 2 {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
+        if let payload = activeTrackingPayload {
+            await TrackedTripNotificationManager.shared.refreshScheduledMilestones(for: payload)
+        }
     }
 
     /// Extends process lifetime briefly when the user locks the phone so one
