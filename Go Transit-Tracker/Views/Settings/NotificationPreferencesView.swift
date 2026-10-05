@@ -42,8 +42,14 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.stopAnnouncements", store: SharedDefaults.userDefaults()) private var stopAnnouncements = true
     @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
     @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.summary.rawValue
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
     @State private var syncFailed = false
+
+    /// GO lines + UP Express, in service order (same list `OnboardingFavouritesPage` offers).
+    private let lines: [GOLine] = GOLine.all + [
+        GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
+    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,8 +72,19 @@ struct NotificationPreferencesView: View {
                 } header: {
                     Text("Tracked trains")
                 } footer: {
-                    Text("Service alerts notify you when Metrolinx updates something on your route — not when you start tracking. Summary mode groups multiple alerts into one notification. Live train information continues updating silently. Reminders you schedule separately are unchanged.")
+                    Text("Alerts when Metrolinx posts an update on a trip you've saved or are tracking.")
                 }
+
+                Section {
+                    linesPicker
+                } header: {
+                    Text("Lines you follow")
+                } footer: {
+                    Text(settings.favoriteLineCodes.isEmpty
+                        ? "Pick lines to also get alerts for them anytime — not just on trips you've saved."
+                        : "You'll get alerts for these lines anytime, even without a saved trip. Tap a line to remove it.")
+                }
+
                 Section {
                     Button("Open iOS notification settings") {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -88,6 +105,26 @@ struct NotificationPreferencesView: View {
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
+    }
+
+    private var linesPicker: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
+            alignment: .leading,
+            spacing: 8
+        ) {
+            ForEach(lines, id: \.code) { line in
+                ShellSelectableLineChip(
+                    line: line,
+                    selected: settings.isFavoriteLine(line.code)
+                ) {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        settings.toggleFavoriteLine(line.code)
+                    }
+                }
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 
     @MainActor

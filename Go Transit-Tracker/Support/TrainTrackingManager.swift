@@ -362,7 +362,11 @@ final class TrainTrackingManager: ObservableObject {
             await pruneArrivedSavedTrips()
             AppStoreReviewPromptCoordinator.shared.handleAppBecameActive()
             await evaluateStopSkipNotificationsForSavedTrips()
+            await evaluateServiceAlertNotificationsForSavedTrips()
         }
+        // Saved (but not actively tracked) trips still need a BG wake so Metrolinx
+        // alerts reach the rider while the app is closed — not just Pro live tracking.
+        scheduleBackgroundRefresh()
         guard isTracking else { return }
         #if DEBUG
         // Forced phase previews must not be overwritten by Metrolinx polling.
@@ -373,17 +377,19 @@ final class TrainTrackingManager: ObservableObject {
         } else {
             Task { await refreshAllTrackingLiveActivities() }
         }
-        scheduleBackgroundRefresh()
         Task { await syncLiveActivitiesForSavedTrips() }
     }
 
     /// Schedule the next BG wake when entering background so updates continue off-screen.
     func handleSceneEnteredBackground() {
-        guard isTracking else { return }
+        // Same reasoning as `handleSceneBecameActive` — any saved trip (tracked or
+        // not) should keep getting checked for service alerts / stop skips while
+        // the app is backgrounded, not just an actively tracked Live Activity.
+        scheduleBackgroundRefresh()
         #if DEBUG
         if isDebugPhasePreview { return }
         #endif
-        scheduleBackgroundRefresh()
+        guard isTracking else { return }
         Task { await runBackgroundTrackingRefreshBurst() }
     }
 
@@ -408,6 +414,9 @@ final class TrainTrackingManager: ObservableObject {
         // rather than staying silent until something about one of them changes.
         await TrackedTripNotificationManager.shared.notifyNewSavedTripServiceAlerts(for: payload)
         await TrackedTripNotificationManager.shared.notifyNewSavedTripStopSkips(for: payload)
+        // Make sure this save keeps getting checked for new alerts even if the
+        // rider backgrounds the app right away without starting live tracking.
+        scheduleBackgroundRefresh()
         guard manager.hasAccess(to: .tracking) else { return }
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
@@ -481,6 +490,7 @@ final class TrainTrackingManager: ObservableObject {
         await pruneArrivedSavedTrips(now: now)
         await recoverLiveActivityForRecentlyAddedSavedTrip(now: now)
         await evaluateStopSkipNotificationsForSavedTrips(now: now)
+        await evaluateServiceAlertNotificationsForSavedTrips(now: now)
     }
 
     /// Re-check Metrolinx schedule exceptions for every in-window My Trains save.
@@ -494,6 +504,22 @@ final class TrainTrackingManager: ObservableObject {
         }
         for payload in candidates {
             await TrackedTripNotificationManager.shared.notifyNewSavedTripStopSkips(for: payload)
+        }
+    }
+
+    /// Re-check Metrolinx service alerts for every in-window My Trains save — not
+    /// just actively Live-Activity-tracked ones. Covers the gap where a free rider
+    /// (or a Pro rider who saved without starting tracking) saved a trip with no
+    /// alerts active at the time, then an alert posted later and nothing was
+    /// re-checking that corridor.
+    private func evaluateServiceAlertNotificationsForSavedTrips(now: Date = Date()) async {
+        await AlertsFeed.ensureLoaded(forceRefresh: false)
+        let candidates = savedTrips.filter { trip in
+            guard !savedTripShouldPrune(trip, now: now) else { return false }
+            return now <= trip.arrivalDate.addingTimeInterval(30 * 60)
+        }
+        for payload in candidates {
+            await TrackedTripNotificationManager.shared.notifyOngoingSavedTripServiceAlerts(for: payload)
         }
     }
 
@@ -1226,10 +1252,13 @@ final class TrainTrackingManager: ObservableObject {
         backgroundTaskID = .invalid
     }
 
-    /// Ask iOS to wake us soon for another Live Activity refresh.
-    /// BGAppRefresh is opportunistic only — closed-app freshness relies on ActivityKit push.
+    /// Ask iOS to wake us soon for another refresh.
+    /// BGAppRefresh is opportunistic only — closed-app freshness relies on ActivityKit push
+    /// for the Live Activity itself; for saved (non-tracked) trips this is the only
+    /// closed-app path for service alert / stop-skip notifications, so schedule it
+    /// whenever there's anything worth re-checking — not just active live tracking.
     func scheduleBackgroundRefresh() {
-        guard isTracking || Self.loadPersistedPayload() != nil else { return }
+        guard isTracking || Self.loadPersistedPayload() != nil || !savedTrips.isEmpty else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.backgroundRefreshTaskID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15)
         do {
@@ -1250,6 +1279,12 @@ final class TrainTrackingManager: ObservableObject {
             if self.isTracking {
                 await self.refreshAllTrackingLiveActivities()
             }
+            // Saved-but-not-tracked trips (free riders, or Pro riders who saved
+            // without starting a Live Activity) only get checked here while the
+            // app is closed — make sure they still get platform/alert pushes.
+            await self.pruneArrivedSavedTrips()
+            await self.evaluateStopSkipNotificationsForSavedTrips()
+            await self.evaluateServiceAlertNotificationsForSavedTrips()
         }
 
         task.expirationHandler = {

@@ -662,6 +662,28 @@ final class TrackedTripNotificationManager {
         persistHistory()
     }
 
+    /// Re-check for *new* service alerts on a saved-but-not-actively-tracked trip.
+    /// `notifyNewSavedTripServiceAlerts` above only ever fires once (the immediate
+    /// heads-up at save time, then seeds a baseline and goes quiet forever) — free
+    /// riders who save a trip without Pro live tracking never got notified about an
+    /// alert that popped up *after* they saved. This reuses the same ongoing
+    /// eligibility/rate-limit logic the Pro live-tracking path already relies on
+    /// (`processServiceAlertNotifications`), just driven by a periodic re-check
+    /// instead of a tracking poll. Safe to call repeatedly / from the background task.
+    func notifyOngoingSavedTripServiceAlerts(for payload: TripReminderPayload) async {
+        guard TripNotificationPreferences.current.serviceAlerts else { return }
+        let authStatus = await center.notificationSettings().authorizationStatus
+        guard authStatus == .authorized || authStatus == .provisional || authStatus == .ephemeral else {
+            return
+        }
+
+        await AlertsFeed.ensureLoaded(forceRefresh: false)
+        var tripState = states[payload.id] ?? TripNotificationState()
+        await processServiceAlertNotifications(payload: payload, tripState: &tripState)
+        states[payload.id] = tripState
+        persistHistory()
+    }
+
     private func processStopSkipNotifications(
         payload: TripReminderPayload,
         stopCodes: [String],

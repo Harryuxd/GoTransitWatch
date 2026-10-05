@@ -321,8 +321,6 @@ struct ShellMainTabChrome: View {
             MyTrainsV2View()
         case .union:
             UnionV2View()
-        case .passport:
-            PassportV2View()
         case .trips:
             ShellSearchView()
         case .tracked:
