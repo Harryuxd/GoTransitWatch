@@ -584,16 +584,11 @@ private struct ShellHomeUpcomingTrainsSection: View {
     @ViewBuilder
     private var routeResultsRows: some View {
         if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Loading schedule…")
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShellTheme.secondaryText)
+            ForEach(0..<4, id: \.self) { _ in
+                ShellRoutesScheduleSkeletonRow()
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.vertical, 16)
-            .shellScheduleListRowChrome()
-            .listRowSeparator(.hidden)
         } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
             let parts = serviceDateNoticeParts(notice)
             VStack(spacing: 0) {
@@ -667,6 +662,59 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 .shellScheduleListRowChrome()
             }
         }
+    }
+}
+
+/// Matches the Route board's eventual four-row first paint while its Journey
+/// sweep resolves. Uses the shared shimmer modifier, which respects Reduce Motion.
+private struct ShellRoutesScheduleSkeletonRow: View {
+    private let fill = ShellTheme.fieldBackground
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 11) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(fill)
+                .frame(width: ShellTripListLayout.accentBarWidth, height: 106)
+
+            VStack(spacing: 5) {
+                block(width: 52, height: 33, cornerRadius: 7)
+                block(width: 48, height: 10, cornerRadius: 4)
+            }
+            .frame(width: ShellTripListLayout.countdownWidth)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    capsule(width: 44, height: 14)
+                    block(width: 48, height: 10, cornerRadius: 4)
+                }
+                block(width: 132, height: 18, cornerRadius: 5)
+                block(width: 156, height: 11, cornerRadius: 4)
+                capsule(width: 105, height: 24)
+            }
+
+            Spacer(minLength: 0)
+
+            block(width: 44, height: 11, cornerRadius: 4)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 12)
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading schedule")
+        .shimmering()
+    }
+
+    private func block(width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(fill)
+            .frame(width: width, height: height)
+    }
+
+    private func capsule(width: CGFloat, height: CGFloat) -> some View {
+        Capsule()
+            .fill(fill)
+            .frame(width: width, height: height)
     }
 }
 
