@@ -1576,7 +1576,9 @@ struct ShellAddRouteFlow: View {
         VStack(spacing: 0) {
             List {
                 if model.isCatalogLoading && model.routeResults.isEmpty {
-                    loadingRow("Loading routes…")
+                    ForEach(0..<5, id: \.self) { _ in
+                        loadingRow("Loading routes…")
+                    }
                 } else {
                     if !model.routeResults.isEmpty {
                         Section {
@@ -1897,16 +1899,11 @@ struct ShellAddRouteFlow: View {
                 let to = model.resolveStation(forCode: result.toCode)
 
                 if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Loading schedule…")
-                            .font(.system(size: 14))
-                            .foregroundStyle(ShellTheme.secondaryText)
+                    ForEach(0..<4, id: \.self) { _ in
+                        ShellScheduleSkeletonRow()
+                            .shellScheduleListRowChrome()
+                            .listRowSeparator(.hidden)
                     }
-                    .padding(.horizontal, ShellTheme.horizontalPadding)
-                    .padding(.vertical, 16)
-                    .shellScheduleListRowChrome()
-                    .listRowSeparator(.hidden)
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("No upcoming trips on this corridor.")
@@ -2125,12 +2122,8 @@ struct ShellAddRouteFlow: View {
     }
 
     private func loadingRow(_ text: String) -> some View {
-        HStack(spacing: 10) {
-            ProgressView()
-            Text(text)
-                .font(.system(size: 14))
-                .foregroundStyle(ShellTheme.secondaryText)
-        }
+        ShellSearchListSkeletonRow()
+            .accessibilityLabel(text)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
@@ -2144,12 +2137,15 @@ struct ShellAddRouteFlow: View {
     }
 
     private func loadingState(_ text: String) -> some View {
-        VStack(spacing: 10) {
-            ProgressView()
-            Text(text)
-                .font(.system(size: 14))
-                .foregroundStyle(ShellTheme.secondaryText)
+        VStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { _ in
+                ShellSearchListSkeletonRow()
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 8)
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -2182,6 +2178,23 @@ struct ShellAddRouteFlow: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Placeholder for API-backed route, stop, and destination search rows.
+private struct ShellSearchListSkeletonRow: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            ShellSkeleton.block(width: 24, height: 24, cornerRadius: 12)
+            VStack(alignment: .leading, spacing: 7) {
+                ShellSkeleton.block(width: 164, height: 15)
+                ShellSkeleton.block(width: 106, height: 11, cornerRadius: 4)
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .ignore)
+        .shimmering()
     }
 }
 

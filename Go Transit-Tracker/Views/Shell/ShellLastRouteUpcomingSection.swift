@@ -62,14 +62,11 @@ struct ShellLastRouteUpcomingSection: View {
                 .padding(.bottom, 8)
 
                 if isLoading && trips.isEmpty {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Loading upcoming trains…")
-                            .font(.system(size: 13))
-                            .foregroundStyle(ShellTheme.secondaryText)
+                    VStack(spacing: 0) {
+                        ForEach(0..<2, id: \.self) { _ in
+                            ShellScheduleSkeletonRow()
+                        }
                     }
-                    .padding(.horizontal, ShellTheme.horizontalPadding)
-                    .padding(.vertical, 12)
                 } else if activeTrips.isEmpty {
                     Text("No upcoming trains on this corridor right now.")
                         .font(.system(size: 13))

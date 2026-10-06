@@ -1420,14 +1420,8 @@ struct GoTripCard: View {
                 .padding(.bottom, 8)
 
             if timelineLoader.isLoading && timelineStops.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .tint(Color.lime)
-                    Text("Loading trip stops…")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal, 20)
+                TripDetailLoadingSkeleton(label: "Loading trip stops")
+                    .padding(.horizontal, 20)
                 .padding(.bottom, 16)
             } else if let error = timelineLoader.error, timelineStops.isEmpty {
                 Text(error)

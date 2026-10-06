@@ -62,9 +62,7 @@ struct UPExpressView: View {
             .scrollContentBackground(.hidden)
             .background(Color.ink)
         } else if viewModel.isLoading && viewModel.trips.isEmpty {
-            ProgressView()
-                .tint(Color.upBlue)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TrainLoadingView()
         } else if let error = viewModel.error, viewModel.trips.isEmpty {
             ServiceErrorView(message: error) {
                 Task { await viewModel.loadBoard(forceScheduleRefresh: true) }

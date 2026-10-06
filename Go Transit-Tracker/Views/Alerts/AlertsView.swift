@@ -44,13 +44,38 @@ struct AlertsView: View {
 
     @ViewBuilder
     private var alertsBody: some View {
-        if viewModel.isLoading {
-            VStack {
-                Spacer()
-                ProgressView().tint(Color.lime)
-                Spacer()
+        if viewModel.isLoading && viewModel.allAlerts.isEmpty {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { index in
+                        HStack(alignment: .top, spacing: 12) {
+                            Circle()
+                                .fill(Color.elevatedInk)
+                                .frame(width: 8, height: 8)
+                                .padding(.top, 6)
+                            VStack(alignment: .leading, spacing: 8) {
+                                ShellSkeleton.block(width: 190, height: 16, fill: Color.elevatedInk)
+                                ShellSkeleton.capsule(width: 112, height: 20, fill: Color.elevatedInk)
+                                ShellSkeleton.block(width: 250, height: 13, cornerRadius: 4, fill: Color.elevatedInk)
+                                ShellSkeleton.block(width: 76, height: 11, cornerRadius: 4, fill: Color.elevatedInk)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, FlightyTheme.horizontalPadding)
+                        .padding(.vertical, 16)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Loading service alerts")
+                        .shimmering()
+
+                        if index < 3 {
+                            Rectangle()
+                                .fill(Color.paper.opacity(0.08))
+                                .frame(height: 0.5)
+                                .padding(.leading, FlightyTheme.horizontalPadding + 20)
+                        }
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.ink)
         } else if let error = viewModel.error, viewModel.allAlerts.isEmpty {
             AlertsErrorView(message: error) {

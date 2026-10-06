@@ -41,7 +41,7 @@ struct ShellAlertsView: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.isLoading && viewModel.allAlerts.isEmpty {
-            centered { ProgressView().tint(ShellTheme.accent) }
+            alertSkeletonRows
         } else if let error = viewModel.error, viewModel.allAlerts.isEmpty {
             errorState(error)
         } else if viewModel.filteredAlerts(for: .all).isEmpty {
@@ -72,6 +72,42 @@ struct ShellAlertsView: View {
             }
             .scrollIndicators(.hidden)
         }
+    }
+
+    private var alertSkeletonRows: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(0..<4, id: \.self) { index in
+                    HStack(alignment: .top, spacing: 12) {
+                        Circle()
+                            .fill(ShellTheme.fieldBackground)
+                            .frame(width: 8, height: 8)
+                            .padding(.top, 6)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ShellSkeleton.block(width: 190, height: 16)
+                            ShellSkeleton.capsule(width: 116, height: 20)
+                            ShellSkeleton.block(width: 248, height: 13, cornerRadius: 4)
+                            ShellSkeleton.block(width: 80, height: 11, cornerRadius: 4)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 16)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Loading service alerts")
+                    .shimmering()
+
+                    if index < 3 {
+                        Rectangle()
+                            .fill(ShellTheme.cardBorder)
+                            .frame(height: 0.5)
+                            .padding(.leading, ShellTheme.horizontalPadding + 20)
+                    }
+                }
+            }
+            .padding(.bottom, ShellTheme.chromeInset)
+        }
+        .scrollIndicators(.hidden)
     }
 
     // MARK: - Rows

@@ -836,9 +836,9 @@ struct StationDetailSheet: View {
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(sectionHeaderForeground)
             if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
-                ProgressView()
-                    .tint(p.accent)
-                    .scaleEffect(0.7)
+                Text("Loading")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(sectionHeaderForeground)
             } else if !viewModel.isShowingCachedData, !viewModel.departureItems.isEmpty {
                 Circle()
                     .fill(p.accent)
@@ -861,8 +861,11 @@ struct StationDetailSheet: View {
             departuresSectionHeader
 
             if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
-                tabShimmer
-                    .padding(.horizontal, 20)
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        ShellScheduleSkeletonRow()
+                    }
+                }
                     .padding(.bottom, 32)
             } else if let error = viewModel.errorMessage, viewModel.departureItems.isEmpty {
                 emptyState(

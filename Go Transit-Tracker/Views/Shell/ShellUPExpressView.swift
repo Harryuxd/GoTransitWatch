@@ -264,16 +264,11 @@ private struct ShellUPUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else if viewModel.isLoading && viewModel.trips.isEmpty {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Loading UP Express…")
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShellTheme.secondaryText)
+            ForEach(0..<4, id: \.self) { _ in
+                ShellScheduleSkeletonRow()
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.vertical, 16)
-            .shellScheduleListRowChrome()
-            .listRowSeparator(.hidden)
         } else if let error = viewModel.error, viewModel.trips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Couldn't load schedule")
