@@ -49,11 +49,18 @@ struct ShellStopSpine: View {
 
     var body: some View {
         let progressIndex = lastStopIndexAtOrBeforeNow
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
-                let passed = hasPassed(stop, index: index, progressIndex: progressIndex)
-                HStack(alignment: .center, spacing: 12) {
-                    railDot(index: index, stop: stop, passed: passed, progressIndex: progressIndex)
+        let railHeight = max(14, CGFloat(max(0, stops.count - 1)) * rowHeight + 14)
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(lineColor)
+                .frame(width: 14, height: railHeight)
+                .frame(width: 16, alignment: .center)
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
+                    let passed = hasPassed(stop, index: index, progressIndex: progressIndex)
+                    HStack(alignment: .center, spacing: 12) {
+                        railDot(stop: stop, passed: passed)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(stop.name)
                             .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
@@ -74,8 +81,9 @@ struct ShellStopSpine: View {
                             .foregroundStyle(stop.isNotStopping ? ShellTheme.late.opacity(0.75) : (passed ? ShellTheme.primaryText : ShellTheme.secondaryText))
                             .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.6))
                     }
+                    }
+                    .frame(minHeight: rowHeight)
                 }
-                .frame(minHeight: rowHeight)
             }
         }
     }
@@ -101,40 +109,23 @@ struct ShellStopSpine: View {
         return passed ? ShellTheme.primaryText : ShellTheme.secondaryText
     }
 
-    private func railDot(index: Int, stop: ShellStopItem, passed: Bool, progressIndex: Int) -> some View {
-        let filled = passed && !stop.isNotStopping
-        let dotColor = stop.isNotStopping ? ShellTheme.late : lineColor
-        let railBelow = index < stops.count - 1 && passed
-        let railAbove = index > 0 && hasPassed(stops[index - 1], index: index - 1, progressIndex: progressIndex)
+    private func railDot(stop: ShellStopItem, passed: Bool) -> some View {
         return ZStack {
-            // Each stop owns the half of the rail above and below its centre.
-            // Fixed segment lengths meet precisely at row boundaries; flexible
-            // `maxHeight` segments can otherwise collapse inside the row.
-            if index > 0 {
-                Rectangle()
-                    .fill(dotColor.opacity(railAbove ? 0.85 : 0.35))
-                    .frame(width: 2)
-                    .frame(height: rowHeight / 2)
-                    .offset(y: -rowHeight / 4)
-            }
-            if index < stops.count - 1 {
-                Rectangle()
-                    .fill(dotColor.opacity(railBelow ? 0.85 : 0.35))
-                    .frame(width: 2)
-                    .frame(height: rowHeight / 2)
-                    .offset(y: rowHeight / 4)
-            }
             Circle()
-                .fill(filled ? dotColor : ShellTheme.sheetBackground)
-                .frame(width: filled ? 11 : 7, height: filled ? 11 : 7)
+                .fill(stop.isNotStopping ? ShellTheme.late : .white)
+                .frame(width: 10, height: 10)
                 .overlay {
-                    Circle().stroke(dotColor, lineWidth: stop.isNotStopping ? 1.5 : 2)
+                    if passed && !stop.isNotStopping {
+                        Circle()
+                            .fill(lineColor)
+                            .frame(width: 4, height: 4)
+                    }
                 }
                 .overlay {
                     if stop.isNotStopping {
                         Image(systemName: "xmark")
                             .font(.system(size: 6, weight: .black))
-                            .foregroundStyle(ShellTheme.late)
+                            .foregroundStyle(.white)
                     }
                 }
         }

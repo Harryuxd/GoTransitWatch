@@ -14,6 +14,7 @@ final class AppIconManager: ObservableObject {
     static let shared = AppIconManager()
 
     private static let autoSeasonalKey = "AppIcon_IsAutoSeasonalEnabled"
+    private static let lastSelectedIconKey = "AppIcon_LastUserSelectedIcon"
 
     enum AppIconOption: String, CaseIterable, Identifiable {
         case primary = "Default"
@@ -136,8 +137,10 @@ final class AppIconManager: ObservableObject {
         let alternateName = UIApplication.shared.alternateIconName
         if let alternateName, let match = AppIconOption.allCases.first(where: { $0.alternateIconName == alternateName }) {
             currentIcon = match
+            UserDefaults.standard.set(match.rawValue, forKey: Self.lastSelectedIconKey)
         } else {
             currentIcon = .primary
+            UserDefaults.standard.set(AppIconOption.primary.rawValue, forKey: Self.lastSelectedIconKey)
         }
     }
 
@@ -163,10 +166,16 @@ final class AppIconManager: ObservableObject {
         guard UIApplication.shared.supportsAlternateIcons else { return }
         guard option != currentIcon else { return }
 
+        // Home screen updates before this callback; keep in-app previews (notification mock,
+        // Settings subtitle, selection radio) in sync immediately.
+        currentIcon = option
+
         UIApplication.shared.setAlternateIconName(option.alternateIconName) { error in
             Task { @MainActor in
                 if let error {
                     print("[AppIconManager] Failed to set alternate icon: \(error.localizedDescription)")
+                } else {
+                    UserDefaults.standard.set(option.rawValue, forKey: Self.lastSelectedIconKey)
                 }
                 AppIconManager.shared.refreshCurrentIcon()
             }

@@ -2245,6 +2245,15 @@ enum RouteMenuBadgeRenderer {
         return img
     }
 
+    /// Coloured GO line circle for a bare line code (Routes line filter menu).
+    static func trainIcon(forLineCode code: String) -> UIImage {
+        let key = "line.train.\(code.uppercased())"
+        if let cached = cache[key] { return cached }
+        let img = renderTrainIcon(code: code)
+        cache[key] = img
+        return img
+    }
+
     private static func render(route: ShellRouteEntry) -> UIImage {
         if route.kind == .train {
             return renderTrainIcon(code: route.code)

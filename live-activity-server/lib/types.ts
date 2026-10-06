@@ -66,6 +66,7 @@ export interface ContentState {
 export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean }
 
 export interface RegisterSessionBody {
+  stopNotificationHistory?: { approachingStops: string[]; arrivedStops: string[] };
   notificationPreferences?: NotificationPreferences;
   sessionID: string;
   pushToken: string;
@@ -88,6 +89,8 @@ export interface LiveActivitySession extends RegisterSessionBody {
     approaching?: boolean;
     arrived?: boolean;
     unverified?: boolean;
+    approachingStops?: string[];
+    arrivedStops?: string[];
   };
 }
 

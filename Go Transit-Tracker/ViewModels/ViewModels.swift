@@ -1377,6 +1377,13 @@ class GoViewModel: ObservableObject {
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
+                // Start the slower all-day Journey sweep immediately. NextService
+                // returns the nearest departures much faster, so its first rows can
+                // paint while the rest of the schedule continues loading.
+                async let scheduledTripsTask = loadScheduledTrips(
+                    for: selectedServiceDate,
+                    forceRefresh: forceScheduleRefresh
+                )
                 let response = try await loadNextServiceResponse(
                     stopCode: fromStation.stopCode,
                     forceRefresh: forceScheduleRefresh
@@ -1388,10 +1395,22 @@ class GoViewModel: ObservableObject {
                 if serviceMode == .trains {
                     shortTurnNotice = shortTurnServiceNotice(from: response)
                 }
-                var scheduledTrips = await loadScheduledTrips(
-                    for: selectedServiceDate,
-                    forceRefresh: forceScheduleRefresh
-                )
+
+                let stationPlatforms = Self.extractNextServicePlatforms(from: response)
+                if !stationPlatforms.isEmpty {
+                    parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
+                }
+                // Keep loading the complete Journey result, but replace the blank
+                // board as soon as the first nearby departures are known.
+                if !parsedLiveTrips.isEmpty {
+                    trips = Array(
+                        parsedLiveTrips
+                            .sorted { $0.departDate < $1.departDate }
+                            .prefix(4)
+                    )
+                }
+
+                var scheduledTrips = await scheduledTripsTask
                 guard loadTripsRequestID == requestID else { return }
 
                 let liveUnionPlatforms = await unionPlatformsTask
@@ -1400,9 +1419,7 @@ class GoViewModel: ObservableObject {
                     scheduledTrips = Self.applyUnionPlatforms(liveUnionPlatforms, to: scheduledTrips)
                 }
 
-                let stationPlatforms = Self.extractNextServicePlatforms(from: response)
                 if !stationPlatforms.isEmpty {
-                    parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
                     scheduledTrips = Self.applyStationPlatforms(stationPlatforms, to: scheduledTrips)
                 }
 
@@ -4655,7 +4672,7 @@ final class TripDetailViewModel: ObservableObject {
         liveDelaySeconds = delaySeconds
         let minutes = max(1, Int((Double(delaySeconds) / 60.0).rounded()))
         liveStatus = .delayed
-        liveStatusDetail = "+\(minutes)m"
+        liveStatusDetail = "+\(minutes) min"
     }
 
     /// Timetable origin/destination from the stop spine (for Live Activity seeding).

@@ -152,10 +152,10 @@ struct ShellRelativeUpdatedLabel: View {
         let seconds = max(0, Int(now.timeIntervalSince(updated)))
         if seconds < 60 { return "\(seconds)s ago" }
         let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m ago" }
+        if minutes < 60 { return "\(minutes) min ago" }
         let hours = minutes / 60
         let rem = minutes % 60
         if rem == 0 { return "\(hours)h ago" }
-        return "\(hours)h \(rem)m ago"
+        return "\(hours)h \(rem) min ago"
     }
 }

@@ -201,12 +201,26 @@ struct WidgetSimpleStatusLabel: View {
     var fontSize: CGFloat = 14
 
     var body: some View {
-        Text(WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail))
-            .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-            .foregroundStyle(WidgetSimpleFormatting.statusTextColor(status: status))
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .allowsTightening(true)
+        let label = WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
+
+        if status == .scheduled {
+            Text(label)
+                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .allowsTightening(true)
+                .padding(.horizontal, fontSize <= 13 ? 5 : 6)
+                .padding(.vertical, fontSize <= 13 ? 2 : 3)
+                .background(WidgetShellTheme.onTime, in: Capsule())
+        } else {
+            Text(label)
+                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                .foregroundStyle(WidgetSimpleFormatting.statusTextColor(status: status))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .allowsTightening(true)
+        }
     }
 }
 
@@ -322,13 +336,13 @@ struct WidgetCompactPlatformPill: View {
     }
 
     private var horizontalPadding: CGFloat {
-        if inlineWithText { return 6 }
+        if inlineWithText { return 8 }
         if family == .systemLarge, useFullPlatformLabel { return 14 }
         return compact ? 10 : 11
     }
 
     private var verticalPadding: CGFloat {
-        if inlineWithText { return 2 }
+        if inlineWithText { return 2.5 }
         if family == .systemLarge, useFullPlatformLabel { return 9 }
         return compact ? 6 : 7
     }
@@ -376,11 +390,17 @@ struct WidgetCompactPlatformPill: View {
     }
 
     private var confirmedOrPendingChip: some View {
-        Text(label)
-            .font(.system(size: labelFontSize, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
+        HStack(spacing: inlineWithText ? 3 : 5) {
+            if isKnown {
+                Image(systemName: "figure.walk")
+                    .font(.system(size: max(10, labelFontSize - 2), weight: .semibold))
+            }
+            Text(label)
+                .font(.system(size: labelFontSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
             .foregroundStyle(Color.black.opacity(isKnown ? 1 : 0.55))
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)

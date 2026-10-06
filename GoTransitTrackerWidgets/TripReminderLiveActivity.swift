@@ -2643,8 +2643,11 @@ private struct LiveActivityCompactLeading: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
 
-    private let ringSize: CGFloat = 22
-    private let ringLine: CGFloat = 2.25
+    /// Outer box for the compact leading slot — stroke sits on an inset path so
+    /// half the line width isn't clipped by the Island's tight leading bounds.
+    private let ringOuterSize: CGFloat = 20
+    private let ringLine: CGFloat = 2
+    private var ringInnerSize: CGFloat { ringOuterSize - ringLine }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -2663,18 +2666,22 @@ private struct LiveActivityCompactLeading: View {
             ZStack {
                 Circle()
                     .stroke(LiveActivityTheme.paper.opacity(0.22), lineWidth: ringLine)
+                    .frame(width: ringInnerSize, height: ringInnerSize)
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(
                         LiveActivityTheme.lime,
                         style: StrokeStyle(lineWidth: ringLine, lineCap: .round)
                     )
+                    .frame(width: ringInnerSize, height: ringInnerSize)
                     .rotationEffect(.degrees(-90))
                 Image(systemName: "tram.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(LiveActivityTheme.paper)
             }
-            .frame(width: ringSize, height: ringSize)
+            .frame(width: ringOuterSize, height: ringOuterSize)
+            // Leading region clips aggressively; give the ring a hair of air on the inside edge.
+            .padding(.trailing, 2)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(a11y)
         }

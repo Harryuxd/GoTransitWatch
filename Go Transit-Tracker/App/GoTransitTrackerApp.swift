@@ -65,6 +65,7 @@ struct GoTransitTrackerApp: App {
                         }
                         ReminderManager.shared.handleSceneBecameActive()
                         TrainTrackingManager.shared.handleSceneBecameActive()
+                        AppIconManager.shared.refreshCurrentIcon()
                         AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
                         MetalPerformanceHUDSuppressor.reapplyIfNeeded()
                     case .background:

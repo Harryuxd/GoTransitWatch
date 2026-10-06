@@ -44,7 +44,10 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.summary.rawValue
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @State private var syncFailed = false
+    @State private var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var isRequestingAuthorization = false
 
     /// GO lines + UP Express, in service order (same list `OnboardingFavouritesPage` offers).
     private let lines: [GOLine] = GOLine.all + [
@@ -56,6 +59,14 @@ struct NotificationPreferencesView: View {
             ShellSubpageHeader(title: "Notifications")
 
             Form {
+                Section {
+                    systemNotificationPermissionRow
+                } header: {
+                    Text("iOS notifications")
+                } footer: {
+                    Text(systemNotificationPermissionFooter)
+                }
+
                 Section {
                     Toggle("Platform assignments and changes", isOn: $platforms)
                     Toggle("Delay updates", isOn: $delays)
@@ -85,13 +96,6 @@ struct NotificationPreferencesView: View {
                         : "You'll get alerts for these lines anytime, even without a saved trip. Tap a line to remove it.")
                 }
 
-                Section {
-                    Button("Open iOS notification settings") {
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-                    }
-                } footer: {
-                    Text("Manage notification sounds, banners and delivery in iOS Settings.")
-                }
                 if syncFailed {
                     Section {
                         Text("Your choices are saved on this device. Live Activity alert settings could not sync yet.")
@@ -105,6 +109,64 @@ struct NotificationPreferencesView: View {
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
+        .task { await refreshNotificationAuthorizationStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await refreshNotificationAuthorizationStatus() }
+        }
+    }
+
+    @ViewBuilder
+    private var systemNotificationPermissionRow: some View {
+        switch authorizationStatus {
+        case .notDetermined:
+            Button {
+                Task { await requestNotificationAuthorization() }
+            } label: {
+                if isRequestingAuthorization {
+                    HStack {
+                        Text("Enabling notifications…")
+                        Spacer()
+                        ProgressView()
+                    }
+                } else {
+                    Label("Enable notifications", systemImage: "bell.badge.fill")
+                }
+            }
+            .disabled(isRequestingAuthorization)
+
+        case .denied:
+            Button {
+                openSystemNotificationSettings()
+            } label: {
+                Label("Notifications are off — Open Settings", systemImage: "bell.slash.fill")
+            }
+
+        case .authorized, .provisional, .ephemeral:
+            Button {
+                openSystemNotificationSettings()
+            } label: {
+                Label("Open iOS notification settings", systemImage: "gearshape")
+            }
+
+        @unknown default:
+            Button("Open iOS notification settings") {
+                openSystemNotificationSettings()
+            }
+        }
+    }
+
+    private var systemNotificationPermissionFooter: String {
+        switch authorizationStatus {
+        case .notDetermined:
+            return "Enable alerts for delays, platform changes, and saved-trip reminders."
+        case .denied:
+            return "Turn on Allow Notifications in iOS Settings to receive alerts from Go train watch."
+        case .authorized, .provisional, .ephemeral:
+            return "Manage notification sounds, banners, and delivery in iOS Settings."
+        @unknown default:
+            return "Manage notification permission and delivery in iOS Settings."
+        }
     }
 
     private var linesPicker: some View {
@@ -125,6 +187,24 @@ struct NotificationPreferencesView: View {
             }
         }
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+    }
+
+    @MainActor
+    private func refreshNotificationAuthorizationStatus() async {
+        authorizationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    @MainActor
+    private func requestNotificationAuthorization() async {
+        isRequestingAuthorization = true
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        await refreshNotificationAuthorizationStatus()
+        isRequestingAuthorization = false
+    }
+
+    private func openSystemNotificationSettings() {
+        guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+        openURL(url)
     }
 
     @MainActor

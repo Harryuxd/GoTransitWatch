@@ -1,4 +1,6 @@
 import type { ContentState, TripReminderPayload, NotificationPreferences } from "./types.js";
+import { canonicalPassengerCode } from "./trip-updater.js";
+import { STATION_NAMES } from "./station-names.js";
 
 export interface AttentionHistory {
   platform?: string;
@@ -7,6 +9,8 @@ export interface AttentionHistory {
   approaching?: boolean;
   arrived?: boolean;
   unverified?: boolean;
+  approachingStops?: string[];
+  arrivedStops?: string[];
 }
 export interface AttentionAlert { title: string; body: string; sound: string }
 
@@ -38,7 +42,10 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
   updated.unverified = false;
   const offer = (category: keyof NotificationPreferences, title: string, body: string) => {
-    if (preferences[category]) alert ??= { title, body, sound: "default" };
+    if (!preferences[category]) return true;
+    if (alert) return false;
+    alert = { title, body, sound: "default" };
+    return true;
   };
   const originIndex = next.stopCodes.indexOf(payload.fromCode);
   const departed = /departed/i.test(next.statusLabel) || (originIndex >= 0 && next.lastPassedIndex >= originIndex);
@@ -52,19 +59,16 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   const delay = detail ? Number(detail[1]) : Math.floor((next.arrivalDate - payload.arrivalDate) / 60);
   if (delay >= 3 && /delay|late/i.test(next.statusLabel + (next.statusDetail?.startsWith("+") ? " delayed" : ""))
     && (history.delay === undefined || Math.abs(delay - history.delay) >= 3)) {
-    offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`);
-    updated.delay = delay;
+    if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`)) updated.delay = delay;
   }
   if (!departed && !history.boarded && (next.atStationCode === payload.fromCode || /boarding/i.test(next.statusLabel))) {
-    offer("milestones", `Train Arrived at ${payload.fromName}`, "Prepare to board your train.");
-    updated.boarded = true;
+    if (offer("milestones", `Train Arrived at ${payload.fromName}`, "Prepare to board your train.")) updated.boarded = true;
   }
   const remaining = next.arrivalDate - now;
   const destinationIndex = next.stopCodes.indexOf(payload.toCode);
   if (departed && !history.approaching && remaining > 0 && remaining <= 720
     && ((destinationIndex > 0 && next.lastPassedIndex === destinationIndex - 1) || remaining <= 300)) {
-    offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`);
-    updated.approaching = true;
+    if (offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`)) updated.approaching = true;
   }
   // Welcome to destination — fires once as the train reaches/arrives. Routed
   // through the same server push pipeline (rather than only the client's local
@@ -73,11 +77,52 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   const arrivedNow = /arrived/i.test(next.statusLabel)
     || (destinationIndex >= 0 && next.lastPassedIndex >= destinationIndex);
   if (arrivedNow && !history.arrived) {
-    updated.arrived = true;
     const diffSeconds = Math.round(next.arrivalDate - payload.arrivalDate);
     const diffMins = Math.max(1, Math.round(Math.abs(diffSeconds) / 60));
     const timingNote = diffSeconds >= 120 ? `${diffMins}m late` : diffSeconds <= -120 ? `${diffMins}m early` : "on time";
-    offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`);
+    if (offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`)) updated.arrived = true;
+  }
+  const stops = intermediateStopNotificationCodes(next, payload, now);
+  if (stops.reached && !(history.arrivedStops ?? []).includes(stops.reached)) {
+    const name = STATION_NAMES[stops.reached] ?? stops.reached;
+    if (offer("milestones", `Arrived at ${name}`, `${payload.lineName} train is now stopped at ${name}.`)) {
+      updated.arrivedStops = [...(history.arrivedStops ?? []), stops.reached];
+    }
+  }
+  if (stops.approaching && !(history.approachingStops ?? []).includes(stops.approaching)) {
+    const name = STATION_NAMES[stops.approaching] ?? stops.approaching;
+    if (offer("milestones", `Approaching ${name}`, `Next stop on the ${payload.lineName}.`)) {
+      updated.approachingStops = [...(history.approachingStops ?? []), stops.approaching];
+    }
   }
   return { alert, history: updated };
+}
+
+/** Mirrors the iOS notification resolver. Never infer an arrival from elapsed time. */
+export function intermediateStopNotificationCodes(state: ContentState, payload: TripReminderPayload, now: number) {
+  const codes = state.stopCodes.map(canonicalPassengerCode);
+  const index = (code: string | null) => {
+    const canonical = canonicalPassengerCode(code ?? "");
+    return canonical ? codes.indexOf(canonical) : -1;
+  };
+  const origin = index(payload.fromCode), destination = index(payload.toCode);
+  const empty = { approaching: null, reached: null };
+  const departed = /departed/i.test(state.statusLabel) || (origin >= 0 && state.lastPassedIndex >= origin)
+    || (state.isInMotion === true && now >= state.departureDate - 30);
+  if (origin < 0 || destination <= origin + 1 || !departed || now >= state.arrivalDate) return empty;
+  const at = index(state.atStationCode), prev = index(state.prevStopCode);
+  if (state.isInMotion === false) {
+    if (at > origin && at < destination && state.lastPassedIndex <= at && prev <= at) {
+      return { approaching: null, reached: codes[at] };
+    }
+    return empty;
+  }
+  if (state.isInMotion !== true && prev < 0 && index(state.nextStopCode) < 0) return empty;
+  // Use actual passenger progress; unequal station spacing makes a linear
+  // timetable floor unsuitable for stop notification claims.
+  let next = Math.max(state.lastPassedIndex, origin) + 1;
+  next = Math.max(next, index(state.nextStopCode));
+  if (state.isInMotion === true) next = Math.max(next, prev + 1, at + 1);
+  return next > origin && next < destination && codes[next]
+    ? { approaching: codes[next], reached: null } : empty;
 }

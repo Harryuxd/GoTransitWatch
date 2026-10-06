@@ -51,8 +51,7 @@ struct WidgetRouteSelection: Hashable {
     }
 
     static func alternateDestination(for from: GOStation, defaults: UserDefaults) -> GOStation {
-        let toCode = defaults.string(forKey: SharedDefaults.widgetInitialToStopCodeKey)
-            ?? defaults.string(forKey: "settings.lastToStopCode")
+        let toCode = defaults.string(forKey: "settings.lastToStopCode")
         if let toCode,
            toCode != from.stopCode,
            let station = GOStation.station(forStopCode: toCode) {
@@ -268,10 +267,8 @@ struct GOTransitWidgetDataLoader {
     }
 
     func defaultSelection(serviceScope: WidgetServiceScopeValue = .trainsOnly) -> WidgetRouteSelection {
-        let fromCode = defaults.string(forKey: SharedDefaults.widgetInitialFromStopCodeKey)
-            ?? defaults.string(forKey: "settings.lastFromStopCode")
-        let toCode = defaults.string(forKey: SharedDefaults.widgetInitialToStopCodeKey)
-            ?? defaults.string(forKey: "settings.lastToStopCode")
+        let fromCode = defaults.string(forKey: "settings.lastFromStopCode")
+        let toCode = defaults.string(forKey: "settings.lastToStopCode")
 
         let defaultFrom = GOStation.station(forStopCode: fromCode) ?? .union
         let fallbackTo = GOStation.station(forStopCode: "KI")

@@ -22,6 +22,7 @@ import ActivityKit
 import BackgroundTasks
 import Combine
 import UIKit
+import UserNotifications
 
 @MainActor
 final class TrainTrackingManager: ObservableObject {
@@ -407,7 +408,11 @@ final class TrainTrackingManager: ObservableObject {
             return
         }
         let manager = entitlementManager ?? .shared
+        let isFirstSavedTrip = savedTrips.isEmpty
         upsertSaved(payload)
+        await requestNotificationAuthorizationForFirstMyTrainsSaveIfNeeded(
+            isFirstSavedTrip: isFirstSavedTrip
+        )
         AppStoreReviewPromptCoordinator.shared.registerMyTrainsSave(payload: payload)
         // Any trip saved to My Trains — free or Pro, bus or train — gets a single
         // heads-up right away if there are already-active alerts on its corridor,
@@ -423,6 +428,21 @@ final class TrainTrackingManager: ObservableObject {
         guard manager.hasAccess(to: .tracking) else { return }
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
+    }
+
+    /// Pair the notification prompt with the first moment a saved trip can produce
+    /// useful alerts. iOS will only show this once; users who already denied it use
+    /// Settings → Push notifications to turn alerts back on.
+    private func requestNotificationAuthorizationForFirstMyTrainsSaveIfNeeded(
+        isFirstSavedTrip: Bool
+    ) async {
+        guard isFirstSavedTrip else { return }
+
+        let center = UNUserNotificationCenter.current()
+        let authorizationStatus = await center.notificationSettings().authorizationStatus
+        guard authorizationStatus == .notDetermined else { return }
+
+        _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 
     /// Whether a saved trip should leave My Trains (matches `pruneArrivedSavedTrips`).

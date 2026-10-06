@@ -316,3 +316,58 @@ final class LiveActivityNextStopTests: XCTestCase {
         XCTAssertNotEqual(nextStop, "ET") // Must NEVER surface the skipped stop.
     }
 }
+
+
+extension LiveActivityNextStopTests {
+    private func trip1977State(motion: Bool?, at: String?, previous: String?, next: String? = nil, passed: Int = 5) -> TripReminderActivityAttributes.ContentState {
+        .tracking(
+            routeLabel: "Union → Niagara Falls", departureDate: Date(timeIntervalSince1970: 1_900_000_000),
+            arrivalDate: Date(timeIntervalSince1970: 1_900_007_200), lineName: "Lakeshore West", lineCode: "LW",
+            statusLabel: "Departed", statusDetail: nil, fromPlatformText: nil,
+            isInMotion: motion, atStationCode: at, atStationName: nil, prevStopCode: previous, nextStopCode: next,
+            stopCodes: ["UN", "CL", "OA", "BO", "AP", "BU", "AL", "WR", "CF", "SCTH", "NI"], lastPassedIndex: passed
+        )
+    }
+
+    func testStopNotification_missingNextAdvancesPastMovingAldershot() {
+        let state = trip1977State(motion: true, at: "AL", previous: "AL")
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertEqual(result.approaching, "WR")
+        XCTAssertNil(result.reached)
+    }
+
+    func testStopNotification_trip1977StaleAldershotDoesNotMaskConfederationProgress() {
+        let state = trip1977State(motion: true, at: "AL", previous: "CF")
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertEqual(result.approaching, "SCTH")
+        XCTAssertNil(result.reached)
+    }
+
+    func testStopNotification_stationaryAldershotAnnouncesArrivalOnly() {
+        let state = trip1977State(motion: false, at: "AL", previous: "BU")
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertEqual(result.reached, "AL")
+        XCTAssertNil(result.approaching)
+    }
+
+    func testStopNotification_staleStationBehindPreviousIsNotArrival() {
+        let state = trip1977State(motion: false, at: "AL", previous: "CF")
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertNil(result.reached)
+        XCTAssertNil(result.approaching)
+    }
+
+    func testStopNotification_unknownMotionDoesNotConfirmArrival() {
+        let state = trip1977State(motion: nil, at: "AL", previous: nil)
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertNil(result.reached)
+        XCTAssertNil(result.approaching)
+    }
+
+    func testStopNotification_destinationUsesDedicatedMilestone() {
+        let state = trip1977State(motion: true, at: nil, previous: "SCTH", passed: 9)
+        let result = state.intermediateStopNotificationCodes(fromCode: "UN", toCode: "NI", now: state.departureDate.addingTimeInterval(3600))
+        XCTAssertNil(result.reached)
+        XCTAssertNil(result.approaching)
+    }
+}

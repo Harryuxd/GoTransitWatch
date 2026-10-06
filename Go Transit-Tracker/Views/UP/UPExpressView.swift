@@ -564,7 +564,7 @@ private struct UPTripList: View {
         let seconds = max(0, Int(Date().timeIntervalSince(updated)))
         if seconds < 60 { return "\(seconds)s ago" }
         let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m ago" }
+        if minutes < 60 { return "\(minutes) min ago" }
         return "\(minutes / 60)h ago"
     }
 }

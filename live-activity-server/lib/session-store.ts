@@ -23,12 +23,25 @@ export async function upsertSession(body: RegisterSessionBody): Promise<LiveActi
     updatedAt: now,
     lastPushedAt: existing?.lastPushedAt ?? null,
     lastContentState: body.contentState,
-    attentionHistory: existing?.attentionHistory,
+    attentionHistory: mergeStopNotificationHistory(existing?.attentionHistory, body.stopNotificationHistory),
   };
 
   await client.set(`${SESSION_PREFIX}${body.sessionID}`, session);
   await client.sadd(SESSIONS_KEY, body.sessionID);
   return session;
+}
+
+/** Token rotation / foreground registration must not replay stops already announced by iOS. */
+export function mergeStopNotificationHistory(
+  existing: LiveActivitySession["attentionHistory"],
+  local: RegisterSessionBody["stopNotificationHistory"]
+): LiveActivitySession["attentionHistory"] {
+  if (!local) return existing;
+  return {
+    ...existing,
+    approachingStops: [...new Set([...(existing?.approachingStops ?? []), ...local.approachingStops])],
+    arrivedStops: [...new Set([...(existing?.arrivedStops ?? []), ...local.arrivedStops])],
+  };
 }
 
 export async function getSession(sessionID: string): Promise<LiveActivitySession | null> {

@@ -50,7 +50,7 @@ const TRACK_SEGMENTS = new Set([
   "SCOT", "KING", "HBCH", "CNDA", "BATH", "BATHE", "STWE", "PAWE", "CHEV", "SNDS", "HALS", "DON"
 ]);
 
-function canonicalPassengerCode(raw: string): string {
+export function canonicalPassengerCode(raw: string): string {
   const code = raw.trim().toUpperCase();
   if (!code || TRACK_SEGMENTS.has(code)) return "";
   // Glance 4-letter passenger aliases. Track segments stay unmatched.

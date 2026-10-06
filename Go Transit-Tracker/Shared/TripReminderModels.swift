@@ -835,6 +835,38 @@ extension TripReminderActivityAttributes.ContentState {
         return codes[spineNextIndex]
     }
 
+    /// Notification candidates use the resolved passenger spine, not raw Glance Next.
+    /// A stale At field is not arrival evidence while moving (trip 1977).
+    func intermediateStopNotificationCodes(fromCode: String, toCode: String, now: Date = Date()) -> (approaching: String?, reached: String?) {
+        guard now < arrivalDate,
+              let origin = stopCodes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, fromCode) }),
+              let destination = stopCodes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, toCode) }),
+              destination > origin + 1,
+              hasPassedBoardingOrigin(fromCode: fromCode, toCode: toCode, now: now) else {
+            return (nil, nil)
+        }
+        func index(_ code: String?) -> Int? {
+            guard let code else { return nil }
+            return stopCodes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, code) })
+        }
+        if isInMotion == false {
+            guard let at = index(atStationCode), at > origin, at < destination,
+                  lastPassedIndex <= at, (index(prevStopCode) ?? -1) <= at else { return (nil, nil) }
+            return (nil, stopCodes[at])
+        }
+        guard isInMotion == true || index(prevStopCode) != nil || index(nextStopCode) != nil else { return (nil, nil) }
+        var next = max(lastPassedIndex + 1, origin + 1)
+        if let liveNext = index(nextStopCode) { next = max(next, liveNext) }
+        // Moving At/Prev can advance beyond a stale field that held back the spine.
+        // Do not interpolate stop alerts from equal timetable segments.
+        if isInMotion == true {
+            if let previous = index(prevStopCode) { next = max(next, previous + 1) }
+            if let at = index(atStationCode) { next = max(next, at + 1) }
+        }
+        guard next > origin, next < destination else { return (nil, nil) }
+        return (stopCodes[next], nil)
+    }
+
     /// Estimated corridor arrival for a stop — linear between origin departure and destination arrival.
     /// Destination uses `arrivalDate`; intermediates interpolate by spine position.
     func estimatedArrivalDate(forStopCode stopCode: String, fromCode: String, toCode: String) -> Date {

@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { attentionUpdate, intermediateStopNotificationCodes } from "../lib/attention-policy.js";
+import { mergeStopNotificationHistory } from "../lib/session-store.js";
+import type { ContentState, TripReminderPayload } from "../lib/types.js";
+import fixture from "../fixtures/register-smoke.json";
+
+const payload: TripReminderPayload = {
+  ...fixture.payload, fromCode: "UN", toCode: "NI", fromName: "Union Station", toName: "Niagara Falls",
+  lineName: "Lakeshore West", tripNumber: "1977", departureDate: 10000, arrivalDate: 17200,
+};
+const now = 13600;
+const state = (changes: Partial<ContentState> = {}): ContentState => ({
+  ...fixture.contentState, departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+  statusLabel: "Departed", statusDetail: null, isInMotion: true, atStationCode: "AL",
+  prevStopCode: "AL", nextStopCode: null, lastPassedIndex: 5,
+  stopCodes: ["UN", "CL", "OA", "BO", "AP", "BU", "AL", "WR", "CF", "SCTH", "NI"], ...changes,
+});
+
+test("1977: moving with empty Next approaches West Harbour, never arrives at stale Aldershot", () => {
+  const next = state();
+  const result = attentionUpdate(next, next, payload, {}, now);
+  assert.equal(result.alert?.title, "Approaching West Harbour");
+  assert.deepEqual(result.history.approachingStops, ["WR"]);
+  assert.equal(result.history.arrivedStops, undefined);
+  assert.equal(attentionUpdate(next, next, payload, result.history, now).alert, undefined);
+});
+
+test("1977: Prev=CF advances past stale At=AL", () => {
+  assert.deepEqual(intermediateStopNotificationCodes(state({ prevStopCode: "CF" }), payload, now), {
+    approaching: "SCTH", reached: null,
+  });
+});
+
+test("stopped at a passenger stop announces arrival once, without approaching it", () => {
+  const next = state({ isInMotion: false, prevStopCode: "BU" });
+  const result = attentionUpdate(next, next, payload, {}, now);
+  assert.equal(result.alert?.title, "Arrived at Aldershot");
+  assert.deepEqual(result.history.arrivedStops, ["AL"]);
+  assert.equal(attentionUpdate(next, next, payload, result.history, now).alert, undefined);
+});
+
+test("stale stopped At behind Prev and unknown motion never confirm an arrival", () => {
+  for (const next of [state({ isInMotion: false, prevStopCode: "CF" }), state({ isInMotion: null, prevStopCode: null })]) {
+    assert.deepEqual(intermediateStopNotificationCodes(next, payload, now), { approaching: null, reached: null });
+  }
+});
+
+test("internal track codes cannot become rider stops", () => {
+  const next = state({ atStationCode: "SCOT", prevStopCode: "KING", nextStopCode: "BATHE", isInMotion: false });
+  assert.deepEqual(intermediateStopNotificationCodes(next, payload, now), { approaching: null, reached: null });
+});
+
+test("destination, past arrival and outside rider corridor are excluded", () => {
+  assert.deepEqual(intermediateStopNotificationCodes(state({ prevStopCode: "SCTH", lastPassedIndex: 9 }), payload, now), { approaching: null, reached: null });
+  assert.deepEqual(intermediateStopNotificationCodes(state(), payload, payload.arrivalDate + 1), { approaching: null, reached: null });
+  assert.deepEqual(intermediateStopNotificationCodes(state({ isInMotion: false, atStationCode: "CL" }), { ...payload, fromCode: "AL" }, now), { approaching: null, reached: null });
+});
+
+test("milestone preferences suppress intermediate alerts", () => {
+  const next = state();
+  assert.equal(attentionUpdate(next, next, payload, {}, now, { platforms: true, delays: true, milestones: false }).alert, undefined);
+});
+
+test("a delay winning the push does not consume the stop alert", () => {
+  const next = state({ statusDetail: "+5m" });
+  const delay = attentionUpdate(next, next, payload, {}, now);
+  assert.equal(delay.alert?.title, "Delayed 5m");
+  assert.equal(delay.history.approachingStops, undefined);
+  const stop = attentionUpdate(next, next, payload, delay.history, now + 15);
+  assert.equal(stop.alert?.title, "Approaching West Harbour");
+});
+
+test("registration merges local stop history without losing server history", () => {
+  const history = mergeStopNotificationHistory({ delay: 5, approachingStops: ["AL"], arrivedStops: ["BU"] }, {
+    approachingStops: ["AL", "WR"], arrivedStops: ["AL"],
+  });
+  assert.deepEqual(history, { delay: 5, approachingStops: ["AL", "WR"], arrivedStops: ["BU", "AL"] });
+  const next = state();
+  assert.equal(attentionUpdate(next, next, payload, history, now).alert, undefined);
+});
+
+
+test("an elapsed timetable does not invent intervening stop alerts", () => {
+  const next = state({ atStationCode: null, prevStopCode: null, lastPassedIndex: 0 });
+  assert.deepEqual(intermediateStopNotificationCodes(next, payload, payload.arrivalDate - 600), {
+    approaching: "CL", reached: null,
+  });
+});
+
+test("a missing Next and Prev can still use passenger spine progress", () => {
+  const next = state({ atStationCode: null, prevStopCode: null, lastPassedIndex: 6 });
+  assert.deepEqual(intermediateStopNotificationCodes(next, payload, now), { approaching: "WR", reached: null });
+});
+
+test("a stop alert held behind a delay is discarded when the train has moved on", () => {
+  const next = state({ statusDetail: "+5m" });
+  const delay = attentionUpdate(next, next, payload, {}, now);
+  const advanced = state({ statusDetail: "+5m", prevStopCode: "CF" });
+  assert.equal(attentionUpdate(next, advanced, payload, delay.history, now + 15).alert?.title, "Approaching St. Catharines");
+});
+
+test("closed-app journey continues stop by stop after Aldershot", () => {
+  const events: Array<[Partial<ContentState>, string]> = [
+    [{}, "Approaching West Harbour"],
+    [{ isInMotion: false, atStationCode: "WR", prevStopCode: "AL", lastPassedIndex: 6 }, "Arrived at West Harbour"],
+    [{ atStationCode: "WR", prevStopCode: "WR", lastPassedIndex: 7 }, "Approaching Confederation"],
+    [{ isInMotion: false, atStationCode: "CF", prevStopCode: "WR", lastPassedIndex: 7 }, "Arrived at Confederation"],
+    [{ atStationCode: "CF", prevStopCode: "CF", lastPassedIndex: 8 }, "Approaching St. Catharines"],
+  ];
+  let history = {};
+  let previous = state();
+  for (const [changes, title] of events) {
+    const next = state(changes);
+    const result = attentionUpdate(previous, next, payload, history, now);
+    assert.equal(result.alert?.title, title);
+    history = result.history;
+    assert.equal(attentionUpdate(next, next, payload, history, now).alert, undefined);
+    previous = next;
+  }
+});

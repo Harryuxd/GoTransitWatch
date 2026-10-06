@@ -208,7 +208,7 @@ enum DepartureStatus {
         }
     }
 
-    /// Plain status under a clock time — e.g. "Delayed · +5m", "Early 1m", "Scheduled".
+    /// Plain status under a clock time — e.g. "Delayed · +5 min", "Early 1 min", "Scheduled".
     func statusUnderTimeLabel(detail: String?) -> String {
         if self == .trackingUnavailable {
             return "Scheduled"
@@ -219,15 +219,11 @@ enum DepartureStatus {
               !detail.isEmpty else {
             return base
         }
-        // Early: "Early 1m" — no middle dot, no minus (magnitude only).
+        // Early: "Early 1 min" — no middle dot, no minus (magnitude only).
         if self == .early {
-            let digits = detail
-                .replacingOccurrences(of: "−", with: "")
-                .replacingOccurrences(of: "-", with: "")
-                .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let digits = detail.filter(\.isNumber)
             if let minutes = Int(digits), minutes > 0 {
-                return "Early \(minutes)m"
+                return "Early \(minutes) min"
             }
             return "Early"
         }

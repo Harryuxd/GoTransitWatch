@@ -21,8 +21,8 @@ final class LiveActivityUITests: GoTransitTrackerUITestCase {
         // system navigation bar. Assert on screen-unique content instead of the old
         // "LA phases" nav-bar title.
         XCTAssertTrue(
-            app.staticTexts["Test Arrival & Tap-Off Banner"].waitForExistence(timeout: 8),
-            "Expected the Live Activity phases screen content to appear"
+            app.staticTexts["Platform assigned"].waitForExistence(timeout: 8),
+            "Expected the Live Activity phases notification previews to appear"
         )
     }
 }
