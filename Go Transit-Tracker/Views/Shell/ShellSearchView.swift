@@ -546,7 +546,16 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     .tracking(ShellTheme.sectionLabelTracking)
                     .foregroundStyle(ShellTheme.tertiaryText)
                 Spacer(minLength: 8)
-                if let updated = routeViewModel.lastUpdated {
+                if routeViewModel.isLoading, !routeViewModel.trips.isEmpty {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Loading full schedule…")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                    .accessibilityElement(children: .combine)
+                } else if let updated = routeViewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
                 }
             }

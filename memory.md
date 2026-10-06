@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-06 (Widget route defaults and platform chips)
+**Last updated:** 2026-10-06 (Routes loading and line selector)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -104,6 +104,7 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 
 ## Recent change log
 
+- **2026-10-06:** **Routes loading is transparent; selected lines use the GO badge.** The board still paints a fast NextService result before the slower all-day Journey sweep, but now labels that intermediate state “Loading full schedule…” rather than appearing complete. The selected Routes line filter now uses the shared line-coloured **GO logo + abbreviation** badge (e.g. GO LE), replacing its dot.
 - **2026-10-06:** **Widgets mirror the active Routes corridor by default.** Unconfigured widgets now read the app’s current Routes From/To selection (while explicit widget configuration still wins); first use remains **Union → Kitchener**. Widget **On time** is a white-on-green capsule. Confirmed yellow platform chips now include `figure.walk`, and medium/large widget platform pills have roomier insets.
 - **2026-10-06:** **App-wide "min" time copy (excluding Dynamic Island/Live Activity/widgets).** Swept the main app UI and local notification copy to use "min" instead of a bare "m" for minute durations: trip-detail reminder countdown (`ShellTripDetailView.reminderCountdownText`), Where's My Train "updated … ago" (`ShellWheresMyTrainSection`, `DeparturesView`, `UPExpressView`), departures list countdown (`ShellListDepartureCountdown`), reminder lead-time quick picks (`DeparturesView`), delay/early status (`Models.statusUnderTimeLabel`, `ViewModels` live status), and `TrackedTripNotificationManager` bodies/titles (delay, boarding, approaching, timing notes). Dynamic Island, Live Activity (`LiveActivityTripUpdater`), and widget (`WidgetSupport`) ContentState strings keep "+Nm" per request — and the app normalizes those to "min" on display via `FlightyTheme.delayLabel/earlyLabel`.
 

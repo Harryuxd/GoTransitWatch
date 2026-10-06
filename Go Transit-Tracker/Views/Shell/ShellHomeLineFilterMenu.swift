@@ -65,9 +65,11 @@ struct ShellHomeLineFilterMenu: View, Equatable {
         } label: {
             HStack(spacing: 8) {
                 if let selectedLine {
-                    Circle()
-                        .fill(selectedLine.displayColor)
-                        .frame(width: 10, height: 10)
+                    GOLineBadge(
+                        lineCode: selectedLine.code,
+                        logoHeight: 13,
+                        fontSize: 13
+                    )
                 }
                 Text(lineLabel)
                     .font(.system(size: 15, weight: .semibold))
