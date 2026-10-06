@@ -475,7 +475,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
     @State private var now = Date()
-    @State private var displayedTripCount: Int = 5
+    @State private var displayedTripCount: Int = 4
 
     private var sectionHeaderTitle: String {
         "UPCOMING TRAINS"
@@ -546,7 +546,16 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     .tracking(ShellTheme.sectionLabelTracking)
                     .foregroundStyle(ShellTheme.tertiaryText)
                 Spacer(minLength: 8)
-                if let updated = routeViewModel.lastUpdated {
+                if routeViewModel.isLoading, !routeViewModel.trips.isEmpty {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("Loading full schedule…")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                    .accessibilityElement(children: .combine)
+                } else if let updated = routeViewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
                 }
             }
@@ -559,8 +568,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
         }
         .onChange(of: displayedTrips.count) { oldCount, newCount in
             if newCount > 0 {
-                displayedTripCount = min(5, newCount)
-                if newCount > 5 {
+                displayedTripCount = min(4, newCount)
+                if newCount > 4 {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(50))
                         withAnimation(.easeOut(duration: 0.25)) {
@@ -575,16 +584,11 @@ private struct ShellHomeUpcomingTrainsSection: View {
     @ViewBuilder
     private var routeResultsRows: some View {
         if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Loading schedule…")
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShellTheme.secondaryText)
+            ForEach(0..<4, id: \.self) { _ in
+                ShellScheduleSkeletonRow()
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.vertical, 16)
-            .shellScheduleListRowChrome()
-            .listRowSeparator(.hidden)
         } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
             let parts = serviceDateNoticeParts(notice)
             VStack(spacing: 0) {

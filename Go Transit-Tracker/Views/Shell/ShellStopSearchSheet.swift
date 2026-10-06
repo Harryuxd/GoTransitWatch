@@ -146,12 +146,23 @@ struct ShellStopSearchSheet: View {
     }
 
     private var loadingState: some View {
-        VStack(spacing: 10) {
-            ProgressView()
-            Text("Loading stops…")
-                .font(.system(size: 14))
-                .foregroundStyle(ShellTheme.secondaryText)
+        VStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { _ in
+                HStack(spacing: 12) {
+                    ShellSkeleton.block(width: 24, height: 24, cornerRadius: 12)
+                    VStack(alignment: .leading, spacing: 7) {
+                        ShellSkeleton.block(width: 168, height: 15)
+                        ShellSkeleton.block(width: 86, height: 11, cornerRadius: 4)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.vertical, 12)
+                .shimmering()
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading stops")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

@@ -198,9 +198,9 @@ struct TripCorridorStaticMap: View {
                 let point = snapshot.point(for: train)
                 let halo = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
                 let core = CGRect(x: point.x - 13, y: point.y - 13, width: 26, height: 26)
-                cg.setFillColor(UIColor.systemGreen.withAlphaComponent(0.2).cgColor)
+                cg.setFillColor(lineColor.withAlphaComponent(0.2).cgColor)
                 cg.fillEllipse(in: halo)
-                cg.setFillColor(UIColor.systemGreen.cgColor)
+                cg.setFillColor(lineColor.cgColor)
                 cg.fillEllipse(in: core)
                 let symbolConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
                 if let tram = UIImage(systemName: "tram.fill", withConfiguration: symbolConfig)?

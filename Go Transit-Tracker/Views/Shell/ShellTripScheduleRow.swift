@@ -20,6 +20,77 @@ enum ShellTripListLayout {
     }
 }
 
+// MARK: - Loading skeletons
+
+/// Shared neutral shapes for API-backed loading states. The shimmer modifier
+/// respects Reduce Motion, so callers only provide the layout they are reserving.
+enum ShellSkeleton {
+    static func block(
+        width: CGFloat? = nil,
+        height: CGFloat,
+        cornerRadius: CGFloat = 5,
+        fill: Color = ShellTheme.fieldBackground
+    ) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(fill)
+            .frame(width: width, height: height)
+    }
+
+    static func capsule(
+        width: CGFloat? = nil,
+        height: CGFloat,
+        fill: Color = ShellTheme.fieldBackground
+    ) -> some View {
+        Capsule()
+            .fill(fill)
+            .frame(width: width, height: height)
+    }
+}
+
+/// Layout-matched placeholder for `ShellTripScheduleRow` boards.
+struct ShellScheduleSkeletonRow: View {
+    private let fill: Color
+
+    init(fill: Color = ShellTheme.fieldBackground) {
+        self.fill = fill
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 11) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(fill)
+                .frame(width: ShellTripListLayout.accentBarWidth, height: 106)
+
+            VStack(spacing: 5) {
+                ShellSkeleton.block(width: 52, height: 33, cornerRadius: 7, fill: fill)
+                ShellSkeleton.block(width: 48, height: 10, cornerRadius: 4, fill: fill)
+            }
+            .frame(width: ShellTripListLayout.countdownWidth)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    ShellSkeleton.capsule(width: 44, height: 14, fill: fill)
+                    ShellSkeleton.block(width: 48, height: 10, cornerRadius: 4, fill: fill)
+                }
+                ShellSkeleton.block(width: 132, height: 18, fill: fill)
+                ShellSkeleton.block(width: 156, height: 11, cornerRadius: 4, fill: fill)
+                ShellSkeleton.capsule(width: 105, height: 24, fill: fill)
+            }
+
+            Spacer(minLength: 0)
+
+            ShellSkeleton.block(width: 44, height: 11, cornerRadius: 4, fill: fill)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 12)
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading schedule")
+        .shimmering()
+    }
+}
+
 /// How the bold title line reads on schedule rows.
 enum ShellTripRowTitleStyle {
     case corridor

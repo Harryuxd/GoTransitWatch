@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-06 (Widget route defaults and platform chips)
+**Last updated:** 2026-10-06 (Inline trip map marker line colour)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -104,6 +104,10 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 
 ## Recent change log
 
+- **2026-10-06:** **API loading uses layout-matched skeletons across core surfaces.** Shared `ShellSkeleton` primitives and `ShellScheduleSkeletonRow` now power initial empty loads in Routes, Union, V2 UP Express, Add Route schedule results, station departures, and last-route previews. Search catalogs, route stops, destinations, and stop search use matching list placeholders; Alerts and legacy UP/trip stops use their appropriate list/detail skeletons. Cached data and refreshes stay visible, errors and empty states remain distinct, and shimmer respects Reduce Motion. Union also exposes cached freshness, an initial-load retry, and a line-filter-specific no-results message.
+- **2026-10-06:** **Routes uses schedule-shaped skeleton loading.** While the initial Journey sweep is resolving, the board reserves its first four departure slots with shimmer placeholders that match the countdown, route, time, platform, and status layout; the shared shimmer automatically respects Reduce Motion.
+- **2026-10-06:** **Inline trip-detail map train marker matches line colour.** The compact `TripCorridorStaticMap` snapshot inside the trip-detail "Where's My Train?" box was still drawing the live train dot with `UIColor.systemGreen`, while the expanded live map already used the line colour (`ShellLiveTrainMarker`). The snapshot halo + core now use `lineColor`, so both maps match (e.g. Lakeshore East red).
+- **2026-10-06:** **Routes load four rows, never one; selected lines use the GO badge.** The board only paints an early NextService state when it contains the intended first four departures; corridors such as Union → West Harbour, where NextService yields one direct match, stay loading until the Journey sweep can supply four. The full board then expands after its first four rows. The selected Routes line filter now uses the shared line-coloured **GO logo + abbreviation** badge (e.g. GO LE), replacing its dot.
 - **2026-10-06:** **Widgets mirror the active Routes corridor by default.** Unconfigured widgets now read the app’s current Routes From/To selection (while explicit widget configuration still wins); first use remains **Union → Kitchener**. Widget **On time** is a white-on-green capsule. Confirmed yellow platform chips now include `figure.walk`, and medium/large widget platform pills have roomier insets.
 - **2026-10-06:** **App-wide "min" time copy (excluding Dynamic Island/Live Activity/widgets).** Swept the main app UI and local notification copy to use "min" instead of a bare "m" for minute durations: trip-detail reminder countdown (`ShellTripDetailView.reminderCountdownText`), Where's My Train "updated … ago" (`ShellWheresMyTrainSection`, `DeparturesView`, `UPExpressView`), departures list countdown (`ShellListDepartureCountdown`), reminder lead-time quick picks (`DeparturesView`), delay/early status (`Models.statusUnderTimeLabel`, `ViewModels` live status), and `TrackedTripNotificationManager` bodies/titles (delay, boarding, approaching, timing notes). Dynamic Island, Live Activity (`LiveActivityTripUpdater`), and widget (`WidgetSupport`) ContentState strings keep "+Nm" per request — and the app normalizes those to "min" on display via `FlightyTheme.delayLabel/earlyLabel`.
 

@@ -156,6 +156,15 @@ struct UnionV2View: View {
                     .font(.system(size: 16, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .bold))
+                Spacer(minLength: 8)
+                if viewModel.isShowingCachedData {
+                    Text("Cached")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                }
+                if let updated = viewModel.lastUpdated {
+                    ShellRelativeUpdatedLabel(updated: updated)
+                }
             }
             .foregroundStyle(ShellTheme.secondaryText)
         }
@@ -168,7 +177,9 @@ struct UnionV2View: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.isLoading && viewModel.trips.isEmpty {
-            loadingState
+            loadingSkeleton
+        } else if let error = viewModel.error, viewModel.trips.isEmpty {
+            errorState(error)
         } else if boardTrips.isEmpty && viewModel.boardNotice == nil {
             emptyState
         } else {
@@ -248,25 +259,64 @@ struct UnionV2View: View {
 
     // MARK: - Empty / loading
 
-    private var loadingState: some View {
-        VStack {
-            Spacer()
-            ProgressView()
-                .tint(ShellTheme.accent)
-            Spacer()
+    private var loadingSkeleton: some View {
+        List {
+            ForEach(0..<4, id: \.self) { _ in
+                ShellScheduleSkeletonRow()
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.hidden)
+        .background(ShellTheme.sheetBackground)
+    }
+
+    private func errorState(_ message: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(Color("StatusWarning"))
+            Text("Couldn't load Union board")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(ShellTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+            Button("Try again") {
+                Task { await viewModel.loadBoard(forceRefresh: true) }
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(ShellTheme.accent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 28)
+        .padding(.bottom, 60)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
+        let isFilteredEmpty = lineFilter != nil && !viewModel.trips.isEmpty
+        let filteredLineName = lineFilter.flatMap { GOLine.find(code: $0)?.name }
+        return VStack(spacing: 10) {
             ShellUnionTowerIcon(height: 36, tint: ShellTheme.accent)
-            Text(viewModel.boardDirection == .arrivals
-                 ? "No Union arrivals to show"
-                 : "No Union departures to show")
+            Text(
+                isFilteredEmpty
+                    ? "No \(filteredLineName ?? "selected line") trains to show"
+                    : (viewModel.boardDirection == .arrivals
+                        ? "No Union arrivals to show"
+                        : "No Union departures to show")
+            )
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ShellTheme.primaryText)
-            Text("Try another day or check back closer to service hours.")
+            Text(
+                isFilteredEmpty
+                    ? "Try another line or remove the filter."
+                    : "Try another day or check back closer to service hours."
+            )
                 .font(.system(size: 13))
                 .foregroundStyle(ShellTheme.secondaryText)
                 .multilineTextAlignment(.center)
