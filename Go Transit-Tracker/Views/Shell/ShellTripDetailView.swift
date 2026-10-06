@@ -21,6 +21,7 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var viewModel: TripDetailViewModel
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
@@ -136,6 +137,12 @@ struct ShellTripDetailView: View {
                                 requestExpandBanner: focusServiceAlerts
                             )
                             .frame(maxWidth: .infinity)
+
+                            if let skipBanner = tripStopSkipBannerText {
+                                tripStopSkipBanner(text: skipBanner)
+                                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                                    .padding(.top, 8)
+                            }
                         }
 
                         VStack(spacing: 18) {
@@ -153,9 +160,7 @@ struct ShellTripDetailView: View {
                             showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
                             liveMapDetail: hasLoadedLive ? wheresMyTrainLocationText : nil,
                             liveMapLastUpdated: Self.showsRouteDetailMap ? liveMapLastUpdated : nil,
-                            liveMapRefreshNote: Self.showsRouteDetailMap && hasLoadedLive
-                                ? "refreshes every \(Self.liveMapRefreshIntervalSeconds) sec"
-                                : nil,
+                            liveMapRefreshNote: nil,
                             onExpandMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1 ? { isTripMapExpanded = true } : nil,
                             mapContent: {
                                 if isTripMapExpanded {
@@ -206,9 +211,15 @@ struct ShellTripDetailView: View {
                     isStopSpineReady = true
                     isSupplementalReady = true
                     isAlternatesReady = true
+                    // Reset the clock so relative phrases ("Departs in…/Departed…")
+                    // reflect the real time. `now` only advances on the 15s timer,
+                    // which pauses in the background — without this, refreshing after
+                    // returning to the app shows a stale countdown until the next tick.
+                    now = Date()
                     await viewModel.refreshAll()
                     await refreshLiveTrainPosition()
                     if Self.showsRouteDetailMap { updateMapCamera() }
+                    now = Date()
                     tripContextRefresh = UUID()
                 }
                 .onChange(of: scrollTarget) { _, target in
@@ -310,6 +321,14 @@ struct ShellTripDetailView: View {
             guard isStopSpineReady else { return }
             now = value
             guard hasLoadedStops else { return }
+            Task { await refreshLiveTrainPosition() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // The 15s timer pauses in the background, freezing `now`. Snap it back to
+            // real time on return so relative phrases don't show a stale countdown.
+            guard phase == .active else { return }
+            now = Date()
+            guard isStopSpineReady, hasLoadedStops else { return }
             Task { await refreshLiveTrainPosition() }
         }
         .sheet(isPresented: Self.showsRouteDetailMap ? $isTripMapExpanded : .constant(false)) {
@@ -683,8 +702,8 @@ struct ShellTripDetailView: View {
                 .fill(ShellTheme.cardBorder)
                 .frame(height: 1)
             Text(corridorMetaText)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(ShellTheme.tertiaryText)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(lineColor)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Rectangle()
                 .fill(ShellTheme.cardBorder)
@@ -931,7 +950,7 @@ struct ShellTripDetailView: View {
                         }
                         if let trainCoordinate = viewModel.liveTrainCoordinate {
                             Annotation("Your train", coordinate: trainCoordinate, anchor: .center) {
-                                ShellLiveTrainMarker()
+                                ShellLiveTrainMarker(lineColor: lineColor)
                             }
                         }
                     }
@@ -1131,9 +1150,46 @@ struct ShellTripDetailView: View {
                 time: stop.time,
                 stopDate: stop.date,
                 isEndpoint: index == 0 || index == last,
-                apiPassed: stop.passed
+                apiPassed: stop.passed,
+                isNotStopping: stop.isNotStopping
             )
         }
+    }
+
+    private var tripStopSkipBannerText: String? {
+        let skipped = derivedStops.filter(\.isNotStopping)
+        guard !skipped.isEmpty else { return nil }
+
+        let affectsBoarding = skipped.contains { LiveActivityStopProgress.passengerCodesMatch(from.stopCode, $0.code) }
+        let affectsDestination = skipped.contains { LiveActivityStopProgress.passengerCodesMatch(to.stopCode, $0.code) }
+
+        if affectsBoarding {
+            let name = from.routeHeadlineName
+            return "GO isn’t stopping at \(name) on this run. Check another train or boarding stop before you head out."
+        }
+        if affectsDestination {
+            let name = to.routeHeadlineName
+            return "This train won’t stop at \(name). You may need a different trip to reach your destination."
+        }
+
+        let names = skipped.map(\.name).prefix(3).joined(separator: ", ")
+        let suffix = skipped.count > 3 ? " and others" : ""
+        return "Some stops are skipped on this trip (\(names)\(suffix)). The train is still running."
+    }
+
+    private func tripStopSkipBanner(text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ShellTheme.late)
+            Text(text)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(ShellTheme.late.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - Floating Liquid Glass controls
@@ -1284,10 +1340,10 @@ struct ShellTripDetailView: View {
         let seconds = max(0, Int(fireDate.timeIntervalSince(now)))
         if seconds < 60 { return "\(seconds)s" }
         let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 60 { return "\(minutes) min" }
         let hours = minutes / 60
         let rem = minutes % 60
-        return rem == 0 ? "\(hours)h" : "\(hours)h\(rem)m"
+        return rem == 0 ? "\(hours)h" : "\(hours)h \(rem) min"
     }
 
     @MainActor
@@ -1620,6 +1676,7 @@ struct ShellTripDetailView: View {
         let actualTime: String?
         let date: Date
         let passed: Bool
+        let isNotStopping: Bool
     }
 
     private func computeStopTimeline() -> [DerivedStop] {
@@ -1649,7 +1706,8 @@ struct ShellTripDetailView: View {
                 scheduledTime: dual ? scheduled.formattedTransitTime(using: settings.timeFormat) : nil,
                 actualTime: dual ? live.formattedTransitTime(using: settings.timeFormat) : nil,
                 date: live,
-                passed: passed
+                passed: passed,
+                isNotStopping: stop.isNotStopping
             )
         }
     }
@@ -1865,13 +1923,13 @@ struct ShellTripDetailView: View {
         return "\(label.future) in \(compactHM(minutes: minutes))"
     }
 
-    /// e.g. 62 → `1h 2m`, 45 → `45m`
+    /// e.g. 62 → `1h 2min`, 45 → `45 min`
     private func compactHM(minutes: Int) -> String {
-        guard minutes >= 60 else { return "\(minutes)m" }
+        guard minutes >= 60 else { return "\(minutes) min" }
         let hours = minutes / 60
         let rem = minutes % 60
         if rem == 0 { return "\(hours)h" }
-        return "\(hours)h \(rem)m"
+        return "\(hours)h \(rem) min"
     }
 
     private func updateMapCamera(includeLiveTrain: Bool = false) {
@@ -1918,10 +1976,12 @@ struct ShellTripDetailView: View {
 
 /// Accent live-position marker for the light route map.
 private struct ShellLiveTrainMarker: View {
+    let lineColor: Color
+
     var body: some View {
         ZStack {
-            Circle().fill(ShellTheme.onTime.opacity(0.2)).frame(width: 36, height: 36)
-            Circle().fill(ShellTheme.onTime).frame(width: 28, height: 28)
+            Circle().fill(lineColor.opacity(0.2)).frame(width: 36, height: 36)
+            Circle().fill(lineColor).frame(width: 28, height: 28)
             Image(systemName: "tram.fill")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)

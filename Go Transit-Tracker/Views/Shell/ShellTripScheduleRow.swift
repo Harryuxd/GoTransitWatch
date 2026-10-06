@@ -159,7 +159,8 @@ enum ShellTripListStopData {
             time: timeString(stop.time, format: timeFormat),
             stopDate: stop.time,
             isEndpoint: index == 0 || index == lastIndex,
-            apiPassed: stop.isPassed
+            apiPassed: stop.isPassed,
+            isNotStopping: stop.isNotStopping
         )
     }
 

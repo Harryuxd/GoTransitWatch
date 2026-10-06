@@ -22,35 +22,25 @@ struct LiveActivityDebugPhasesView: View {
             ShellSubpageHeader(title: "Live Activity phases")
 
             List {
-                Section {
-                    Button {
-                        Task {
-                            isWorking = true
-                            await TrackedTripNotificationManager.shared.sendTestArrivalNotification()
-                            statusMessage = "Dispatched 'Welcome to Union Station!' tap-off banner with live weather. Check your notifications!"
-                            isWorking = false
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "bell.badge.fill")
-                                .font(.title3)
-                                .foregroundStyle(ShellTheme.accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Test Arrival & Tap-Off Banner")
-                                    .font(.body.weight(.medium))
-                                    .foregroundStyle(ShellTheme.primaryText)
-                                Text("Welcome to Union Station! · Tap-off reminder")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                ForEach(TrackedTripDebugNotificationCategory.allCases) { category in
+                    let samples = TrackedTripDebugNotification.allCases.filter { $0.category == category }
+                    Section {
+                        ForEach(samples) { sample in
+                            Button {
+                                Task { await sendNotification(sample) }
+                            } label: {
+                                notificationRow(title: sample.menuTitle, subtitle: sample.menuSubtitle)
                             }
+                            .disabled(isWorking)
+                            .listRowBackground(ShellTheme.cardBackground)
+                        }
+                    } header: {
+                        Text("Notifications · \(category.rawValue)")
+                    } footer: {
+                        if category == TrackedTripDebugNotificationCategory.allCases.last {
+                            Text("Fires immediately through the same delivery path as real tracking alerts (bypasses notification toggles for QA). If nothing appears, allow notifications when prompted or in Settings.")
                         }
                     }
-                    .disabled(isWorking)
-                    .listRowBackground(ShellTheme.cardBackground)
-                } header: {
-                    Text("Arrival Notification Preview")
-                } footer: {
-                    Text("Immediately dispatches the Flighty-style arrival notification with live station weather and PRESTO tap-off reminder directly to your lock screen.")
                 }
 
                 ForEach(LiveActivityDebugCategory.allCases) { category in
@@ -79,7 +69,7 @@ struct LiveActivityDebugPhasesView: View {
                             .listRowBackground(ShellTheme.cardBackground)
                         }
                     } header: {
-                        Text(category.rawValue)
+                        Text("Live Activity · \(category.rawValue)")
                     } footer: {
                         if category == LiveActivityDebugCategory.allCases.last {
                             Text("Requires Live Activities enabled. Tap any phase, then lock your phone to inspect the Lock Screen card + bottom status strip.")
@@ -118,6 +108,33 @@ struct LiveActivityDebugPhasesView: View {
         }
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func notificationRow(title: String, subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "bell.badge.fill")
+                .font(.title3)
+                .foregroundStyle(ShellTheme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(ShellTheme.primaryText)
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+    }
+
+    private func sendNotification(_ sample: TrackedTripDebugNotification) async {
+        isWorking = true
+        defer { isWorking = false }
+        if let error = await TrackedTripNotificationManager.shared.sendDebugTrackedTripNotification(sample) {
+            statusMessage = error
+        } else {
+            statusMessage = "Sent “\(sample.menuTitle)”. Check Notification Center or the lock screen banner."
+        }
     }
 
     private func present(_ phase: LiveActivityDebugPhase) async {

@@ -133,6 +133,23 @@ extension View {
         #endif
     }
 
+    /// Green-tinted Liquid Glass capsule for a positive call-to-action (e.g.
+    /// "Show Monday trains"), with a tinted-material fallback before iOS 26.
+    @ViewBuilder
+    func shellGreenGlassCapsule(tint: Color = ShellTheme.onTime) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+        } else {
+            background(tint.opacity(0.18), in: Capsule())
+                .overlay { Capsule().stroke(tint.opacity(0.55), lineWidth: 1) }
+        }
+        #else
+        background(tint.opacity(0.18), in: Capsule())
+            .overlay { Capsule().stroke(tint.opacity(0.55), lineWidth: 1) }
+        #endif
+    }
+
     /// Trip detail / station sheet close and icon actions (matches `ShellTripDetailView`).
     @ViewBuilder
     func shellDetailGlassCircle(disabled: Bool = false) -> some View {

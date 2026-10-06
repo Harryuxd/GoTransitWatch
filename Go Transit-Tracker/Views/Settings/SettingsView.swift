@@ -185,10 +185,6 @@ struct SettingsView: View {
                     TransitMapsListView()
                 }
                 cardDivider
-                navRow(icon: "wallet.pass", title: "Passport") {
-                    PassportV2View(showsBackButton: true)
-                }
-                cardDivider
                 navRow(icon: "clock.badge.checkmark", title: "Trip reminders") {
                     SavedRemindersView(reminderManager: ReminderManager.shared)
                 }

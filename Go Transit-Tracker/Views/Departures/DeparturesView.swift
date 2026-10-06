@@ -558,12 +558,12 @@ struct GoTripList: View {
         if seconds < 60 { return "\(seconds)s ago" }
 
         let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m ago" }
+        if minutes < 60 { return "\(minutes) min ago" }
 
         let hours = minutes / 60
         let remMinutes = minutes % 60
         if remMinutes == 0 { return "\(hours)h ago" }
-        return "\(hours)h \(remMinutes)m ago"
+        return "\(hours)h \(remMinutes) min ago"
     }
 }
 
@@ -1706,7 +1706,7 @@ struct CustomReminderSheet: View {
                             minutesBeforeDeparture = minutes
                         }
                     } label: {
-                        Text("\(minutes)m")
+                        Text("\(minutes) min")
                             .font(.system(size: 14, weight: .black, design: .rounded))
                             .frame(maxWidth: .infinity, minHeight: 42)
                     }

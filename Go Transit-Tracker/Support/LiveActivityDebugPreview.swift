@@ -682,6 +682,29 @@ enum LiveActivityDebugFixture {
         "UN", "BL", "WR", "ET", "MA", "BR", "MO", "GE", "AC", "GL", "RO", "KT"
     ]
 
+    /// Synthetic trip used by Settings → Live Activity phases notification previews.
+    static func debugTripPayload(now: Date = Date()) -> TripReminderPayload {
+        TripReminderPayload(
+            id: "debug-notification-trip",
+            routeLabel: "Union → Brampton",
+            fromCode: "UN",
+            toCode: "BR",
+            fromName: "Union Station",
+            toName: "Brampton",
+            departureDate: now.addingTimeInterval(-25 * 60),
+            arrivalDate: now.addingTimeInterval(30 * 60),
+            lineName: "Kitchener",
+            lineCode: "KT",
+            tripNumber: "9999",
+            platformText: "Platform 8",
+            statusLabel: "On Time",
+            statusDetail: nil,
+            mode: "train",
+            stopCodes: standardStopCodes,
+            isExpress: false
+        )
+    }
+
     private static func standardKitchener(
         phase: LiveActivityDebugPhase,
         now: Date
@@ -700,6 +723,161 @@ enum LiveActivityDebugFixture {
             fireDate: now
         )
         return (attrs, standardStopCodes)
+    }
+}
+
+/// Sample tracked-train notifications for Settings → Developer → Live Activity phases.
+enum TrackedTripDebugNotificationCategory: String, CaseIterable, Identifiable {
+    case platforms = "Platforms"
+    case delays = "Delays"
+    case milestones = "Boarding, departure & arrival"
+    case stops = "Stop announcements"
+    case service = "Service alerts & skips"
+
+    var id: String { rawValue }
+}
+
+enum TrackedTripDebugNotification: String, CaseIterable, Identifiable {
+    case platformAssigned
+    case platformChanged
+    case delayPreDeparture
+    case delayEnRoute
+    case trainArrivedAtOrigin
+    case trainDeparted
+    case approachingStop
+    case reachedStop
+    case approachingDestination
+    case arrivalWelcome
+    case serviceAlert
+    case stopSkip
+    case unverifiedTrip
+
+    var id: String { rawValue }
+
+    var category: TrackedTripDebugNotificationCategory {
+        switch self {
+        case .platformAssigned, .platformChanged:
+            return .platforms
+        case .delayPreDeparture, .delayEnRoute:
+            return .delays
+        case .trainArrivedAtOrigin, .trainDeparted, .approachingDestination, .arrivalWelcome:
+            return .milestones
+        case .approachingStop, .reachedStop:
+            return .stops
+        case .serviceAlert, .stopSkip, .unverifiedTrip:
+            return .service
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .platformAssigned: return "Platform assigned"
+        case .platformChanged: return "Platform changed"
+        case .delayPreDeparture: return "Delayed · before departure"
+        case .delayEnRoute: return "Delayed · en route"
+        case .trainArrivedAtOrigin: return "Train arrived at origin"
+        case .trainDeparted: return "Train departed"
+        case .approachingStop: return "Approaching intermediate stop"
+        case .reachedStop: return "Arrived at intermediate stop"
+        case .approachingDestination: return "Approaching destination"
+        case .arrivalWelcome: return "Welcome & tap-off (arrived)"
+        case .serviceAlert: return "Service alert on trip"
+        case .stopSkip: return "Stop not served"
+        case .unverifiedTrip: return "Can't confirm train"
+        }
+    }
+
+    var menuSubtitle: String {
+        switch self {
+        case .platformAssigned: return "Platform 8 Assigned · Kitchener to Brampton"
+        case .platformChanged: return "Platform Changed: Platform 9 · was Platform 8"
+        case .delayPreDeparture: return "Delayed 12m · new departure & arrival times"
+        case .delayEnRoute: return "Delayed 3m · new arrival at destination"
+        case .trainArrivedAtOrigin: return "Train Arrived at Union · boarding in 5m"
+        case .trainDeparted: return "En route to Brampton · ETA 7:36 PM"
+        case .approachingStop: return "Approaching Bloor · next on Kitchener"
+        case .reachedStop: return "Arrived at Weston · train stopped"
+        case .approachingDestination: return "Approaching Brampton · your stop is next"
+        case .arrivalWelcome: return "Welcome to Union · weather badge · PRESTO tap-off"
+        case .serviceAlert: return "Time-sensitive corridor alert while tracking"
+        case .stopSkip: return "Bloor not served on this trip"
+        case .unverifiedTrip: return "GO isn't reporting this train right now"
+        }
+    }
+
+    var notificationType: String {
+        switch self {
+        case .platformAssigned: return "platform_assigned"
+        case .platformChanged: return "platform_changed"
+        case .delayPreDeparture, .delayEnRoute: return "delay_update"
+        case .trainArrivedAtOrigin: return "arrived_origin"
+        case .trainDeparted: return "departed"
+        case .approachingStop: return "approaching_stop"
+        case .reachedStop: return "reached_stop"
+        case .approachingDestination: return "approaching_dest"
+        case .arrivalWelcome: return "arrived_dest"
+        case .serviceAlert: return "service_alert"
+        case .stopSkip: return "stop_skip"
+        case .unverifiedTrip: return "unverified"
+        }
+    }
+
+    func notificationCopy(payload: TripReminderPayload) -> (title: String, body: String) {
+        switch self {
+        case .platformAssigned:
+            return (
+                "Platform 8 Assigned",
+                "\(payload.lineName) to \(payload.toName)\nDeparts from \(payload.fromName) at 5:12 PM."
+            )
+        case .platformChanged:
+            return (
+                "Platform Changed: Platform 9",
+                "Changed from Platform 8 at \(payload.fromName).\nDeparts at 5:15 PM to \(payload.toName)."
+            )
+        case .delayPreDeparture:
+            return (
+                "Delayed 12m",
+                "New Departure: UN 5:24 PM (12m late)\nNew Arrival: BR 6:08 PM (12m late)"
+            )
+        case .delayEnRoute:
+            return (
+                "Delayed 3m",
+                "New Arrival: BR 7:36 PM (3m late)"
+            )
+        case .trainArrivedAtOrigin:
+            return (
+                "Train Arrived at Union Station",
+                "Preparing for boarding at Union Station.\nExpected departure in 5m."
+            )
+        case .trainDeparted:
+            return (
+                "Train Departed",
+                "En route to Brampton.\nEstimated arrival at 7:36 PM."
+            )
+        case .approachingStop:
+            return ("Approaching Bloor", "Next stop on the \(payload.lineName).")
+        case .reachedStop:
+            return ("Arrived at Weston", "\(payload.lineName) train is now stopped at Weston.")
+        case .approachingDestination:
+            return ("Approaching Brampton", "Your stop is coming up next.")
+        case .arrivalWelcome:
+            return ("", "") // built async with weather in manager
+        case .serviceAlert:
+            return (
+                "Kitchener line delay",
+                "Delays between Union and Brampton due to track work. Allow extra time."
+            )
+        case .stopSkip:
+            return (
+                "Bloor not served",
+                "Metrolinx marked Bloor as not stopping on your Kitchener trip."
+            )
+        case .unverifiedTrip:
+            return (
+                "Can't confirm your train",
+                "GO isn't reporting the \(payload.lineName) 5:12 PM from \(payload.fromName) to \(payload.toName) right now. It may be cancelled or running off-schedule — check GO Transit before you head out."
+            )
+        }
     }
 }
 #endif

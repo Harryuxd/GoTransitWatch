@@ -26,7 +26,7 @@ final class TrackedTripNotificationManager {
 
     static func sound(for type: String) -> UNNotificationSound {
         switch type {
-        case "delay_update", "service_alert", "platform_changed":
+        case "delay_update", "service_alert", "platform_changed", "stop_skip":
             return serviceAlertSound
         case "platform_assigned", "arrived_origin", "departed", "approaching_stop", "reached_stop", "approaching_dest", "arrived_dest":
             return announcementSound
@@ -46,6 +46,7 @@ final class TrackedTripNotificationManager {
         var hasNotifiedUnverified: Bool = false
         var notifiedApproachingStops: Set<String> = []
         var notifiedArrivedStops: Set<String> = []
+        var notifiedSkippedStopCodes: Set<String> = []
         var hasSeededServiceAlertBaselines = false
         var serviceAlertBaselines: [String: String] = [:]
         var lastServiceAlertPushAt: Date?
@@ -61,6 +62,7 @@ final class TrackedTripNotificationManager {
             case hasNotifiedUnverified
             case notifiedApproachingStops
             case notifiedArrivedStops
+            case notifiedSkippedStopCodes
             case hasSeededServiceAlertBaselines
             case serviceAlertBaselines
             case lastServiceAlertPushAt
@@ -81,6 +83,7 @@ final class TrackedTripNotificationManager {
             hasNotifiedUnverified = try container.decodeIfPresent(Bool.self, forKey: .hasNotifiedUnverified) ?? false
             notifiedApproachingStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedApproachingStops) ?? []
             notifiedArrivedStops = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedArrivedStops) ?? []
+            notifiedSkippedStopCodes = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedSkippedStopCodes) ?? []
             hasSeededServiceAlertBaselines = try container.decodeIfPresent(Bool.self, forKey: .hasSeededServiceAlertBaselines) ?? false
             serviceAlertBaselines = try container.decodeIfPresent([String: String].self, forKey: .serviceAlertBaselines) ?? [:]
             lastServiceAlertPushAt = try container.decodeIfPresent(Date.self, forKey: .lastServiceAlertPushAt)
@@ -99,6 +102,7 @@ final class TrackedTripNotificationManager {
             try container.encode(hasNotifiedUnverified, forKey: .hasNotifiedUnverified)
             try container.encode(notifiedApproachingStops, forKey: .notifiedApproachingStops)
             try container.encode(notifiedArrivedStops, forKey: .notifiedArrivedStops)
+            try container.encode(notifiedSkippedStopCodes, forKey: .notifiedSkippedStopCodes)
             try container.encode(hasSeededServiceAlertBaselines, forKey: .hasSeededServiceAlertBaselines)
             try container.encode(serviceAlertBaselines, forKey: .serviceAlertBaselines)
             try container.encodeIfPresent(lastServiceAlertPushAt, forKey: .lastServiceAlertPushAt)
@@ -126,6 +130,19 @@ final class TrackedTripNotificationManager {
     private let historyKey = "tracking.notificationHistory.v1"
     private var pendingIslandAlert: (title: String, body: String)?
     private var states: [String: TripNotificationState] = [:]
+
+    struct StopNotificationHistory: Encodable, Sendable {
+        let approachingStops: [String]
+        let arrivedStops: [String]
+    }
+
+    func stopNotificationHistory(for tripID: String) -> StopNotificationHistory {
+        let state = states[tripID] ?? TripNotificationState()
+        return StopNotificationHistory(
+            approachingStops: Array(state.notifiedApproachingStops),
+            arrivedStops: Array(state.notifiedArrivedStops)
+        )
+    }
 
     private init() {
         if let data = SharedDefaults.userDefaults().data(forKey: historyKey) {
@@ -253,8 +270,8 @@ final class TrackedTripNotificationManager {
             // Fire if delay wasn't notified yet or increased/decreased by at least 3 minutes
             if tripState.lastNotifiedDelayMinutes == nil || abs(currentDelayMinutes - lastDelay) >= 3 {
                 tripState.lastNotifiedDelayMinutes = currentDelayMinutes
-                let lateSuffix = "\(currentDelayMinutes)m late"
-                let title = "Delayed \(currentDelayMinutes)m"
+                let lateSuffix = "\(currentDelayMinutes) min late"
+                let title = "Delayed \(currentDelayMinutes) min"
                 let body: String
                 if !isDeparted {
                     body = "New Departure: \(fromCode) \(depTimeStr) (\(lateSuffix))\nNew Arrival: \(toCode) \(arrTimeStr) (\(lateSuffix))"
@@ -290,7 +307,7 @@ final class TrackedTripNotificationManager {
 
                 let body: String
                 if minutesUntilDeparture > 0 {
-                    body = "Preparing for boarding at \(originName).\nExpected departure in \(minutesUntilDeparture)m."
+                    body = "Preparing for boarding at \(originName).\nExpected departure in \(minutesUntilDeparture) min."
                 } else {
                     body = "Now boarding at \(originName).\nDeparts shortly."
                 }
@@ -367,8 +384,9 @@ final class TrackedTripNotificationManager {
                 return nil
             }
 
-            // Check next passenger stop being approached:
-            if let nextCode = snapshot.nextStopCode,
+            let stopNotifications = state.intermediateStopNotificationCodes(fromCode: fromCode, toCode: toCode, now: now)
+            // Resolve missing / stale Glance fields using the passenger spine.
+            if let nextCode = stopNotifications.approaching,
                let (canonicalStop, stopName) = resolvePassengerStation(code: nextCode) {
                 if !tripState.notifiedApproachingStops.contains(canonicalStop) {
                     tripState.notifiedApproachingStops.insert(canonicalStop)
@@ -383,7 +401,7 @@ final class TrackedTripNotificationManager {
             }
 
             // Check current stop reached/arrived:
-            if let atCode = snapshot.atStationCode,
+            if let atCode = stopNotifications.reached,
                let (canonicalStop, stopName) = resolvePassengerStation(code: atCode) {
                 if !tripState.notifiedArrivedStops.contains(canonicalStop) {
                     tripState.notifiedArrivedStops.insert(canonicalStop)
@@ -422,9 +440,9 @@ final class TrackedTripNotificationManager {
                     let title = "Approaching \(destName)"
                     let bodyText: String
                     if let destPlatform = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode], !destPlatform.isEmpty {
-                        bodyText = "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival)m."
+                        bodyText = "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival) min."
                     } else {
-                        bodyText = "Next stop is your destination.\nArriving in ~\(minutesUntilArrival)m."
+                        bodyText = "Next stop is your destination.\nArriving in ~\(minutesUntilArrival) min."
                     }
 
                     await postNotification(
@@ -497,9 +515,9 @@ final class TrackedTripNotificationManager {
                     let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
                     let timingNote: String
                     if diffSeconds >= 120 {
-                        timingNote = "(\(diffMins)m late)"
+                        timingNote = "(\(diffMins) min late)"
                     } else if diffSeconds <= -120 {
-                        timingNote = "(\(diffMins)m early)"
+                        timingNote = "(\(diffMins) min early)"
                     } else {
                         timingNote = "(On time)"
                     }
@@ -552,6 +570,12 @@ final class TrackedTripNotificationManager {
             tripState: &tripState
         )
 
+        await processStopSkipNotifications(
+            payload: payload,
+            stopCodes: state.stopCodes,
+            tripState: &tripState
+        )
+
         // Pre-arm time-anchored milestones so they still reach a rider whose app is
         // fully closed, even if the Live Activity push server isn't currently
         // polling. iOS fires calendar-triggered notifications without the app running.
@@ -566,8 +590,15 @@ final class TrackedTripNotificationManager {
                 // A configured push session owns attention alerts, including in the
                 // background. Keep this path for devices without push registration.
                 if LiveActivityPushConfig.isConfigured && activity.pushToken != nil { continue }
+                // IMPORTANT: `update(_:)` fully replaces the activity's staleDate, not just
+                // its content. This call previously set a 120s staleDate just to flash the
+                // alert — but if no further poll/push landed inside that tiny window (e.g.
+                // app backgrounded, flaky network), the activity went stale almost
+                // immediately and visibly froze (CarPlay/Lock Screen stuck on stale copy)
+                // for the rest of the ride. Use the same long-lived staleDate as the normal
+                // tracking refresh so flashing an alert can never doom the whole session.
                 await activity.update(
-                    ActivityContent(state: state, staleDate: min(snapshot.arrivalDate, Date().addingTimeInterval(120))),
+                    ActivityContent(state: state, staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)),
                     alertConfiguration: AlertConfiguration(
                         title: "\(alert.title)", body: "\(alert.body)", sound: .default
                     )
@@ -583,6 +614,26 @@ final class TrackedTripNotificationManager {
     /// baseline bookkeeping `processServiceAlertNotifications` uses so the
     /// Live-Activity poll path (Pro-only) doesn't re-notify about these same
     /// alerts the moment tracking starts.
+    /// Heads-up when Metrolinx marks stops as not served on a saved trip.
+    func notifyNewSavedTripStopSkips(for payload: TripReminderPayload) async {
+        guard TripNotificationPreferences.current.serviceAlerts else { return }
+        let authStatus = await center.notificationSettings().authorizationStatus
+        guard authStatus == .authorized || authStatus == .provisional || authStatus == .ephemeral else {
+            return
+        }
+
+        await ScheduleExceptionsStore.ensureLoaded(forceRefresh: false)
+        var tripState = states[payload.id] ?? TripNotificationState()
+        let spine = payload.stopCodes ?? [payload.fromCode, payload.toCode]
+        await processStopSkipNotifications(
+            payload: payload,
+            stopCodes: spine,
+            tripState: &tripState
+        )
+        states[payload.id] = tripState
+        persistHistory()
+    }
+
     func notifyNewSavedTripServiceAlerts(for payload: TripReminderPayload) async {
         guard TripNotificationPreferences.current.serviceAlerts else { return }
         let authStatus = await center.notificationSettings().authorizationStatus
@@ -630,6 +681,82 @@ final class TrackedTripNotificationManager {
         tripState.applyServiceAlertSessionState(session)
         states[payload.id] = tripState
         persistHistory()
+    }
+
+    /// Re-check for *new* service alerts on a saved-but-not-actively-tracked trip.
+    /// `notifyNewSavedTripServiceAlerts` above only ever fires once (the immediate
+    /// heads-up at save time, then seeds a baseline and goes quiet forever) — free
+    /// riders who save a trip without Pro live tracking never got notified about an
+    /// alert that popped up *after* they saved. This reuses the same ongoing
+    /// eligibility/rate-limit logic the Pro live-tracking path already relies on
+    /// (`processServiceAlertNotifications`), just driven by a periodic re-check
+    /// instead of a tracking poll. Safe to call repeatedly / from the background task.
+    func notifyOngoingSavedTripServiceAlerts(for payload: TripReminderPayload) async {
+        guard TripNotificationPreferences.current.serviceAlerts else { return }
+        let authStatus = await center.notificationSettings().authorizationStatus
+        guard authStatus == .authorized || authStatus == .provisional || authStatus == .ephemeral else {
+            return
+        }
+
+        await AlertsFeed.ensureLoaded(forceRefresh: false)
+        var tripState = states[payload.id] ?? TripNotificationState()
+        await processServiceAlertNotifications(payload: payload, tripState: &tripState)
+        states[payload.id] = tripState
+        persistHistory()
+    }
+
+    private func processStopSkipNotifications(
+        payload: TripReminderPayload,
+        stopCodes: [String],
+        tripState: inout TripNotificationState
+    ) async {
+        guard payload.mode != "bus" else { return }
+        guard let tripNumber = payload.tripNumber, !tripNumber.isEmpty else { return }
+        guard let exception = ScheduleExceptionsStore.exception(forTripNumber: tripNumber) else { return }
+
+        let affected = ScheduleExceptionMatcher.nonServingStopsOnCorridor(
+            stopCodes: stopCodes,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            exception: exception
+        )
+        guard !affected.isEmpty else { return }
+
+        let newlyAffected = affected.filter { !tripState.notifiedSkippedStopCodes.contains($0.uppercased()) }
+        guard !newlyAffected.isEmpty else { return }
+
+        let boardingSkipped = newlyAffected.contains { LiveActivityStopProgress.passengerCodesMatch(payload.fromCode, $0) }
+        let destinationSkipped = newlyAffected.contains { LiveActivityStopProgress.passengerCodesMatch(payload.toCode, $0) }
+
+        let title: String
+        let body: String
+        if boardingSkipped {
+            let stopName = ScheduleExceptionMatcher.displayName(forStopCode: payload.fromCode)
+            title = "Your stop won’t be served"
+            body = "Train \(tripNumber) isn’t stopping at \(stopName). Check GO before you leave for the station."
+        } else if destinationSkipped {
+            let stopName = ScheduleExceptionMatcher.displayName(forStopCode: payload.toCode)
+            title = "Destination stop skipped"
+            body = "Train \(tripNumber) won’t stop at \(stopName). You may need a different trip to get there."
+        } else {
+            let names = newlyAffected.map { ScheduleExceptionMatcher.displayName(forStopCode: $0) }.prefix(2).joined(separator: ", ")
+            title = "Stops skipped on your train"
+            body = "Train \(tripNumber) is running but won’t stop at \(names). Open the trip for the full list."
+        }
+
+        let timeSensitive = boardingSkipped || destinationSkipped
+        await postNotification(
+            tripID: payload.id,
+            type: "stop_skip",
+            title: title,
+            body: body,
+            payload: payload,
+            timeSensitive: timeSensitive
+        )
+
+        for code in affected {
+            tripState.notifiedSkippedStopCodes.insert(code.uppercased())
+        }
     }
 
     private func processServiceAlertNotifications(
@@ -691,6 +818,7 @@ final class TrackedTripNotificationManager {
         tripState.applyServiceAlertSessionState(session)
     }
 
+    @discardableResult
     private func postNotification(
         tripID: String,
         type: String,
@@ -701,9 +829,10 @@ final class TrackedTripNotificationManager {
         serviceAlertDigest: Bool = false,
         serviceAlertIDs: String? = nil,
         focusTripServiceAlerts: Bool = false,
-        timeSensitive: Bool = true
-    ) async {
-        guard TripNotificationPreferences.current.allows(type) else { return }
+        timeSensitive: Bool = true,
+        ignorePreferences: Bool = false
+    ) async -> Bool {
+        guard ignorePreferences || TripNotificationPreferences.current.allows(type) else { return false }
 
         // Send attention alert to Dynamic Island / Live Activity if active
         let islandEvents = ["platform_changed", "delay_update", "arrived_origin", "approaching_dest", "arrived_dest", "service_alert", "approaching_stop", "reached_stop"]
@@ -777,10 +906,18 @@ final class TrackedTripNotificationManager {
                 message: "Immediate notification posted [\(type)]: \(title)",
                 trip: payload.tripNumber
             )
+            return true
         } catch {
+            DiagnosticsStore.shared.append(
+                category: .app,
+                level: .error,
+                message: "Notification post failed [\(type)]: \(error.localizedDescription)",
+                trip: payload.tripNumber
+            )
             #if DEBUG
             print("[TrackedTripNotificationManager] Failed to post notification: \(error.localizedDescription)")
             #endif
+            return false
         }
     }
 
@@ -845,6 +982,16 @@ final class TrackedTripNotificationManager {
         return (shouldTrigger, isAlreadyArrived)
     }
 
+    /// Re-arms calendar milestone notifications from the latest Metrolinx snapshot.
+    /// Call when saving a trip or backgrounding so "Train Departed" still fires
+    /// without reopening the app (delay alerts still need a live poll).
+    func refreshScheduledMilestones(for payload: TripReminderPayload) async {
+        guard EntitlementManager.shared.hasAccess(to: .tracking) else { return }
+        let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        let tripState = states[payload.id] ?? TripNotificationState()
+        scheduleFallbackMilestones(payload: payload, snapshot: snapshot, tripState: tripState)
+    }
+
     /// Pre-arms time-anchored milestone notifications (Departed, Approaching
     /// destination) with calendar triggers so iOS delivers them while the app is
     /// fully closed — even when the Live Activity push server is unreachable or not
@@ -868,18 +1015,35 @@ final class TrackedTripNotificationManager {
         // Departed — fires at the (live-adjusted) departure time.
         let departedID = "track-\(payload.id)-sched-departed"
         if !tripState.hasNotifiedDeparted,
-           TripNotificationPreferences.current.allows("departed"),
-           snapshot.departureDate.timeIntervalSince(now) > 30 {
+           TripNotificationPreferences.current.allows("departed") {
+            let secondsUntil = snapshot.departureDate.timeIntervalSince(now)
             let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
             let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
-            scheduleMilestone(
-                identifier: departedID,
-                type: "departed",
-                title: "Train Departed",
-                body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
-                fireDate: snapshot.departureDate,
-                payload: payload
-            )
+            if secondsUntil > 1 {
+                scheduleMilestone(
+                    identifier: departedID,
+                    type: "departed",
+                    title: "Train Departed",
+                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    fireDate: snapshot.departureDate,
+                    payload: payload
+                )
+            } else if secondsUntil > -20 * 60 {
+                // Never drop the pending request in the last 30s before departure — that
+                // was cancelling the only closed-app path and riders only saw "Train
+                // Departed" after reopening. Arm a near-term trigger instead.
+                let fireDate = max(snapshot.departureDate, now.addingTimeInterval(2))
+                scheduleMilestone(
+                    identifier: departedID,
+                    type: "departed",
+                    title: "Train Departed",
+                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    fireDate: fireDate,
+                    payload: payload
+                )
+            } else {
+                center.removePendingNotificationRequests(withIdentifiers: [departedID])
+            }
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [departedID])
         }
@@ -974,9 +1138,9 @@ final class TrackedTripNotificationManager {
         let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
         let timingNote: String
         if diffSeconds >= 120 {
-            timingNote = "(\(diffMins)m late)"
+            timingNote = "(\(diffMins) min late)"
         } else if diffSeconds <= -120 {
-            timingNote = "(\(diffMins)m early)"
+            timingNote = "(\(diffMins) min early)"
         } else {
             timingNote = "(On time)"
         }
@@ -1031,28 +1195,83 @@ final class TrackedTripNotificationManager {
     }
 
     #if DEBUG
-    /// Dispatches an immediate sample Arrival + Tap-Off notification for visual verification.
+    /// Settings → Live Activity phases: fire a production-shaped sample notification.
+    /// Returns nil on success, or a user-visible error string.
+    func sendDebugTrackedTripNotification(_ sample: TrackedTripDebugNotification) async -> String? {
+        if let authIssue = await ensureNotificationAuthorizationForDebug() {
+            return authIssue
+        }
+
+        let payload = LiveActivityDebugFixture.debugTripPayload()
+        let tripID = payload.id
+
+        if sample == .arrivalWelcome {
+            return await sendDebugArrivalWelcomeNotification(payload: payload, stationCode: "UN")
+        }
+
+        let copy = sample.notificationCopy(payload: payload)
+        let posted = await postNotification(
+            tripID: tripID,
+            type: sample.notificationType,
+            title: copy.title,
+            body: copy.body,
+            payload: payload,
+            alertID: sample == .serviceAlert ? "debug-alert-1" : nil,
+            timeSensitive: true,
+            ignorePreferences: true
+        )
+        return posted ? nil : "Couldn't post the notification. Check Diagnostics for details."
+    }
+
+    @available(*, deprecated, message: "Use sendDebugTrackedTripNotification(.arrivalWelcome)")
     func sendTestArrivalNotification(stationCode: String = "UN") async {
+        _ = await sendDebugTrackedTripNotification(.arrivalWelcome)
+    }
+
+    private func ensureNotificationAuthorizationForDebug() async -> String? {
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return nil
+        case .notDetermined:
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            return granted ? nil : "Notification permission denied. Allow alerts in the system prompt, then try again."
+        case .denied:
+            return "Notifications are off for Go train watch. Enable them in Settings → Notifications."
+        @unknown default:
+            return "Notifications aren't available right now."
+        }
+    }
+
+    private func sendDebugArrivalWelcomeNotification(
+        payload: TripReminderPayload,
+        stationCode: String
+    ) async -> String? {
         let station = GOStation.station(forStopCode: stationCode)
         let stationName = station?.contextMenuName ?? "Union Station"
         let lat = station?.latitude ?? 43.6452
         let lon = station?.longitude ?? -79.3806
-        let weather = await StationWeatherService.shared.fetchWeather(latitude: lat, longitude: lon, stationCode: stationCode)
-        let isNight = Calendar.current.component(.hour, from: Date()) >= 20 || Calendar.current.component(.hour, from: Date()) < 6
+        let weather = await StationWeatherService.shared.fetchWeather(
+            latitude: lat,
+            longitude: lon,
+            stationCode: stationCode
+        )
+        let hour = Calendar.current.component(.hour, from: Date())
+        let isNight = hour >= 20 || hour < 6
         let fallbackSuffix = isNight ? " 🌙 15°" : " ☀️ 19°"
-        let weatherSuffix = weather != nil ? " \(weather!.badgeText)" : fallbackSuffix
+        let weatherSuffix = weather.map { " \($0.badgeText)" } ?? fallbackSuffix
         let title = "Welcome to \(stationName)!\(weatherSuffix)"
         let body = "Arrived on Platform 5 at 8:14 AM (2m early). Remember to tap off your PRESTO or card!"
 
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = Self.sound(for: "arrived_dest")
-        content.categoryIdentifier = ReminderNotificationCategory.trackedTrip
-        content.interruptionLevel = .timeSensitive
-
-        let request = UNNotificationRequest(identifier: "test-arrival-\(UUID().uuidString)", content: content, trigger: nil)
-        try? await center.add(request)
+        let posted = await postNotification(
+            tripID: payload.id,
+            type: "arrived_dest",
+            title: title,
+            body: body,
+            payload: payload,
+            ignorePreferences: true
+        )
+        return posted ? nil : "Couldn't post the arrival notification. Check Diagnostics for details."
     }
     #endif
 }

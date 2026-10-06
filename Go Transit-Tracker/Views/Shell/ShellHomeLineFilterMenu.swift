@@ -3,13 +3,15 @@
 //  Go Transit-Tracker
 //
 //  Home line scope: “All lines” (default) or one GO corridor. Scopes From/To menus.
+//  Native contextual menu with coloured GO line circles — the circles are
+//  pre-rendered `UIImage`s (via `RouteMenuBadgeRenderer`, shared with the Search
+//  Add Route flow) because native `Menu` rows force live SwiftUI shapes / template
+//  SF Symbols to a monochrome tint and would otherwise drop the line colours.
 //
 
 import SwiftUI
 
 struct ShellHomeLineFilterMenu: View, Equatable {
-    private static let allLinesTag = "ALL"
-
     let selectedLineCode: String?
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
@@ -28,26 +30,44 @@ struct ShellHomeLineFilterMenu: View, Equatable {
 
     var body: some View {
         Menu {
-            Picker("", selection: Binding(
-                get: { selectedLineCode ?? Self.allLinesTag },
-                set: { newValue in
-                    if newValue == Self.allLinesTag {
-                        onSelectAll()
-                    } else if let line = GOLine.find(code: newValue) {
-                        onSelectLine(line)
+            Section("Train Lines") {
+                Button {
+                    onSelectAll()
+                } label: {
+                    Label {
+                        if selectedLineCode == nil {
+                            Text("✓  All lines").bold()
+                        } else {
+                            Text("All lines")
+                        }
+                    } icon: {
+                        Image(systemName: "circle.grid.2x2")
                     }
                 }
-            )) {
-                Text("All lines").tag(Self.allLinesTag)
+
                 ForEach(GOLine.all, id: \.code) { line in
-                    Text(line.name).tag(line.code)
+                    let isSelected = selectedLineCode?.uppercased() == line.code.uppercased()
+                    Button {
+                        onSelectLine(line)
+                    } label: {
+                        Label {
+                            if isSelected {
+                                Text("✓  \(line.name)").bold()
+                            } else {
+                                Text(line.name)
+                            }
+                        } icon: {
+                            Image(uiImage: RouteMenuBadgeRenderer.trainIcon(forLineCode: line.code))
+                        }
+                    }
                 }
             }
-            .labelsHidden()
         } label: {
             HStack(spacing: 8) {
-                if let selectedLineCode {
-                    GOLineBadge(lineCode: selectedLineCode, logoHeight: 12, fontSize: 12)
+                if let selectedLine {
+                    Circle()
+                        .fill(selectedLine.displayColor)
+                        .frame(width: 10, height: 10)
                 }
                 Text(lineLabel)
                     .font(.system(size: 15, weight: .semibold))

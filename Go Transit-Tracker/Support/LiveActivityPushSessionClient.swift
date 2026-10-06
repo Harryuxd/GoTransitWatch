@@ -17,6 +17,7 @@ enum LiveActivityPushSessionClient {
         let attributes: ActivityAttributesPayload
         let contentState: TripReminderActivityAttributes.ContentState
         let notificationPreferences: TripNotificationPreferences
+        let stopNotificationHistory: TrackedTripNotificationManager.StopNotificationHistory
         let environment: String
     }
 
@@ -82,6 +83,7 @@ enum LiveActivityPushSessionClient {
             ),
             contentState: contentState,
             notificationPreferences: TripNotificationPreferences.current,
+            stopNotificationHistory: TrackedTripNotificationManager.shared.stopNotificationHistory(for: payload.id),
             environment: apnsEnvironmentLabel
         )
 

@@ -34,7 +34,7 @@ enum ShellListDepartureCountdown {
             if ago <= 0 {
                 return Lines(primary: "Now", secondary: "DEPARTS")
             }
-            return Lines(primary: "\(ago)m", secondary: "AGO")
+            return Lines(primary: "\(ago) min", secondary: "AGO")
         }
 
         let totalMinutes = max(1, Int(ceil(seconds / 60)))

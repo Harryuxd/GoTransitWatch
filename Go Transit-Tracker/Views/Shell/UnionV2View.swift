@@ -2,7 +2,7 @@
 //  UnionV2View.swift
 //  Go Transit-Tracker
 //
-//  V2 Union board that matches the My Trains / Passport shell style: a fixed
+//  V2 Union board that matches the My Trains shell style: a fixed
 //  header, white background, and Flighty-style rows. Riders can switch the day
 //  (service-date picker), toggle Departures vs Arrivals, and the board is
 //  always populated — when today's live service is done it previews the next

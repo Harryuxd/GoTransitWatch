@@ -1,0 +1,43 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-03 22:53:56",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "Trip": [
+    {
+      "TripNumber": "X1529",
+      "TripName": "",
+      "IsCancelled": "0",
+      "IsOverride": "1",
+      "Stop": [
+        {
+          "Order": 1,
+          "Code": "EX",
+          "Name": "Exhibition GO",
+          "IsStopping": "0",
+          "IsCancelled": "0"
+        },
+        {
+          "Order": 2,
+          "Code": "MI",
+          "Name": "Mimico GO",
+          "IsStopping": "0",
+          "IsCancelled": "0"
+        },
+        {
+          "Order": 3,
+          "Code": "OA",
+          "Name": "Oakville GO",
+          "IsStopping": "1",
+          "IsCancelled": "0"
+        }
+      ]
+    },
+    {
+      "TripNumber": "E1965",
+      "IsCancelled": "1",
+      "Stop": []
+    }
+  ]
+}

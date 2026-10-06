@@ -5,7 +5,7 @@
 //  White, Flighty-style alerts inbox for the V2 shell. Mirrors the classic
 //  `AlertsView` data (same `AlertsViewModel`) but renders on the light sheet
 //  surface with a fixed `ShellSheetHeader` so it matches My Trains / Union /
-//  Passport / Settings. The dark `AlertsView` is untouched (still used by the
+//  Settings. The dark `AlertsView` is untouched (still used by the
 //  classic shell + iPad).
 //
 

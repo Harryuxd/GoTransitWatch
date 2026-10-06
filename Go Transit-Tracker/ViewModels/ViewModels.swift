@@ -278,7 +278,8 @@ private func normalizeTripScheduleDays(
             scheduledTime: scheduled,
             actualTime: stop.actualTime.map(aligned),
             isMajor: stop.isMajor,
-            isPassed: stop.isPassed
+            isPassed: stop.isPassed,
+            isNotStopping: stop.isNotStopping
         )
     }
 }
@@ -410,6 +411,8 @@ class GoViewModel: ObservableObject {
         let actualTime: Date?
         let isMajor: Bool
         let isPassed: Bool
+        /// Metrolinx Exceptions feed: train runs but will not serve this stop.
+        let isNotStopping: Bool
 
         var id: String { "\(code)-\(time.timeIntervalSince1970)" }
 
@@ -426,7 +429,8 @@ class GoViewModel: ObservableObject {
             scheduledTime: Date? = nil,
             actualTime: Date? = nil,
             isMajor: Bool,
-            isPassed: Bool
+            isPassed: Bool,
+            isNotStopping: Bool = false
         ) {
             self.code = code
             self.name = name
@@ -435,6 +439,20 @@ class GoViewModel: ObservableObject {
             self.actualTime = actualTime
             self.isMajor = isMajor
             self.isPassed = isPassed
+            self.isNotStopping = isNotStopping
+        }
+
+        func markingNotStopping(_ notStopping: Bool) -> TimelineStop {
+            TimelineStop(
+                code: code,
+                name: name,
+                time: time,
+                scheduledTime: scheduledTime,
+                actualTime: actualTime,
+                isMajor: isMajor,
+                isPassed: isPassed,
+                isNotStopping: notStopping
+            )
         }
     }
 
@@ -871,6 +889,21 @@ class GoViewModel: ObservableObject {
     }
 
     func selectRoute(from newFrom: GOStation, to newTo: GOStation, lineCode: String? = nil) {
+        // Routes tab calls this on every `onAppear` (including tab-switch-back),
+        // not just on an actual From/To change. Without this guard, returning to
+        // the tab wiped the already-loaded list and relaunched a full reload every
+        // time — a visible flash + delay on every tab switch. Skip the reset when
+        // nothing about the route actually changed and we already have data.
+        if newFrom.stopCode == fromStation.stopCode,
+           newTo.stopCode == toStation.stopCode,
+           lineCode == preferredLineCode,
+           !trips.isEmpty {
+            hasManualFrom = true
+            showFromPicker = false
+            showToPicker = false
+            return
+        }
+
         hasManualFrom = true
         loadTripsTask?.cancel()
         fromStation = newFrom
@@ -1344,6 +1377,13 @@ class GoViewModel: ObservableObject {
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
+                // Start the slower all-day Journey sweep immediately. NextService
+                // returns the nearest departures much faster, so its first rows can
+                // paint while the rest of the schedule continues loading.
+                async let scheduledTripsTask = loadScheduledTrips(
+                    for: selectedServiceDate,
+                    forceRefresh: forceScheduleRefresh
+                )
                 let response = try await loadNextServiceResponse(
                     stopCode: fromStation.stopCode,
                     forceRefresh: forceScheduleRefresh
@@ -1355,10 +1395,22 @@ class GoViewModel: ObservableObject {
                 if serviceMode == .trains {
                     shortTurnNotice = shortTurnServiceNotice(from: response)
                 }
-                var scheduledTrips = await loadScheduledTrips(
-                    for: selectedServiceDate,
-                    forceRefresh: forceScheduleRefresh
-                )
+
+                let stationPlatforms = Self.extractNextServicePlatforms(from: response)
+                if !stationPlatforms.isEmpty {
+                    parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
+                }
+                // Keep loading the complete Journey result, but replace the blank
+                // board as soon as the first nearby departures are known.
+                if !parsedLiveTrips.isEmpty {
+                    trips = Array(
+                        parsedLiveTrips
+                            .sorted { $0.departDate < $1.departDate }
+                            .prefix(4)
+                    )
+                }
+
+                var scheduledTrips = await scheduledTripsTask
                 guard loadTripsRequestID == requestID else { return }
 
                 let liveUnionPlatforms = await unionPlatformsTask
@@ -1367,9 +1419,7 @@ class GoViewModel: ObservableObject {
                     scheduledTrips = Self.applyUnionPlatforms(liveUnionPlatforms, to: scheduledTrips)
                 }
 
-                let stationPlatforms = Self.extractNextServicePlatforms(from: response)
                 if !stationPlatforms.isEmpty {
-                    parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
                     scheduledTrips = Self.applyStationPlatforms(stationPlatforms, to: scheduledTrips)
                 }
 
@@ -1475,12 +1525,12 @@ class GoViewModel: ObservableObject {
 
     private func applyTripsCache(_ cached: TransitDataCache.TripsPayload) {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
         if let cachedDate = cached.selectedServiceDate,
-           calendar.isDateInToday(Date()),
-           !calendar.isDate(cachedDate, inSameDayAs: today) {
-            // Stale auto-advance cache — reopen on today instead of tomorrow morning.
-            selectedServiceDate = today
+           !calendar.isDate(cachedDate, inSameDayAs: selectedServiceDate) {
+            // Cache was written for a different service day than the one we're
+            // loading (e.g. a stale auto-advanced board). Keep the caller's
+            // selected date — do NOT snap back to today, which previously broke
+            // re-picking a future date — and fall through to a fresh load.
             serviceDateNotice = nil
             trips = []
             routeFare = cached.routeFare
@@ -4431,10 +4481,11 @@ final class TripDetailViewModel: ObservableObject {
 
     /// Reloads stops, live train snapshot, and fare — used by pull-to-refresh.
     func refreshAll() async {
+        async let exceptionsLoad: Void = ScheduleExceptionsStore.ensureLoaded(forceRefresh: true)
         async let stopsLoad: Void = loadTripStops()
         async let liveLoad: Void = loadLiveTrainSnapshot()
         async let fareLoad: Void = loadRouteFare()
-        _ = await (stopsLoad, liveLoad, fareLoad)
+        _ = await (exceptionsLoad, stopsLoad, liveLoad, fareLoad)
     }
 
     func loadTripStops() async {
@@ -4469,14 +4520,30 @@ final class TripDetailViewModel: ObservableObject {
                     try TripDetailScheduleStopParser.parse(from: data, referenceDate: referenceDate)
                 }
             }
+            await ScheduleExceptionsStore.ensureLoaded()
             let sliced = sliceTimelineStops(parsed, fromCode: fromStopCode, toCode: toStopCode)
-            stops = sliced
-            if sliced.isEmpty {
+            stops = applyScheduleExceptions(to: sliced)
+            if stops.isEmpty {
                 error = "No stop-by-stop data available for this trip yet."
             }
         } catch {
             self.error = error.localizedDescription
             stops = []
+        }
+    }
+
+    private func applyScheduleExceptions(to stops: [GoViewModel.TimelineStop]) -> [GoViewModel.TimelineStop] {
+        guard let tripNumber else { return stops }
+        guard let exception = ScheduleExceptionsStore.exception(forTripNumber: tripNumber),
+              !exception.isTripCancelled else {
+            return stops
+        }
+        let affected = exception.nonServingStopCodes
+        guard !affected.isEmpty else { return stops }
+
+        return stops.map { stop in
+            let skipped = affected.contains { LiveActivityStopProgress.passengerCodesMatch($0, stop.code) }
+            return skipped ? stop.markingNotStopping(true) : stop
         }
     }
 
@@ -4605,7 +4672,7 @@ final class TripDetailViewModel: ObservableObject {
         liveDelaySeconds = delaySeconds
         let minutes = max(1, Int((Double(delaySeconds) / 60.0).rounded()))
         liveStatus = .delayed
-        liveStatusDetail = "+\(minutes)m"
+        liveStatusDetail = "+\(minutes) min"
     }
 
     /// Timetable origin/destination from the stop spine (for Live Activity seeding).

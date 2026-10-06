@@ -12,8 +12,6 @@ import SwiftUI
 //
 
 struct OnboardingNotificationPermissionPage: View {
-    @StateObject private var iconManager = AppIconManager.shared
-
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
@@ -46,7 +44,7 @@ struct OnboardingNotificationPermissionPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
         .onAppear {
-            iconManager.refreshCurrentIcon()
+            AppIconManager.shared.refreshCurrentIcon()
         }
     }
 
@@ -100,44 +98,6 @@ struct OnboardingNotificationPermissionPage: View {
     }
 
     private func notificationBanner(width: CGFloat) -> some View {
-        HStack(spacing: 12) {
-            Image(iconManager.currentIcon.previewAssetName)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 40, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("GO Train Watch")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Text("Lakeshore West delayed ~6 min")
-                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
-
-            Text("now")
-                .font(.system(size: 13, weight: .regular, design: .rounded))
-                .foregroundStyle(.white.opacity(0.5))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: width)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 12)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Example notification: Lakeshore West delayed about 6 minutes")
+        AppIconNotificationPreviewBanner(width: width, style: .onboardingDark)
     }
 }

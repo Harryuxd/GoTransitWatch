@@ -5,7 +5,7 @@
 //  Find My / Flighty shell (iPhone):
 //  • Root = persistent map only (no tab bar at this level).
 //  • Root presents one always-on native `.sheet` whose content is
-//    `ShellMainTabChrome` — a native `TabView` (My Trains, Union, Passport,
+//    `ShellMainTabChrome` — a native `TabView` (My Trains, Union,
 //    Settings + `Tab(role: .search)` Home). Map is hidden.
 //  • Trip detail / Wrapped are native `.sheet`s presented from that chrome,
 //    stacked above the tab bar (Image 11).

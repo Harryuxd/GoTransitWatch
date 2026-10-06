@@ -6,7 +6,7 @@
 //
 //  Lock Screen: trip card (codes / times / spine) plus a full-bleed bottom status
 //  strip (boarding / next stop / arriving / arrived) with a walk + P# chip.
-//  Dynamic Island: white tram + countdown (leading), platform pill (trailing —
+//  Dynamic Island: trip progress ring + tram (compact leading), platform pill (trailing —
 //  yellow = departure, white = heading-stop after leave), expanded board + spine.
 //  CarPlay / Watch (iOS 18+ small family): a departure-first card before boarding,
 //  then a journey card with progress once the train has left the origin.
@@ -50,20 +50,7 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
         .activitySystemActionForegroundColor(LiveActivityTheme.lime)
         .widgetURL(liveActivityTripURL(attributes: context.attributes, state: context.state))
     } dynamicIsland: { context in
-            let isTracking = context.state.kind == .tracking
             let tripURL = liveActivityTripURL(attributes: context.attributes, state: context.state)
-            // Match expanded status bar: countdown to departure until leave, then arrival.
-            let hasLeftOrigin = liveActivityHasLeftOrigin(
-                state: context.state,
-                fromCode: context.attributes.fromCode,
-                toCode: context.attributes.toCode
-            )
-            let countdownDate: Date = {
-                if isTracking {
-                    return hasLeftOrigin ? context.state.arrivalDate : context.state.departureDate
-                }
-                return context.state.departureDate
-            }()
             return DynamicIsland {
                 // Share the Lock Screen composition below the camera cutout.
                 DynamicIslandExpandedRegion(.bottom) {
@@ -76,9 +63,11 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                     }
                 }
             } compactLeading: {
-                // White tram + short countdown (avoid `.timer` truncation in the narrow slot).
                 islandLink(tripURL) {
-                    LiveActivityCompactLeading(countdownDate: countdownDate)
+                    LiveActivityCompactLeading(
+                        attributes: context.attributes,
+                        state: context.state
+                    )
                 }
             } compactTrailing: {
                 // Departure: yellow P#. After leave: white P# = next station platform.
@@ -326,7 +315,7 @@ private enum LiveActivitySmallFamilyMetrics {
     static let nextStopProgressHeight: CGFloat = 3
 
     /// Pre-departure CarPlay card — designed for the Dashboard slot at a glance.
-    static let preDepartureHeaderSize: CGFloat = 11
+    static let preDepartureHeaderSize: CGFloat = 9.5
     static let preDepartureTimeSize: CGFloat = 17
     static let preDepartureRouteSize: CGFloat = 11.5
     static let preDepartureCountdownSize: CGFloat = 11
@@ -662,6 +651,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                 .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureHeaderSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
             Spacer(minLength: 6)
 
@@ -762,7 +752,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("in \(countdown)")
+                    Text(countdown == "Now" ? "Now" : "in \(countdown)")
                         .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureCountdownSize, weight: .medium, design: .rounded))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
                         .monospacedDigit()
@@ -799,7 +789,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .background(LiveActivityTheme.ink.opacity(0.76))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs \(countdown) from now\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
+        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs \(countdown == "Now" ? "now" : "in \(countdown)")\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
     }
 
     /// Keeps the platform visible without spending a whole row on a capsule.
@@ -2648,24 +2638,98 @@ private struct LiveActivityInterwovenPathMark: View {
     }
 }
 
-/// White tram + short lime countdown (Flighty-style `2:58h` / `36m`, not a truncating `.timer`).
+/// Compact Island leading: trip progress ring around the tram (whole-journey arc).
 private struct LiveActivityCompactLeading: View {
-    let countdownDate: Date
+    let attributes: TripReminderActivityAttributes
+    let state: TripReminderActivityAttributes.ContentState
+
+    /// Outer box for the compact leading slot — stroke sits on an inset path so
+    /// half the line width isn't clipped by the Island's tight leading bounds.
+    private let ringOuterSize: CGFloat = 20
+    private let ringLine: CGFloat = 2
+    private var ringInnerSize: CGFloat { ringOuterSize - ringLine }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            HStack(spacing: 4) {
+            let now = timeline.date
+            let progress = liveActivityCompactJourneyProgress(
+                attributes: attributes,
+                state: state,
+                now: now
+            )
+            let a11y = liveActivityCompactLeadingAccessibility(
+                attributes: attributes,
+                state: state,
+                now: now,
+                progress: progress
+            )
+            ZStack {
+                Circle()
+                    .stroke(LiveActivityTheme.paper.opacity(0.22), lineWidth: ringLine)
+                    .frame(width: ringInnerSize, height: ringInnerSize)
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(
+                        LiveActivityTheme.lime,
+                        style: StrokeStyle(lineWidth: ringLine, lineCap: .round)
+                    )
+                    .frame(width: ringInnerSize, height: ringInnerSize)
+                    .rotationEffect(.degrees(-90))
                 Image(systemName: "tram.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(LiveActivityTheme.paper)
-                Text(liveActivityCompactCountdownLabel(until: countdownDate, now: timeline.date))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(LiveActivityTheme.lime)
-                    // No monospacedDigit — tabular figures leave a gap after ":" (reads as "2: 11h").
-                    .fixedSize(horizontal: true, vertical: false)
             }
+            .frame(width: ringOuterSize, height: ringOuterSize)
+            // Leading region clips aggressively; give the ring a hair of air on the inside edge.
+            .padding(.trailing, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(a11y)
         }
     }
+}
+
+/// 0…1 journey fill for the compact ring — time-based with stop spine when live.
+private func liveActivityCompactJourneyProgress(
+    attributes: TripReminderActivityAttributes,
+    state: TripReminderActivityAttributes.ContentState,
+    now: Date
+) -> CGFloat {
+    let departure = state.departureDate
+    let arrival = state.arrivalDate
+    if now >= arrival { return 1 }
+    let lastPassed = state.effectiveLastPassedIndex(
+        fromCode: attributes.fromCode,
+        toCode: attributes.toCode,
+        now: now
+    )
+    let codes = liveActivitySpineStopCodes(
+        state: state,
+        fromCode: attributes.fromCode,
+        toCode: attributes.toCode
+    )
+    if now < departure, lastPassed < 0 { return 0 }
+    let total = max(arrival.timeIntervalSince(departure), 60)
+    let timeRatio = max(0, min(1, now.timeIntervalSince(departure) / total))
+    if codes.count >= 2, lastPassed >= 0 {
+        let stopRatio = Double(lastPassed + 1) / Double(codes.count)
+        return CGFloat(max(timeRatio, stopRatio * 0.9))
+    }
+    return CGFloat(timeRatio)
+}
+
+private func liveActivityCompactLeadingAccessibility(
+    attributes: TripReminderActivityAttributes,
+    state: TripReminderActivityAttributes.ContentState,
+    now: Date,
+    progress: CGFloat
+) -> String {
+    let pct = Int((progress * 100).rounded())
+    let dest = compactStationName(attributes.toName)
+    if progress >= 0.98 {
+        return "Arrived at \(dest)"
+    }
+    let remaining = liveActivityFormatCountdown(until: state.arrivalDate, now: now)
+    return "Trip \(pct) percent complete, \(remaining) until \(dest)"
 }
 
 // MARK: - Platform pill (compact trailing + expanded bottom)
@@ -3127,15 +3191,32 @@ private func liveActivityBannerContent(
         isStale: isStale
     )
     if !isUnavailable && isStale && !confirmedAtDestination && !effectivelyArrived {
+        // Failsafe: a stale live feed must never freeze the countdown. Keep ticking
+        // against the known schedule (departure/arrival time) until a fresh live
+        // update arrives — a static "Last estimate" timestamp doesn't move and is
+        // useless to someone actively watching a countdown.
+        let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
+        let target = hasLeft ? state.arrivalDate : state.departureDate
+        let seconds = target.timeIntervalSince(now)
+        let primary: String
+        let countdownTarget: Date?
+        if seconds > 60 {
+            primary = hasLeft ? "Arriving in " : "Platform departure in "
+            countdownTarget = target
+        } else {
+            primary = hasLeft ? "Arriving shortly" : "Platform departure shortly"
+            countdownTarget = nil
+        }
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.paper.opacity(0.85),
-            primary: "Awaiting live update",
+            primary: primary,
             emphasizedStation: nil,
-            secondary: "Last estimate: " + state.arrivalDate.formatted(date: .omitted, time: .shortened),
+            secondary: "Reconnecting to live updates…",
             usesDelayedBarColor: false,
             leadingIcon: .none,
             platformStyle: .plainDashes,
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: countdownTarget
         )
     }
 

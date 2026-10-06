@@ -8,7 +8,8 @@
     "start": "tsx server.ts",
     "dev": "FLY_LIVE_ACTIVITY_SCHEDULER=1 tsx server.ts",
     "typecheck": "tsc --noEmit",
-    "test:fixture": "node scripts/validate-fixture.mjs"
+    "test:fixture": "node scripts/validate-fixture.mjs",
+    "test:notifications": "node --import tsx --test tests/attention-policy.test.ts"
   },
   "dependencies": {
     "@upstash/redis": "^1.34.3",

@@ -64,7 +64,7 @@ struct ShellSheetHeader<Trailing: View>: View {
 // MARK: - Convenience initializers
 
 extension ShellSheetHeader where Trailing == EmptyView {
-    /// Title-only header (Settings, Passport, …).
+    /// Title-only header (Settings, …).
     init(title: String, showsBottomFade: Bool = true) {
         self.init(title: title, showsBottomFade: showsBottomFade) { EmptyView() }
     }

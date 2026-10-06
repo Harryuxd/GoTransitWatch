@@ -16,7 +16,6 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     case map
     case settings
     case union
-    case passport
 
     var id: Int { rawValue }
 
@@ -28,7 +27,6 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         case .map:      return "Map"
         case .settings: return "Settings"
         case .union:    return "Union"
-        case .passport: return "Passport"
         }
     }
 
@@ -40,7 +38,6 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         case .map:      return "map"
         case .settings: return "gearshape"
         case .union:    return "building.columns.fill"
-        case .passport: return "wallet.pass.fill"
         }
     }
 
