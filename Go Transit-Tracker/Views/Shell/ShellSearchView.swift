@@ -475,7 +475,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
     @State private var now = Date()
-    @State private var displayedTripCount: Int = 5
+    @State private var displayedTripCount: Int = 4
 
     private var sectionHeaderTitle: String {
         "UPCOMING TRAINS"
@@ -568,8 +568,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
         }
         .onChange(of: displayedTrips.count) { oldCount, newCount in
             if newCount > 0 {
-                displayedTripCount = min(5, newCount)
-                if newCount > 5 {
+                displayedTripCount = min(4, newCount)
+                if newCount > 4 {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(50))
                         withAnimation(.easeOut(duration: 0.25)) {

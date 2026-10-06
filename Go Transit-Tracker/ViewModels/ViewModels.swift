@@ -1400,9 +1400,11 @@ class GoViewModel: ObservableObject {
                 if !stationPlatforms.isEmpty {
                     parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
                 }
-                // Keep loading the complete Journey result, but replace the blank
-                // board as soon as the first nearby departures are known.
-                if !parsedLiveTrips.isEmpty {
+                // Only replace the blank board when NextService can provide the
+                // intended first four rows. Some corridors return just one direct
+                // match here; painting that lone row made the board look complete
+                // before the Journey sweep added the rest.
+                if parsedLiveTrips.count >= 4 {
                     trips = Array(
                         parsedLiveTrips
                             .sorted { $0.departDate < $1.departDate }
