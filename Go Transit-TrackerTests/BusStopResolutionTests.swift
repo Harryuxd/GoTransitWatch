@@ -45,8 +45,22 @@ private final class DelayedStopsGOTransitService: GOTransitService {
         var gate = release.stream.makeAsyncIterator()
         _ = await gate.next()
         // Real /Stop/All shape: schedule LocationCode differs from PublicStopId.
-        let json = #"{"Stations":{"Station":[{"LocationCode":"02519","PublicStopId":"102519","LocationName":"Guelph Central GO","LocationType":"Bus Stop"},{"LocationCode":"00201","PublicStopId":"100201","LocationName":"University of Guelph","LocationType":"Bus Stop"}]}}"#
+        let json = #"{"Stations":{"Station":[{"LocationCode":"02519","PublicStopId":"102519","LocationName":"Guelph Central GO (updated)","LocationType":"Bus Stop"},{"LocationCode":"00201","PublicStopId":"100201","LocationName":"University of Guelph (updated)","LocationType":"Bus Stop"}]}}"#
         return try JSONDecoder().decode(StopListResponse.self, from: Data(json.utf8))
+    }
+}
+
+private final class OfflineRouteStopsService: GOTransitService {
+    let codes: [String]
+    init(codes: [String] = ["02519", "00201", "01708", "00132"]) {
+        self.codes = codes
+        super.init()
+    }
+    override func getAllStops() async throws -> StopListResponse { throw APIError.noData }
+    override func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> ScheduleLineResponse {
+        let stops = codes.enumerated().map { ["Code": $0.element, "Order": $0.offset + 1] as [String: Any] }
+        let body: [String: Any] = ["Lines": ["Line": [["Code": lineCode, "Direction": direction, "Type": "B", "Trip": [["Number": "29001", "Stops": stops]]]]]]
+        return try JSONDecoder().decode(ScheduleLineResponse.self, from: JSONSerialization.data(withJSONObject: body))
     }
 }
 
@@ -72,9 +86,9 @@ final class BusStopResolutionTests: XCTestCase {
         let second = Task {
             secondStarted.continuation.yield(())
             await GOStopSearchCatalog.shared.refresh(service: mock)
-            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "02519"), "Guelph Central GO")
-            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "00201"), "University of Guelph")
-            XCTAssertEqual(GOStopSearchCatalog.shared.entry(forCode: "2519")?.name, "Guelph Central GO")
+            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "02519"), "Guelph Central GO (updated)")
+            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "00201"), "University of Guelph (updated)")
+            XCTAssertEqual(GOStopSearchCatalog.shared.entry(forCode: "2519")?.name, "Guelph Central GO (updated)")
         }
         var secondGate = secondStarted.stream.makeAsyncIterator()
         _ = await secondGate.next()
@@ -82,6 +96,33 @@ final class BusStopResolutionTests: XCTestCase {
         await first.value
         await second.value
         XCTAssertEqual(mock.requests, 1, "Concurrent name resolution must share the directory request")
+    }
+
+    func testRoute29NamesSurviveMissingDirectoryAndNetworkFailure() async throws {
+        await seedCatalog([(code: "99999", name: "Unrelated cached stop", type: "Bus Stop")])
+        let service = OfflineRouteStopsService()
+        await GOStopSearchCatalog.shared.refresh(service: service)
+        let stops = try await RouteStopsProvider.busStops(lineCode: "29", direction: "E", service: service)
+        XCTAssertEqual(stops.map(\.name), ["Guelph Central GO", "University of Guelph", "Gordon St. @ Stone Rd.", "Square One"])
+        XCTAssertEqual(stops.map(\.code), service.codes)
+    }
+
+    func testNumericCachedNamesUseBundledNamesAndLiveNamesTakePriority() async {
+        await seedCatalog([(code: "02519", name: "02519", type: "Bus Stop")])
+        XCTAssertEqual(RouteStopsProvider.name(forStopCode: "02519"), "Guelph Central GO")
+        XCTAssertEqual(RouteStopsProvider.name(forStopCode: "2519"), "Guelph Central GO")
+        await seedCatalog([(code: "02519", name: "Guelph Central GO relocated stop", type: "Bus Stop")])
+        XCTAssertEqual(RouteStopsProvider.name(forStopCode: "02519"), "Guelph Central GO relocated stop")
+    }
+
+    func testUnresolvableRouteStopProducesRetryInsteadOfNumericRow() async {
+        await seedCatalog([(code: "99999", name: "Unrelated cached stop", type: "Bus Stop")])
+        do {
+            _ = try await RouteStopsProvider.busStops(lineCode: "29", direction: "E", service: OfflineRouteStopsService(codes: ["999990"]))
+            XCTFail("A stop with no name must not become a numeric search row")
+        } catch RouteStopsProvider.ProviderError.missingStopNames {
+            // The existing Search error state supplies Retry.
+        } catch { XCTFail("Unexpected error: \(error)") }
     }
 
     // MARK: - Pure alias table (`GOStationStopCodes.canonical`)
