@@ -55,43 +55,20 @@ struct TransitV2RootView: View {
             : Self.detents
     }
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var isPadSidePanelVisible = true
+
+    private var isPadLayout: Bool {
+        isPadRegularLayout(horizontalSizeClass)
+    }
+
     var body: some View {
-        ZStack {
-            if isMapReady {
-                ShellMapLayer(controller: mapController) { station in
-                    handleStationTap(station)
-                }
+        Group {
+            if isPadLayout {
+                iPadRootLayout
             } else {
-                Color("SplashBackground")
+                iPhoneRootLayout
             }
-        }
-        .ignoresSafeArea()
-        .task {
-            await Task.yield()
-            isMapReady = true
-        }
-        .overlay {
-            GeometryReader { geo in
-                mapFloatingControls
-                    .padding(.trailing, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
-                    .padding(mapControlsEdgeInsets(in: geo))
-            }
-        }
-        .sheet(isPresented: .constant(true)) {
-            ShellMainTabChrome(selection: $selection)
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
-                .environmentObject(mapController)
-                .presentationDetents(homeSheetDetents, selection: $selectedDetent)
-                .presentationDragIndicator(.hidden)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
-                .presentationBackground(ShellTheme.sheetBackground)
-                .presentationContentInteraction(.resizes)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .interactiveDismissDisabled()
-                .appPreferredColorScheme()
         }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
@@ -349,6 +326,15 @@ struct TransitV2RootView: View {
     }
 
     private func handleStationTap(_ station: MapStationPoint) {
+        if isPadLayout {
+            if !isPadSidePanelVisible {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    isPadSidePanelVisible = true
+                }
+            }
+            mapController.fitNetwork()
+            return
+        }
         // Map tab is hidden for now; tapping a station collapses the sheet so the
         // map (and its recenter/fit controls) is revealed instead of switching tab.
         appShellNavigation.leavePlanTabs()
@@ -364,6 +350,156 @@ struct TransitV2RootView: View {
                 ? .large
                 : defaultDetent(for: selection)
         }
+    }
+
+    // MARK: - Phone vs iPad layouts
+
+    private var iPhoneRootLayout: some View {
+        ZStack {
+            if isMapReady {
+                ShellMapLayer(controller: mapController) { station in
+                    handleStationTap(station)
+                }
+            } else {
+                Color("SplashBackground")
+            }
+        }
+        .ignoresSafeArea()
+        .task {
+            await Task.yield()
+            isMapReady = true
+        }
+        .overlay {
+            GeometryReader { geo in
+                mapFloatingControls
+                    .padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
+                    .padding(mapControlsEdgeInsets(in: geo))
+            }
+        }
+        .sheet(isPresented: .constant(true)) {
+            ShellMainTabChrome(selection: $selection)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .environmentObject(mapController)
+                .presentationDetents(homeSheetDetents, selection: $selectedDetent)
+                .presentationDragIndicator(.hidden)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationContentInteraction(.resizes)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .interactiveDismissDisabled()
+                .appPreferredColorScheme()
+        }
+    }
+
+    private var iPadRootLayout: some View {
+        ZStack {
+            if isMapReady {
+                ShellMapLayer(controller: mapController) { station in
+                    handleStationTap(station)
+                }
+            } else {
+                Color("SplashBackground")
+            }
+        }
+        .ignoresSafeArea()
+        .task {
+            await Task.yield()
+            isMapReady = true
+        }
+        .overlay {
+            GeometryReader { geo in
+                mapFloatingControls
+                    .padding(.trailing, 20)
+                    .padding(.top, geo.safeAreaInsets.top + 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            }
+        }
+        .overlay {
+            GeometryReader { geo in
+                let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40))
+                HStack(spacing: 0) {
+                    if isPadSidePanelVisible {
+                        VStack(spacing: 0) {
+                            iPadPanelTopHeader
+
+                            ShellMainTabChrome(selection: $selection)
+                                .environmentObject(settings)
+                                .environmentObject(entitlementManager)
+                                .environmentObject(appShellNavigation)
+                                .environmentObject(mapController)
+                                .appPreferredColorScheme()
+                                .environment(\.horizontalSizeClass, .compact)
+                        }
+                        .frame(width: panelWidth)
+                        .background(ShellIPadSheetAnchor())
+                        .background(ShellTheme.sheetBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 18))
+                        .padding(.top, geo.safeAreaInsets.top + 12)
+                        // The overlay already receives the keyboard-reduced height.
+                        // Including its keyboard safe-area inset here subtracts it twice.
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    } else {
+                        Button {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                isPadSidePanelVisible = true
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sidebar.leading")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("Routes & Trains")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .shellGlassCapsule()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 18))
+                        .padding(.top, geo.safeAreaInsets.top + 16)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private var iPadPanelTopHeader: some View {
+        HStack {
+            Capsule()
+                .fill(Color.white.opacity(0.2))
+                .frame(width: 38, height: 4)
+            Spacer()
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    isPadSidePanelVisible = false
+                }
+            } label: {
+                Image(systemName: "sidebar.leading")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hide routes panel")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
     }
 }
 

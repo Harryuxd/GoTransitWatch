@@ -149,7 +149,7 @@ export async function tripPreviewPng(trip: Trip): Promise<Response> {
             style: { objectFit: 'contain' },
           },
         },
-        'Go train watch',
+        'GO transit watch',
       ),
       el(
         'div',

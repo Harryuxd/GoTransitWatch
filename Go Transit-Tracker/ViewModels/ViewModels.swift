@@ -1377,10 +1377,10 @@ class GoViewModel: ObservableObject {
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
-                // Start the slower all-day Journey sweep immediately. NextService
-                // returns the nearest departures much faster, so its first rows can
-                // paint while the rest of the schedule continues loading.
-                async let scheduledTripsTask = loadScheduledTrips(
+                // Either source can fill a blank board; a slow live request must
+                // not hold completed scheduled departures behind it.
+                async let scheduledTripsTask = loadScheduledTripsForFirstPaint(
+                    requestID: requestID,
                     for: selectedServiceDate,
                     forceRefresh: forceScheduleRefresh
                 )
@@ -2214,9 +2214,20 @@ class GoViewModel: ObservableObject {
             .lowercased()
     }
 
-    func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
-        await StopNameDirectory.loadIfNeeded(service: service)
+    private func loadScheduledTripsForFirstPaint(
+        requestID: UUID,
+        for serviceDate: Date,
+        forceRefresh: Bool
+    ) async -> [GoTrip] {
+        let scheduled = await loadScheduledTrips(for: serviceDate, forceRefresh: forceRefresh)
+        if !Task.isCancelled, loadTripsRequestID == requestID, trips.isEmpty, !scheduled.isEmpty {
+            trips = annotateLastTrain(on: serviceDate, scheduled)
+            isLoading = false
+        }
+        return scheduled
+    }
 
+    func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
         let calendar = Calendar.current
@@ -2233,6 +2244,8 @@ class GoViewModel: ObservableObject {
            ) {
             return cached
         }
+
+        await StopNameDirectory.loadIfNeeded(service: service)
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyyMMdd"

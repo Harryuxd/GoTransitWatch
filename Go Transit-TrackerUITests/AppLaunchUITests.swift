@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class AppLaunchUITests: GoTransitTrackerUITestCase {
     func testLaunch_showsMainTabChrome() {
@@ -47,4 +48,47 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
             app.staticTexts["Routes"].waitForExistence(timeout: 5)
         )
     }
+
+    func testSearchFieldRemainsVisibleWithKeyboard() {
+        waitForMainShell()
+        let launchPaywallClose = app.buttons["Close"]
+        if launchPaywallClose.waitForExistence(timeout: 3) { launchPaywallClose.tap() }
+        tapTab(named: "Search")
+        let field = app.textFields["Route number, stop, or line"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("Union")
+        XCTAssertEqual(field.value as? String, "Union")
+        // Some simulator runtimes return empty AX frames even for focused controls.
+        // Preserve a screenshot for visual verification when geometry is unavailable.
+        if !field.frame.isEmpty {
+            XCTAssertGreaterThan(field.frame.minX, 0)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                XCTAssertLessThan(field.frame.maxX, app.frame.midX,
+                                  "Search field must fit inside the left navigation panel")
+            }
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testIPadSettingsSheetOpensOnLeft() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        waitForMainShell()
+        let launchPaywallClose = app.buttons["Close"]
+        if launchPaywallClose.waitForExistence(timeout: 3) { launchPaywallClose.tap() }
+        tapTab(named: "Search")
+        app.buttons["Settings"].tap()
+        let title = app.staticTexts["Settings"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        if !title.frame.isEmpty {
+            XCTAssertLessThan(title.frame.minX, 80,
+                              "Sheet leading edge must align with the left navigation panel")
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
 }

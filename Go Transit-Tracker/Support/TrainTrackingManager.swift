@@ -1050,13 +1050,14 @@ final class TrainTrackingManager: ObservableObject {
         }
     }
 
-    /// Foreground poll cadence — tighter (~10s) during crucial windows (boarding /
-    /// approaching destination), else the standard 15s to conserve battery + API.
+    /// Poll less often for future trips, retaining fast boarding and arrival updates.
     private func currentRefreshInterval() -> TimeInterval {
         let now = Date()
+        var departures: [Date] = []
         for activity in trackingKindActivities() {
             let sessionID = activity.attributes.sessionID
             guard let payload = payload(forSessionID: sessionID) else { continue }
+            departures.append(payload.departureDate)
             if isInCrucialWindow(
                 payload: payload,
                 now: now,
@@ -1065,7 +1066,7 @@ final class TrainTrackingManager: ObservableObject {
                 return 10
             }
         }
-        return TransitDataCache.liveActivityRefreshInterval
+        return TrackingRefreshCadence.interval(departures: departures, now: now)
     }
 
     /// Mirrors the server `sessionInCrucialWindow`: boarding window around departure,
@@ -1378,9 +1379,19 @@ enum TrackingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .premiumRequired:
-            return "GO Train Watch Pro is required to track trains."
+            return "GO transit watch Pro is required to track trains."
         case .offline:
             return "You’re currently offline. Connect to the internet to track trains."
         }
+    }
+}
+
+/// Slow future-trip polling without sleeping through entry into the boarding window.
+enum TrackingRefreshCadence {
+    static func interval(departures: [Date], now: Date) -> TimeInterval {
+        guard let nearest = departures.map({ $0.timeIntervalSince(now) }).min(), nearest > 600 else {
+            return TransitDataCache.liveActivityRefreshInterval
+        }
+        return min(60, nearest - 600)
     }
 }

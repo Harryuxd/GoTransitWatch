@@ -20,7 +20,7 @@ function origin(env: Env) {
 }
 
 function isPreviewPath(pathname: string) {
-  return pathname === '/trip/preview-v2.png' || pathname === '/trip/preview.png';
+  return pathname === '/trip/preview-v3.png' || pathname === '/trip/preview-v2.png' || pathname === '/trip/preview.png';
 }
 
 async function proxySite(request: Request, env: Env): Promise<Response> {
@@ -65,7 +65,15 @@ export default {
       }
     }
 
-    if (url.pathname === '/trip') {
+    // The /trip* route also receives the recipient page's script.
+    if (url.pathname === '/trip/trip.js') {
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+      return proxySite(request, env);
+    }
+
+    if (url.pathname === '/trip' || url.pathname === '/trip/') {
       if (!['GET', 'HEAD'].includes(request.method)) {
         return new Response('Method Not Allowed', { status: 405 });
       }

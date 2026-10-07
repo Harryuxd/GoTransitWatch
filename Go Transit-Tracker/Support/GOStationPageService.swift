@@ -224,7 +224,7 @@ actor GOStationPageServiceActor {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.httpAdditionalHeaders = [
-            "User-Agent": "GoTrainWatch/1.0 (iOS; station details)"
+            "User-Agent": "GOTransitWatch/1.0 (iOS; station details)"
         ]
         return URLSession(configuration: config)
     }()

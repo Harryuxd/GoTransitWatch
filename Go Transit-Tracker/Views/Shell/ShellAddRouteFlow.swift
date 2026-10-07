@@ -896,7 +896,7 @@ struct ShellAddRouteFlow: View {
                 header
             }
             .navigationBarHidden(true)
-            .sheet(isPresented: $showSettings) {
+            .shellSheet(isPresented: $showSettings) {
                 SettingsView(sheetTitle: "Settings")
                     .fontDesign(.rounded)
                     .presentationDetents([.large])
@@ -1298,40 +1298,43 @@ struct ShellAddRouteFlow: View {
     // MARK: Chained field row
 
     private var chainedFieldRow: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    if let route = model.selectedRoute {
-                        routeChainChip(route)
-                    }
-                    if let direction = model.selectedDirection, showsDirectionChip {
-                        chainChip(id: "direction", action: model.editDirection) {
-                            Text(direction.directionName)
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if let route = model.selectedRoute {
+                            routeChainChip(route)
                         }
-                    }
-                    if let fromText = fromChipText {
-                        chainChip(id: "from", action: model.editFrom) {
-                            Text(fromText)
+                        if let direction = model.selectedDirection, showsDirectionChip {
+                            chainChip(id: "direction", action: model.editDirection) {
+                                Text(direction.directionName)
+                            }
                         }
-                    }
-                    if let toText = toChipText {
-                        chainChip(id: "to", action: model.editTo) {
-                            Text(toText)
+                        if let fromText = fromChipText {
+                            chainChip(id: "from", action: model.editFrom) {
+                                Text(fromText)
+                            }
                         }
+                        if let toText = toChipText {
+                            chainChip(id: "to", action: model.editTo) {
+                                Text(toText)
+                            }
+                        }
+                        activeChainField
+                            .id("activeField")
                     }
-                    activeChainField
-                        .id("activeField")
+                    .frame(minWidth: geometry.size.width, alignment: .leading)
+                    .padding(.vertical, 2)
                 }
-                .frame(minWidth: UIScreen.main.bounds.width - (ShellTheme.horizontalPadding * 2), alignment: .leading)
-                .padding(.vertical, 2)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: model.step) { _, _ in
-                withAnimation(ShellAddRouteModel.chainAnimation) {
-                    proxy.scrollTo("activeField", anchor: .trailing)
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: model.step) { _, _ in
+                    withAnimation(ShellAddRouteModel.chainAnimation) {
+                        proxy.scrollTo("activeField", anchor: .trailing)
+                    }
                 }
             }
         }
+        .frame(height: 54)
     }
 
     /// Only meaningful for buses with more than one direction/variant.
@@ -1932,7 +1935,7 @@ struct ShellAddRouteFlow: View {
                             to: to,
                             fareDual: routeViewModel.routeFareDual,
                             now: now,
-                            onTap: { openTripDetail(trip, from: from, to: to) }
+                            onTap: { handleTripRowTap(trip, from: from, to: to) }
                         )
                         .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
                             addTrain(trip, from: from, to: to)
@@ -1973,18 +1976,15 @@ struct ShellAddRouteFlow: View {
         Array(displayedTrips.prefix(displayedTripCount))
     }
 
-    private func openTripDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
-        let payload = TripPayloadFactory.makePayload(
+    private func handleTripRowTap(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        ShellScheduleRowActions.handleRowTap(
             trip: trip,
             from: from,
             to: to,
-            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+            navigation: navigation,
+            entitlementManager: entitlementManager,
+            settings: settings
         )
-        if let legs = trip.journeyLegs, !legs.isEmpty {
-            BusJourneyLegStore.shared.store(legs, forID: payload.id)
-        }
-        let selection = TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
-        navigation.presentTripDetail(selection)
     }
 
     private func addTrain(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {

@@ -21,12 +21,12 @@
       "localizations" : [
         {
           "description" : "One-time unlock for widgets, platform numbers, trip reminders, and train tracking.",
-          "displayName" : "GO Rider Pro Lifetime",
+          "displayName" : "GO transit watch Pro Lifetime",
           "locale" : "en_CA"
         }
       ],
       "productID" : "go_train_watch_pro_lifetime",
-      "referenceName" : "GO Rider Pro Lifetime",
+      "referenceName" : "GO transit watch Pro Lifetime",
       "type" : "NonConsumable"
     }
   ],
@@ -56,7 +56,7 @@
       "localizations" : [
 
       ],
-      "name" : "Go Rider Pro",
+      "name" : "GO transit watch Pro",
       "subscriptions" : [
         {
           "adHocOffers" : [
@@ -84,13 +84,13 @@
           "localizations" : [
             {
               "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
-              "displayName" : "GO Rider Pro Monthly",
+              "displayName" : "GO transit watch Pro Monthly",
               "locale" : "en_CA"
             }
           ],
           "productID" : "go_transit_rider_pro_monthly",
           "recurringSubscriptionPeriod" : "P1M",
-          "referenceName" : "GO Rider Pro Monthly",
+          "referenceName" : "GO transit watch Pro Monthly",
           "subscriptionGroupID" : "22026045",
           "type" : "RecurringSubscription",
           "winbackOffers" : [
@@ -123,13 +123,13 @@
           "localizations" : [
             {
               "description" : "Unlock widgets, platform numbers, trip reminders, and train tracking.",
-              "displayName" : "GO Rider Pro Yearly",
+              "displayName" : "GO transit watch Pro Yearly",
               "locale" : "en_CA"
             }
           ],
           "productID" : "go_train_watch_pro_yearly",
           "recurringSubscriptionPeriod" : "P1Y",
-          "referenceName" : "GO Rider Pro Yearly",
+          "referenceName" : "GO transit watch Pro Yearly",
           "subscriptionGroupID" : "22026045",
           "type" : "RecurringSubscription",
           "winbackOffers" : [

@@ -84,7 +84,7 @@ struct BentoGridDeparturesView: View {
             .refreshable {
                 await viewModel.loadTrips()
             }
-            .sheet(isPresented: $viewModel.showFromPicker) {
+            .shellSheet(isPresented: $viewModel.showFromPicker) {
                 StationPickerSheet(
                     title: "Origin Station",
                     currentCode: viewModel.fromStation.stopCode,
@@ -97,7 +97,7 @@ struct BentoGridDeparturesView: View {
                     }
                 )
             }
-            .sheet(isPresented: $viewModel.showToPicker) {
+            .shellSheet(isPresented: $viewModel.showToPicker) {
                 StationPickerSheet(
                     title: "Destination Station",
                     currentCode: viewModel.toStation.stopCode,

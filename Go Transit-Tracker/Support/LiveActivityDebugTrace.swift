@@ -53,7 +53,7 @@ final class LiveActivityDebugTraceStore: ObservableObject {
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss z"
 
         var lines: [String] = [
-            "Go train watch — Live Activity trace",
+            "GO transit watch — Live Activity trace",
             "Exported: \(formatter.string(from: Date()))",
             "Entries: \(entries.count)",
             "",

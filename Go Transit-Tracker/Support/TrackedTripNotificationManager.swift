@@ -20,6 +20,24 @@ final class TrackedTripNotificationManager {
     static let shared = TrackedTripNotificationManager()
 
     private let center = UNUserNotificationCenter.current()
+    private var arrivalRequests: [String: ArrivalWelcomeFingerprint] = [:]
+
+    struct ArrivalWelcomeFingerprint: Equatable {
+        let title: String
+        let body: String
+        let fireSecond: Int
+
+        init(title: String, body: String, fireDate: Date) {
+            self.title = title
+            self.body = body
+            self.fireSecond = Int(fireDate.timeIntervalSince1970.rounded(.down))
+        }
+    }
+
+    private func cancelArrivalWelcome(for tripID: String) {
+        arrivalRequests.removeValue(forKey: tripID)
+        center.removePendingNotificationRequests(withIdentifiers: ["track-\(tripID)-arrival_welcome"])
+    }
 
     static let announcementSound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
     static let serviceAlertSound = UNNotificationSound(named: UNNotificationSoundName("service_alert_sound.caf"))
@@ -159,6 +177,7 @@ final class TrackedTripNotificationManager {
     /// Clean up state when a tracked session ends.
     func clearState(for tripID: String) {
         states.removeValue(forKey: tripID)
+        arrivalRequests.removeValue(forKey: tripID)
         persistHistory()
         center.removePendingNotificationRequests(withIdentifiers: [
             "track-\(tripID)-arrival_welcome",
@@ -468,7 +487,7 @@ final class TrackedTripNotificationManager {
             if now > snapshot.arrivalDate.addingTimeInterval(90) {
                 // Trip already arrived in the past; mark notified and clean up any pending requests
                 tripState.hasNotifiedArrivedDestination = true
-                center.removePendingNotificationRequests(withIdentifiers: ["track-\(payload.id)-arrival_welcome"])
+                cancelArrivalWelcome(for: payload.id)
                 let lateSecs = Int(now.timeIntervalSince(snapshot.arrivalDate))
                 DiagnosticsStore.shared.append(
                     category: .app,
@@ -501,7 +520,7 @@ final class TrackedTripNotificationManager {
                 if shouldTrigger {
                     tripState.hasNotifiedArrivedDestination = true
                     tripState.hasNotifiedApproachingDestination = true
-                    center.removePendingNotificationRequests(withIdentifiers: ["track-\(payload.id)-arrival_welcome"])
+                    cancelArrivalWelcome(for: payload.id)
 
                     let title: String
                     if let weatherBadge {
@@ -879,6 +898,7 @@ final class TrackedTripNotificationManager {
         content.userInfo = info
 
         if type == "arrived_dest" {
+            arrivalRequests.removeValue(forKey: tripID)
             center.removePendingNotificationRequests(withIdentifiers: [
                 "track-\(tripID)-arrival_welcome",
                 "track-\(tripID)-sched-departed",
@@ -1124,7 +1144,10 @@ final class TrackedTripNotificationManager {
         arrTimeStr: String,
         weatherBadge: String? = nil
     ) {
-        guard TripNotificationPreferences.current.allows("arrived_dest") else { return }
+        guard TripNotificationPreferences.current.allows("arrived_dest") else {
+            cancelArrivalWelcome(for: payload.id)
+            return
+        }
         let destStation = GOStation.station(forStopCode: toCode)
         let destName = destStation?.contextMenuName ?? payload.toName
         let title: String
@@ -1159,6 +1182,10 @@ final class TrackedTripNotificationManager {
 
         let body = "Arriving \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
 
+        let fingerprint = ArrivalWelcomeFingerprint(title: title, body: body, fireDate: fireDate)
+        guard arrivalRequests[payload.id] != fingerprint else { return }
+        arrivalRequests[payload.id] = fingerprint
+
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -1177,8 +1204,13 @@ final class TrackedTripNotificationManager {
             content: content,
             trigger: trigger
         )
-        center.add(request) { error in
+        center.add(request) { [weak self] error in
             if let error {
+                Task { @MainActor in
+                    if self?.arrivalRequests[payload.id] == fingerprint {
+                        self?.arrivalRequests.removeValue(forKey: payload.id)
+                    }
+                }
                 #if DEBUG
                 print("[TrackedTripNotificationManager] Failed to pre-schedule arrival: \(error.localizedDescription)")
                 #endif
@@ -1237,7 +1269,7 @@ final class TrackedTripNotificationManager {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
             return granted ? nil : "Notification permission denied. Allow alerts in the system prompt, then try again."
         case .denied:
-            return "Notifications are off for Go train watch. Enable them in Settings → Notifications."
+            return "Notifications are off for GO transit watch. Enable them in Settings → Notifications."
         @unknown default:
             return "Notifications aren't available right now."
         }

@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "version": "1.0.0",
-  "description": "ActivityKit push updater for Go Transit-Tracker Live Activities",
+  "description": "ActivityKit push updater for GO transit watch Live Activities",
   "scripts": {
     "start": "tsx server.ts",
     "dev": "FLY_LIVE_ACTIVITY_SCHEDULER=1 tsx server.ts",
     "typecheck": "tsc --noEmit",
     "test:fixture": "node scripts/validate-fixture.mjs",
-    "test:notifications": "node --import tsx --test tests/attention-policy.test.ts"
+    "test:notifications": "node --import tsx --test tests/attention-policy.test.ts tests/favourite-alerts.test.ts"
   },
   "dependencies": {
     "@upstash/redis": "^1.34.3",

@@ -10,17 +10,34 @@ import UserNotifications
 import BackgroundTasks
 import FirebaseCore
 
+/// Supplies the UIKit delegate conformance expected by Firebase's delegate proxy.
+final class GoTransitAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        FirebaseBootstrap.configureIfNeeded()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        FavouriteAlertPushManager.shared.receivedDeviceToken(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        FavouriteAlertPushManager.shared.failedDeviceRegistration(error)
+    }
+}
+
 @main
 struct GoTransitTrackerApp: App {
+    @UIApplicationDelegateAdaptor(GoTransitAppDelegate.self) private var appDelegate
     @StateObject private var settings = AppSettings.shared
     @StateObject private var entitlementManager = EntitlementManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         LaunchMetrics.markInit()
-        if FirebaseApp.app() == nil {
-            FirebaseApp.configure()
-        }
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderManager.registerNotificationCategories()
         // Must register BG handlers before the app finishes launching.
@@ -52,6 +69,7 @@ struct GoTransitTrackerApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
+                        FavouriteAlertPushManager.shared.refreshRegistration()
                         Task {
                             await entitlementManager.refreshEntitlements()
                             await StationCatalog.shared.refreshIfNeeded()

@@ -295,7 +295,7 @@ private enum LiveActivitySmallFamilyMetrics {
     static let cardPaddingBottom: CGFloat = 5
     static let columnSpacing: CGFloat = 4
 
-    /// Brand row — GO mark + “Go train watch”.
+    /// Brand row — GO mark + “GO transit watch”.
     static let brandLogoHeight: CGFloat = 6
     static let brandTextSize: CGFloat = 6
 

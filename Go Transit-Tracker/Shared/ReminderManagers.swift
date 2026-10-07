@@ -32,7 +32,7 @@ enum ReminderError: LocalizedError, Equatable {
         case .activitiesUnavailable:
             return "Live Activities are unavailable on this device right now."
         case .premiumRequired:
-            return "GO Train Watch Pro is required for trip reminders and train tracking."
+            return "GO transit watch Pro is required for trip reminders and train tracking."
         }
     }
 }

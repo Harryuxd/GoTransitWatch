@@ -136,7 +136,7 @@ struct ShellBusTripDetailView: View {
         .task {
             await loadFares()
         }
-        .sheet(item: $selectedStopForInfo) { station in
+        .shellSheet(item: $selectedStopForInfo) { station in
             let point = MapStationPoint(
                 id: station.stopCode,
                 stopCode: station.stopCode,

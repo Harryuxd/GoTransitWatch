@@ -161,7 +161,7 @@ struct NotificationPreferencesView: View {
         case .notDetermined:
             return "Enable alerts for delays, platform changes, and saved-trip reminders."
         case .denied:
-            return "Turn on Allow Notifications in iOS Settings to receive alerts from Go train watch."
+            return "Turn on Allow Notifications in iOS Settings to receive alerts from GO transit watch."
         case .authorized, .provisional, .ephemeral:
             return "Manage notification sounds, banners, and delivery in iOS Settings."
         @unknown default:

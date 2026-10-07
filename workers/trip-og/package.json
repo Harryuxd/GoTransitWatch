@@ -6,12 +6,13 @@
     "embed-assets": "node scripts/embed-assets.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --experimental-strip-types test/parse-trip.test.mjs"
+    "test": "node --import tsx test/parse-trip.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250610.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3",
-    "wrangler": "^3.114.0",
-    "workers-og": "^0.0.27"
+    "workers-og": "^0.0.27",
+    "wrangler": "^3.114.0"
   }
 }

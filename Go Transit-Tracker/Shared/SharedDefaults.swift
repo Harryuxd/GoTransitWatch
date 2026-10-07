@@ -101,7 +101,12 @@ enum SharedDefaults {
     static let paywallRequestedNotification = Notification.Name("go.paywallRequested")
     static let trackedTripDeepLinkNotification = Notification.Name("go.trackedTripDeepLinkRequested")
     static let serviceAlertDeepLinkNotification = Notification.Name("go.serviceAlertDeepLinkRequested")
-    static let widgetRouteURLScheme = "gotransittracker"
+    static let widgetRouteURLScheme = "gotransitwatch"
+    static let legacyWidgetRouteURLScheme = "gotransittracker"
+
+    static func supportsDeepLinkScheme(_ scheme: String?) -> Bool {
+        scheme == widgetRouteURLScheme || scheme == legacyWidgetRouteURLScheme
+    }
     static let widgetRouteURLHost = "route"
     static let tripDetailURLHost = "trip"
     static let paywallURLHost = "paywall"
@@ -218,7 +223,7 @@ enum SharedDefaults {
     }
 
     static func deepLink(from url: URL) -> AppDeepLink? {
-        guard url.scheme == widgetRouteURLScheme,
+        guard supportsDeepLinkScheme(url.scheme),
               let host = url.host,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return nil

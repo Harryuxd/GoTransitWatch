@@ -28,7 +28,7 @@ struct ShellAlertsView: View {
         .task { await AlertsFeed.ensureLoaded() }
         .refreshable { await AlertsFeed.ensureLoaded(forceRefresh: true) }
         .onAppear { viewModel.markAlertsOpened() }
-        .sheet(item: $selectedAlert) { alert in
+        .shellSheet(item: $selectedAlert) { alert in
             ShellAlertDetailSheet(alert: alert)
                 .fontDesign(.rounded)
                 .presentationDetents([.medium, .large])

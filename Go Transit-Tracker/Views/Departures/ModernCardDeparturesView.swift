@@ -129,7 +129,7 @@ struct ModernCardDeparturesView: View {
             .refreshable {
                 await viewModel.loadTrips()
             }
-            .sheet(isPresented: $viewModel.showFromPicker) {
+            .shellSheet(isPresented: $viewModel.showFromPicker) {
                 StationPickerSheet(
                     title: "Select Origin",
                     currentCode: viewModel.fromStation.stopCode,
@@ -139,7 +139,7 @@ struct ModernCardDeparturesView: View {
                     onSelect: viewModel.selectFrom
                 )
             }
-            .sheet(isPresented: $viewModel.showToPicker) {
+            .shellSheet(isPresented: $viewModel.showToPicker) {
                 StationPickerSheet(
                     title: "Select Destination",
                     currentCode: viewModel.toStation.stopCode,

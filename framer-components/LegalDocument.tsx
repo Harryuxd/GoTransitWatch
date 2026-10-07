@@ -14,12 +14,12 @@ const sections: Record<
             {
                 heading: "Overview",
                 body:
-                    "Go train watch helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the minimum information needed to provide those features.",
+                    "GO transit watch helps you browse GO Transit schedules, map routes, Union departures, widgets, and trip reminders. We collect only the minimum information needed to provide those features.",
             },
             {
                 heading: "What the app accesses",
                 body:
-                    "Location — only when you enable nearby station sorting or automatic departure-station suggestions.\n\nCalendar — only when you tap Add to Calendar for a trip.\n\nNotifications & Live Activities — only when you create departure reminders or pin active train tracking.\n\nSubscription status — verified through Apple’s StoreKit APIs to unlock GO Rider Pro features.",
+                    "Location — only when you enable nearby station sorting or automatic departure-station suggestions.\n\nCalendar — only when you tap Add to Calendar for a trip.\n\nNotifications & Live Activities — only when you create departure reminders or pin active train tracking.\n\nSubscription status — verified through Apple’s StoreKit APIs to unlock GO transit watch Pro features.",
             },
             {
                 heading: "Zero advertising & zero tracking",
@@ -34,7 +34,7 @@ const sections: Record<
             {
                 heading: "Your controls",
                 body:
-                    "You can revoke location, calendar, and notification permissions in iOS Settings. Manage or cancel GO Rider Pro in your Apple ID subscription settings.",
+                    "You can revoke location, calendar, and notification permissions in iOS Settings. Manage or cancel GO transit watch Pro in your Apple ID subscription settings.",
             },
             {
                 heading: "Contact",
@@ -50,10 +50,10 @@ const sections: Record<
             {
                 heading: "Service terms",
                 body:
-                    "Go train watch is an independent companion for live schedules, Union departures, widgets, and commute notifications. Platform information and delays depend on Metrolinx Open Data and are provided as-is without guarantee.",
+                    "GO transit watch is an independent companion for live schedules, Union departures, widgets, and commute notifications. Platform information and delays depend on Metrolinx Open Data and are provided as-is without guarantee.",
             },
             {
-                heading: "GO Rider Pro",
+                heading: "GO transit watch Pro",
                 body:
                     "Pro includes live platform numbers, Dynamic Island Live Activities, Home Screen widgets, and unlimited train tracking.\n\nYearly subscriptions renew through the App Store unless cancelled at least 24 hours before the period ends.\n\nLifetime purchase is a one-time non-consumable unlocking Pro permanently.",
             },

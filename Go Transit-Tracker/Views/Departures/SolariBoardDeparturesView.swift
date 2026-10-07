@@ -88,7 +88,7 @@ struct SolariBoardDeparturesView: View {
                     }
                 }
             }
-            .sheet(isPresented: $viewModel.showFromPicker) {
+            .shellSheet(isPresented: $viewModel.showFromPicker) {
                 StationPickerSheet(
                     title: "Board Origin",
                     currentCode: viewModel.fromStation.stopCode,
@@ -98,7 +98,7 @@ struct SolariBoardDeparturesView: View {
                     onSelect: viewModel.selectFrom
                 )
             }
-            .sheet(isPresented: $viewModel.showToPicker) {
+            .shellSheet(isPresented: $viewModel.showToPicker) {
                 StationPickerSheet(
                     title: "Board Destination",
                     currentCode: viewModel.toStation.stopCode,

@@ -476,7 +476,7 @@ final class AppSettings: ObservableObject {
     /// notified-alert bookkeeping) so the whole flow can be re-tested from scratch.
     ///
     /// NOTE: this canNOT reset the *system* location / notification permission prompts —
-    /// iOS only lets the user do that (Settings → GO Train Watch, or delete + reinstall).
+    /// iOS only lets the user do that (Settings → GO transit watch, or delete + reinstall).
     /// On Simulator run `xcrun simctl privacy <device> reset all <bundle-id>` to re-arm them.
     func resetOnboardingForDebug() {
         hasCompletedOnboarding = false

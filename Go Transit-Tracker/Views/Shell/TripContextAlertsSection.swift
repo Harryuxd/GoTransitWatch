@@ -112,7 +112,7 @@ struct TripContextAlertsSection: View {
             )
         }
 #endif
-        .sheet(item: $selectedAlert) { alert in
+        .shellSheet(item: $selectedAlert) { alert in
             switch appearance {
             case .shellLight:
                 ShellAlertDetailSheet(alert: alert)

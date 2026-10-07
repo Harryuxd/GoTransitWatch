@@ -185,7 +185,7 @@ final class DiagnosticsStore: @unchecked Sendable {
         let stamp = DiagnosticsStore.exportFormatter.string(from: Date())
 
         var lines: [String] = [
-            "Go train watch — Diagnostics",
+            "GO transit watch — Diagnostics",
             "Exported: \(stamp)",
             "App: \(context.appVersion) (\(context.build)) · iOS \(context.osVersion) · \(context.deviceModel)",
             "Push: \(context.pushHost) · APNs \(context.apnsEnvironment)",

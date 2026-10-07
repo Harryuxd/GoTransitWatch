@@ -123,18 +123,23 @@ enum ScheduleExceptionMatcher {
 }
 
 @MainActor
-enum ScheduleExceptionsStore {
-    private static var cached: [TripScheduleException] = []
-    private static var loadedAt: Date?
-    private static var inFlight: Task<[TripScheduleException], Error>?
+final class ScheduleExceptionsCache {
+    private var cached: [TripScheduleException] = []
+    private var loadedAt: Date?
+    private var inFlight: Task<[TripScheduleException], Error>?
 
     static let freshTTL: TimeInterval = TransitDataCache.alertsFreshTTL
 
-    static func ensureLoaded(forceRefresh: Bool = false) async {
+    func ensureLoaded(
+        forceRefresh: Bool = false,
+        loader: @escaping @MainActor @Sendable () async throws -> [TripScheduleException] = {
+            let response = try await GOTransitService.shared.getExceptions(mode: "Train")
+            return ScheduleExceptionParsing.tripExceptions(from: response)
+        }
+    ) async {
         if !forceRefresh,
            let loadedAt,
-           Date().timeIntervalSince(loadedAt) < freshTTL,
-           !cached.isEmpty {
+           Date().timeIntervalSince(loadedAt) < Self.freshTTL {
             return
         }
 
@@ -144,8 +149,7 @@ enum ScheduleExceptionsStore {
         }
 
         let task = Task<[TripScheduleException], Error> {
-            let response = try await GOTransitService.shared.getExceptions(mode: "Train")
-            return ScheduleExceptionParsing.tripExceptions(from: response)
+            try await loader()
         }
         inFlight = task
         defer { inFlight = nil }
@@ -158,24 +162,52 @@ enum ScheduleExceptionsStore {
         }
     }
 
-    static func allExceptions() -> [TripScheduleException] {
+    func allExceptions() -> [TripScheduleException] {
         cached
     }
 
-    static func exception(forTripNumber tripNumber: String) -> TripScheduleException? {
+    func exception(forTripNumber tripNumber: String) -> TripScheduleException? {
         ScheduleExceptionMatcher.exception(forTripNumber: tripNumber, in: cached)
     }
 
     #if DEBUG
-    static func replaceForTesting(_ exceptions: [TripScheduleException]) {
+    func replaceForTesting(_ exceptions: [TripScheduleException]) {
         cached = exceptions
         loadedAt = Date()
     }
 
-    static func resetForTesting() {
+    func resetForTesting() {
         cached = []
         loadedAt = nil
         inFlight = nil
+    }
+    #endif
+}
+
+@MainActor
+enum ScheduleExceptionsStore {
+    private static let cache = ScheduleExceptionsCache()
+    static let freshTTL = ScheduleExceptionsCache.freshTTL
+
+    static func ensureLoaded(forceRefresh: Bool = false) async {
+        await cache.ensureLoaded(forceRefresh: forceRefresh)
+    }
+
+    static func allExceptions() -> [TripScheduleException] {
+        cache.allExceptions()
+    }
+
+    static func exception(forTripNumber tripNumber: String) -> TripScheduleException? {
+        cache.exception(forTripNumber: tripNumber)
+    }
+
+    #if DEBUG
+    static func replaceForTesting(_ exceptions: [TripScheduleException]) {
+        cache.replaceForTesting(exceptions)
+    }
+
+    static func resetForTesting() {
+        cache.resetForTesting()
     }
     #endif
 }

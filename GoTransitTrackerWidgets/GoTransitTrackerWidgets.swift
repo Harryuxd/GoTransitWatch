@@ -283,7 +283,7 @@ struct NextDeparturesLockScreenView: View {
 struct LockScreenPremiumLockedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("GO Rider Pro")
+            Text("GO transit watch Pro")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
             Text("Unlock widgets")
                 .font(.system(size: 14, weight: .black, design: .rounded))
@@ -315,7 +315,7 @@ struct NextDeparturesLockScreenWidget: Widget {
             NextDeparturesLockScreenView(entry: entry)
         }
         .configurationDisplayName("GO Lock Screen Pro")
-        .description("Requires GO Rider Pro to show a live departure on your Lock Screen.")
+        .description("Requires GO transit watch Pro to show a live departure on your Lock Screen.")
         .supportedFamilies([.accessoryRectangular])
         .contentMarginsDisabled()
     }

@@ -4,7 +4,7 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Clo
 
 | Path | Who | Behavior |
 |------|-----|----------|
-| `/trip/preview-v2.png?…` | Crawlers / OG | 1200×630 PNG (Live Activity style) |
+| `/trip/preview-v3.png?…` | Crawlers / OG | 1200×630 PNG (Live Activity style) |
 | `/trip?…` | Crawler UA | Minimal HTML + `og:image` → preview URL with same query |
 | `/trip?…` | Normal browser | Proxied to `PAGES_ORIGIN` (the `*.pages.dev` site) |
 
@@ -16,7 +16,7 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Clo
 4. In **Cloudflare** → your zone → **Workers Routes**, add (worker runs **first**):
 
    - `gotrainwatch.ca/trip`
-   - `gotrainwatch.ca/trip/preview-v2.png`
+   - `gotrainwatch.ca/trip/preview-v3.png`
    - `gotrainwatch.ca/trip/preview.png`
 
 5. Set `PAGES_ORIGIN` in `wrangler.toml` (or dashboard) to the Pages `*.pages.dev` origin if it changes.
@@ -25,7 +25,7 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Clo
 
 ```bash
 npm run dev
-# PNG: http://localhost:8787/trip/preview-v2.png?v=1&from=UN&to=OA&depart=...&arrive=...&mode=train&trip=3817&line=LW
+# PNG: http://localhost:8787/trip/preview-v3.png?v=1&from=UN&to=OA&depart=...&arrive=...&mode=train&trip=3817&line=LW
 ```
 
 ## Regenerate embedded logo

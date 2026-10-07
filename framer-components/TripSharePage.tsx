@@ -93,8 +93,8 @@ function dateKey(epoch: number) {
 
 function appURL(trip: Trip, routeOnly = false) {
     const base = routeOnly
-        ? "gotransittracker://route"
-        : "gotransittracker://shared-trip"
+        ? "gotransitwatch://route"
+        : "gotransitwatch://shared-trip"
     const url = new URL(base)
     const params = new URLSearchParams(
         typeof window !== "undefined" ? window.location.search : ""
@@ -110,7 +110,7 @@ function appURL(trip: Trip, routeOnly = false) {
 function useTripPageMeta(trip: Trip | null) {
     useEffect(() => {
         if (!trip || typeof document === "undefined") return
-        const title = `${trip.fromName} → ${trip.toName} · Go train watch`
+        const title = `${trip.fromName} → ${trip.toName} · GO transit watch`
         document.title = title
         const description = `${trip.lineName} · ${formatDay(trip.depart)} · Departure ${formatTime(trip.depart)}`
         const setMeta = (property: string, content: string) => {
@@ -145,12 +145,12 @@ export default function TripSharePage() {
         return (
             <div style={styles.page}>
                 <main style={styles.main}>
-                    <p style={styles.brand}>Go train watch</p>
+                    <p style={styles.brand}>GO transit watch</p>
                     <h1 style={styles.invalidTitle}>This trip link isn’t valid.</h1>
                     <p style={styles.muted}>
                         Ask the sender to share the trip again.
                     </p>
-                    <a href="/" style={styles.primary}>Go to Go train watch</a>
+                    <a href="/" style={styles.primary}>Go to GO transit watch</a>
                 </main>
             </div>
         )
@@ -169,7 +169,7 @@ export default function TripSharePage() {
             <header style={styles.header}>
                 <a href="/" style={styles.brandLink}>
                     <span style={styles.brandMark} aria-hidden>GO</span>
-                    Go train watch
+                    GO transit watch
                 </a>
                 <span style={styles.headerNote}>A trip, shared with you</span>
             </header>
@@ -225,7 +225,7 @@ export default function TripSharePage() {
                     <a href={appURL(trip, past)} style={styles.primary}>
                         {past
                             ? "Find another departure in the app"
-                            : "Open trip in Go train watch"}{" "}
+                            : "Open trip in GO transit watch"}{" "}
                         ↗
                     </a>
                     <a
@@ -241,7 +241,7 @@ export default function TripSharePage() {
                 </p>
             </main>
             <footer style={styles.footer}>
-                <a href="/">About Go train watch</a>
+                <a href="/">About GO transit watch</a>
                 <a href="/legal/privacy">Privacy</a>
                 <span>Independent app. Not affiliated with Metrolinx.</span>
             </footer>

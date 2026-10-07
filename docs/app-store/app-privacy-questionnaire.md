@@ -27,7 +27,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 - **Collected:** Yes (subscription / lifetime status via StoreKit)
 - **Linked to user:** Yes (Apple ID purchase record — handled by Apple)
 - **Used for tracking:** No
-- **Purpose:** App Functionality (unlock GO Rider Pro features)
+- **Purpose:** App Functionality (unlock GO transit watch Pro features)
 
 ### Product Interaction (optional — only if Apple asks about in-app analytics)
 
@@ -51,9 +51,9 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 ### Identifiers
 
-- **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board) and ActivityKit push token (Live Activity tracking)
+- **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board) and Apple push tokens (Live Activity tracking and opted-in line/station alerts)
 - Not collected for advertising; not sent to any ad network
-- **Push tokens:** sent only to our own `live-activity-server` (Fly.io/Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops
+- **Push tokens:** sent only to our own `live-activity-server` (Fly.io/Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops. For opted-in line/station alerts, the APNs device token, random installation ID, selected line/station codes and delivery fingerprints are stored to deliver matching notifications while the app is closed; the active subscription is removed on opt-out and records expire after six months without an app refresh
 - Device identifiers otherwise not sent to developer servers
 
 ## Permission matrix (Info.plist)
@@ -62,12 +62,12 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 |------------|----------------|---------|
 | Location (When In Use) | Onboarding opt-in or Settings toggle | Nearby stations, optional auto-switch FROM |
 | Calendar (Write Only, iOS 17+) | Add to Calendar action | Create calendar event for a departure |
-| Notifications | Trip reminder creation | Leave-soon alerts |
+| Notifications | Onboarding opt-in, line/station alerts, or trip reminders | Service alerts and leave-soon alerts |
 | Live Activities | Trip reminder / tracking | Lock Screen & Dynamic Island status |
 
 ## App Privacy questionnaire walkthrough (App Store Connect)
 
-1. Sign in at [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **Go train watch**
+1. Sign in at [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **GO transit watch**
 2. Open **App Privacy** in the left sidebar
 3. **Do you or your third-party partners collect data from this app?** → **Yes** (location when enabled, purchase status)
 4. For **Location** → Precise Location:

@@ -656,6 +656,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
+                .onAppear { LaunchMetrics.markDeparturesVisible() }
                 .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)
                 }

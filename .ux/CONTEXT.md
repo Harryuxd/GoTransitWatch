@@ -2,7 +2,7 @@
 
 ## Product
 
-**KNOWN** (source: `memory.md`, `docs/app-store/app-store-connect-copy.md`): Native SwiftUI iOS/iPad app **Go train watch** — GO Transit companion using Metrolinx Open Data. Flighty-inspired dark UI. Optional UP Express. Monetized via **GO Rider Pro** (StoreKit monthly + lifetime).
+**KNOWN** (source: `memory.md`, `docs/app-store/app-store-connect-copy.md`): Native SwiftUI iOS/iPad app **GO transit watch** — GO Transit companion using Metrolinx Open Data. Flighty-inspired dark UI. Optional UP Express. Monetized via **GO transit watch Pro** (StoreKit monthly + lifetime).
 
 **Major journeys**
 - Pick FROM → TO, browse live + full-day trips, open trip detail (stops, fare, consist)
@@ -59,7 +59,7 @@
 |------|---------|
 | Trips | Main FROM→TO schedule/departures hub |
 | Tracked | Active/completed tracked trains (Pro) |
-| GO Rider Pro | Paid unlock (widgets, platforms, reminders, tracking) |
+| GO transit watch Pro | Paid unlock (widgets, platforms, reminders, tracking) |
 | Line / corridor | GO rail line (KI, LW, ST, …); official hex on badges/map |
 | Station codes | Short codes (e.g. UN, BR); schedule API may differ from app codes |
 | NextService | Live/near-term departures feed |

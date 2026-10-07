@@ -84,8 +84,8 @@
 
   function appURL(routeOnly) {
     var base = routeOnly
-      ? "gotransittracker://route"
-      : "gotransittracker://shared-trip";
+      ? "gotransitwatch://route"
+      : "gotransitwatch://shared-trip";
     var url = new URL(base);
     var params = new URLSearchParams(window.location.search);
     params.forEach(function (value, key) {
@@ -129,7 +129,7 @@
         el("h1", { class: "trip__title", style: "font-size: clamp(28px,5vw,44px);" }, ["This trip link isn't valid."]),
         el("p", { class: "muted", style: "margin-top:16px;" }, ["Ask the sender to share the trip again."]),
         el("p", { style: "margin-top:24px;" }, [
-          el("a", { class: "btn btn--primary", href: "/" }, ["Go to Go train watch"]),
+          el("a", { class: "btn btn--primary", href: "/" }, ["Go to GO transit watch"]),
         ]),
       ])
     );
@@ -140,13 +140,13 @@
     if (!root) return;
     var trip = parseTrip(window.location.search);
     if (!trip) {
-      document.title = "Shared trip · Go train watch";
+      document.title = "Shared trip · GO transit watch";
       renderInvalid(root);
       return;
     }
 
     // Update metadata (human-facing; crawlers get Worker HTML before this).
-    var title = trip.fromName + " \u2192 " + trip.toName + " \u00b7 Go train watch";
+    var title = trip.fromName + " \u2192 " + trip.toName + " \u00b7 GO transit watch";
     document.title = title;
     var description = trip.lineName + " \u00b7 " + formatDay(trip.depart) + " \u00b7 Departure " + formatTime(trip.depart);
     setMeta("og:title", title);
@@ -218,7 +218,7 @@
     root.appendChild(
       el("div", { class: "trip__actions" }, [
         el("a", { class: "btn btn--primary", href: appURL(past) }, [
-          past ? "Find another departure in the app \u2197" : "Open trip in Go train watch \u2197",
+          past ? "Find another departure in the app \u2197" : "Open trip in GO transit watch \u2197",
         ]),
         el("a", { class: "btn btn--ghost", href: "https://www.gotransit.com/en/plan-your-trip" }, [
           "Plan with GO Transit \u2197",

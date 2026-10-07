@@ -116,11 +116,15 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "What The App Accesses",
-                    body: "• Location — Used only when you enable nearby station sorting, auto-switching your departure station, or a Commute Routine. Never tracked in the background without explicit user action.\n• Calendar — Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities — Used only when you create departure reminders, start train tracking, or set up a Commute Routine.\n• Subscription Status — Verified securely through Apple's StoreKit APIs to unlock GO Train Watch Pro features."
+                    body: "• Location — Used only when you enable nearby station sorting, auto-switching your departure station, or a Commute Routine. Never tracked in the background without explicit user action.\n• Calendar — Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities — Used only when you create departure reminders, start train tracking, or set up a Commute Routine.\n• Subscription Status — Verified securely through Apple's StoreKit APIs to unlock GO transit watch Pro features."
                 ),
                 LegalSection(
                     heading: "Live Train Tracking & Live Activities",
                     body: "When you track a train, the app registers a single-use Apple push token for your Live Activity with our own update server (not a third-party ad or analytics network). That server checks Metrolinx's live schedule for your specific trip and sends Lock Screen / Dynamic Island / CarPlay updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to your name or Apple ID, and are discarded once the trip ends or tracking stops."
+                ),
+                LegalSection(
+                    heading: "Line & Station Alert Notifications",
+                    body: "When you opt into line or station service alerts, the app sends an APNs device token, a random installation identifier, your selected line/station codes, and delivery fingerprints to our update server. These are used only to send matching service notifications while the app is closed and prevent duplicates. Disabling these alerts removes the active subscription when the app next connects. Subscription and delivery records expire after six months without an app refresh; no name, Apple ID, or device location is included."
                 ),
                 LegalSection(
                     heading: "Feature Requests Board",
@@ -136,7 +140,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Who We Share Data With",
-                    body: "• Metrolinx Open Data — public schedule, live departure, and service alert requests (no personal data attached).\n• Apple — StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google) — anonymous Feature Requests board storage only, as described above.\n• Our own servers (Fly.io / Vercel) — Live Activity push updates only, as described above.\nWe do not share data with marketing, analytics, or advertising companies."
+                    body: "• Metrolinx Open Data — public schedule, live departure, and service alert requests (no personal data attached).\n• Apple — StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google) — anonymous Feature Requests board storage only, as described above.\n• Our own servers (Fly.io / Vercel) — Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, analytics, or advertising companies."
                 ),
                 LegalSection(
                     heading: "Children's Privacy",
@@ -144,7 +148,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Your Controls",
-                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can stop train tracking at any time, which ends push updates for that trip immediately. You can manage or cancel your GO Train Watch Pro subscription in your Apple ID subscription settings."
+                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can stop train tracking at any time, which ends push updates for that trip immediately. You can manage or cancel your GO transit watch Pro subscription in your Apple ID subscription settings."
                 ),
                 LegalSection(
                     heading: "Changes To This Policy",
@@ -162,12 +166,12 @@ private extension LegalDocument {
                     body: "\(AppBranding.displayName) is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities — available on iPhone, iPad, Apple Watch, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding."
                 ),
                 LegalSection(
-                    heading: "GO Train Watch Pro In-App Purchases",
+                    heading: "GO transit watch Pro In-App Purchases",
                     body: "• Included Features: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine.\n• Monthly Subscription: Billed through Apple App Store subscriptions and renews automatically unless cancelled in iOS Settings at least 24 hours before the end of the current period. New installs may include a limited free trial of full Pro access.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges.\nCurrent pricing for both options is always shown on the in-app paywall before you buy."
                 ),
                 LegalSection(
                     heading: "Free vs Pro",
-                    body: "Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes — with no account required.\n\nGO Train Watch Pro adds: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine."
+                    body: "Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes — with no account required.\n\nGO transit watch Pro adds: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine."
                 ),
                 LegalSection(
                     heading: "Feature Requests",
