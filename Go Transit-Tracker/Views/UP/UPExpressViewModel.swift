@@ -67,13 +67,19 @@ final class UPExpressViewModel: ObservableObject {
         Calendar.current.isDateInToday(selectedServiceDate)
     }
 
+    /// Set loading state synchronously so a newly selected tab can render its
+    /// skeleton before the first network request begins.
+    func prepareInitialLoad() {
+        guard trips.isEmpty else { return }
+        isLoading = true
+        error = nil
+    }
+
     func loadBoard(forceScheduleRefresh: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
 
-        if trips.isEmpty {
-            isLoading = true
-        }
+        prepareInitialLoad()
         error = nil
 
         if sameStation {

@@ -72,12 +72,18 @@ struct UnionV2View: View {
         content
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader { unionHeader }
-            .task { await viewModel.loadBoard() }
+            .onAppear {
+                viewModel.prepareInitialLoad()
+                if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
+            }
+            .task {
+                // Allow the tab selection and skeleton to render before the
+                // Union live-board requests begin.
+                await Task.yield()
+                await viewModel.loadBoard()
+            }
             .onChange(of: lineFilter) { _, _ in
                 ShellHaptics.selection()
-            }
-            .onAppear {
-                if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
             }
             .onDisappear { viewModel.stopLiveRefresh() }
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in

@@ -48,7 +48,7 @@ enum UPDirection: Int, CaseIterable, Identifiable, Hashable {
 }
 
 /// One of the five UP Express stations.
-struct UPStation: Identifiable, Hashable, Codable {
+struct UPStation: Identifiable, Hashable, Codable, Sendable {
     let stopID: String
     let name: String
     let latitude: Double
@@ -194,7 +194,7 @@ struct UPAlertItem: Identifiable, Hashable {
 
 // MARK: - Parsed GTFS snapshot
 
-struct UPGTFSSnapshot: Codable {
+struct UPGTFSSnapshot: Codable, Sendable {
     let downloadedAt: Date
     let etag: String?
     let stations: [UPStation]
@@ -205,14 +205,14 @@ struct UPGTFSSnapshot: Codable {
     let serviceIDsByDate: [String: [String]]
 }
 
-struct UPGTFSTrip: Codable, Hashable {
+struct UPGTFSTrip: Codable, Hashable, Sendable {
     let tripID: String
     let serviceID: String
     let headsign: String
     let directionID: Int
 }
 
-struct UPGTFSStopTime: Codable, Hashable {
+struct UPGTFSStopTime: Codable, Hashable, Sendable {
     let stopID: String
     let arrivalSeconds: Int
     let departureSeconds: Int

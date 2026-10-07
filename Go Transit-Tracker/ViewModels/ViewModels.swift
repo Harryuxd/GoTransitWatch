@@ -4917,6 +4917,14 @@ final class UnionViewModel: ObservableObject {
         self.platformPatterns = PlatformPatternsStore.loadPatterns()
     }
 
+    /// Set loading state before the first request so the tab can display its
+    /// skeleton in the same frame as the selection transition.
+    func prepareInitialLoad() {
+        guard trips.isEmpty, departures.isEmpty else { return }
+        isLoading = true
+        error = nil
+    }
+
     var filteredDepartures: [Departure] {
         departures.filter { departure in
             switch filter {

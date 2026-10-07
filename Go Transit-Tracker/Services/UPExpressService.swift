@@ -324,7 +324,11 @@ final class UPExpressService {
         }
 
         let etag = http.value(forHTTPHeaderField: "ETag")
-        let snapshot = try Self.parseGTFSZip(data: data, etag: etag, downloadedAt: Date())
+        // The UP static feed is a sizeable zip + CSV parse. Keep that CPU and
+        // temporary-file work off MainActor so selecting the UP tab stays responsive.
+        let snapshot = try await Task.detached(priority: .userInitiated) {
+            try Self.parseGTFSZip(data: data, etag: etag, downloadedAt: Date())
+        }.value
         try saveSnapshotToDisk(snapshot)
         if let etag {
             saveStoredETag(etag)
@@ -412,7 +416,7 @@ final class UPExpressService {
 
     // MARK: - GTFS ZIP parsing
 
-    private static func parseGTFSZip(
+    nonisolated private static func parseGTFSZip(
         data: Data,
         etag: String?,
         downloadedAt: Date
@@ -443,7 +447,7 @@ final class UPExpressService {
         return try parseExtractedGTFS(at: tempRoot, etag: etag, downloadedAt: downloadedAt)
     }
 
-    private static func parseExtractedGTFS(
+    nonisolated private static func parseExtractedGTFS(
         at root: URL,
         etag: String?,
         downloadedAt: Date
@@ -482,7 +486,7 @@ final class UPExpressService {
         )
     }
 
-    private static func parseStops(fileURL: URL) throws -> [UPStation] {
+    nonisolated private static func parseStops(fileURL: URL) throws -> [UPStation] {
         let rows = try readCSV(fileURL: fileURL)
         return rows.compactMap { row -> UPStation? in
             guard let stopID = row["stop_id"], !stopID.isEmpty else { return nil }
@@ -498,7 +502,7 @@ final class UPExpressService {
         }
     }
 
-    private static func parseTrips(fileURL: URL) throws -> [UPGTFSTrip] {
+    nonisolated private static func parseTrips(fileURL: URL) throws -> [UPGTFSTrip] {
         let rows = try readCSV(fileURL: fileURL)
         return rows.compactMap { row in
             guard let tripID = row["trip_id"], !tripID.isEmpty,
@@ -514,7 +518,7 @@ final class UPExpressService {
         }
     }
 
-    private static func parseStopTimes(fileURL: URL) throws -> [String: [UPGTFSStopTime]] {
+    nonisolated private static func parseStopTimes(fileURL: URL) throws -> [String: [UPGTFSStopTime]] {
         let rows = try readCSV(fileURL: fileURL)
         var grouped: [String: [UPGTFSStopTime]] = [:]
         for row in rows {
@@ -537,7 +541,7 @@ final class UPExpressService {
         return grouped
     }
 
-    private static func parseCalendarDates(fileURL: URL) throws -> [String: [String]] {
+    nonisolated private static func parseCalendarDates(fileURL: URL) throws -> [String: [String]] {
         let rows = try readCSV(fileURL: fileURL)
         var byDate: [String: [String]] = [:]
         for row in rows {
@@ -554,7 +558,7 @@ final class UPExpressService {
     }
 
     /// HH:MM:SS → seconds from midnight (supports times ≥ 24:00).
-    private static func parseGTFSTime(_ raw: String) -> Int? {
+    nonisolated private static func parseGTFSTime(_ raw: String) -> Int? {
         let parts = raw.split(separator: ":")
         guard parts.count >= 2,
               let hours = Int(parts[0]),
@@ -577,7 +581,7 @@ final class UPExpressService {
         return start.addingTimeInterval(TimeInterval(secondsFromMidnight))
     }
 
-    private static func readCSV(fileURL: URL) throws -> [[String: String]] {
+    nonisolated private static func readCSV(fileURL: URL) throws -> [[String: String]] {
         let text = try String(contentsOf: fileURL, encoding: .utf8)
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -596,7 +600,7 @@ final class UPExpressService {
         }
     }
 
-    private static func parseCSVLine(_ line: String) -> [String] {
+    nonisolated private static func parseCSVLine(_ line: String) -> [String] {
         var fields: [String] = []
         var current = ""
         var inQuotes = false
