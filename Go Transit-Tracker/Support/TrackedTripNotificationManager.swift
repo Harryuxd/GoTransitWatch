@@ -1206,7 +1206,7 @@ final class TrackedTripNotificationManager {
         )
         center.add(request) { [weak self] error in
             if let error {
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     if self?.arrivalRequests[payload.id] == fingerprint {
                         self?.arrivalRequests.removeValue(forKey: payload.id)
                     }
