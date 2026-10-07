@@ -130,7 +130,7 @@ struct AlertsView: View {
         .task { await AlertsFeed.ensureLoaded() }
         .refreshable { await AlertsFeed.ensureLoaded(forceRefresh: true) }
         .onAppear { viewModel.markAlertsOpened() }
-        .sheet(item: $selectedAlert) { alert in
+        .shellSheet(item: $selectedAlert) { alert in
             ServiceAlertDetailSheet(alert: alert)
         }
     }

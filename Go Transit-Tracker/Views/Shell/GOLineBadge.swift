@@ -369,7 +369,7 @@ struct ShellPlatformChip: View {
                 isKnown: false,
                 isScheduled: false,
                 isLocked: true,
-                accessibilityLabel: isBus ? "Gate numbers require GO Train Watch Pro" : "Platform numbers require GO Train Watch Pro"
+                accessibilityLabel: isBus ? "Gate numbers require GO transit watch Pro" : "Platform numbers require GO transit watch Pro"
             )
         }
 

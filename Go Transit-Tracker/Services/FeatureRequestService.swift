@@ -39,9 +39,7 @@ final class FeatureRequestService: ObservableObject {
     // MARK: - Firebase Setup & Anonymous Auth
 
     func configureFirebaseIfNeeded() {
-        if FirebaseApp.app() == nil {
-            FirebaseApp.configure()
-        }
+        FirebaseBootstrap.configureIfNeeded()
     }
 
     func ensureAnonymousAuth() async {
@@ -246,13 +244,13 @@ final class FeatureRequestService: ObservableObject {
             "description": "**\(title)** was removed by its author.",
             "color": 15158332, // Red
             "footer": [
-                "text": "GO Transit Tracker • Deleted by Author (ID: \(requestId.prefix(8)))"
+                "text": "GO transit watch • Deleted by Author (ID: \(requestId.prefix(8)))"
             ],
             "timestamp": isoTimestamp
         ]
 
         let discordPayload: [String: Any] = [
-            "username": "GO Transit Tracker",
+            "username": "GO transit watch",
             "embeds": [embed]
         ]
 
@@ -305,13 +303,13 @@ final class FeatureRequestService: ObservableObject {
             "color": 39372, // 0x00994C GO Transit Green
             "fields": fields,
             "footer": [
-                "text": "GO Transit Tracker • Anonymous In-App Request (ID: \(requestId.prefix(8)))"
+                "text": "GO transit watch • Anonymous In-App Request (ID: \(requestId.prefix(8)))"
             ],
             "timestamp": isoTimestamp
         ]
 
         let discordPayload: [String: Any] = [
-            "username": "GO Transit Tracker",
+            "username": "GO transit watch",
             "embeds": [embed]
         ]
 

@@ -51,14 +51,22 @@ final class TripShareLinkTests: XCTestCase {
     }
 
     func testBrowserOpenButtonUsesSameValidatedPayload() {
-        let custom = URL(string: link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: "gotransittracker://shared-trip"))!
-        XCTAssertEqual(TripShareLink.pendingTrip(from: custom), TripShareLink.pendingTrip(from: link()))
+        for scheme in ["gotransitwatch", "gotransittracker"] {
+            let custom = URL(string: link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: "\(scheme)://shared-trip"))!
+            XCTAssertEqual(TripShareLink.pendingTrip(from: custom), TripShareLink.pendingTrip(from: link()))
+        }
+        let unknown = URL(string: link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: "unknown://shared-trip"))!
+        XCTAssertNil(TripShareLink.pendingTrip(from: unknown))
     }
 
     func testExistingWidgetLinksStillDecode() {
         let url = SharedDefaults.tripDetailURL(from: "UN", to: "OA", tripNumber: "1234", departDate: Date(timeIntervalSince1970: 1790025300), arrivalDate: Date(timeIntervalSince1970: 1790027820), lineCode: "LW", lineName: "Lakeshore West", platformText: "7")!
-        guard case .trip(_, _, let number, _, _, _, _, let platform) = SharedDefaults.deepLink(from: url) else { return XCTFail("Existing trip link did not decode") }
-        XCTAssertEqual(number, "1234")
-        XCTAssertEqual(platform, "7")
+        XCTAssertEqual(url.scheme, "gotransitwatch")
+        for scheme in ["gotransitwatch", "gotransittracker"] {
+            let compatibleURL = URL(string: url.absoluteString.replacingOccurrences(of: "gotransitwatch://", with: "\(scheme)://"))!
+            guard case .trip(_, _, let number, _, _, _, _, let platform) = SharedDefaults.deepLink(from: compatibleURL) else { return XCTFail("Trip link did not decode for \(scheme)") }
+            XCTAssertEqual(number, "1234")
+            XCTAssertEqual(platform, "7")
+        }
     }
 }

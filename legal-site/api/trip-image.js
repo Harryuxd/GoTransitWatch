@@ -34,7 +34,7 @@ export function tripImage(trip) {
       el('div', { flexDirection: 'column', height: 474, padding: '56px 56px 40px', position: 'relative', alignItems: 'center' },
         el('div', { position: 'absolute', top: 0, bottom: 0, left: 0, width: 12, background: trip.color }),
         el('div', { alignItems: 'center', gap: 12, fontSize: 28, fontWeight: 600, color: muted },
-          { type: 'img', props: { src: logo, width: 56, height: 28, style: { objectFit: 'contain' } } }, 'Go train watch'),
+          { type: 'img', props: { src: logo, width: 56, height: 28, style: { objectFit: 'contain' } } }, 'GO transit watch'),
         el('div', { color: muted, fontSize: 26, fontWeight: 500, marginTop: 36 }, `${trip.lineName}${trip.trip ? ` · ${trip.trip}` : ''}`),
         el('div', { width: '100%', justifyContent: 'space-between', marginTop: 48, gap: 24 },
           station(trip.from, trip.fromName, trip.depart, false),

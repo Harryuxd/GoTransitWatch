@@ -80,14 +80,14 @@ struct MyTrainsV2View: View {
                 .accessibilityLabel("Trip History")
             }
         }
-        .sheet(isPresented: $showingHistory) {
+        .shellSheet(isPresented: $showingHistory) {
             MyTrainsHistoryView()
                 .environmentObject(navigation)
                 .environmentObject(settings)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .appPreferredColorScheme()
+                .preferredColorScheme(.light)
         }
         .onAppear {
             Task {

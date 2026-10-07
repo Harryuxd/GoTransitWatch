@@ -30,7 +30,7 @@ enum TripShareLink {
     static func pendingTrip(from url: URL) -> PendingTripDeepLink? {
         guard url.absoluteString.utf8.count <= 4096,
               (url.scheme == "https" && (url.host == host || url.host == legacyHost) && url.path == "/trip" && url.port == nil)
-                || (url.scheme == SharedDefaults.widgetRouteURLScheme && url.host == "shared-trip"),
+                || (SharedDefaults.supportsDeepLinkScheme(url.scheme) && url.host == "shared-trip"),
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil else { return nil }
         let items = parts.queryItems ?? []

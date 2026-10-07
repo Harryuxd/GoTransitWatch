@@ -98,6 +98,8 @@ enum TransitDataCache {
         let isExpress: Bool
         let isLastTrainToday: Bool
         let terminusStopCode: String?
+        var journeyLegs: [GoViewModel.JourneyLeg]? = nil
+        var isAccessible: Bool? = nil
     }
 
     struct TripsPayload: Codable {
@@ -355,7 +357,9 @@ enum TransitDataCache {
             timelineStops: trip.timelineStops?.map(encode),
             isExpress: trip.isExpress,
             isLastTrainToday: trip.isLastTrainToday,
-            terminusStopCode: trip.terminusStopCode
+            terminusStopCode: trip.terminusStopCode,
+            journeyLegs: trip.journeyLegs,
+            isAccessible: trip.isAccessible
         )
     }
 
@@ -378,7 +382,30 @@ enum TransitDataCache {
             timelineStops: trip.timelineStops?.map(decode),
             isExpress: trip.isExpress,
             isLastTrainToday: trip.isLastTrainToday,
-            terminusStopCode: trip.terminusStopCode
+            terminusStopCode: trip.terminusStopCode,
+            journeyLegs: trip.journeyLegs,
+            isAccessible: trip.isAccessible ?? false
+        )
+    }
+
+    /// Saved Journey data represents a timetable, never a current live status.
+    @MainActor
+    static func decodeScheduled(_ trip: CachedTrip) -> GoViewModel.GoTrip {
+        GoViewModel.GoTrip(
+            tripNumber: trip.tripNumber, lineCode: trip.lineCode, lineName: trip.lineName,
+            departDate: trip.departDate, arrivalDate: trip.arrivalDate, duration: trip.duration,
+            platform: nil, likelyPlatform: nil, likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil, status: .scheduled, statusDetail: nil,
+            mode: trip.modeRaw == "bus" ? .bus : .train,
+            timelineStops: trip.timelineStops?.map { stop in
+                GoViewModel.TimelineStop(code: stop.code, name: stop.name,
+                    time: stop.scheduledTime ?? stop.time, scheduledTime: stop.scheduledTime,
+                    actualTime: nil, isMajor: stop.isMajor, isPassed: false)
+            },
+            isExpress: trip.isExpress, isLastTrainToday: trip.isLastTrainToday,
+            terminusStopCode: trip.terminusStopCode,
+            journeyLegs: trip.journeyLegs,
+            isAccessible: trip.isAccessible ?? false
         )
     }
 

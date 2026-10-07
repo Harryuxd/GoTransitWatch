@@ -2,7 +2,8 @@
 //  FavouriteAlertNotifier.swift
 //  Go Transit-Tracker
 //
-//  Fires a local notification when a Metrolinx service alert matches one of the
+//  Legacy fallback before remote subscription succeeds. Fires a local notification
+//  when a Metrolinx service alert matches one of the
 //  rider's favourite lines or stations (chosen in onboarding / Settings). Runs on
 //  every scene-active alerts refresh. De-duplicates with a per-alert fingerprint
 //  persisted in AppSettings so a still-active alert isn't re-notified each launch,
@@ -24,6 +25,8 @@ enum FavouriteAlertNotifier {
         settings: AppSettings,
         center: UNUserNotificationCenter = .current()
     ) async {
+        // Remote delivery owns deduplication after subscription succeeds, even offline.
+        guard !FavouriteAlertPushManager.shared.usesRemoteDelivery else { return }
         let favouriteLines = Set(settings.favoriteLineCodes.map { $0.uppercased() })
         let favouriteStations = Set(settings.favoriteStationCodes.map { $0.uppercased() })
 

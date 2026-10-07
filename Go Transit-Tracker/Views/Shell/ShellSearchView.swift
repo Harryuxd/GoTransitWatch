@@ -555,6 +555,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ShellTheme.tertiaryText)
                     .accessibilityElement(children: .combine)
+                } else if let updated = routeViewModel.offlineScheduleUpdatedAt {
+                    Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShellTheme.secondaryText)
                 } else if let updated = routeViewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
                 }
@@ -634,10 +638,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .listRowSeparator(.hidden)
         } else if displayedTrips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("No upcoming trains on this corridor.")
+                Text(routeViewModel.error == nil ? "No upcoming trains on this corridor." : "Schedule unavailable")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
-                Text("Try another destination or check again later.")
+                Text(routeViewModel.error ?? "Try another destination or check again later.")
                     .font(.system(size: 13))
                     .foregroundStyle(ShellTheme.secondaryText)
             }
@@ -656,6 +660,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
+                .onAppear { LaunchMetrics.markDeparturesVisible() }
                 .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)
                 }

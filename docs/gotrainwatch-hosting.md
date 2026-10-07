@@ -1,6 +1,6 @@
 # gotrainwatch.ca (Cloudflare Pages + Worker)
 
-Public web for **Go train watch** is a static site in this repo, hosted on **Cloudflare Pages**, with the **`workers/trip-og`** Worker handling dynamic trip link previews. Framer is no longer used.
+Public web for **GO transit watch** is a static site in this repo, hosted on **Cloudflare Pages**, with the **`workers/trip-og`** Worker handling dynamic trip link previews. Framer is no longer used.
 
 | Path | Served by | Purpose |
 |------|-----------|---------|
@@ -9,7 +9,7 @@ Public web for **Go train watch** is a static site in this repo, hosted on **Clo
 | `/legal/terms` | Pages | Terms & support |
 | `/trip` (browser) | Worker → proxy to Pages | Shared trip recipient page |
 | `/trip` (crawler UA) | Worker | Per-trip OG HTML |
-| `/trip/preview-v2.png` | Worker | Dynamic 1200×630 preview PNG |
+| `/trip/preview-v3.png` | Worker | Dynamic 1200×630 preview PNG |
 | `/.well-known/apple-app-site-association` | Pages | Universal links (JSON) |
 
 Source: [`site/web/`](../site/web/) (static HTML/CSS/JS, no build step). Worker: [`workers/trip-og/`](../workers/trip-og/).

@@ -110,6 +110,7 @@
 			<string>com.harryuxd.gotransittracker</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>gotransitwatch</string>
 				<string>gotransittracker</string>
 			</array>
 		</dict>

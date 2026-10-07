@@ -87,7 +87,7 @@ struct FeatureRequestsView: View {
         }
         .background(ShellTheme.sheetBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showNewRequestSheet, onDismiss: {
+        .shellSheet(isPresented: $showNewRequestSheet, onDismiss: {
             service.startListening()
         }) {
             NewFeatureRequestSheet(service: service)
@@ -318,7 +318,7 @@ struct FeatureRequestsView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ShellTheme.primaryText)
 
-            Text(searchQuery.isEmpty ? "Have an idea to make GO Transit Tracker better? Tap + to propose it!" : "Try searching for something else or suggest this feature.")
+            Text(searchQuery.isEmpty ? "Have an idea to make GO transit watch better? Tap + to propose it!" : "Try searching for something else or suggest this feature.")
                 .font(.system(size: 13))
                 .foregroundStyle(ShellTheme.secondaryText)
                 .multilineTextAlignment(.center)

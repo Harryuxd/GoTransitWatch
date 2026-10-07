@@ -1,4 +1,4 @@
-# Go Transit-Tracker — Live Activity push server
+# GO transit watch — Live Activity push server
 
 ActivityKit push updater for closed-app Live Activity freshness. The iOS app registers per-activity push tokens; this service polls Metrolinx APIs and sends `apns-push-type: liveactivity` updates.
 
@@ -100,3 +100,45 @@ Stops polling for a session (called on untrack / end).
 
 External cron every minute (cron-job.org). Requires `Authorization: Bearer $CRON_SECRET`.
 Each authorized call polls immediately, then schedules follow-ups at +15s / +30s / +45s while sessions are active.
+
+## Opted-in line and station alert notifications
+
+`POST /api/alert-subscriptions` uses the same bearer authentication as session
+registration. The body contains `installationID` (UUID), the ordinary APNs
+`pushToken` (not an ActivityKit token), `environment`, selected `lineCodes` and
+`stationCodes`, `enabled`, SHA-256 `deliveredFingerprints` for migration, and a
+monotonically increasing `revision`. An opt-out can omit the token by sending
+an empty string with `enabled: false`. Older in-flight registrations cannot
+undo a newer preference change.
+
+The shared poll runner fetches both Metrolinx alert feeds approximately once per
+minute, including when there are no Live Activities. Fly's idle loop and the
+existing authenticated Vercel minute cron both run this path. Devices receive
+ordinary `alert` pushes using the app bundle topic. APNs acceptance is recorded
+in Redis to prevent repeats; failed pushes remain eligible for retry. Invalid
+APNs tokens are removed, and subscription/delivery records expire after six
+months without an app refresh. Concurrent cron invocations use a Redis lock.
+
+The app requests an ordinary device token from `didFinishLaunchingWithOptions`
+on every launch and again after notification permission changes. Preference
+uploads use an iOS background task to finish if the app is immediately closed;
+registration and HTTP failures retry. Token registration is separate from
+permission to display notifications: unauthorized users remain opted out.
+
+Authenticated `GET /api/alert-subscriptions` returns aggregate active,
+production and sandbox subscription counts plus the latest active registration
+time. It returns no device tokens or installation IDs. Registration logs show
+enabled state and preference counts; poll logs include zero recipients and APNs
+invalid-token status/reason so missing registrations are distinguishable from
+provider failures.
+
+Deploy this backend before installing the updated app. Keep the minute cron
+active on Vercel even with no tracked trains. Verify a real-device launch logs
+`Favourite alert APNs device registration succeeded` and
+`Favourite alert subscription synced` with `enabled=1`. Then close the app and
+verify a new matching alert produces a banner without opening the app. Confirm
+opening it afterward doesn't replay the alert, and turning alerts off updates
+the subscription to `enabled=0`. Simulator tests do not prove APNs delivery.
+
+Validation: `npm run typecheck`, `npm run test:notifications`, and
+`npm run test:fixture`.

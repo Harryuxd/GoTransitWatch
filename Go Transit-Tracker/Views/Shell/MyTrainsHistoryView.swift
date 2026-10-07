@@ -42,9 +42,12 @@ struct MyTrainsHistoryView: View {
                     tripList
                 }
             }
-            .background(ShellTheme.sheetBackground)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.white)
             .navigationTitle("Trip History")
             .navigationBarTitleDisplayMode(.large)
+            .toolbarBackground(Color.white, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -54,6 +57,8 @@ struct MyTrainsHistoryView: View {
             }
         }
         .fontDesign(.rounded)
+        .preferredColorScheme(.light)
+        .presentationBackground(Color.white)
     }
 
     private var emptyState: some View {

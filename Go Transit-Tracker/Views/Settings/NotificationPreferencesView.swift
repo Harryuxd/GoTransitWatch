@@ -161,7 +161,7 @@ struct NotificationPreferencesView: View {
         case .notDetermined:
             return "Enable alerts for delays, platform changes, and saved-trip reminders."
         case .denied:
-            return "Turn on Allow Notifications in iOS Settings to receive alerts from Go train watch."
+            return "Turn on Allow Notifications in iOS Settings to receive alerts from GO transit watch."
         case .authorized, .provisional, .ephemeral:
             return "Manage notification sounds, banners, and delivery in iOS Settings."
         @unknown default:
@@ -199,6 +199,7 @@ struct NotificationPreferencesView: View {
         isRequestingAuthorization = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         await refreshNotificationAuthorizationStatus()
+        FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingAuthorization = false
     }
 

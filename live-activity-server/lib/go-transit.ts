@@ -20,6 +20,7 @@ async function metrolinxFetch(path: string): Promise<unknown> {
   url.searchParams.set("key", API_KEY);
   const response = await fetch(url.toString(), {
     headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     throw new Error(`Metrolinx ${path} HTTP ${response.status}`);
@@ -358,4 +359,12 @@ export function resolvedPlatformFromTrip(trip: Record<string, unknown>): string 
     stringValue(["Platform", "Track", "ActualPlatform"], trip) ??
     stringValue(["ScheduledPlatform"], trip);
   return normalizedPlatform(platform);
+}
+
+export async function fetchFavouriteAlertFeeds(): Promise<unknown[]> {
+  // Both feeds must succeed before making delivery decisions.
+  return Promise.all([
+    metrolinxFetch("/ServiceUpdate/ServiceAlert/All"),
+    metrolinxFetch("/ServiceUpdate/InformationAlert/All"),
+  ]);
 }

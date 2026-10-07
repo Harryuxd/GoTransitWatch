@@ -95,9 +95,11 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
         var byCode: [String: GOStopEntry]
         var lastRefreshedAt: Date?
         var isRefreshing: Bool
+        var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state: OSAllocatedUnfairLock<State>
+    private let bundledByCode: [String: GOStopEntry]
 
     nonisolated private struct CachePayload: Codable {
         let savedAt: Date
@@ -106,7 +108,12 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
 
     nonisolated private init() {
         let cached = Self.loadCache()
-        let entries = cached?.entries ?? []
+        let bundled = Self.loadBundledEntries()
+        bundledByCode = Self.index(bundled)
+        let cachedEntries = (cached?.entries ?? []).filter(Self.hasUsableName)
+        var combined = Dictionary(bundled.map { ($0.code, $0) }, uniquingKeysWith: { _, newest in newest })
+        for entry in cachedEntries { combined[entry.code] = entry }
+        let entries = combined.values.sorted { $0.code < $1.code }
         state = OSAllocatedUnfairLock(
             initialState: State(
                 entries: entries,
@@ -142,12 +149,14 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
 
     /// Resolve a stop by code (rail or numeric bus) — used to rehydrate persisted endpoints.
     nonisolated func entry(forCode code: String?) -> GOStopEntry? {
-        guard let code, !code.isEmpty else { return nil }
-        return state.withLock {
-            $0.byCode[code]
-                ?? $0.byCode[code.uppercased()]
-                ?? $0.byCode[String(Int(code) ?? -1)] // numeric fallback (strip leading zeros)
+        guard let suppliedCode = code, !suppliedCode.isEmpty else { return nil }
+        let code = suppliedCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let numericCode = String(Int(code) ?? -1)
+        let live = state.withLock {
+            $0.byCode[code] ?? $0.byCode[code.uppercased()] ?? $0.byCode[numericCode]
         }
+        if let live, Self.hasUsableName(live) { return live }
+        return bundledByCode[code] ?? bundledByCode[code.uppercased()] ?? bundledByCode[numericCode]
     }
 
     // MARK: - Refresh
@@ -177,8 +186,28 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
             current.isRefreshing = true
             return true
         }
-        guard shouldRefresh else { return }
-        defer { state.withLock { $0.isRefreshing = false } }
+        guard shouldRefresh else {
+            // Route stop resolution must await an existing directory load rather
+            // than taking a snapshot of an empty/stale catalog.
+            await withCheckedContinuation { continuation in
+                let waiting = state.withLock { current in
+                    guard current.isRefreshing else { return false }
+                    current.refreshWaiters.append(continuation)
+                    return true
+                }
+                if !waiting { continuation.resume() }
+            }
+            return
+        }
+        defer {
+            let waiters = state.withLock { current in
+                current.isRefreshing = false
+                let waiters = current.refreshWaiters
+                current.refreshWaiters = []
+                return waiters
+            }
+            for waiter in waiters { waiter.resume() }
+        }
 
         do {
             let response = try await resolvedService.getAllStops()
@@ -188,7 +217,12 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
                 guard !name.isEmpty else { return nil }
                 return GOStopEntry(code: code, name: name, type: stop.locationType ?? "")
             }
-            guard !entries.isEmpty else { return }
+            guard !entries.isEmpty else {
+                await MainActor.run {
+                    DiagLog.app("Stop directory returned no stops", level: .error)
+                }
+                return
+            }
 
             // De-dup by code, keep first (hub types come through with distinct codes).
             var seen = Set<String>()
@@ -201,12 +235,16 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
                 $0.lastRefreshedAt = savedAt
             }
             Self.saveCache(entries: deduped, savedAt: savedAt)
-            await MainActor.run { self.objectWillChange.send() }
+            await MainActor.run {
+                self.objectWillChange.send()
+                DiagLog.app("Stop directory loaded", detail: ["stops": "\(deduped.count)"])
+            }
             NotificationCenter.default.post(name: Self.didUpdateNotification, object: nil)
         } catch {
-            #if DEBUG
-            print("[GOStopSearchCatalog] refresh failed: \(error.localizedDescription)")
-            #endif
+            await MainActor.run {
+                DiagLog.app("Stop directory load failed; using saved stop names", level: .error,
+                            detail: ["reason": error.localizedDescription])
+            }
         }
     }
 
@@ -292,6 +330,18 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
     }
 
     // MARK: - Cache
+
+    nonisolated static func hasUsableName(_ entry: GOStopEntry) -> Bool {
+        entry.name.contains(where: \.isLetter)
+    }
+
+    private nonisolated static func loadBundledEntries() -> [GOStopEntry] {
+        struct Directory: Decodable, Sendable { let entries: [GOStopEntry] }
+        guard let url = Bundle.main.url(forResource: "go-stop-directory", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let directory = try? JSONDecoder().decode(Directory.self, from: data) else { return [] }
+        return directory.entries.filter(hasUsableName)
+    }
 
     private nonisolated static func index(_ entries: [GOStopEntry]) -> [String: GOStopEntry] {
         var map: [String: GOStopEntry] = [:]

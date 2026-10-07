@@ -27,7 +27,7 @@ nonisolated struct RouteStop: Identifiable, Hashable, Sendable {
 
 enum RouteStopsProvider {
 
-    enum ProviderError: Error { case noStops }
+    enum ProviderError: Error { case noStops, missingStopNames }
 
     /// All stops served by a bus route across directions/variants, ordered by corridor sequence.
     static func allBusStops(
@@ -81,7 +81,8 @@ enum RouteStopsProvider {
     static func busStops(
         lineCode: String,
         direction: String,
-        date: Date = Date()
+        date: Date = Date(),
+        service: GOTransitService? = nil
     ) async throws -> [RouteStop] {
         // Fetch + extract on the main actor (GOTransitService and the response's
         // model helpers are main-actor isolated) so nothing non-Sendable crosses
@@ -89,7 +90,7 @@ enum RouteStopsProvider {
         let stops = try await fetchBusStopsOnMain(
             lineCode: lineCode,
             direction: direction,
-            date: ShellRouteCatalog.apiDateString(for: date)
+            date: ShellRouteCatalog.apiDateString(for: date), service: service
         )
         if !stops.isEmpty { return stops }
 
@@ -101,7 +102,7 @@ enum RouteStopsProvider {
             let nextDateStops = try await fetchBusStopsOnMain(
                 lineCode: lineCode,
                 direction: direction,
-                date: ShellRouteCatalog.apiDateString(for: nextDate)
+                date: ShellRouteCatalog.apiDateString(for: nextDate), service: service
             )
             if !nextDateStops.isEmpty { return nextDateStops }
         }
@@ -113,9 +114,11 @@ enum RouteStopsProvider {
     private static func fetchBusStopsOnMain(
         lineCode: String,
         direction: String,
-        date: String
+        date: String,
+        service: GOTransitService?
     ) async throws -> [RouteStop] {
-        let response = try await GOTransitService.shared.getScheduleByLine(
+        let service = service ?? GOTransitService.shared
+        let response = try await service.getScheduleByLine(
             date: date,
             lineCode: lineCode,
             direction: direction
@@ -125,7 +128,10 @@ enum RouteStopsProvider {
         guard let pattern = trips.max(by: { $0.stops.count < $1.stops.count }) else {
             return []
         }
-        return pattern.stops
+        // Schedule stops contain codes only. Ensure their names are available,
+        // including when Search's initial directory request is still in flight.
+        await GOStopSearchCatalog.shared.refreshIfNeeded(service: service)
+        let stops = pattern.stops
             .sorted { $0.order < $1.order }
             .map { stop in
                 RouteStop(
@@ -135,6 +141,12 @@ enum RouteStopsProvider {
                     isMajor: stop.isMajor
                 )
             }
+        let unresolved = stops.filter { !$0.name.contains(where: \.isLetter) }
+        DiagLog.app("Search route stop names resolved", level: unresolved.isEmpty ? .info : .error,
+                    detail: ["line": lineCode, "stops": "\(stops.count)",
+                             "unresolved": unresolved.map(\.code).joined(separator: ",")])
+        guard unresolved.isEmpty else { throw ProviderError.missingStopNames }
+        return stops
     }
 
     /// Ordered corridor stations for a train line (no network).

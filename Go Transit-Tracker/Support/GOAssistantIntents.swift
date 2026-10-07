@@ -319,7 +319,7 @@ struct StartCommuteTrackingIntent: AppIntent {
         }
 
         guard EntitlementManager.shared.hasAccess(to: .tracking) else {
-            return .result(dialog: IntentDialog("Live train tracking requires GO Rider Pro. Open \(AppBranding.displayName) to start your trial."))
+            return .result(dialog: IntentDialog("Live train tracking requires GO transit watch Pro. Open \(AppBranding.displayName) to start your trial."))
         }
 
         do {

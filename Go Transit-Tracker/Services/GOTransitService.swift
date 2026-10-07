@@ -174,7 +174,7 @@ class GOTransitService: ObservableObject {
             if let errorCode { detail["errorCode"] = errorCode }
             DiagLog.api(
                 "\(endpoint) → \(statusCode)\(errorCode.map { " (ErrorCode \($0))" } ?? "")",
-                level: errorCode != nil && errorCode != "200" ? .warn : .info,
+                level: errorCode != nil && errorCode != "200" && errorCode != "204" ? .warn : .info,
                 detail: detail
             )
 

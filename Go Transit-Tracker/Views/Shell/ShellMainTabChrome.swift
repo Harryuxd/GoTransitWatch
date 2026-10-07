@@ -35,7 +35,7 @@ struct ShellMainTabChrome: View {
         .accessibilityIdentifier("uitest.mainTabView")
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
-        .sheet(item: tripDetailOverlayBinding) { selection in
+        .shellSheet(item: tripDetailOverlayBinding) { selection in
             FlightyTripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -51,14 +51,14 @@ struct ShellMainTabChrome: View {
                 tripDetailDetent = Self.tripDetailMediumDetent
             }
         }
-        .sheet(item: wrappedOverlayBinding) { item in
+        .shellSheet(item: wrappedOverlayBinding) { item in
             TrainWrappedView(year: item.year)
                 .fontDesign(.rounded)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
-        .sheet(item: serviceAlertOverlayBinding) { alert in
+        .shellSheet(item: serviceAlertOverlayBinding) { alert in
             ShellAlertDetailSheet(alert: alert)
                 .fontDesign(.rounded)
                 .presentationDetents([.medium, .large])
@@ -66,14 +66,14 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
-        .sheet(item: transitMapOverlayBinding) { map in
+        .shellSheet(item: transitMapOverlayBinding) { map in
             TransitMapPDFView(document: map)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
-        .sheet(item: $entitlementManager.presentedPaywallSource) { source in
+        .shellSheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)
                 .presentationDetents([.fraction(0.95)])

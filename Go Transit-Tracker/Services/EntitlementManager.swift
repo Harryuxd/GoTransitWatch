@@ -1,8 +1,8 @@
 //
 //  EntitlementManager.swift
-//  Go train watch
+//  GO transit watch
 //
-//  GO Train Watch Pro: one-month introductory access, then StoreKit subscription or lifetime purchase.
+//  GO transit watch Pro: one-month introductory access, then StoreKit subscription or lifetime purchase.
 //
 
 import Foundation
@@ -479,9 +479,9 @@ enum StoreKitPurchaseError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .productUnavailable:
-            return "GO Train Watch Pro subscription is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
+            return "GO transit watch Pro subscription is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
         case .lifetimeProductUnavailable:
-            return "GO Train Watch Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
+            return "GO transit watch Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
         case .cancelled:
             return "Purchase cancelled."
         case .pending:

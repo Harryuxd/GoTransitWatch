@@ -414,7 +414,7 @@ struct GoTripList: View {
             await onRefresh?()
             ShellHaptics.refreshCompleted()
         }
-        .sheet(item: $tripDetailSelection) { selection in
+        .shellSheet(item: $tripDetailSelection) { selection in
             ShellTripDetailView(trip: selection.trip, from: selection.from, to: selection.to)
                 .environmentObject(AlertsFeed.shared)
                 .presentationDetents([.large])
@@ -1233,7 +1233,7 @@ struct GoTripCard: View {
             }
             .tint(Color.lime)
         }
-        .sheet(isPresented: $isShowingCustomReminderSheet) {
+        .shellSheet(isPresented: $isShowingCustomReminderSheet) {
             CustomReminderSheet(minutesBeforeDeparture: $customReminderMinutes) {
                 Task {
                     if await scheduleReminder(.custom(customReminderMinutes)) {

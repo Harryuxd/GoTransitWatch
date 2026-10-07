@@ -30,7 +30,7 @@ struct AppIconNotificationPreviewBanner: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("GO Train Watch")
+                Text("GO transit watch")
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(titleColor)
                 Text(subtitle)

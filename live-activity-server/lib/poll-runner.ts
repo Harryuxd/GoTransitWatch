@@ -2,6 +2,7 @@
  * Shared Live Activity poll cycle — used by Vercel cron handlers and Fly scheduler.
  */
 
+import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { attentionUpdate } from "./attention-policy.js";
 import { assertContentStateSize, sendLiveActivityUpdate } from "./apns.js";
 import { decidePush, minPollIntervalMs, sessionInCrucialWindow } from "./push-policy.js";
@@ -24,6 +25,7 @@ export interface PollCycleResult {
   errors: number;
   /** Sessions currently inside a crucial window (boarding / approaching destination). */
   crucial: number;
+  favouriteAlerts: { subscriptions: number; pushed: number; errors: number };
 }
 
 export function tripTag(payload: { tripNumber: string | null }): string {
@@ -66,6 +68,11 @@ export function isExpiredPushTokenError(error: unknown): boolean {
 }
 
 export async function runPollCycle(): Promise<PollCycleResult> {
+  // Favourite alerts are independent of Live Activity sessions and poll while idle.
+  const favouriteAlertTask = runFavouriteAlertPoll().catch(error => {
+    console.error("[favourite-alerts] poll failed", error instanceof Error ? error.message : "Unknown error");
+    return { subscriptions: 0, pushed: 0, errors: 1 };
+  });
   const sessions = await listActiveSessions();
   let pushed = 0;
   let skipped = 0;
@@ -171,5 +178,6 @@ export async function runPollCycle(): Promise<PollCycleResult> {
     ended,
     errors,
     crucial,
+    favouriteAlerts: await favouriteAlertTask,
   };
 }

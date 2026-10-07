@@ -61,7 +61,7 @@ struct RootTabView: View {
         .environmentObject(appShellNavigation)
         .tint(Color.lime)
         .appPreferredColorScheme()
-        .sheet(isPresented: $appShellNavigation.isPresentingUnionBoard) {
+        .shellSheet(isPresented: $appShellNavigation.isPresentingUnionBoard) {
             UnionV2View()
                 .environmentObject(settings)
                 .appPreferredColorScheme()

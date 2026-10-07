@@ -331,7 +331,7 @@ struct ShellTripDetailView: View {
             guard isStopSpineReady, hasLoadedStops else { return }
             Task { await refreshLiveTrainPosition() }
         }
-        .sheet(isPresented: Self.showsRouteDetailMap ? $isTripMapExpanded : .constant(false)) {
+        .shellSheet(isPresented: Self.showsRouteDetailMap ? $isTripMapExpanded : .constant(false)) {
             NavigationStack {
                 tripDetailMap(interactionModes: [.pan, .zoom, .rotate], forceMount: true)
                     .ignoresSafeArea(edges: .bottom)
@@ -348,7 +348,7 @@ struct ShellTripDetailView: View {
             .onAppear { mountExpandedMapIfReady() }
             .onDisappear { teardownExpandedMap() }
         }
-        .sheet(item: $stationDetailPoint) { point in
+        .shellSheet(item: $stationDetailPoint) { point in
             StationDetailSheet(station: point, appearance: .shellLight)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -1503,7 +1503,7 @@ struct ShellTripDetailView: View {
             .controlSize(.large)
             .tint(proTint)
             .frame(height: 56)
-            .accessibilityLabel("Get GO Train Watch Pro")
+            .accessibilityLabel("Get GO transit watch Pro")
         } else {
             legacyGetProPill
         }
@@ -1527,7 +1527,7 @@ struct ShellTripDetailView: View {
             .shadow(color: proTint.opacity(0.35), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Get GO Train Watch Pro")
+        .accessibilityLabel("Get GO transit watch Pro")
     }
 
     /// Toggle the Live Activity / tracking state from the More menu.

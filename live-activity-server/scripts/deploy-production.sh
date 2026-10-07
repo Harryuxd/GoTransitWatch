@@ -24,7 +24,7 @@ if [[ ! -f .vercel/project.json ]]; then
 fi
 
 echo "Deploying from repo root (Vercel Root Directory: live-activity-server)…"
-npx vercel deploy --prod --yes
+npx vercel deploy --prod --yes --scope "${VERCEL_DEPLOY_SCOPE:-harry-ux}"
 
 echo ""
 echo "Production deploy submitted → https://vercel.com/harry-ux/go-tracker-live-activity/deployments"

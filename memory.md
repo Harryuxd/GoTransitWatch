@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-06 (Inline trip map marker line colour)
+**Last updated:** 2026-10-07 (Union / UP tab-switch performance)
 **Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
 **App Store name:** Go train watch
 
@@ -103,6 +103,10 @@ Always-dark paged `TabView` with fixed footer chrome (white pill primary + outli
 - Trip Schedule stops may arrive as a top-level `Stops` array
 
 ## Recent change log
+
+- **2026-10-07:** **Union / UP tabs render before loading.** Union and UP Express set their initial loading state synchronously, yield once so the tab transition and skeleton rows paint, then begin API work. UP no longer starts a second identical board load from its tab-selection observer. Cold UP GTFS ZIP parsing now runs in a detached worker rather than blocking `MainActor`; the parsed snapshot types are `Sendable`, with UI state still published on main.
+
+- **2026-10-06:** **Settings: removed Trip reminders.** Dropped the Transit & travel row and deleted `SavedRemindersView`; users still create/manage departure reminders from trip cards, Schedule, and Union. Pro paywall copy still mentions trip reminders as a Pro feature.
 
 - **2026-10-06:** **API loading uses layout-matched skeletons across core surfaces.** Shared `ShellSkeleton` primitives and `ShellScheduleSkeletonRow` now power initial empty loads in Routes, Union, V2 UP Express, Add Route schedule results, station departures, and last-route previews. Search catalogs, route stops, destinations, and stop search use matching list placeholders; Alerts and legacy UP/trip stops use their appropriate list/detail skeletons. Cached data and refreshes stay visible, errors and empty states remain distinct, and shimmer respects Reduce Motion. Union also exposes cached freshness, an initial-load retry, and a line-filter-specific no-results message.
 - **2026-10-06:** **Routes uses schedule-shaped skeleton loading.** While the initial Journey sweep is resolving, the board reserves its first four departure slots with shimmer placeholders that match the countdown, route, time, platform, and status layout; the shared shimmer automatically respects Reduce Motion.

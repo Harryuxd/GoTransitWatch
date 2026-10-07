@@ -49,13 +49,17 @@ struct ShellUPExpressView: View {
         .background(ShellTheme.sheetBackground)
         .navigationTitle("")
         .navigationBarHidden(true)
-        .task {
-            await viewModel.loadBoard()
-        }
         .onAppear {
+            viewModel.prepareInitialLoad()
             if settings.autoRefreshDepartures, viewModel.viewingToday {
                 viewModel.startLiveRefresh()
             }
+        }
+        .task {
+            // Let the selected tab and its skeleton commit to the screen before
+            // starting the initial schedule/feed work.
+            await Task.yield()
+            await viewModel.loadBoard()
         }
         .onDisappear {
             viewModel.stopLiveRefresh()
@@ -69,7 +73,6 @@ struct ShellUPExpressView: View {
         }
         .onChange(of: navigation.isPresentingUPExpressTab) { _, presenting in
             if presenting {
-                Task { await viewModel.loadBoard() }
                 if settings.autoRefreshDepartures, viewModel.viewingToday {
                     viewModel.startLiveRefresh()
                 }

@@ -1,8 +1,8 @@
-# Go train watch Privacy Policy
+# GO transit watch Privacy Policy
 
 Last updated: October 2026
 
-Go train watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, Apple Watch, and CarPlay. No account is required to use the app.
+GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, Apple Watch, and CarPlay. No account is required to use the app.
 
 Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
@@ -11,7 +11,7 @@ Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app 
 - Location: only when the user enables nearby station sorting, automatic departure-station suggestions, or a Commute Routine.
 - Calendar: only when the user taps Add to Calendar for a trip.
 - Notifications and Live Activities: only when the user creates trip reminders, tracks a train, or sets up a Commute Routine.
-- Subscription status: checked through Apple's StoreKit APIs to unlock GO Train Watch Pro features.
+- Subscription status: checked through Apple's StoreKit APIs to unlock GO transit watch Pro features.
 
 ## Live train tracking & Live Activities
 
@@ -20,6 +20,10 @@ When a user tracks a train, the app registers a single-use Apple push token for 
 ## Feature Requests board
 
 Submitting or upvoting an idea on the in-app Feature Requests board (`FeatureRequestService.swift`) stores the request text and an anonymous, random device identifier (Firebase Anonymous Authentication) in our Firebase/Firestore database so other users can see and vote on open ideas. New requests are also forwarded to a private team Discord webhook so we see feedback quickly. Users are told not to include personal information in a request, since request text is visible to other app users.
+
+## Line and station alert notifications
+
+When you opt into line or station service alerts, the app sends an APNs device token, a random installation identifier, your selected line/station codes, and delivery fingerprints to our update server. These are used only to send matching service notifications while the app is closed and prevent duplicates. Disabling these alerts removes the active subscription when the app next connects. Subscription and delivery records expire after six months without an app refresh; no name, Apple ID, or device location is included.
 
 ## Sharing a trip
 
@@ -36,19 +40,19 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
-- Our own servers (Fly.io / Vercel): Live Activity push updates only, as described above.
+- Our own servers (Fly.io / Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
 - Support emails are sent only when the user chooses to contact support.
 - No data is shared with marketing, analytics, or advertising companies.
 
 ## Children's privacy
 
-Go train watch is not directed at children under 13, and we do not knowingly collect personal information from children.
+GO transit watch is not directed at children under 13, and we do not knowingly collect personal information from children.
 
 ## User choices
 
 - Users can deny or revoke location, calendar, and notification permissions in iOS Settings.
 - Users can stop train tracking at any time, which ends push updates for that trip immediately.
-- Users can manage or cancel GO Train Watch Pro in App Store subscription settings.
+- Users can manage or cancel GO transit watch Pro in App Store subscription settings.
 - Support requests can be sent to `harryux@outlook.com`.
 
 ## Changes to this policy

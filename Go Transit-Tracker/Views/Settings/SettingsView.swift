@@ -1,6 +1,6 @@
 //
 //  SettingsView.swift
-//  Grouped settings on ink, with a lime GO Train Watch Pro row.
+//  Grouped settings on ink, with a lime GO transit watch Pro row.
 //  Alerts card: latest alert preview (2-line body), posted time + View all,
 //  unread indicated by count — no header dot.
 //
@@ -46,18 +46,18 @@ struct SettingsView: View {
         // Settings is presented as its own sheet; it keeps a local paywall binding
         // so the paywall stacks on top of Settings. The chrome-level binding
         // (ShellMainTabChrome) handles launch + all other tabs.
-        .sheet(item: $entitlementManager.presentedPaywallSource) { source in
+        .shellSheet(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(item: $presentedLegalDocument) { document in
+        .shellSheet(item: $presentedLegalDocument) { document in
             LegalDocumentView(document: document)
                 .presentationDetents(isPadLayout ? [.medium, .large] : [.large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.white)
         }
-        .sheet(isPresented: $showAlertsSheet) {
+        .shellSheet(isPresented: $showAlertsSheet) {
             ShellAlertsView()
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(ShellTheme.sheetBackground)
@@ -141,7 +141,7 @@ struct SettingsView: View {
             settingsCard {
                 actionRow(
                     icon: "sparkles",
-                    title: "GO Train Watch Pro",
+                    title: "GO transit watch Pro",
                     value: entitlementManager.isProActive ? "Active" : "Get Pro"
                 ) {
                     if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
@@ -183,10 +183,6 @@ struct SettingsView: View {
                 cardDivider
                 navRow(icon: "map", title: "Transit maps") {
                     TransitMapsListView()
-                }
-                cardDivider
-                navRow(icon: "clock.badge.checkmark", title: "Trip reminders") {
-                    SavedRemindersView(reminderManager: ReminderManager.shared)
                 }
             }
         }
@@ -663,111 +659,6 @@ struct SettingsView: View {
             deviceModel: device.model,
             systemVersion: device.systemVersion
         )
-    }
-}
-
-struct SavedRemindersView: View {
-    @ObservedObject var reminderManager: ReminderManager
-    @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var entitlementManager: EntitlementManager
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ShellSubpageHeader(title: "Trip reminders")
-
-            List {
-                if !entitlementManager.hasAccess(to: .reminders) {
-                    Section {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("GO Train Watch Pro unlocks new trip reminders.")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(ShellTheme.primaryText)
-                            Text("Your existing reminders stay visible, but creating new ones now requires Pro.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(ShellTheme.secondaryText)
-                            Button("Unlock GO Train Watch Pro") {
-                                entitlementManager.presentPaywall(source: .reminders)
-                            }
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(ShellTheme.accent)
-                        }
-                        .padding(.vertical, 6)
-                        .listRowBackground(ShellTheme.cardBackground)
-                    }
-                }
-
-                if reminderManager.pendingReminders.isEmpty {
-                    ContentUnavailableView(
-                        "No Active Reminders",
-                        systemImage: "bell.slash",
-                        description: Text("Use the bell action, swipe a trip card, or long press a service in Schedule or Union to create one.")
-                    )
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(reminderManager.pendingReminders) { reminder in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .top, spacing: 10) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(reminder.payload.routeLabel)
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(ShellTheme.primaryText)
-                                    Text("Departs \(reminder.payload.departureDate.formattedTransitTime(using: settings.timeFormat))")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(ShellTheme.secondaryText)
-                                }
-                                Spacer()
-                                if reminder.ownsLiveActivity {
-                                    Text("Live")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Color.white)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(ShellTheme.accent)
-                                        .clipShape(Capsule())
-                                }
-                            }
-
-                            HStack(spacing: 8) {
-                                Text("Reminder: \(reminder.leadMinutes) min before")
-                                if let raw = reminder.payload.platformText,
-                                   let platform = ShellPlatformChip.displayLabel(raw) {
-                                    Text(platform)
-                                }
-                            }
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(ShellTheme.secondaryText)
-
-                            Text("Fires \(relativeFireText(reminder.fireDate))")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(ShellTheme.accent)
-                        }
-                        .padding(.vertical, 4)
-                        .listRowBackground(ShellTheme.cardBackground)
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                Task {
-                                    await reminderManager.cancelReminder(id: reminder.id)
-                                }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-        }
-        .background(ShellTheme.sheetBackground)
-        .toolbar(.hidden, for: .navigationBar)
-        .onAppear {
-            reminderManager.cleanupExpiredReminders()
-        }
-    }
-
-    private func relativeFireText(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

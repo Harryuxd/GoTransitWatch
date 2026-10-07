@@ -741,7 +741,7 @@ struct WidgetFlightyPremiumLockedView: View {
         WidgetFlightyContainer {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("GO Train Watch Pro")
+                    Text("GO transit watch Pro")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(WidgetShellTheme.secondaryText)
                     Spacer()

@@ -65,7 +65,7 @@ struct ProPaywallView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .preferredColorScheme(.dark)
-        .sheet(item: $presentedLegalDocument) { document in
+        .shellSheet(item: $presentedLegalDocument) { document in
             LegalDocumentView(document: document)
                 .presentationBackground(Color.white)
         }
@@ -85,7 +85,7 @@ struct ProPaywallView: View {
                 .frame(maxWidth: .infinity)
                 .shadow(color: lifetimeAccent.opacity(0.35), radius: 30, y: 12)
 
-            Text("Unlock GO Train Watch Pro")
+            Text("Unlock GO transit watch Pro")
                 .font(.system(size: 32, weight: .black, design: .rounded))
                 .foregroundStyle(heroTitleColor)
 
@@ -136,7 +136,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO Train Watch Pro Yearly",
+                    title: "GO transit watch Pro Yearly",
                     subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
                     priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$19.99/year",
                     badge: "Best value",
@@ -152,7 +152,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO Train Watch Pro Monthly",
+                    title: "GO transit watch Pro Monthly",
                     subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
                     priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
                     badge: "Flexible",
@@ -168,7 +168,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO Train Watch Pro Lifetime",
+                    title: "GO transit watch Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
                     priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99",
                     badge: "Big fan tier",
@@ -271,7 +271,7 @@ struct ProPaywallView: View {
             }
 
             if entitlementManager.hasLifetimePurchase {
-                Text("GO Train Watch Pro Lifetime is active on this Apple Account.")
+                Text("GO transit watch Pro Lifetime is active on this Apple Account.")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(bodyTextColor)
             }
@@ -328,7 +328,7 @@ struct ProPaywallView: View {
 
             Spacer(minLength: 8)
 
-            Text("GO Train Watch Pro")
+            Text("GO transit watch Pro")
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(sectionTitleColor)
                 .lineLimit(1)
@@ -457,7 +457,7 @@ struct ProPaywallView: View {
         let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
         let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$19.99"
         let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99"
-        return "GO Train Watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO Train Watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
+        return "GO transit watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 
     private var paywallBackground: some ShapeStyle {

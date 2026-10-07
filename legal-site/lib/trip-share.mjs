@@ -39,7 +39,7 @@ export const dateKey = epoch => new Intl.DateTimeFormat('en-CA', { timeZone: 'Am
 export const title = trip => `${trip.fromName} → ${trip.toName}`;
 export const description = trip => `${trip.lineName} · ${day(trip.depart)} · Departure ${time(trip.depart)} · Arrival ${time(trip.arrive)}. Times in Toronto.`;
 export function appURL(trip, route = false) {
-  const url = new URL(route ? 'gotransittracker://route' : 'gotransittracker://shared-trip');
+  const url = new URL(route ? 'gotransitwatch://route' : 'gotransitwatch://shared-trip');
   for (const [key, value] of trip.url.searchParams) if (!route || ['from', 'to'].includes(key)) url.searchParams.set(key, value);
   return url.href;
 }

@@ -464,6 +464,7 @@ class GoViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
     @Published var isShowingCachedData = false
+    @Published private(set) var offlineScheduleUpdatedAt: Date?
     @Published var lastUpdated: Date?
     @Published var searchText: String = ""
     @Published var routeFare: FareQuote?
@@ -515,14 +516,14 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips(forceScheduleRefresh: true) }
     }
 
-    enum ServiceMode { case train, bus }
+    enum ServiceMode: Codable { case train, bus }
 
     /// One vehicle leg of a journey (a single bus or train). Multi-leg journeys
     /// (bus→train, bus→bus transfers) carry several legs; direct trips carry one.
-    struct JourneyLeg: Identifiable, Hashable {
+    struct JourneyLeg: Identifiable, Hashable, Codable {
         /// A stop passed through between this leg's board and alight points
         /// (used for the "Show N stops in between" planner-parity spine).
-        struct LegStop: Identifiable, Hashable {
+        struct LegStop: Identifiable, Hashable, Codable {
             let code: String
             let name: String
             let time: Date?
@@ -1348,6 +1349,22 @@ class GoViewModel: ObservableObject {
             mode: serviceMode,
             upcoming: showsUpcomingDepartures
         )
+        offlineScheduleUpdatedAt = nil
+        if !NetworkMonitor.shared.isConnected {
+            let saved = TransitDataCache.loadTrips(key: savedScheduleKey(for: selectedServiceDate))
+            trips = annotateLastTrain(on: selectedServiceDate, saved?.trips.map(TransitDataCache.decodeScheduled) ?? [])
+            routeFare = nil
+            routeFareDual = nil
+            applyCachedRouteFare()
+            lastUpdated = saved?.savedAt
+            offlineScheduleUpdatedAt = saved?.savedAt
+            isShowingCachedData = true
+            isLoading = false
+            serviceDateNotice = nil
+            nextAvailableTrip = nil
+            error = saved == nil ? "No saved schedule for this route and date. Connect to the internet to download it." : nil
+            return
+        }
         let cachedPayload = TransitDataCache.loadTrips(key: cacheKey)
         // Only hydrate from disk when the list is empty (first paint / route change).
         // Re-applying cache on every poll was resetting lastUpdated and masking live updates.
@@ -1377,10 +1394,10 @@ class GoViewModel: ObservableObject {
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
-                // Start the slower all-day Journey sweep immediately. NextService
-                // returns the nearest departures much faster, so its first rows can
-                // paint while the rest of the schedule continues loading.
-                async let scheduledTripsTask = loadScheduledTrips(
+                // Either source can fill a blank board; a slow live request must
+                // not hold completed scheduled departures behind it.
+                async let scheduledTripsTask = loadScheduledTripsForFirstPaint(
+                    requestID: requestID,
                     for: selectedServiceDate,
                     forceRefresh: forceScheduleRefresh
                 )
@@ -1435,7 +1452,7 @@ class GoViewModel: ObservableObject {
                     )
                 }
                 isLoading = false
-                lastUpdated = Date()
+                lastUpdated = offlineScheduleUpdatedAt ?? Date()
             } else {
                 trips = annotateLastTrain(
                     on: selectedServiceDate,
@@ -1447,9 +1464,9 @@ class GoViewModel: ObservableObject {
             guard loadTripsRequestID == requestID else { return }
             routeFare = fare
             routeFareDual = cachedFareDual(for: fareRouteKey)
-            isShowingCachedData = false
+            isShowingCachedData = offlineScheduleUpdatedAt != nil
             error = nil
-            didRefreshFromNetwork = true
+            didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
         } catch {
             guard loadTripsRequestID == requestID else { return }
 
@@ -1460,7 +1477,11 @@ class GoViewModel: ObservableObject {
                 forceRefresh: forceScheduleRefresh
             )
             if scheduledTrips.isEmpty {
-                if paintedFromCache || cachedPayload != nil {
+                if offlineScheduleUpdatedAt != nil {
+                    trips = []
+                    isShowingCachedData = true
+                    self.error = nil
+                } else if paintedFromCache || cachedPayload != nil {
                     if let cached = cachedPayload ?? TransitDataCache.loadTrips(key: cacheKey) {
                         applyTripsCache(cached)
                     }
@@ -1472,9 +1493,9 @@ class GoViewModel: ObservableObject {
                 }
             } else {
                 trips = annotateLastTrain(on: selectedServiceDate, scheduledTrips)
-                isShowingCachedData = false
+                isShowingCachedData = offlineScheduleUpdatedAt != nil
                 self.error = nil
-                didRefreshFromNetwork = true
+                didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
             }
 
             let fare = await fareTask
@@ -1483,10 +1504,12 @@ class GoViewModel: ObservableObject {
             routeFareDual = cachedFareDual(for: fareRouteKey)
         }
 
-        await handleEndOfDayServiceIfNeeded(
-            requestID: requestID,
-            parsedLiveTrips: parsedLiveTrips
-        )
+        if !isShowingCachedData {
+            await handleEndOfDayServiceIfNeeded(
+                requestID: requestID,
+                parsedLiveTrips: parsedLiveTrips
+            )
+        }
 
         guard loadTripsRequestID == requestID else { return }
 
@@ -1494,12 +1517,12 @@ class GoViewModel: ObservableObject {
             serviceDateNotice = shortTurnNotice
         }
 
-        if isSelectedDateToday, !trips.isEmpty {
+        if isSelectedDateToday, !trips.isEmpty, !isShowingCachedData {
             trips = await enrichPlatformsFromTripSchedule(trips)
         }
 
         isLoading = false
-        if didRefreshFromNetwork {
+        if didRefreshFromNetwork, offlineScheduleUpdatedAt == nil {
             lastUpdated = Date()
             isShowingCachedData = false
             TransitDataCache.saveTrips(
@@ -2214,13 +2237,41 @@ class GoViewModel: ObservableObject {
             .lowercased()
     }
 
-    func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
-        await StopNameDirectory.loadIfNeeded(service: service)
+    private func loadScheduledTripsForFirstPaint(
+        requestID: UUID,
+        for serviceDate: Date,
+        forceRefresh: Bool
+    ) async -> [GoTrip] {
+        let scheduled = await loadScheduledTrips(for: serviceDate, forceRefresh: forceRefresh)
+        if !Task.isCancelled, loadTripsRequestID == requestID, trips.isEmpty, !scheduled.isEmpty {
+            trips = annotateLastTrain(on: serviceDate, scheduled)
+            isLoading = false
+        }
+        return scheduled
+    }
 
+    private func savedScheduleKey(for serviceDate: Date) -> String {
+        TransitDataCache.tripsKey(
+            from: fromStation.stopCode, to: toStation.stopCode, serviceDate: serviceDate,
+            mode: serviceMode,
+            upcoming: serviceMode == .trains ? false : showsUpcomingDepartures
+        ) + ".schedule"
+    }
+
+    func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
         let calendar = Calendar.current
         let serviceDay = calendar.startOfDay(for: serviceDate)
+
+        let scheduleKey = savedScheduleKey(for: serviceDate)
+        let savedSchedule = TransitDataCache.loadTrips(key: scheduleKey)
+        if !NetworkMonitor.shared.isConnected {
+            offlineScheduleUpdatedAt = savedSchedule?.savedAt
+            lastUpdated = savedSchedule?.savedAt
+            isShowingCachedData = true
+            return savedSchedule?.trips.map(TransitDataCache.decodeScheduled) ?? []
+        }
 
         // Reuse the day Journey sweep across live polls and other GoViewModel instances (e.g. trip detail alternates).
         if !forceRefresh,
@@ -2233,6 +2284,8 @@ class GoViewModel: ObservableObject {
            ) {
             return cached
         }
+
+        await StopNameDirectory.loadIfNeeded(service: service)
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyyMMdd"
@@ -2507,16 +2560,33 @@ class GoViewModel: ObservableObject {
             finalized.sort { $0.departDate < $1.departDate }
         }
 
+        // A partial/failed Journey sweep must not replace a complete saved day
+        // or advance its timestamp. Keep the last successful download instead.
+        let completeSchedule = decodedResponses.count == windowStarts.count && !Task.isCancelled
+        if !completeSchedule, let savedSchedule {
+            offlineScheduleUpdatedAt = savedSchedule.savedAt
+            lastUpdated = savedSchedule.savedAt
+            isShowingCachedData = true
+            return savedSchedule.trips.map(TransitDataCache.decodeScheduled)
+        }
+        if completeSchedule {
+            TransitDataCache.saveTrips(.init(
+                trips: finalized.map(TransitDataCache.encode), routeFare: nil,
+                serviceDateNotice: nil, selectedServiceDate: serviceDate, savedAt: Date()
+            ), key: scheduleKey)
+        }
         corridorFastestTrainMinutes = fastestTrainMinutes
 
-        CorridorScheduledTripsCache.store(
-            fromCode: fromCode,
-            toCode: toCode,
-            serviceDay: serviceDay,
-            mode: serviceMode,
-            upcoming: showsUpcomingDepartures,
-            trips: finalized
-        )
+        if completeSchedule {
+            CorridorScheduledTripsCache.store(
+                fromCode: fromCode,
+                toCode: toCode,
+                serviceDay: serviceDay,
+                mode: serviceMode,
+                upcoming: showsUpcomingDepartures,
+                trips: finalized
+            )
+        }
         return finalized
     }
 
@@ -4902,6 +4972,14 @@ final class UnionViewModel: ObservableObject {
         self.service = service ?? .shared
         self.settings = settings ?? .shared
         self.platformPatterns = PlatformPatternsStore.loadPatterns()
+    }
+
+    /// Set loading state before the first request so the tab can display its
+    /// skeleton in the same frame as the selection transition.
+    func prepareInitialLoad() {
+        guard trips.isEmpty, departures.isEmpty else { return }
+        isLoading = true
+        error = nil
     }
 
     var filteredDepartures: [Departure] {

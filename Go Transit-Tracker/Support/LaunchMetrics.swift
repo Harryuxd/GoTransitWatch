@@ -2,20 +2,8 @@
 //  LaunchMetrics.swift
 //  Go Transit-Tracker
 //
-//  Lightweight cold-launch timing. Splits launch into the two phases that matter
-//  so we can tell where a slow launch actually goes:
-//
-//    • pre-main  — process creation → `App.init()`. This is dyld linking the
-//      (unoptimized) Debug binary, LLDB attaching, and page-in from storage.
-//      It dominates the FIRST launch right after Xcode installs a new build on a
-//      device, and it is essentially zero for the same binary on later taps and
-//      for optimized Release / TestFlight builds. App code cannot shrink it.
-//    • init → first frame — our SwiftUI + singleton setup on the main thread.
-//      This is the part we can actually optimize.
-//
-//  Emits an `os_signpost` interval ("Launch") for Instruments and two `DiagLog`
-//  lifecycle lines (visible in Settings → Diagnostics and the pasteable export).
-//
+//  Measures process start, root appearance, and the first populated departure board.
+//  Loader/debugger overhead varies by build and device; compare Release on device.
 
 import Foundation
 import Darwin
@@ -24,12 +12,13 @@ import os
 @MainActor
 enum LaunchMetrics {
     private static let signposter = OSSignposter(
-        subsystem: "ca.gotrainwatch.launch",
+        subsystem: "com.harryuxd.gotransittracker.launch",
         category: "Launch"
     )
     private static var interval: OSSignpostIntervalState?
     private static var initStart: Date?
     private static var didLogFirstFrame = false
+    private static var didLogDepartures = false
 
     /// Call as the very first line of `App.init()`.
     static func markInit() {
@@ -40,12 +29,12 @@ enum LaunchMetrics {
         if let preMain = preMainInterval(now: now) {
             DiagLog.lifecycle("Launch phase: pre-main (dyld/attach/page-in)", detail: [
                 "preMain_ms": Self.ms(preMain),
-                "note": "Debug first-install cost; ~0 on relaunch & Release"
+                "note": "Process start to App.init; compare Release on device"
             ])
         }
     }
 
-    /// Call once the first real frame is on screen (root view `.onAppear`).
+    /// Call once the root appears; this may still be a loading placeholder.
     static func markFirstFrame(_ phase: String) {
         guard !didLogFirstFrame else { return }
         didLogFirstFrame = true
@@ -60,6 +49,14 @@ enum LaunchMetrics {
             signposter.endInterval("Launch", current)
             interval = nil
         }
+    }
+
+    static func markDeparturesVisible() {
+        guard !didLogDepartures, let initStart else { return }
+        didLogDepartures = true
+        DiagLog.lifecycle("Launch phase: App.init → departures visible", detail: [
+            "initToDepartures_ms": ms(Date().timeIntervalSince(initStart))
+        ])
     }
 
     // MARK: - Pre-main measurement

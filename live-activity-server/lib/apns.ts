@@ -122,7 +122,7 @@ function http2PostJSON(options: {
     };
 
     const timer = setTimeout(() => {
-      finish(new Error(`APNs HTTP/2 request timed out (${options.path})`));
+      finish(new Error("APNs HTTP/2 request timed out"));
     }, requestTimeoutMs);
 
     client.on("error", (error) => {
@@ -165,5 +165,48 @@ export function assertContentStateSize(contentState: ContentState): void {
   const bytes = contentStatePayloadSizeBytes(contentState);
   if (bytes > 4096) {
     throw new Error(`ContentState exceeds 4KB (${bytes} bytes)`);
+  }
+}
+
+export class APNsAlertError extends Error {
+  constructor(public status: number, public reason: string) {
+    super(`APNs alert HTTP ${status}: ${reason}`);
+  }
+  get invalidDeviceToken(): boolean {
+    return this.status === 410 || this.reason === "BadDeviceToken";
+  }
+}
+
+/** Ordinary alert push, independent of an ActivityKit session or a running app. */
+export async function sendFavouriteAlertPush(params: {
+  pushToken: string;
+  environment: "sandbox" | "production";
+  title: string;
+  body: string;
+  alertIDs: string[];
+  collapseID: string;
+}): Promise<void> {
+  const payload = JSON.stringify({
+    aps: {
+      alert: { title: params.title, body: params.body }, sound: "default",
+      category: "GO_TRACKED_TRIP", "interruption-level": "active", "relevance-score": 0.7,
+    },
+    type: "service_alert", source: "favourite_alert_remote",
+    ...(params.alertIDs.length === 1 ? { alertID: params.alertIDs[0] } : { serviceAlertIDs: params.alertIDs.slice(0, 20).join(",") }),
+  });
+  if (Buffer.byteLength(payload) > 4096) throw new Error("Favourite alert push exceeds 4KB");
+  const { status, body } = await http2PostJSON({
+    authority: apnsAuthority(params.environment), path: `/3/device/${params.pushToken}`,
+    headers: {
+      authorization: `bearer ${await apnsAuthToken()}`, "apns-push-type": "alert",
+      "apns-topic": bundleId(), "apns-priority": "10", "apns-collapse-id": params.collapseID,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
+      "content-type": "application/json", "content-length": Buffer.byteLength(payload),
+    }, body: payload,
+  });
+  if (status !== 200) {
+    let reason = body;
+    try { reason = JSON.parse(body).reason ?? body; } catch { /* Preserve transport response. */ }
+    throw new APNsAlertError(status, reason);
   }
 }

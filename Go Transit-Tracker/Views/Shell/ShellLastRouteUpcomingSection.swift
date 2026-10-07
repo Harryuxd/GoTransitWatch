@@ -21,6 +21,8 @@ struct ShellLastRouteUpcomingSection: View {
 
     @State private var trips: [GoViewModel.GoTrip] = []
     @State private var isLoading = false
+    @State private var savedScheduleUpdatedAt: Date?
+    @State private var scheduleError: String?
     @State private var now = Date()
 
     private var corridor: (from: GOStation, to: GOStation)? {
@@ -61,6 +63,13 @@ struct ShellLastRouteUpcomingSection: View {
                 .padding(.top, 12)
                 .padding(.bottom, 8)
 
+                if let updated = savedScheduleUpdatedAt {
+                    Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.bottom, 8)
+                }
                 if isLoading && trips.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(0..<2, id: \.self) { _ in
@@ -68,7 +77,7 @@ struct ShellLastRouteUpcomingSection: View {
                         }
                     }
                 } else if activeTrips.isEmpty {
-                    Text("No upcoming trains on this corridor right now.")
+                    Text(scheduleError ?? "No upcoming trains on this corridor right now.")
                         .font(.system(size: 13))
                         .foregroundStyle(ShellTheme.secondaryText)
                         .padding(.horizontal, ShellTheme.horizontalPadding)
@@ -129,6 +138,8 @@ struct ShellLastRouteUpcomingSection: View {
         viewModel.toStation = corridor.to
         await viewModel.loadTrips()
         trips = viewModel.trips
+        savedScheduleUpdatedAt = viewModel.offlineScheduleUpdatedAt
+        scheduleError = viewModel.error
         now = Date()
     }
 }
