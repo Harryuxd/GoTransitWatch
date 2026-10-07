@@ -3,6 +3,81 @@ import XCTest
 
 @MainActor
 final class BusSearchResultsTests: XCTestCase {
+    func testOfflineTrainScheduleSurvivesNewViewModelWithoutChangingDownloadTime() async {
+        let from = GOStation.union
+        let to = GOStation.station(forStopCode: "BR")!
+        let date = Calendar.current.date(byAdding: .day, value: 1, to: Date())!
+        let downloaded = Date().addingTimeInterval(-3600)
+        let depart = Calendar.current.startOfDay(for: date).addingTimeInterval(12 * 3600)
+        let trip = GoViewModel.GoTrip(
+            tripNumber: "offline-test", lineCode: "KI", lineName: "Kitchener",
+            departDate: depart, arrivalDate: depart.addingTimeInterval(3600), duration: "1h",
+            platform: "9", likelyPlatform: nil, likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil, status: .delayed, statusDetail: "Old live delay",
+            mode: .train, timelineStops: nil
+        )
+        let key = TransitDataCache.tripsKey(from: from.stopCode, to: to.stopCode, serviceDate: date) + ".schedule"
+        TransitDataCache.saveTrips(.init(trips: [TransitDataCache.encode(trip)], routeFare: nil,
+            serviceDateNotice: nil, selectedServiceDate: date, savedAt: downloaded), key: key)
+        NetworkMonitor.shared.debugSimulateOffline = true
+        defer {
+            NetworkMonitor.shared.debugSimulateOffline = false
+            SharedDefaults.userDefaults().removeObject(forKey: key)
+        }
+        for upcoming in [false, true] {
+            let vm = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: upcoming)
+            vm.fromStation = from
+            vm.toStation = to
+            vm.selectedServiceDate = date
+            await vm.loadTrips(forceScheduleRefresh: true)
+            XCTAssertEqual(vm.trips.map(\.tripNumber), ["offline-test"])
+            XCTAssertEqual(vm.trips.first?.departDate, depart)
+            XCTAssertEqual(vm.trips.first?.status, .scheduled)
+            XCTAssertNil(vm.trips.first?.platform)
+            XCTAssertNil(vm.trips.first?.statusDetail)
+            XCTAssertEqual(vm.offlineScheduleUpdatedAt, downloaded)
+            XCTAssertEqual(vm.lastUpdated, downloaded)
+            XCTAssertTrue(vm.isShowingCachedData)
+            XCTAssertNil(vm.error)
+        }
+    }
+
+    func testOfflineTrainScheduleMissExplainsDownloadRequirement() async {
+        NetworkMonitor.shared.debugSimulateOffline = true
+        defer { NetworkMonitor.shared.debugSimulateOffline = false }
+        let vm = GoViewModel(persistsRouteSelection: false)
+        vm.fromStation = .union
+        vm.toStation = GOStation.station(forStopCode: "BR")!
+        vm.selectedServiceDate = Calendar.current.date(byAdding: .day, value: 50, to: Date())!
+        await vm.loadTrips()
+        XCTAssertTrue(vm.trips.isEmpty)
+        XCTAssertNil(vm.offlineScheduleUpdatedAt)
+        XCTAssertTrue(vm.error?.contains("No saved schedule") == true)
+    }
+
+    private final class OfflineJourneyService: GOTransitService {
+        override func getAllStops() async throws -> StopListResponse { throw URLError(.notConnectedToInternet) }
+        override func getJourney(date: String, fromStop: String, toStop: String,
+                                 startTime: String, maxJourney: Int = 3) async throws -> Data {
+            throw URLError(.notConnectedToInternet)
+        }
+    }
+
+    func testFailedRefreshKeepsSavedDownloadTimestamp() async {
+        let vm = GoViewModel(service: OfflineJourneyService(), persistsRouteSelection: false)
+        vm.fromStation = .union
+        vm.toStation = GOStation.station(forStopCode: "BR")!
+        let date = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
+        let downloaded = Date().addingTimeInterval(-7200)
+        let key = TransitDataCache.tripsKey(from: "UN", to: "BR", serviceDate: date) + ".schedule"
+        TransitDataCache.saveTrips(.init(trips: [], routeFare: nil, serviceDateNotice: nil,
+            selectedServiceDate: date, savedAt: downloaded), key: key)
+        defer { SharedDefaults.userDefaults().removeObject(forKey: key) }
+        _ = await vm.loadScheduledTrips(for: date, forceRefresh: true)
+        XCTAssertEqual(vm.offlineScheduleUpdatedAt, downloaded)
+        XCTAssertEqual(TransitDataCache.loadTrips(key: key)?.savedAt, downloaded)
+    }
+
     private final class BusScheduleService: GOTransitService {
         override func getAllStops() async throws -> StopListResponse {
             try JSONDecoder().decode(StopListResponse.self, from: Data(#"{"Stops":[]}"#.utf8))
