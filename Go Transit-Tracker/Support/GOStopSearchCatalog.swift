@@ -95,6 +95,7 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
         var byCode: [String: GOStopEntry]
         var lastRefreshedAt: Date?
         var isRefreshing: Bool
+        var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state: OSAllocatedUnfairLock<State>
@@ -177,8 +178,28 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
             current.isRefreshing = true
             return true
         }
-        guard shouldRefresh else { return }
-        defer { state.withLock { $0.isRefreshing = false } }
+        guard shouldRefresh else {
+            // Route stop resolution must await an existing directory load rather
+            // than taking a snapshot of an empty/stale catalog.
+            await withCheckedContinuation { continuation in
+                let waiting = state.withLock { current in
+                    guard current.isRefreshing else { return false }
+                    current.refreshWaiters.append(continuation)
+                    return true
+                }
+                if !waiting { continuation.resume() }
+            }
+            return
+        }
+        defer {
+            let waiters = state.withLock { current in
+                current.isRefreshing = false
+                let waiters = current.refreshWaiters
+                current.refreshWaiters = []
+                return waiters
+            }
+            for waiter in waiters { waiter.resume() }
+        }
 
         do {
             let response = try await resolvedService.getAllStops()

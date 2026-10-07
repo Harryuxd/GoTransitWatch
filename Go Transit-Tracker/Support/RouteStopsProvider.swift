@@ -125,6 +125,9 @@ enum RouteStopsProvider {
         guard let pattern = trips.max(by: { $0.stops.count < $1.stops.count }) else {
             return []
         }
+        // Schedule stops contain codes only. Ensure their names are available,
+        // including when Search's initial directory request is still in flight.
+        await GOStopSearchCatalog.shared.refreshIfNeeded()
         return pattern.stops
             .sorted { $0.order < $1.order }
             .map { stop in

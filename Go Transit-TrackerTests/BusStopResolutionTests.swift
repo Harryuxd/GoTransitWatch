@@ -34,6 +34,22 @@ private final class MockStopsGOTransitService: GOTransitService {
     }
 }
 
+private final class DelayedStopsGOTransitService: GOTransitService {
+    let started = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+    private(set) var requests = 0
+
+    override func getAllStops() async throws -> StopListResponse {
+        requests += 1
+        started.continuation.yield(())
+        var gate = release.stream.makeAsyncIterator()
+        _ = await gate.next()
+        // Real /Stop/All shape: schedule LocationCode differs from PublicStopId.
+        let json = #"{"Stations":{"Station":[{"LocationCode":"02519","PublicStopId":"102519","LocationName":"Guelph Central GO","LocationType":"Bus Stop"},{"LocationCode":"00201","PublicStopId":"100201","LocationName":"University of Guelph","LocationType":"Bus Stop"}]}}"#
+        return try JSONDecoder().decode(StopListResponse.self, from: Data(json.utf8))
+    }
+}
+
 @MainActor
 final class BusStopResolutionTests: XCTestCase {
 
@@ -43,6 +59,29 @@ final class BusStopResolutionTests: XCTestCase {
     private func seedCatalog(_ entries: [(code: String, name: String, type: String)]) async {
         let mock = MockStopsGOTransitService(entries: entries)
         await GOStopSearchCatalog.shared.refresh(service: mock)
+    }
+
+    func testConcurrentDirectoryLoadsWaitForRouteStopNames() async {
+        await seedCatalog([(code: "99999", name: "Unrelated cached stop", type: "Bus Stop")])
+        let mock = DelayedStopsGOTransitService()
+        let first = Task { await GOStopSearchCatalog.shared.refresh(service: mock) }
+        var started = mock.started.stream.makeAsyncIterator()
+        _ = await started.next()
+
+        let secondStarted = AsyncStream<Void>.makeStream()
+        let second = Task {
+            secondStarted.continuation.yield(())
+            await GOStopSearchCatalog.shared.refresh(service: mock)
+            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "02519"), "Guelph Central GO")
+            XCTAssertEqual(RouteStopsProvider.name(forStopCode: "00201"), "University of Guelph")
+            XCTAssertEqual(GOStopSearchCatalog.shared.entry(forCode: "2519")?.name, "Guelph Central GO")
+        }
+        var secondGate = secondStarted.stream.makeAsyncIterator()
+        _ = await secondGate.next()
+        mock.release.continuation.yield(())
+        await first.value
+        await second.value
+        XCTAssertEqual(mock.requests, 1, "Concurrent name resolution must share the directory request")
     }
 
     // MARK: - Pure alias table (`GOStationStopCodes.canonical`)
