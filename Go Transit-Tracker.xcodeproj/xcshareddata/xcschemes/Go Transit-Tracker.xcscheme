@@ -121,5 +121,23 @@
    <ArchiveAction
       buildConfiguration = "Release"
       revealArchiveInOrganizer = "YES">
+      <PostActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Add Firebase placeholder symbol bundles"
+               scriptText = "&quot;${SRCROOT}/scripts/fill-firebase-placeholder-dsyms.sh&quot; &quot;${ARCHIVE_PATH}&quot;&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "5E72A57F2F7F477C0099BDBA"
+                     BuildableName = "GO transit watch.app"
+                     BlueprintName = "Go Transit-Tracker"
+                     ReferencedContainer = "container:Go Transit-Tracker.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
    </ArchiveAction>
 </Scheme>
