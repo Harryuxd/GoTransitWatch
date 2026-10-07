@@ -60,14 +60,11 @@ final class FavouriteAlertPushManager {
                     self.scheduleSync()
                 }.store(in: &observers)
         }
-        Task {
-            let auth = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            if Self.authorized(auth) {
-                // Ask APNs for the current token on every launch; never assume a cached token is valid.
-                UIApplication.shared.registerForRemoteNotifications()
-            }
-            scheduleSync(force: true)
-        }
+        // Token registration is separate from permission to display alerts. Request it
+        // synchronously at launch; synchronize() still respects permission and opt-ins.
+        DiagLog.app("Favourite alert APNs device registration requested")
+        UIApplication.shared.registerForRemoteNotifications()
+        scheduleSync(force: true)
     }
 
     func receivedDeviceToken(_ data: Data) {
@@ -79,6 +76,7 @@ final class FavouriteAlertPushManager {
     func failedDeviceRegistration(_ error: Error) {
         DiagLog.app("Favourite alert APNs registration failed", level: .error,
                     detail: ["reason": error.localizedDescription])
+        retrySync()
     }
 
     private static func authorized(_ status: UNAuthorizationStatus) -> Bool {
@@ -89,6 +87,11 @@ final class FavouriteAlertPushManager {
         syncTask?.cancel()
         syncFailures = 0
         syncTask = Task { [weak self] in
+            // Let a preference/token upload finish if the rider immediately closes the app.
+            let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Favourite alert subscription")
+            defer {
+                if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask) }
+            }
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             guard let self else { return }
             await self.synchronize(force: force)
@@ -108,7 +111,10 @@ final class FavouriteAlertPushManager {
     private func synchronize(force: Bool) async {
         guard LiveActivityPushConfig.isConfigured,
               let baseURL = LiveActivityPushConfig.baseURL,
-              let secret = LiveActivityPushConfig.sharedSecret else { return }
+              let secret = LiveActivityPushConfig.sharedSecret else {
+            DiagLog.app("Favourite alert subscription is not configured", level: .error)
+            return
+        }
         let auth = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         guard !Task.isCancelled else { return }
         let settings = AppSettings.shared
@@ -116,6 +122,7 @@ final class FavouriteAlertPushManager {
         let stations = Array(Set(settings.favoriteStationCodes.flatMap { [$0.uppercased(), GOStation.scheduleStopCode(for: $0).uppercased()] })).sorted()
         let enabled = Self.authorized(auth) && TripNotificationPreferences.current.serviceAlerts && (!lines.isEmpty || !stations.isEmpty)
         if enabled, deviceToken == nil {
+            DiagLog.app("Favourite alert subscription waiting for APNs device token")
             UIApplication.shared.registerForRemoteNotifications()
             return
         }

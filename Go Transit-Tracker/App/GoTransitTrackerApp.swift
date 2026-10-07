@@ -17,6 +17,7 @@ final class GoTransitAppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         FirebaseBootstrap.configureIfNeeded()
+        FavouriteAlertPushManager.shared.refreshRegistration()
         return true
     }
 

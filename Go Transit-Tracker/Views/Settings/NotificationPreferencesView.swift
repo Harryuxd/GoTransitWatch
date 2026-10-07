@@ -199,6 +199,7 @@ struct NotificationPreferencesView: View {
         isRequestingAuthorization = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         await refreshNotificationAuthorizationStatus()
+        FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingAuthorization = false
     }
 

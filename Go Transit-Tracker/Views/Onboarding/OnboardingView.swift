@@ -246,6 +246,7 @@ struct OnboardingView: View {
     private func requestNotificationsAndFinish() async {
         isRequestingNotifications = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingNotifications = false
         finish()
     }

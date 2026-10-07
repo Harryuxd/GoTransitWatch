@@ -119,6 +119,19 @@ in Redis to prevent repeats; failed pushes remain eligible for retry. Invalid
 APNs tokens are removed, and subscription/delivery records expire after six
 months without an app refresh. Concurrent cron invocations use a Redis lock.
 
+The app requests an ordinary device token from `didFinishLaunchingWithOptions`
+on every launch and again after notification permission changes. Preference
+uploads use an iOS background task to finish if the app is immediately closed;
+registration and HTTP failures retry. Token registration is separate from
+permission to display notifications: unauthorized users remain opted out.
+
+Authenticated `GET /api/alert-subscriptions` returns aggregate active,
+production and sandbox subscription counts plus the latest active registration
+time. It returns no device tokens or installation IDs. Registration logs show
+enabled state and preference counts; poll logs include zero recipients and APNs
+invalid-token status/reason so missing registrations are distinguishable from
+provider failures.
+
 Deploy this backend before installing the updated app. Keep the minute cron
 active on Vercel even with no tracked trains. Verify a real-device launch logs
 `Favourite alert APNs device registration succeeded` and

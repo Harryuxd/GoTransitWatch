@@ -38,7 +38,10 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
   try {
     if (!await redis.set("favourite-alerts:poll-cadence", "1", { nx: true, ex: 55 })) return { subscriptions: 0, pushed: 0, errors: 0 };
     const subscriptions = await listAlertSubscriptions();
-    if (!subscriptions.length) return { subscriptions: 0, pushed: 0, errors: 0 };
+    if (!subscriptions.length) {
+      console.log("[favourite-alerts] subscriptions=0 pushed=0 errors=0");
+      return { subscriptions: 0, pushed: 0, errors: 0 };
+    }
     const feeds = await fetchFavouriteAlertFeeds();
     const alerts = [...new Map(feeds.flatMap(parseFavouriteAlerts).map(a => [a.fingerprint, a])).values()];
     let pushed = 0;
@@ -53,6 +56,8 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
           if (count) pushed += 1;
         } catch (error) {
           if (error instanceof APNsAlertError && error.invalidDeviceToken) {
+            errors += 1;
+            console.error(`[favourite-alerts] invalid device token environment=${subscription.environment} status=${error.status} reason=${error.reason}`);
             await deleteAlertSubscription(subscription.installationID, subscription.revision);
           } else {
             errors += 1;
