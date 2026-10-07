@@ -634,8 +634,8 @@ final class UPExpressService {
 
 // MARK: - Minimal ZIP reader (stored / deflated)
 
-private struct UPZipArchive {
-    struct Entry {
+nonisolated private struct UPZipArchive: Sendable {
+    nonisolated struct Entry: Sendable {
         let path: String
         let compressionMethod: UInt16
         let compressedSize: UInt32

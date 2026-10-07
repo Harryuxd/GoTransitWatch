@@ -70,7 +70,7 @@ struct UPStation: Identifiable, Hashable, Codable, Sendable {
     var displayName: String { name }
 
     /// Westbound corridor order (Union → Pearson).
-    static let corridorOrder = ["UN", "BL", "MD", "WE", "PA"]
+    nonisolated static let corridorOrder = ["UN", "BL", "MD", "WE", "PA"]
 
     /// Bundled fallbacks used before GTFS finishes loading.
     static let union = UPStation(
