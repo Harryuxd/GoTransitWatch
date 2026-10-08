@@ -144,6 +144,7 @@ final class AppShellNavigationModel: ObservableObject {
 
     /// Transient offline action blocked notice (e.g. attempting to track a train while offline).
     @Published var offlineNotice: String?
+    @Published var expiredTripNotice = false
 
     /// Section the shell should return to when the top overlay closes.
     @Published var overlayReturnSection: AppSection = .myTrains

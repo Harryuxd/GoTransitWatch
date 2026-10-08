@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State private var isRestoring = false
     @State private var showRestoreAlert = false
     @State private var restoreAlertMessage = ""
+    @State private var showPromoSheet = false
     #if DEBUG
     @State private var showResetForTestingConfirm = false
     #endif
@@ -56,6 +57,9 @@ struct SettingsView: View {
                 .presentationDetents(isPadLayout ? [.medium, .large] : [.large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.white)
+        }
+        .sheet(isPresented: $showPromoSheet) {
+            PromoCodeRedemptionSheet()
         }
         .shellSheet(isPresented: $showAlertsSheet) {
             ShellAlertsView()
@@ -162,6 +166,15 @@ struct SettingsView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                     }
+                }
+                cardDivider
+                actionRow(
+                    icon: "ticket",
+                    title: "Redeem promo code",
+                    value: entitlementManager.isPromoActive ? "Redeemed" : nil,
+                    showChevron: true
+                ) {
+                    showPromoSheet = true
                 }
             }
         }

@@ -1,0 +1,29 @@
+{
+  "verifiedDate": "2026-10-08",
+  "source": "Manually read from GO Transit Plan Your Trip results and View Your Trip; scheduled times, not realtime delays",
+  "itineraries": [
+    {
+      "id": "guelph-direct-17",
+      "url": "https://www.gotransit.com/en/plan-your-trip?fromTypeId=4&departureStopId=14449&toTypeId=4&arrivalStopId=14447&date=2026-10-08&time=12-00&adult=1&senior=0&dateType=departure&tripType=all&accessible=false",
+      "legs": [
+        {"mode": "bus", "line": "17", "from": "00201", "to": "02519", "departure": "12:34", "arrival": "12:44"}
+      ]
+    },
+    {
+      "id": "guelph-bus-train-union",
+      "url": "https://www.gotransit.com/en/plan-your-trip/trip-details?departureTime=12-35&arrivalTime=15-05&departureStopId=14449&arrivalStopId=86388&date=2026-10-08&time=12-00&distance=99453&durationKey=PT2H30M",
+      "legs": [
+        {"mode": "bus", "line": "48", "from": "00201", "to": "08041", "departure": "12:35", "arrival": "14:05"},
+        {"mode": "train", "line": "KI", "from": "BE", "to": "UN", "departure": "14:26", "arrival": "15:05"}
+      ]
+    },
+    {
+      "id": "union-train-bus-guelph",
+      "url": "https://www.gotransit.com/en/plan-your-trip/trip-details?departureTime=12-34&arrivalTime=14-51&departureStopId=86388&arrivalStopId=14449&date=2026-10-08&time=12-00&distance=82475&durationKey=PT2H17M",
+      "legs": [
+        {"mode": "train", "line": "KI", "from": "UN", "to": "GL", "departure": "12:34", "arrival": "14:05"},
+        {"mode": "bus", "line": "17", "from": "02519", "to": "00201", "departure": "14:39", "arrival": "14:51"}
+      ]
+    }
+  ]
+}

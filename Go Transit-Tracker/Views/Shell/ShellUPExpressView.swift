@@ -64,6 +64,9 @@ struct ShellUPExpressView: View {
         .onDisappear {
             viewModel.stopLiveRefresh()
         }
+        .onScheduleResume { previous, current in
+            Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
+        }
         .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
             if isEnabled, viewModel.viewingToday {
                 viewModel.startLiveRefresh()
@@ -245,6 +248,7 @@ private struct ShellUPUpcomingTrainsSection: View {
             .padding(.top, 0)
             .padding(.bottom, 2)
         }
+        .onScheduleResume { _, current in now = current }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
             now = tick
         }

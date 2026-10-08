@@ -47,6 +47,16 @@ enum LiveActivityTripUpdater {
         var isUnverifiedGhost: Bool = false
     }
 
+    /// No bus GPS feed is available here. Keep the whole saved journey and make
+    /// schedule-only status explicit rather than matching a bus number to a train.
+    static func scheduledJourneySnapshot(payload: TripReminderPayload) -> Snapshot {
+        Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+            statusLabel: DepartureStatus.trackingUnavailable.label, statusDetail: "Scheduled times",
+            fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
+            isInMotion: nil, atStationCode: nil, atStationName: nil,
+            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
+    }
+
     // MARK: - Session cache
 
     /// Schedule/Trip is a static timetable (scheduled times, platforms, corridor spine);
@@ -116,6 +126,10 @@ enum LiveActivityTripUpdater {
     /// Fetches NextService + trip tracks + ActiveTrains and merges onto the scheduled payload.
     /// UP Express uses GTFS-RT TripUpdates + VehiclePosition instead of GO APIs.
     static func refresh(payload: TripReminderPayload) async -> Snapshot {
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        if payload.mode == "bus" || legs.count > 1 && legs.contains(where: { $0.mode == .bus }) {
+            return scheduledJourneySnapshot(payload: payload)
+        }
         if (payload.lineCode ?? "").uppercased() == UPExpressBrand.routeID {
             return await refreshUPExpress(payload: payload)
         }
@@ -1168,12 +1182,12 @@ enum LiveActivityTripUpdater {
         if let actualNorm, let scheduledNorm, actualNorm != scheduledNorm {
             return platformLabel("\(actualNorm) · was \(scheduledNorm)")
         }
-        if actualNorm == nil, let scheduledNorm {
-            return ProFeatureGate.platformChipText(
+        if let scheduledNorm {
+            return platformLabel(ProFeatureGate.platformChipRawText(
                 platform: nil,
                 likelyPlatform: scheduledNorm,
                 hasPlatformAccess: true
-            )
+            ))
         }
         return platformLabel(actualNorm ?? scheduledNorm)
     }

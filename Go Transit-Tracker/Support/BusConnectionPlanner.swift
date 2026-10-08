@@ -28,6 +28,7 @@ enum BusConnectionPlanner {
         switch code {
         case "BR": return "00221"
         case "UN": return "02300"
+        case "GL": return "02519"
         default: return code
         }
     }
@@ -76,6 +77,19 @@ enum BusConnectionPlanner {
         let start = Calendar.current.startOfDay(for: date)
         let end = Calendar.current.date(byAdding: .hour, value: 30, to: start)!
         return plan(trips: trips, from: from, to: to, earliest: start, latest: end)
+    }
+
+    /// A later direct departure that arrives earlier is preferable to an
+    /// out-and-back transfer itinerary. Retain alternatives with real tradeoffs.
+    static func removingDominatedConnections(_ trips: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
+        trips.filter { trip in
+            guard trip.transferCount > 0 else { return true }
+            return !trips.contains { alternative in
+                alternative.departDate >= trip.departDate
+                    && alternative.arrivalDate < trip.arrivalDate
+                    && alternative.transferCount < trip.transferCount
+            }
+        }
     }
 
     private static func destinations(service: GOTransitService, stop: String) async -> [StopDestinationLine] {

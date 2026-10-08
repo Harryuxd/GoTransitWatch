@@ -347,19 +347,22 @@ struct ShellTripListRow: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
-                        ShellTripListCountdownColumn(
-                            departure: countdownDate ?? departDate,
-                            now: now,
-                            isCompleted: isCompleted,
-                            hasDeparted: hasDeparted
-                        )
+                        VStack(spacing: 8) {
+                            ShellTripListCountdownColumn(
+                                departure: countdownDate ?? departDate,
+                                now: now,
+                                isCompleted: isCompleted,
+                                hasDeparted: hasDeparted
+                            )
+                            if let label = legCompositionLabel ?? (transferDetailLabel == "Direct Trip" ? transferDetailLabel : nil) {
+                                ShellLegCompositionTag(text: label)
+                            }
+                        }
+                        .frame(width: ShellTripListLayout.countdownWidth)
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 GOLineBadge(lineCode: lineCode)
-                                if let legCompositionLabel {
-                                    ShellLegCompositionTag(text: legCompositionLabel)
-                                }
                                 ShellTripListStopsControl(
                                     text: stopsSummary,
                                     isExpress: isExpress,
@@ -389,7 +392,8 @@ struct ShellTripListRow: View {
                             Text(title)
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(ShellTheme.primaryText)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .truncationMode(.tail)
                                 .minimumScaleFactor(0.85)
 
@@ -420,8 +424,7 @@ struct ShellTripListRow: View {
                                                         Text(code)
                                                             .font(.system(size: 10, weight: .bold, design: .rounded))
                                                             .foregroundStyle(.white)
-                                                            .frame(minWidth: 20, minHeight: 20)
-                                                            .padding(.horizontal, 4)
+                                                            .frame(width: 20, height: 20)
                                                             .background(
                                                                 leg.mode == .train
                                                                     ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
@@ -437,7 +440,7 @@ struct ShellTripListRow: View {
                                                             .lineLimit(1)
                                                     }
                                                 }
-                                                .padding(.leading, 2)
+                                                .padding(.leading, 3)
                                                 .padding(.trailing, 8)
                                                 .padding(.vertical, 3)
                                                 .background {
@@ -452,7 +455,7 @@ struct ShellTripListRow: View {
                                         }
                                     }
                                 }
-                            } else if let transferDetailLabel {
+                            } else if let transferDetailLabel, transferDetailLabel != "Direct Trip" {
                                 HStack(spacing: 5) {
                                     Image(systemName: "arrow.triangle.swap")
                                         .font(.system(size: 11, weight: .semibold))
@@ -556,6 +559,7 @@ struct ShellLegCompositionTag: View {
             Text(text)
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(ShellTheme.secondaryText)
         .padding(.horizontal, 7)
@@ -923,6 +927,7 @@ struct ShellTripReminderRow: View {
                 to: toStation,
                 isExpress: payload.isExpress
             ),
+            legCompositionLabel: savedJourneyLegs.count > 1 ? ShellTripFactory.goTrip(from: payload).legCompositionLabel : nil,
             transferDetailLabel: savedTransferDetail,
             canExpandStops: payload.resolvedStopCodes.count >= 2,
             isBus: payload.mode.lowercased() == "bus",
@@ -930,6 +935,7 @@ struct ShellTripReminderRow: View {
             stopItems: placeholderItems,
             loadedStopItems: loadedStopItems,
             onExpandTask: { await loadDetailedStops() },
+            journeyLegs: savedJourneyLegs.isEmpty ? nil : savedJourneyLegs,
             now: now,
             onTap: onTap
         )
@@ -937,6 +943,10 @@ struct ShellTripReminderRow: View {
             guard isExpanded, isActive else { return }
             Task { await reloadDetailedStops() }
         }
+    }
+
+    private var savedJourneyLegs: [GoViewModel.JourneyLeg] {
+        BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
     }
 
     private var savedTransferDetail: String? {
@@ -947,9 +957,7 @@ struct ShellTripReminderRow: View {
     }
 
     private var routeTitle: String {
-        payload.routeLabel
-            .replacingOccurrences(of: " → ", with: " – ")
-            .replacingOccurrences(of: "→", with: "–")
+        "\(GOStation.compactGlanceStationName(payload.fromName)) – \(GOStation.compactGlanceStationName(payload.toName))"
     }
 
     private var isDelayed: Bool {

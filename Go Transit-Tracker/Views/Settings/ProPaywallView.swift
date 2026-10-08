@@ -23,6 +23,7 @@ struct ProPaywallView: View {
     @State private var isRestoring = false
     @State private var presentedLegalDocument: LegalDocument?
     @State private var selectedPlan: SelectedPlan = .yearly
+    @State private var showPromoCodeSheet = false
 
     var body: some View {
         NavigationStack {
@@ -69,7 +70,12 @@ struct ProPaywallView: View {
             LegalDocumentView(document: document)
                 .presentationBackground(Color.white)
         }
+        .sheet(isPresented: $showPromoCodeSheet) {
+            PromoCodeRedemptionSheet()
+        }
         .onAppear {
+            AppAnalytics.logScreenView(.paywall)
+            AppAnalytics.logEvent(.paywallView(source: source.rawValue))
             if entitlementManager.hasLifetimePurchase {
                 selectedPlan = .lifetime
             }
@@ -126,9 +132,35 @@ struct ProPaywallView: View {
 
     private var planSelectionSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Choose your plan")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(sectionTitleColor)
+            HStack {
+                Text("Choose your plan")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(sectionTitleColor)
+                Spacer()
+                Text("LAUNCH SALE")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.lime, in: Capsule())
+            }
+
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+                    selectedPlan = .lifetime
+                }
+            } label: {
+                planCard(
+                    title: "GO transit watch Pro Lifetime",
+                    subtitle: "Pay once for permanent access with no renewal.",
+                    originalPrice: "$59.99",
+                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$39.99",
+                    badge: "Save $20",
+                    isSelected: selectedPlan == .lifetime
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(entitlementManager.isPurchasing)
 
             Button {
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
@@ -138,7 +170,8 @@ struct ProPaywallView: View {
                 planCard(
                     title: "GO transit watch Pro Yearly",
                     subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
-                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$19.99/year",
+                    originalPrice: "$49.99/yr",
+                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$29.99/year",
                     badge: "Best value",
                     isSelected: selectedPlan == .yearly
                 )
@@ -154,6 +187,7 @@ struct ProPaywallView: View {
                 planCard(
                     title: "GO transit watch Pro Monthly",
                     subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
+                    originalPrice: "$4.99/mo",
                     priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
                     badge: "Flexible",
                     isSelected: selectedPlan == .monthly
@@ -162,26 +196,41 @@ struct ProPaywallView: View {
             .buttonStyle(.plain)
             .disabled(entitlementManager.isPurchasing)
 
-            Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-                    selectedPlan = .lifetime
-                }
-            } label: {
-                planCard(
-                    title: "GO transit watch Pro Lifetime",
-                    subtitle: "Pay once for permanent access with no renewal.",
-                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99",
-                    badge: "Big fan tier",
-                    isSelected: selectedPlan == .lifetime
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(entitlementManager.isPurchasing)
-
             purchaseButton
             restoreButton
+            promoCodeButton
             legalAndDisclosureSection
         }
+    }
+
+    private var promoCodeButton: some View {
+        Button {
+            ShellHaptics.selection()
+            showPromoCodeSheet = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "ticket.fill")
+                    .foregroundStyle(Color.lime)
+                    .font(.system(size: 14))
+                Text("Have a station or giveaway promo code?")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.85))
+                Spacer()
+                Text("Redeem")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.lime)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color.white.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
     }
 
     private var purchaseButton: some View {
@@ -346,7 +395,7 @@ struct ProPaywallView: View {
         .background(toolbarBackgroundColor)
     }
 
-    private func planCard(title: String, subtitle: String, priceLabel: String, badge: String, isSelected: Bool) -> some View {
+    private func planCard(title: String, subtitle: String, originalPrice: String? = nil, priceLabel: String, badge: String, isSelected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -372,11 +421,22 @@ struct ProPaywallView: View {
                     }
             }
 
-            HStack {
-                Text(priceLabel)
-                    .font(.system(size: 20, weight: .black, design: .rounded))
-                    .foregroundStyle(priceTextColor)
+            HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(priceLabel)
+                        .font(.system(size: 20, weight: .black, design: .rounded))
+                        .foregroundStyle(priceTextColor)
+
+                    if let originalPrice {
+                        Text(originalPrice)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(bodyTextColor.opacity(0.55))
+                            .strikethrough(true, color: Color.red.opacity(0.8))
+                    }
+                }
+
                 Spacer()
+
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(isSelected ? selectedIndicatorColor : bodyTextColor.opacity(0.7))
@@ -405,33 +465,42 @@ struct ProPaywallView: View {
 
     @MainActor
     private func purchaseMonthly() async {
+        AppAnalytics.logEvent(.paywallPlanSelected(plan: "monthly"))
         switch await entitlementManager.purchaseMonthlyPro() {
         case .success:
+            AppAnalytics.logEvent(.paywallPurchaseSuccess(plan: "monthly"))
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
+            AppAnalytics.logEvent(.paywallPurchaseCancelled)
             message = error.localizedDescription
         }
     }
 
     @MainActor
     private func purchaseYearly() async {
+        AppAnalytics.logEvent(.paywallPlanSelected(plan: "yearly"))
         switch await entitlementManager.purchaseYearlyPro() {
         case .success:
+            AppAnalytics.logEvent(.paywallPurchaseSuccess(plan: "yearly"))
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
+            AppAnalytics.logEvent(.paywallPurchaseCancelled)
             message = error.localizedDescription
         }
     }
 
     @MainActor
     private func purchaseLifetime() async {
+        AppAnalytics.logEvent(.paywallPlanSelected(plan: "lifetime"))
         switch await entitlementManager.purchaseLifetimePro() {
         case .success:
+            AppAnalytics.logEvent(.paywallPurchaseSuccess(plan: "lifetime"))
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
+            AppAnalytics.logEvent(.paywallPurchaseCancelled)
             message = error.localizedDescription
         }
     }
@@ -455,8 +524,8 @@ struct ProPaywallView: View {
 
     private var subscriptionDisclosureText: String {
         let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
-        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$19.99"
-        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$29.99"
+        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$29.99"
+        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$39.99"
         return "GO transit watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 

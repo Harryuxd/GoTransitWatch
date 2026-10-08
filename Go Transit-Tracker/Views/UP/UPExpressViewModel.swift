@@ -181,6 +181,19 @@ final class UPExpressViewModel: ObservableObject {
     func stopLiveRefresh() {
         refreshTimer?.invalidate()
         refreshTimer = nil
+        loadGeneration += 1
+    }
+
+    func refreshAfterResume(previouslyActiveAt: Date, now: Date = Date()) async {
+        stopLiveRefresh()
+        selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
+            previouslyActiveAt: previouslyActiveAt, now: now)
+        if Calendar.current.isDate(selectedServiceDate, inSameDayAs: now) {
+            trips.removeAll { $0.arrivalDate <= now }
+            boardTrips = []
+        }
+        await loadBoard(forceScheduleRefresh: true)
+        if settings.autoRefreshDepartures { startLiveRefresh() }
     }
 
     private func scheduleNextRefresh() {

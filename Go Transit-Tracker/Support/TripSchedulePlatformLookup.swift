@@ -86,7 +86,10 @@ enum TripSchedulePlatformLookup {
         if let actualNorm, let scheduledNorm, actualNorm != scheduledNorm {
             return actualNorm
         }
-        return actualNorm ?? scheduledNorm
+        if let scheduledNorm {
+            return "\(scheduledNorm) · Scheduled"
+        }
+        return actualNorm
     }
 
     private static func findTripStopDictionaries(in object: Any) -> [[String: Any]] {

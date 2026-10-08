@@ -26,6 +26,7 @@ struct ShellRouteStationPickerField: View {
     /// shrink the sibling field.
     var onActiveChange: (Bool) -> Void = { _ in }
     @State private var isPresentingStations = false
+    @ScaledMetric(relativeTo: .body) private var stationRowHeight: CGFloat = 48
 
     var body: some View {
         Button {
@@ -98,7 +99,7 @@ struct ShellRouteStationPickerField: View {
                 }
                 .onAppear { proxy.scrollTo(selectedID, anchor: .center) }
             }
-            .frame(width: 250, height: 420)
+            .frame(width: 250, height: min(420, CGFloat(options.count) * stationRowHeight + 16))
             .presentationCompactAdaptation(.popover)
         }
     }

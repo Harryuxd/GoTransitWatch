@@ -183,7 +183,8 @@ final class TrackedTripNotificationManager {
             "track-\(tripID)-arrival_welcome",
             "track-\(tripID)-arrived_dest",
             "track-\(tripID)-sched-departed",
-            "track-\(tripID)-sched-approaching_dest"
+            "track-\(tripID)-sched-approaching_dest",
+            "track-\(tripID)-sched-arrived_dest"
         ])
     }
 
@@ -214,6 +215,18 @@ final class TrackedTripNotificationManager {
         let depTimeStr = timeFormatter.string(from: snapshot.departureDate)
         let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
 
+        if snapshot.statusDetail == "Scheduled times" {
+            // Preserve milestone history on reopen so a delivered calendar alert
+            // is not armed again as a new near-term departure notification.
+            if deliveredIDs.contains("track-\(payload.id)-sched-departed") { tripState.hasNotifiedDeparted = true }
+            if deliveredIDs.contains("track-\(payload.id)-sched-approaching_dest") { tripState.hasNotifiedApproachingDestination = true }
+            if deliveredIDs.contains("track-\(payload.id)-sched-arrived_dest") { tripState.hasNotifiedArrivedDestination = true }
+            states[payload.id] = tripState
+            persistHistory()
+            scheduleFallbackMilestones(payload: payload, snapshot: snapshot, tripState: tripState)
+            return
+        }
+
         // 0. Unverified / ghost train — Metrolinx has no record of this trip for the service
         // day (absent from Schedule/Trip and every live feed). Warn once so a rider doesn't
         // head to the station for a train that may not be running, then skip the per-event
@@ -226,7 +239,7 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "unverified",
-                    title: "Can't confirm your train",
+                    title: "Can't confirm your \(payload.mode == "bus" ? "bus" : "train")",
                     body: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule — check GO Transit before you head out.",
                     payload: payload
                 )
@@ -259,7 +272,7 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "platform_changed",
-                    title: "Platform Changed: \(platform)",
+                    title: "\(payload.mode == "bus" ? "Gate" : "Platform") Changed: \(platform)",
                     body: "Changed from \(previous) at \(payload.fromName).\nDeparts at \(depTimeStr) to \(payload.toName).",
                     payload: payload
                 )
@@ -319,9 +332,9 @@ final class TrackedTripNotificationManager {
                 let title: String
                 let originName = GOStation.station(forStopCode: fromCode)?.contextMenuName ?? payload.fromName
                 if let detail = snapshot.statusDetail, !detail.isEmpty {
-                    title = "Train Arrived at \(originName) (\(detail))"
+                    title = "\(payload.mode == "bus" ? "Bus" : "Train") Arrived at \(originName) (\(detail))"
                 } else {
-                    title = "Train Arrived at \(originName)"
+                    title = "\(payload.mode == "bus" ? "Bus" : "Train") Arrived at \(originName)"
                 }
 
                 let body: String
@@ -351,7 +364,7 @@ final class TrackedTripNotificationManager {
             let fallbackID = "track-\(payload.id)-sched-departed"
             center.removePendingNotificationRequests(withIdentifiers: [fallbackID])
             if !deliveredIDs.contains(fallbackID) {
-                let title = "Train Departed"
+                let title = TripNotificationCopy.departureTitle(for: payload)
                 let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
                 let body = "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr)."
 
@@ -428,7 +441,7 @@ final class TrackedTripNotificationManager {
                         tripID: payload.id,
                         type: "reached_stop",
                         title: "Arrived at \(stopName)",
-                        body: "\(payload.lineName) train is now stopped at \(stopName).",
+                        body: "\(payload.lineName) \(payload.mode == "bus" ? "bus" : "train") is now stopped at \(stopName).",
                         payload: payload
                     )
                 }
@@ -547,7 +560,7 @@ final class TrackedTripNotificationManager {
                         if platformText.localizedCaseInsensitiveContains("platform") {
                             platformPrefix = "on \(platformText) "
                         } else {
-                            platformPrefix = "on Platform \(platformText) "
+                            platformPrefix = "\(payload.mode == "bus" ? "at Gate" : "on Platform") \(platformText) "
                         }
                     } else {
                         platformPrefix = ""
@@ -1043,12 +1056,12 @@ final class TrackedTripNotificationManager {
                 scheduleMilestone(
                     identifier: departedID,
                     type: "departed",
-                    title: "Train Departed",
-                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    title: TripNotificationCopy.departureTitle(for: payload, scheduled: true),
+                    body: payload.mode == "bus" ? "Scheduled departure from \(payload.fromName). Planned arrival at \(toStationName) at \(arrTimeStr)." : "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
                     fireDate: snapshot.departureDate,
                     payload: payload
                 )
-            } else if secondsUntil > -20 * 60 {
+            } else if secondsUntil > -20 * 60 && now < snapshot.arrivalDate {
                 // Never drop the pending request in the last 30s before departure — that
                 // was cancelling the only closed-app path and riders only saw "Train
                 // Departed" after reopening. Arm a near-term trigger instead.
@@ -1056,8 +1069,8 @@ final class TrackedTripNotificationManager {
                 scheduleMilestone(
                     identifier: departedID,
                     type: "departed",
-                    title: "Train Departed",
-                    body: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    title: TripNotificationCopy.departureTitle(for: payload, scheduled: true),
+                    body: payload.mode == "bus" ? "Scheduled departure from \(payload.fromName). Planned arrival at \(toStationName) at \(arrTimeStr)." : "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
                     fireDate: fireDate,
                     payload: payload
                 )
@@ -1080,13 +1093,24 @@ final class TrackedTripNotificationManager {
                 identifier: approachingID,
                 type: "approaching_dest",
                 title: "Approaching \(destName)",
-                body: "Your stop is coming up next.",
+                body: payload.mode == "bus" ? "Your trip is scheduled to arrive in about 5 minutes." : "Your stop is coming up next.",
                 fireDate: approachingFireDate,
                 payload: payload
             )
         } else {
             center.removePendingNotificationRequests(withIdentifiers: [approachingID])
         }
+        let scheduledArrivalID = "track-\(payload.id)-sched-arrived_dest"
+        if snapshot.statusDetail == "Scheduled times", snapshot.arrivalDate > now, !tripState.hasNotifiedArrivedDestination,
+           TripNotificationPreferences.current.allows("arrived_dest") {
+            scheduleMilestone(identifier: scheduledArrivalID, type: "arrived_dest",
+                title: "Scheduled Arrival: \(payload.toName)",
+                body: "Your trip is scheduled to arrive now. Remember to tap off your PRESTO or card!",
+                fireDate: snapshot.arrivalDate, payload: payload)
+        } else {
+            center.removePendingNotificationRequests(withIdentifiers: [scheduledArrivalID])
+        }
+
     }
 
     /// Adds a single calendar-triggered milestone notification. Re-adding with the
@@ -1174,7 +1198,7 @@ final class TrackedTripNotificationManager {
             if platformText.localizedCaseInsensitiveContains("platform") {
                 platformPrefix = "on \(platformText) "
             } else {
-                platformPrefix = "on Platform \(platformText) "
+                platformPrefix = "\(payload.mode == "bus" ? "at Gate" : "on Platform") \(platformText) "
             }
         } else {
             platformPrefix = ""

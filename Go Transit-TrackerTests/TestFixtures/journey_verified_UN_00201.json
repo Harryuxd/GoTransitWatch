@@ -1,0 +1,2255 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-08 11:38:03",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "SchJourneys": [
+    {
+      "Date": "2026-10-08",
+      "Time": "12:00",
+      "To": "00201",
+      "From": "UN",
+      "Services": [
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "W",
+          "Code": "31",
+          "StartTime": "2026-10-08 12:34:00",
+          "EndTime": "2026-10-08 15:20:00",
+          "Duration": "02:46:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "3817",
+                "Display": "GT - Kitchener GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "12:34",
+                      "sortingTime": "1234",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BL",
+                      "Order": 2,
+                      "Time": "12:44",
+                      "sortingTime": "1244",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MD",
+                      "Order": 3,
+                      "Time": "12:49",
+                      "sortingTime": "1249",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "WE",
+                      "Order": 4,
+                      "Time": "12:53",
+                      "sortingTime": "1253",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "ET",
+                      "Order": 5,
+                      "Time": "12:58",
+                      "sortingTime": "1258",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MA",
+                      "Order": 6,
+                      "Time": "13:05",
+                      "sortingTime": "1305",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BE",
+                      "Order": 7,
+                      "Time": "13:11",
+                      "sortingTime": "1311",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BR",
+                      "Order": 8,
+                      "Time": "13:19",
+                      "sortingTime": "1319",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BR",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 826
+              },
+              {
+                "Number": "33411",
+                "Display": "33 - U of Guelph",
+                "Line": "33",
+                "Direction": "W",
+                "LineVariant": "33",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 13,
+                      "Time": "13:26",
+                      "sortingTime": "1326",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01321",
+                      "Order": 14,
+                      "Time": "13:30",
+                      "sortingTime": "1330",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01454",
+                      "Order": 15,
+                      "Time": "13:33",
+                      "sortingTime": "1333",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00292",
+                      "Order": 16,
+                      "Time": "13:37",
+                      "sortingTime": "1337",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00217",
+                      "Order": 18,
+                      "Time": "13:47",
+                      "sortingTime": "1347",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01153",
+                      "Order": 19,
+                      "Time": "13:49",
+                      "sortingTime": "1349",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00296",
+                      "Order": 20,
+                      "Time": "13:55",
+                      "sortingTime": "1355",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00215",
+                      "Order": 21,
+                      "Time": "13:58",
+                      "sortingTime": "1358",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00839",
+                      "Order": 22,
+                      "Time": "14:03",
+                      "sortingTime": "1403",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00213",
+                      "Order": 23,
+                      "Time": "14:03",
+                      "sortingTime": "1403",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00833",
+                      "Order": 24,
+                      "Time": "14:07",
+                      "sortingTime": "1407",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00828",
+                      "Order": 25,
+                      "Time": "14:07",
+                      "sortingTime": "1407",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00824",
+                      "Order": 26,
+                      "Time": "14:08",
+                      "sortingTime": "1408",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00844",
+                      "Order": 27,
+                      "Time": "14:09",
+                      "sortingTime": "1409",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00842",
+                      "Order": 28,
+                      "Time": "14:10",
+                      "sortingTime": "1410",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00211",
+                      "Order": 29,
+                      "Time": "14:11",
+                      "sortingTime": "1411",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00924",
+                      "Order": 30,
+                      "Time": "14:12",
+                      "sortingTime": "1412",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02633",
+                      "Order": 31,
+                      "Time": "14:14",
+                      "sortingTime": "1414",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02413",
+                      "Order": 32,
+                      "Time": "14:18",
+                      "sortingTime": "1418",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02801",
+                      "Order": 33,
+                      "Time": "14:21",
+                      "sortingTime": "1421",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00832",
+                      "Order": 34,
+                      "Time": "14:22",
+                      "sortingTime": "1422",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00834",
+                      "Order": 35,
+                      "Time": "14:24",
+                      "sortingTime": "1424",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00854",
+                      "Order": 37,
+                      "Time": "14:26",
+                      "sortingTime": "1426",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00848",
+                      "Order": 38,
+                      "Time": "14:27",
+                      "sortingTime": "1427",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00847",
+                      "Order": 39,
+                      "Time": "14:27",
+                      "sortingTime": "1427",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00930",
+                      "Order": 40,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00889",
+                      "Order": 41,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00887",
+                      "Order": 42,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00913",
+                      "Order": 43,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00868",
+                      "Order": 44,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00865",
+                      "Order": 45,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00867",
+                      "Order": 47,
+                      "Time": "14:39",
+                      "sortingTime": "1439",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00830",
+                      "Order": 48,
+                      "Time": "14:39",
+                      "sortingTime": "1439",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00960",
+                      "Order": 49,
+                      "Time": "14:48",
+                      "sortingTime": "1448",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02412",
+                      "Order": 50,
+                      "Time": "14:48",
+                      "sortingTime": "1448",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00861",
+                      "Order": 51,
+                      "Time": "14:49",
+                      "sortingTime": "1449",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00203",
+                      "Order": 52,
+                      "Time": "14:50",
+                      "sortingTime": "1450",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00803",
+                      "Order": 53,
+                      "Time": "14:50",
+                      "sortingTime": "1450",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02719",
+                      "Order": 54,
+                      "Time": "15:00",
+                      "sortingTime": "1500",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01702",
+                      "Order": 55,
+                      "Time": "15:01",
+                      "sortingTime": "1501",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02720",
+                      "Order": 56,
+                      "Time": "15:02",
+                      "sortingTime": "1502",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01703",
+                      "Order": 57,
+                      "Time": "15:02",
+                      "sortingTime": "1502",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02518",
+                      "Order": 58,
+                      "Time": "15:10",
+                      "sortingTime": "1510",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00201",
+                      "Order": 59,
+                      "Time": "15:20",
+                      "sortingTime": "1520",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "00201",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 15482
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "13:19"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "3817",
+                "FromStopCode": "BR",
+                "ToTrip": "33411",
+                "ToStopCode": "00221",
+                "TransferDuration": "00:07:00"
+              }
+            ]
+          },
+          "StartSortTime": "1234",
+          "EndSortTime": "1520",
+          "tripHash": "33411_3817_",
+          "transferCount": 1
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "W",
+          "Code": "31",
+          "StartTime": "2026-10-08 12:04:00",
+          "EndTime": "2026-10-08 15:20:00",
+          "Duration": "03:16:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "3017",
+                "Display": "GT - Bramalea GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "12:04",
+                      "sortingTime": "1204",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BL",
+                      "Order": 2,
+                      "Time": "12:14",
+                      "sortingTime": "1214",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MD",
+                      "Order": 3,
+                      "Time": "12:19",
+                      "sortingTime": "1219",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "WE",
+                      "Order": 4,
+                      "Time": "12:23",
+                      "sortingTime": "1223",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MA",
+                      "Order": 5,
+                      "Time": "12:34",
+                      "sortingTime": "1234",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BE",
+                      "Order": 6,
+                      "Time": "12:42",
+                      "sortingTime": "1242",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BE",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 3109
+              },
+              {
+                "Number": "3817",
+                "Display": "GT - Kitchener GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "BE",
+                      "Order": 7,
+                      "Time": "13:11",
+                      "sortingTime": "1311",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BR",
+                      "Order": 8,
+                      "Time": "13:19",
+                      "sortingTime": "1319",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BR",
+                "departFromCode": "BE",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "bramlS",
+                "tripPatternId": 826
+              },
+              {
+                "Number": "33411",
+                "Display": "33 - U of Guelph",
+                "Line": "33",
+                "Direction": "W",
+                "LineVariant": "33",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 13,
+                      "Time": "13:26",
+                      "sortingTime": "1326",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01321",
+                      "Order": 14,
+                      "Time": "13:30",
+                      "sortingTime": "1330",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01454",
+                      "Order": 15,
+                      "Time": "13:33",
+                      "sortingTime": "1333",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00292",
+                      "Order": 16,
+                      "Time": "13:37",
+                      "sortingTime": "1337",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00217",
+                      "Order": 18,
+                      "Time": "13:47",
+                      "sortingTime": "1347",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01153",
+                      "Order": 19,
+                      "Time": "13:49",
+                      "sortingTime": "1349",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00296",
+                      "Order": 20,
+                      "Time": "13:55",
+                      "sortingTime": "1355",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00215",
+                      "Order": 21,
+                      "Time": "13:58",
+                      "sortingTime": "1358",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00839",
+                      "Order": 22,
+                      "Time": "14:03",
+                      "sortingTime": "1403",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00213",
+                      "Order": 23,
+                      "Time": "14:03",
+                      "sortingTime": "1403",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00833",
+                      "Order": 24,
+                      "Time": "14:07",
+                      "sortingTime": "1407",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00828",
+                      "Order": 25,
+                      "Time": "14:07",
+                      "sortingTime": "1407",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00824",
+                      "Order": 26,
+                      "Time": "14:08",
+                      "sortingTime": "1408",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00844",
+                      "Order": 27,
+                      "Time": "14:09",
+                      "sortingTime": "1409",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00842",
+                      "Order": 28,
+                      "Time": "14:10",
+                      "sortingTime": "1410",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00211",
+                      "Order": 29,
+                      "Time": "14:11",
+                      "sortingTime": "1411",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00924",
+                      "Order": 30,
+                      "Time": "14:12",
+                      "sortingTime": "1412",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02633",
+                      "Order": 31,
+                      "Time": "14:14",
+                      "sortingTime": "1414",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02413",
+                      "Order": 32,
+                      "Time": "14:18",
+                      "sortingTime": "1418",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02801",
+                      "Order": 33,
+                      "Time": "14:21",
+                      "sortingTime": "1421",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00832",
+                      "Order": 34,
+                      "Time": "14:22",
+                      "sortingTime": "1422",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00834",
+                      "Order": 35,
+                      "Time": "14:24",
+                      "sortingTime": "1424",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00854",
+                      "Order": 37,
+                      "Time": "14:26",
+                      "sortingTime": "1426",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00848",
+                      "Order": 38,
+                      "Time": "14:27",
+                      "sortingTime": "1427",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00847",
+                      "Order": 39,
+                      "Time": "14:27",
+                      "sortingTime": "1427",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00930",
+                      "Order": 40,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00889",
+                      "Order": 41,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00887",
+                      "Order": 42,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00913",
+                      "Order": 43,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00868",
+                      "Order": 44,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00865",
+                      "Order": 45,
+                      "Time": "14:38",
+                      "sortingTime": "1438",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00867",
+                      "Order": 47,
+                      "Time": "14:39",
+                      "sortingTime": "1439",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00830",
+                      "Order": 48,
+                      "Time": "14:39",
+                      "sortingTime": "1439",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00960",
+                      "Order": 49,
+                      "Time": "14:48",
+                      "sortingTime": "1448",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02412",
+                      "Order": 50,
+                      "Time": "14:48",
+                      "sortingTime": "1448",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00861",
+                      "Order": 51,
+                      "Time": "14:49",
+                      "sortingTime": "1449",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00203",
+                      "Order": 52,
+                      "Time": "14:50",
+                      "sortingTime": "1450",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00803",
+                      "Order": 53,
+                      "Time": "14:50",
+                      "sortingTime": "1450",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02719",
+                      "Order": 54,
+                      "Time": "15:00",
+                      "sortingTime": "1500",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01702",
+                      "Order": 55,
+                      "Time": "15:01",
+                      "sortingTime": "1501",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02720",
+                      "Order": 56,
+                      "Time": "15:02",
+                      "sortingTime": "1502",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01703",
+                      "Order": 57,
+                      "Time": "15:02",
+                      "sortingTime": "1502",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02518",
+                      "Order": 58,
+                      "Time": "15:10",
+                      "sortingTime": "1510",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00201",
+                      "Order": 59,
+                      "Time": "15:20",
+                      "sortingTime": "1520",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "00201",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 15482
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "BE",
+                "Order": 6,
+                "Time": "12:42"
+              },
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "13:19"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "3017",
+                "FromStopCode": "BE",
+                "ToTrip": "3817",
+                "ToStopCode": "BE",
+                "TransferDuration": "00:29:00"
+              },
+              {
+                "FromTrip": "3817",
+                "FromStopCode": "BR",
+                "ToTrip": "33411",
+                "ToStopCode": "00221",
+                "TransferDuration": "00:07:00"
+              }
+            ]
+          },
+          "StartSortTime": "1204",
+          "EndSortTime": "1520",
+          "tripHash": "33411_3817_3017_",
+          "transferCount": 2
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "W",
+          "Code": "31",
+          "StartTime": "2026-10-08 13:34:00",
+          "EndTime": "2026-10-08 16:30:00",
+          "Duration": "02:56:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "3519",
+                "Display": "GT - Mount Pleasant GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "13:34",
+                      "sortingTime": "1334",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BL",
+                      "Order": 2,
+                      "Time": "13:44",
+                      "sortingTime": "1344",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MD",
+                      "Order": 3,
+                      "Time": "13:49",
+                      "sortingTime": "1349",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "WE",
+                      "Order": 4,
+                      "Time": "13:53",
+                      "sortingTime": "1353",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "ET",
+                      "Order": 5,
+                      "Time": "13:58",
+                      "sortingTime": "1358",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MA",
+                      "Order": 6,
+                      "Time": "14:05",
+                      "sortingTime": "1405",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BE",
+                      "Order": 7,
+                      "Time": "14:11",
+                      "sortingTime": "1411",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BR",
+                      "Order": 8,
+                      "Time": "14:19",
+                      "sortingTime": "1419",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BR",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 3043
+              },
+              {
+                "Number": "33451",
+                "Display": "33 - U of Guelph",
+                "Line": "33",
+                "Direction": "W",
+                "LineVariant": "33",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 13,
+                      "Time": "14:26",
+                      "sortingTime": "1426",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01321",
+                      "Order": 14,
+                      "Time": "14:30",
+                      "sortingTime": "1430",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01454",
+                      "Order": 15,
+                      "Time": "14:33",
+                      "sortingTime": "1433",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00292",
+                      "Order": 16,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00217",
+                      "Order": 18,
+                      "Time": "14:47",
+                      "sortingTime": "1447",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01153",
+                      "Order": 19,
+                      "Time": "14:49",
+                      "sortingTime": "1449",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00296",
+                      "Order": 20,
+                      "Time": "14:55",
+                      "sortingTime": "1455",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00215",
+                      "Order": 21,
+                      "Time": "14:59",
+                      "sortingTime": "1459",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00839",
+                      "Order": 22,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00213",
+                      "Order": 23,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00833",
+                      "Order": 24,
+                      "Time": "15:09",
+                      "sortingTime": "1509",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00828",
+                      "Order": 25,
+                      "Time": "15:10",
+                      "sortingTime": "1510",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00824",
+                      "Order": 26,
+                      "Time": "15:11",
+                      "sortingTime": "1511",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00844",
+                      "Order": 27,
+                      "Time": "15:12",
+                      "sortingTime": "1512",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00842",
+                      "Order": 28,
+                      "Time": "15:13",
+                      "sortingTime": "1513",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00211",
+                      "Order": 29,
+                      "Time": "15:14",
+                      "sortingTime": "1514",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00924",
+                      "Order": 30,
+                      "Time": "15:16",
+                      "sortingTime": "1516",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02633",
+                      "Order": 31,
+                      "Time": "15:19",
+                      "sortingTime": "1519",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02413",
+                      "Order": 32,
+                      "Time": "15:23",
+                      "sortingTime": "1523",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02801",
+                      "Order": 33,
+                      "Time": "15:26",
+                      "sortingTime": "1526",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00832",
+                      "Order": 34,
+                      "Time": "15:27",
+                      "sortingTime": "1527",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00834",
+                      "Order": 35,
+                      "Time": "15:29",
+                      "sortingTime": "1529",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00854",
+                      "Order": 37,
+                      "Time": "15:31",
+                      "sortingTime": "1531",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00848",
+                      "Order": 38,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00847",
+                      "Order": 39,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00930",
+                      "Order": 40,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00889",
+                      "Order": 41,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00887",
+                      "Order": 42,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00913",
+                      "Order": 43,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00868",
+                      "Order": 44,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00865",
+                      "Order": 45,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00867",
+                      "Order": 47,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00830",
+                      "Order": 48,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00960",
+                      "Order": 49,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02412",
+                      "Order": 50,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00861",
+                      "Order": 51,
+                      "Time": "15:54",
+                      "sortingTime": "1554",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00203",
+                      "Order": 52,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00803",
+                      "Order": 53,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02719",
+                      "Order": 54,
+                      "Time": "16:05",
+                      "sortingTime": "1605",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01702",
+                      "Order": 55,
+                      "Time": "16:06",
+                      "sortingTime": "1606",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02720",
+                      "Order": 56,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01703",
+                      "Order": 57,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02518",
+                      "Order": 58,
+                      "Time": "16:15",
+                      "sortingTime": "1615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00201",
+                      "Order": 59,
+                      "Time": "16:30",
+                      "sortingTime": "1630",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "00201",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 15484
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "14:19"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "3519",
+                "FromStopCode": "BR",
+                "ToTrip": "33451",
+                "ToStopCode": "00221",
+                "TransferDuration": "00:07:00"
+              }
+            ]
+          },
+          "StartSortTime": "1334",
+          "EndSortTime": "1630",
+          "tripHash": "33451_3519_",
+          "transferCount": 1
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "W",
+          "Code": "31",
+          "StartTime": "2026-10-08 12:34:00",
+          "EndTime": "2026-10-08 16:30:00",
+          "Duration": "03:56:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "3817",
+                "Display": "GT - Kitchener GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "12:34",
+                      "sortingTime": "1234",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BL",
+                      "Order": 2,
+                      "Time": "12:44",
+                      "sortingTime": "1244",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MD",
+                      "Order": 3,
+                      "Time": "12:49",
+                      "sortingTime": "1249",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "WE",
+                      "Order": 4,
+                      "Time": "12:53",
+                      "sortingTime": "1253",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "ET",
+                      "Order": 5,
+                      "Time": "12:58",
+                      "sortingTime": "1258",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MA",
+                      "Order": 6,
+                      "Time": "13:05",
+                      "sortingTime": "1305",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BE",
+                      "Order": 7,
+                      "Time": "13:11",
+                      "sortingTime": "1311",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BR",
+                      "Order": 8,
+                      "Time": "13:19",
+                      "sortingTime": "1319",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BR",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 826
+              },
+              {
+                "Number": "33451",
+                "Display": "33 - U of Guelph",
+                "Line": "33",
+                "Direction": "W",
+                "LineVariant": "33",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 13,
+                      "Time": "14:26",
+                      "sortingTime": "1426",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01321",
+                      "Order": 14,
+                      "Time": "14:30",
+                      "sortingTime": "1430",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01454",
+                      "Order": 15,
+                      "Time": "14:33",
+                      "sortingTime": "1433",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00292",
+                      "Order": 16,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00217",
+                      "Order": 18,
+                      "Time": "14:47",
+                      "sortingTime": "1447",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01153",
+                      "Order": 19,
+                      "Time": "14:49",
+                      "sortingTime": "1449",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00296",
+                      "Order": 20,
+                      "Time": "14:55",
+                      "sortingTime": "1455",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00215",
+                      "Order": 21,
+                      "Time": "14:59",
+                      "sortingTime": "1459",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00839",
+                      "Order": 22,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00213",
+                      "Order": 23,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00833",
+                      "Order": 24,
+                      "Time": "15:09",
+                      "sortingTime": "1509",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00828",
+                      "Order": 25,
+                      "Time": "15:10",
+                      "sortingTime": "1510",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00824",
+                      "Order": 26,
+                      "Time": "15:11",
+                      "sortingTime": "1511",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00844",
+                      "Order": 27,
+                      "Time": "15:12",
+                      "sortingTime": "1512",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00842",
+                      "Order": 28,
+                      "Time": "15:13",
+                      "sortingTime": "1513",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00211",
+                      "Order": 29,
+                      "Time": "15:14",
+                      "sortingTime": "1514",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00924",
+                      "Order": 30,
+                      "Time": "15:16",
+                      "sortingTime": "1516",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02633",
+                      "Order": 31,
+                      "Time": "15:19",
+                      "sortingTime": "1519",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02413",
+                      "Order": 32,
+                      "Time": "15:23",
+                      "sortingTime": "1523",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02801",
+                      "Order": 33,
+                      "Time": "15:26",
+                      "sortingTime": "1526",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00832",
+                      "Order": 34,
+                      "Time": "15:27",
+                      "sortingTime": "1527",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00834",
+                      "Order": 35,
+                      "Time": "15:29",
+                      "sortingTime": "1529",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00854",
+                      "Order": 37,
+                      "Time": "15:31",
+                      "sortingTime": "1531",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00848",
+                      "Order": 38,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00847",
+                      "Order": 39,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00930",
+                      "Order": 40,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00889",
+                      "Order": 41,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00887",
+                      "Order": 42,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00913",
+                      "Order": 43,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00868",
+                      "Order": 44,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00865",
+                      "Order": 45,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00867",
+                      "Order": 47,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00830",
+                      "Order": 48,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00960",
+                      "Order": 49,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02412",
+                      "Order": 50,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00861",
+                      "Order": 51,
+                      "Time": "15:54",
+                      "sortingTime": "1554",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00203",
+                      "Order": 52,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00803",
+                      "Order": 53,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02719",
+                      "Order": 54,
+                      "Time": "16:05",
+                      "sortingTime": "1605",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01702",
+                      "Order": 55,
+                      "Time": "16:06",
+                      "sortingTime": "1606",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02720",
+                      "Order": 56,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01703",
+                      "Order": 57,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02518",
+                      "Order": 58,
+                      "Time": "16:15",
+                      "sortingTime": "1615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00201",
+                      "Order": 59,
+                      "Time": "16:30",
+                      "sortingTime": "1630",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "00201",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 15484
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "13:19"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "3817",
+                "FromStopCode": "BR",
+                "ToTrip": "33451",
+                "ToStopCode": "00221",
+                "TransferDuration": "01:07:00"
+              }
+            ]
+          },
+          "StartSortTime": "1234",
+          "EndSortTime": "1630",
+          "tripHash": "33451_3817_",
+          "transferCount": 1
+        },
+        {
+          "Colour": "#00853e",
+          "Type": "RB",
+          "Direction": "W",
+          "Code": "31",
+          "StartTime": "2026-10-08 13:04:00",
+          "EndTime": "2026-10-08 16:30:00",
+          "Duration": "03:26:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "3019",
+                "Display": "GT - Bramalea GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "13:04",
+                      "sortingTime": "1304",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BL",
+                      "Order": 2,
+                      "Time": "13:14",
+                      "sortingTime": "1314",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MD",
+                      "Order": 3,
+                      "Time": "13:19",
+                      "sortingTime": "1319",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "WE",
+                      "Order": 4,
+                      "Time": "13:23",
+                      "sortingTime": "1323",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "MA",
+                      "Order": 5,
+                      "Time": "13:34",
+                      "sortingTime": "1334",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BE",
+                      "Order": 6,
+                      "Time": "13:42",
+                      "sortingTime": "1342",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BE",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 3356
+              },
+              {
+                "Number": "3519",
+                "Display": "GT - Mount Pleasant GO",
+                "Line": "GT",
+                "Direction": "W",
+                "LineVariant": "GT",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "BE",
+                      "Order": 7,
+                      "Time": "14:11",
+                      "sortingTime": "1411",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "BR",
+                      "Order": 8,
+                      "Time": "14:19",
+                      "sortingTime": "1419",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "BR",
+                "departFromCode": "BE",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "bramlS",
+                "tripPatternId": 3043
+              },
+              {
+                "Number": "33451",
+                "Display": "33 - U of Guelph",
+                "Line": "33",
+                "Direction": "W",
+                "LineVariant": "33",
+                "Type": "B",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "00221",
+                      "Order": 13,
+                      "Time": "14:26",
+                      "sortingTime": "1426",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "01321",
+                      "Order": 14,
+                      "Time": "14:30",
+                      "sortingTime": "1430",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01454",
+                      "Order": 15,
+                      "Time": "14:33",
+                      "sortingTime": "1433",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00292",
+                      "Order": 16,
+                      "Time": "14:37",
+                      "sortingTime": "1437",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00217",
+                      "Order": 18,
+                      "Time": "14:47",
+                      "sortingTime": "1447",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01153",
+                      "Order": 19,
+                      "Time": "14:49",
+                      "sortingTime": "1449",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00296",
+                      "Order": 20,
+                      "Time": "14:55",
+                      "sortingTime": "1455",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00215",
+                      "Order": 21,
+                      "Time": "14:59",
+                      "sortingTime": "1459",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00839",
+                      "Order": 22,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00213",
+                      "Order": 23,
+                      "Time": "15:05",
+                      "sortingTime": "1505",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00833",
+                      "Order": 24,
+                      "Time": "15:09",
+                      "sortingTime": "1509",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00828",
+                      "Order": 25,
+                      "Time": "15:10",
+                      "sortingTime": "1510",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00824",
+                      "Order": 26,
+                      "Time": "15:11",
+                      "sortingTime": "1511",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00844",
+                      "Order": 27,
+                      "Time": "15:12",
+                      "sortingTime": "1512",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00842",
+                      "Order": 28,
+                      "Time": "15:13",
+                      "sortingTime": "1513",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00211",
+                      "Order": 29,
+                      "Time": "15:14",
+                      "sortingTime": "1514",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00924",
+                      "Order": 30,
+                      "Time": "15:16",
+                      "sortingTime": "1516",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02633",
+                      "Order": 31,
+                      "Time": "15:19",
+                      "sortingTime": "1519",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02413",
+                      "Order": 32,
+                      "Time": "15:23",
+                      "sortingTime": "1523",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "02801",
+                      "Order": 33,
+                      "Time": "15:26",
+                      "sortingTime": "1526",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00832",
+                      "Order": 34,
+                      "Time": "15:27",
+                      "sortingTime": "1527",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00834",
+                      "Order": 35,
+                      "Time": "15:29",
+                      "sortingTime": "1529",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00854",
+                      "Order": 37,
+                      "Time": "15:31",
+                      "sortingTime": "1531",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00848",
+                      "Order": 38,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00847",
+                      "Order": 39,
+                      "Time": "15:32",
+                      "sortingTime": "1532",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00930",
+                      "Order": 40,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00889",
+                      "Order": 41,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00887",
+                      "Order": 42,
+                      "Time": "15:42",
+                      "sortingTime": "1542",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00913",
+                      "Order": 43,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00868",
+                      "Order": 44,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00865",
+                      "Order": 45,
+                      "Time": "15:43",
+                      "sortingTime": "1543",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00867",
+                      "Order": 47,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00830",
+                      "Order": 48,
+                      "Time": "15:44",
+                      "sortingTime": "1544",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00960",
+                      "Order": 49,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02412",
+                      "Order": 50,
+                      "Time": "15:53",
+                      "sortingTime": "1553",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00861",
+                      "Order": 51,
+                      "Time": "15:54",
+                      "sortingTime": "1554",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "00203",
+                      "Order": 52,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00803",
+                      "Order": 53,
+                      "Time": "15:55",
+                      "sortingTime": "1555",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02719",
+                      "Order": 54,
+                      "Time": "16:05",
+                      "sortingTime": "1605",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01702",
+                      "Order": 55,
+                      "Time": "16:06",
+                      "sortingTime": "1606",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02720",
+                      "Order": 56,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "01703",
+                      "Order": 57,
+                      "Time": "16:07",
+                      "sortingTime": "1607",
+                      "IsMajor": false
+                    },
+                    {
+                      "Code": "02518",
+                      "Order": 58,
+                      "Time": "16:15",
+                      "sortingTime": "1615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "00201",
+                      "Order": 59,
+                      "Time": "16:30",
+                      "sortingTime": "1630",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "00201",
+                "departFromCode": "00221",
+                "departFromAlternativeCode": "00221",
+                "departFromTimingPoint": "brptn",
+                "tripPatternId": 15484
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "BE",
+                "Order": 6,
+                "Time": "13:42"
+              },
+              {
+                "Code": "00221",
+                "Order": 8,
+                "Time": "14:19"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "3019",
+                "FromStopCode": "BE",
+                "ToTrip": "3519",
+                "ToStopCode": "BE",
+                "TransferDuration": "00:29:00"
+              },
+              {
+                "FromTrip": "3519",
+                "FromStopCode": "BR",
+                "ToTrip": "33451",
+                "ToStopCode": "00221",
+                "TransferDuration": "00:07:00"
+              }
+            ]
+          },
+          "StartSortTime": "1304",
+          "EndSortTime": "1630",
+          "tripHash": "33451_3519_3019_",
+          "transferCount": 2
+        }
+      ]
+    }
+  ]
+}

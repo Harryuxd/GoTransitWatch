@@ -413,6 +413,10 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
     let tripNumber: String?
     /// Reminder: lead fire time. Tracking: when tracking started.
     let fireDate: Date
+    var mode: String? = nil
+
+    var isBus: Bool { mode == "bus" || (mode == nil && lineCode?.first?.isNumber == true) }
+    var vehicleSymbol: String { isBus ? "bus.fill" : "tram.fill" }
 }
 
 enum ReminderNotificationCategory {

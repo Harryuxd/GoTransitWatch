@@ -115,16 +115,15 @@ struct ShellSearchView: View {
                 }
             }
         }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
-                location.requestLocationIfNeeded()
-                if settings.allowAutoSwitchFromStation,
-                   !hasManuallyChangedFromThisSession,
-                   let nearest = location.nearestStation,
-                   nearest.stopCode != fromStation.stopCode {
-                    applyFromStationPick(nearest)
-                }
+        .onScheduleResume { previous, current in
+            location.requestLocationIfNeeded()
+            if settings.allowAutoSwitchFromStation,
+               !hasManuallyChangedFromThisSession,
+               let nearest = location.nearestStation,
+               nearest.stopCode != fromStation.stopCode {
+                applyFromStationPick(nearest)
             }
+            Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
         }
         .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
             if isEnabled, viewingToday {
@@ -564,9 +563,12 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 }
             }
             .textCase(nil)
+            .padding(.leading, 4)
             .padding(.top, 0)
             .padding(.bottom, 2)
         }
+        .onAppear { now = Date() }
+        .onScheduleResume { _, current in now = current }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
             now = tick
         }
@@ -600,7 +602,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 VStack(spacing: 24) {
                     VStack(spacing: 14) {
                         Text(parts.lead)
-                            .font(.system(size: 17, weight: .regular))
+                            .font(.system(size: 15, weight: .regular))
                             .foregroundStyle(ShellTheme.secondaryText)
                             .multilineTextAlignment(.center)
                             .lineSpacing(4)
@@ -608,7 +610,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
 
                         if let followUp = parts.followUp {
                             Text(followUp)
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(ShellTheme.primaryText)
                                 .multilineTextAlignment(.center)
                                 .lineSpacing(4)

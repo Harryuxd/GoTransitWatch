@@ -90,11 +90,16 @@ struct MyTrainsV2View: View {
                 .preferredColorScheme(.light)
         }
         .onAppear {
+            now = Date()
             Task {
-                now = Date()
                 await tracker.refreshMyTrainsWhileVisible(now: now)
             }
         }
+        .onScheduleResume { _, current in
+            now = current
+            Task { await tracker.refreshFromUserPull(now: current) }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now = $0 }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
             now = value
             Task { await tracker.refreshMyTrainsWhileVisible(now: value) }

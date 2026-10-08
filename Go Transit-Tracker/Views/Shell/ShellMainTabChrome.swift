@@ -83,6 +83,10 @@ struct ShellMainTabChrome: View {
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
             scheduleLaunchPaywallIfNeeded()
+            logScreen(for: selection)
+        }
+        .onChange(of: selection) { _, newSelection in
+            logScreen(for: newSelection)
         }
         .onChange(of: appShellNavigation.pendingTripDeepLink) { _, _ in
             openPendingTripDeepLinkIfNeeded()
@@ -150,6 +154,23 @@ struct ShellMainTabChrome: View {
             guard appShellNavigation.pendingTripDeepLink == nil else { return }
             guard appShellNavigation.shellOverlays.isEmpty else { return }
             entitlementManager.presentLaunchPaywallIfNeeded()
+        }
+    }
+
+    private func logScreen(for section: AppSection) {
+        switch section {
+        case .trips:
+            AppAnalytics.logScreenView(.routes)
+        case .myTrains:
+            AppAnalytics.logScreenView(.myTrains)
+        case .tracked:
+            AppAnalytics.logScreenView(.myTrains)
+        case .union:
+            AppAnalytics.logScreenView(.union)
+        case .map:
+            AppAnalytics.logScreenView(.networkMap)
+        case .settings:
+            AppAnalytics.logScreenView(.settings)
         }
     }
 

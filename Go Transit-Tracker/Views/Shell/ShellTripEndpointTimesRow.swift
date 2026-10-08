@@ -21,6 +21,7 @@ struct ShellTripEndpointTimesRow: View {
     /// Shown under the origin stop/time (Union boarding platform or Gate).
     var platformText: String? = nil
     var isAccessible: Bool = false
+    var showsPlatform: Bool = true
 
     private var durationText: String {
         if let duration, !duration.isEmpty {
@@ -49,7 +50,7 @@ struct ShellTripEndpointTimesRow: View {
                     HStack(spacing: 5) {
                         Image(systemName: "clock.fill")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(ShellTheme.accent)
+                            .foregroundStyle(timeColor)
                         Text("\(timeString(fromTime)) – \(timeString(toTime))")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(timeColor)
@@ -66,7 +67,9 @@ struct ShellTripEndpointTimesRow: View {
 
             HStack(spacing: 8) {
                 // Full content width so long labels (e.g. Platform 5 | 6, Gate 43, Gate —) don’t shrink.
-                ShellPlatformChip(platformText: platformText, isBus: isBus, style: .filled, listRow: true)
+                if showsPlatform {
+                    ShellPlatformChip(platformText: platformText, isBus: isBus, style: .filled, listRow: true)
+                }
 
                 Text(durationText)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -86,7 +89,7 @@ struct ShellTripEndpointTimesRow: View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(ShellTheme.accent)
+                .foregroundStyle(timeColor)
             Text(code)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundStyle(ShellTheme.secondaryText)

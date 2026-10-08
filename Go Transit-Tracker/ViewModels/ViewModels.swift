@@ -1844,6 +1844,21 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips() }
     }
 
+    /// Returning to a retained screen must refresh immediately, independently
+    /// of the user's periodic-refresh setting and the suspended polling timer.
+    func refreshAfterResume(previouslyActiveAt: Date, now: Date = Date()) async {
+        stopAutoRefresh()
+        selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
+            previouslyActiveAt: previouslyActiveAt, now: now)
+        if Calendar.current.isDate(selectedServiceDate, inSameDayAs: now) {
+            trips.removeAll { $0.arrivalDate <= now }
+        }
+        nextAvailableTrip = nil
+        serviceDateNotice = nil
+        await loadTrips(forceScheduleRefresh: true)
+        if settings.autoRefreshDepartures { startAutoRefresh() }
+    }
+
     private func annotateLastTrain(on serviceDate: Date, _ trips: [GoTrip]) -> [GoTrip] {
         let calendar = Calendar.current
         let startOfDay = calendar.startOfDay(for: serviceDate)
@@ -2561,6 +2576,7 @@ class GoViewModel: ObservableObject {
                     finalized.append(connection)
                 }
             }
+            finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
             finalized.sort { $0.departDate < $1.departDate }
         }
 
@@ -3096,7 +3112,7 @@ class GoViewModel: ObservableObject {
     }
 
     /// Boarding + alighting legs for a journey that gets the rider from → to on rail.
-    private struct ResolvedRailJourney {
+    struct ResolvedRailJourney {
         let boardingTrip: JourneyTrip
         let alightingTrip: JourneyTrip
         let chain: [JourneyTrip]
@@ -3204,7 +3220,7 @@ class GoViewModel: ObservableObject {
     /// When `allowBus` is false, only rail legs are considered (classic trains-only
     /// behavior, incl. the Niagara rail transfer). When true, bus and bus↔train
     /// itineraries are kept so the Buses / Both modes can surface them.
-    private func resolveJourneyService(
+    func resolveJourneyService(
         serviceTrips: [JourneyTrip],
         fromCode: String,
         toCode: String,
@@ -3304,7 +3320,7 @@ class GoViewModel: ObservableObject {
 
     /// Builds per-vehicle legs (bus/train) for a resolved itinerary. Direct trips
     /// return a single leg; transfers return one leg per vehicle.
-    private func buildJourneyLegs(
+    func buildJourneyLegs(
         chain: [JourneyTrip],
         referenceDate: Date,
         fromCode: String,
@@ -4625,6 +4641,7 @@ final class TripDetailViewModel: ObservableObject {
 
     /// ServiceataGlance: coach consist, Early/Delayed, motion, and live GPS for the route map.
     func loadLiveTrainSnapshot() async {
+        liveUnionPlatform = nil
         guard let tripNumber else { return }
         let needle = tripNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return }
@@ -5308,6 +5325,16 @@ final class UnionViewModel: ObservableObject {
     }
 
     /// Change the service day and reload (start-of-day normalized).
+    func refreshAfterResume(previouslyActiveAt: Date, now: Date = Date()) async {
+        stopLiveRefresh()
+        boardRequestID = UUID()
+        selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
+            previouslyActiveAt: previouslyActiveAt, now: now)
+        resetBoardState()
+        await loadBoard(forceRefresh: true)
+        if settings.autoRefreshDepartures { startLiveRefresh() }
+    }
+
     func updateServiceDate(_ date: Date) {
         let day = Calendar.current.startOfDay(for: date)
         guard !Calendar.current.isDate(day, inSameDayAs: selectedServiceDate) else { return }

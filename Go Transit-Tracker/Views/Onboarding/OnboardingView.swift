@@ -125,11 +125,34 @@ struct OnboardingView: View {
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
         }
+        .sheet(isPresented: $showPromoCodeSheet) {
+            PromoCodeRedemptionSheet()
+        }
     }
+
+    @State private var showPromoCodeSheet = false
 
     private var onboardingSkipBar: some View {
         HStack {
+            Button {
+                ShellHaptics.selection()
+                showPromoCodeSheet = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "ticket.fill")
+                        .font(.system(size: 13))
+                    Text("Promo Code")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(isWelcomePage ? Color.black.opacity(0.65) : Color.lime)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Redeem promo code")
+
             Spacer(minLength: 0)
+
             Button {
                 ShellHaptics.lightImpact()
                 skipOnboarding()

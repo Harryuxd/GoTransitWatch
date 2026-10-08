@@ -44,12 +44,14 @@ struct ShellStopSpine: View {
     let stops: [ShellStopItem]
     var lineColor: Color = ShellTheme.accent
     var now: Date = Date()
+    var boardingDetail: AnyView? = nil
+    @State private var boardingDetailHeight: CGFloat = 0
 
     private let rowHeight: CGFloat = 30
 
     var body: some View {
         let progressIndex = lastStopIndexAtOrBeforeNow
-        let railHeight = max(14, CGFloat(max(0, stops.count - 1)) * rowHeight + 14)
+        let railHeight = max(14, CGFloat(max(0, stops.count - 1)) * rowHeight + 14 + boardingDetailHeight)
         ZStack(alignment: .leading) {
             Capsule()
                 .fill(lineColor)
@@ -62,7 +64,8 @@ struct ShellStopSpine: View {
                     HStack(alignment: .center, spacing: 12) {
                         railDot(stop: stop, passed: passed)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(stop.name)
+                        Text(GOStation.compactGlanceStationName(stop.name))
+                            .accessibilityLabel(stop.name)
                             .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
                             .foregroundStyle(stopNameColor(stop: stop, passed: passed))
                             .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.85))
@@ -83,6 +86,12 @@ struct ShellStopSpine: View {
                     }
                     }
                     .frame(minHeight: rowHeight)
+                    if index == 0, let boardingDetail {
+                        boardingDetail
+                            .padding(.leading, 28)
+                            .padding(.vertical, 10)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boardingDetailHeight = $0 }
+                    }
                 }
             }
         }
