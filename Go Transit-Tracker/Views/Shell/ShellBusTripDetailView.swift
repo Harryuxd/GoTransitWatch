@@ -208,6 +208,16 @@ struct ShellBusTripDetailView: View {
                     }
                     .padding(.top, 2)
 
+                    ShellPlatformChip(
+                        platformText: ProFeatureGate.platformChipRawText(
+                            platform: trip.platform, likelyPlatform: trip.likelyPlatform,
+                            hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                            route: .init(fromStop: from.stopCode, toStop: to.stopCode,
+                                         lineCode: trip.lineCode, destination: to.stopCode)
+                        ),
+                        isBus: (trip.journeyLegs?.first?.mode ?? trip.mode) == .bus, listRow: true
+                    )
+
                     // 4. Route Title
                     Text("\(from.routeHeadlineName) to \(to.routeHeadlineName)")
                         .font(.system(size: 14, weight: .medium))

@@ -1522,7 +1522,7 @@ class GoViewModel: ObservableObject {
             serviceDateNotice = shortTurnNotice
         }
 
-        if isSelectedDateToday, !trips.isEmpty, !isShowingCachedData {
+        if !trips.isEmpty, !isShowingCachedData {
             trips = await enrichPlatformsFromTripSchedule(trips)
         }
 
@@ -1774,7 +1774,6 @@ class GoViewModel: ObservableObject {
     }
 
     private func tripNeedsSchedulePlatformEnrichment(_ trip: GoTrip) -> Bool {
-        guard trip.mode == .train else { return false }
         guard let rawNumber = trip.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
               !rawNumber.isEmpty else { return false }
 
@@ -1787,10 +1786,10 @@ class GoViewModel: ObservableObject {
         ) else {
             return true
         }
-        return ShellPlatformChip.displayLabel(chipRaw) == nil
+        return ShellPlatformChip.displayLabel(chipRaw, isBus: trip.mode == .bus) == nil
     }
 
-    /// Fills missing platform chips using Schedule/Trip (same path as My Trains refresh).
+    /// Fills missing platform chips using Schedule/Trip (same path as My Trips refresh).
     private func enrichPlatformsFromTripSchedule(_ trips: [GoTrip]) async -> [GoTrip] {
         guard EntitlementManager.shared.hasAccess(to: .platformNumbers) else { return trips }
 
@@ -5215,7 +5214,7 @@ final class UnionViewModel: ObservableObject {
                 return (source: entry.source, trip: updated, destination: entry.destination)
             }
 
-            // 2. Check saved trips in My Trains
+            // 2. Check saved trips in My Trips
             if let saved = savedTrips.first(where: {
                 ($0.tripNumber != nil && $0.tripNumber == entry.trip.tripNumber) ||
                 (abs($0.departureDate.timeIntervalSince(entry.trip.departDate)) < 120 && $0.fromCode == "UN")

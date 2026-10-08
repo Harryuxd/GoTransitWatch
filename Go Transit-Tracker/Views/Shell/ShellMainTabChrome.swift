@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (Routes · My Trains · Union · UP Express · Search), not
+//  sheet. It is a native `TabView` (Routes · My Trips · Union · UP Express · Search), not
 //  a full-screen root. Settings opens from a gear in the Search tab. Trip detail
 //  and Wrapped open as stacked `.sheet`s on this chrome.
 //
@@ -173,7 +173,7 @@ struct ShellMainTabChrome: View {
     @available(iOS 18.0, *)
     private var ios18TabView: some View {
         TabView(selection: tabSelection) {
-            // Regular tab (not `role: .search`) so order stays Routes → My Trains → Union → More.
+            // Regular tab (not `role: .search`) so order stays Routes → My Trips → Union → More.
             Tab("Routes", systemImage: "signpost.right.and.left.fill", value: ShellTab.search) {
                 NavigationStack {
                     ShellSearchView()

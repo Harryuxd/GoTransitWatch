@@ -10,7 +10,7 @@
 //    • By stops (From → To)  → corridor picker
 //    • By stop               → single stop → reachable destination
 //  Finishing lands on the Routes board (corridor + service mode) where trips can
-//  be added to My Trains.
+//  be added to My Trips.
 //
 //  App-only (bus route/stop search never touches the train-only widget target).
 //

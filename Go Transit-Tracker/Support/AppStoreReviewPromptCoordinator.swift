@@ -2,7 +2,7 @@
 //  AppStoreReviewPromptCoordinator.swift
 //  Go Transit-Tracker
 //
-//  Native App Store review prompt after the rider's first My Trains save completes
+//  Native App Store review prompt after the rider's first My Trips save completes
 //  its journey — or when they open that trip's detail, whichever comes first.
 //
 

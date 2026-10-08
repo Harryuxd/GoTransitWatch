@@ -2,7 +2,7 @@
 //  ShellMapLinesSheet.swift
 //  Go Transit-Tracker
 //
-//  Line picker for the persistent V2 map. Riders switch between "My Trains
+//  Line picker for the persistent V2 map. Riders switch between "My Trips
 //  lines" (only what they ride) and "All lines" (whole GO network), or toggle
 //  individual lines (which drops into a custom selection).
 //
@@ -18,7 +18,7 @@ struct ShellMapLinesSheet: View {
             List {
                 Section {
                     modeRow(
-                        title: "My Trains lines",
+                        title: "My Trips lines",
                         subtitle: "Only the lines you ride",
                         icon: "train.side.front.car",
                         mode: .myTrains

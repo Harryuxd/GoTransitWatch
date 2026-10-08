@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Shows upcoming trains for the rider’s last from→to corridor (persisted in
-//  AppSettings). Used on My Trains so opening the app surfaces the last search
+//  AppSettings). Used on My Trips so opening the app surfaces the last search
 //  without visiting the Search tab.
 //
 

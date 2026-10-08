@@ -5,7 +5,7 @@
 //  Find My / Flighty shell (iPhone):
 //  • Root = persistent map only (no tab bar at this level).
 //  • Root presents one always-on native `.sheet` whose content is
-//    `ShellMainTabChrome` — a native `TabView` (My Trains, Union,
+//    `ShellMainTabChrome` — a native `TabView` (My Trips, Union,
 //    Settings + `Tab(role: .search)` Home). Map is hidden.
 //  • Trip detail / Wrapped are native `.sheet`s presented from that chrome,
 //    stacked above the tab bar (Image 11).
@@ -124,10 +124,10 @@ struct TransitV2RootView: View {
         }
     }
 
-    // MARK: - My Trains path on the persistent map
+    // MARK: - My Trips path on the persistent map
 
     /// The trip whose path the background map highlights: the actively tracked
-    /// train, else the most recently saved My Trains entry.
+    /// train, else the most recently saved My Trips entry.
     private var focusedPayload: TripReminderPayload? {
         tracker.activeTrackingPayload ?? tracker.savedTrips.first
     }
@@ -137,7 +137,7 @@ struct TransitV2RootView: View {
     /// Drives the persistent map from the selected tab:
     /// • Union → show the whole GO network (every corridor radiates from Union)
     ///   with no single trip highlighted, and fit it in view.
-    /// • Everything else → follow the rider's My Trains lines and highlight the
+    /// • Everything else → follow the rider's My Trips lines and highlight the
     ///   focused trip path.
     private func applyMapContext(for section: AppSection) {
         // Keep the rider's line set current (used by the line picker + .myTrains mode).

@@ -67,7 +67,7 @@ struct ShellTripDetailView: View {
 
     /// Per-leg breakdown for bus / mixed itineraries. The reconstructed trip loses
     /// `journeyLegs` (they don't round-trip through the Codable payload), so fall
-    /// back to the in-memory side store keyed by the stable save id. Only show the
+    /// back to the persisted side store keyed by the stable save id. Only show the
     /// section when there's a transfer or a bus leg — plain single trains don't need it.
     private var busJourneyLegs: [GoViewModel.JourneyLeg]? {
         let inline = trip.journeyLegs ?? []
@@ -1140,7 +1140,7 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Same spine model as expanded schedule / My Trains rows (`ShellStopSpine`).
+    /// Same spine model as expanded schedule / My Trips rows (`ShellStopSpine`).
     private var shellStopSpineItems: [ShellStopItem] {
         let timeline = derivedStops
         guard !timeline.isEmpty else { return [] }
@@ -1559,7 +1559,7 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Remove the trip from My Trains (ends the Live Activity) and close the sheet.
+    /// Remove the trip from My Trips (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
             ShellHaptics.trainRemoved()

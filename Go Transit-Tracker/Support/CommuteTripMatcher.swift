@@ -1,7 +1,7 @@
 import Foundation
 
 enum TripPayloadFactory {
-    /// Stable My Trains key — not the minute-bucket `GoTrip.id` (live delay shifts that bucket).
+    /// Stable My Trips key — not the minute-bucket `GoTrip.id` (live delay shifts that bucket).
     static func stableSaveID(
         trip: GoViewModel.GoTrip,
         from: GOStation,
@@ -24,9 +24,9 @@ enum TripPayloadFactory {
         // schedule/journey timeline — never line-corridor geometry, which includes
         // express-skipped stations (e.g. Etobicoke North on a Kitchener express).
         // Injecting a skipped stop makes the LA announce a stop the train blows
-        // through, which is dangerous. The My Trains list row derives its own
+        // through, which is dangerous. The My Trips list row derives its own
         // geometry fallback for the "N stops" label independently of this payload.
-        let timelineCodes = (trip.timelineStops?.map(\.code).filter { !$0.isEmpty }) ?? []
+        let timelineCodes = (trip.timelineStops?.filter { !$0.isNotStopping }.map(\.code).filter { !$0.isEmpty }) ?? []
         let stopCodes = timelineCodes.count >= 2 ? timelineCodes : [from.stopCode, to.stopCode]
         let platformText = ProFeatureGate.platformTextForPayload(
             platform: trip.platform,
@@ -38,8 +38,12 @@ enum TripPayloadFactory {
             destination: to.stopCode
         )
 
+        let saveID = stableSaveID(trip: trip, from: from, to: to)
+        if let legs = trip.journeyLegs {
+            BusJourneyLegStore.shared.store(legs, forID: saveID)
+        }
         return TripReminderPayload(
-            id: stableSaveID(trip: trip, from: from, to: to),
+            id: saveID,
             routeLabel: "\(from.displayName) → \(to.displayName)",
             fromCode: from.stopCode,
             toCode: to.stopCode,
@@ -53,7 +57,7 @@ enum TripPayloadFactory {
             platformText: platformText,
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail,
-            mode: (trip.mode == .bus || trip.isMixedMode) ? "bus" : "train",
+            mode: (trip.journeyLegs?.first?.mode ?? trip.mode) == .bus ? "bus" : "train",
             stopCodes: stopCodes.count >= 2 ? stopCodes : [from.stopCode, to.stopCode],
             isExpress: trip.isExpress
         )

@@ -2,17 +2,11 @@
 //  BusJourneyLegStore.swift
 //  Go Transit-Tracker
 //
-//  In-memory side channel for multi-leg bus / mixed itinerary breakdowns.
+//  Persisted side channel for multi-leg bus / mixed itinerary breakdowns.
 //
-//  `TripReminderPayload` is Codable and persisted (shared with widgets and Live
-//  Activities), so we don't want to bloat it with per-leg journey geometry that
-//  only the trip-detail sheet needs. Instead, when a Routes row is tapped we stash
-//  the resolved `JourneyLeg`s here keyed by the trip's *stable* save id, and the
-//  detail sheet reads them back to render a dense per-leg "Journey" section.
-//
-//  The key (`TripPayloadFactory.stableSaveID`) is deterministic from the trip's
-//  number / line / corridor / service day, all of which survive the round-trip
-//  through `TripReminderPayload`, so the detail sheet reconstructs the same key.
+//  Persist per-leg stop names and times separately from the widget payload so
+//  saved bus and mixed journeys retain their transfer details after relaunch.
+//  Keys use the trip's stable save id.
 //
 
 import Foundation
@@ -21,9 +15,19 @@ import Foundation
 final class BusJourneyLegStore {
     static let shared = BusJourneyLegStore()
 
-    private init() {}
+    private let defaults: UserDefaults
+    private let storageKey = "savedTripJourneyLegs.v1"
 
-    /// Bounded LRU-ish cache — journeys are only interesting for the current session.
+    init(defaults: UserDefaults = SharedDefaults.userDefaults()) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: storageKey),
+           let saved = try? JSONDecoder().decode([String: [GoViewModel.JourneyLeg]].self, from: data) {
+            legsByID = saved
+            order = saved.keys.sorted()
+        }
+    }
+
+    /// Bounded LRU-ish cache — journeys are bounded across app launches.
     private var legsByID: [String: [GoViewModel.JourneyLeg]] = [:]
     private var order: [String] = []
     private let maxEntries = 64
@@ -38,6 +42,9 @@ final class BusJourneyLegStore {
             }
         }
         legsByID[id] = legs
+        if let data = try? JSONEncoder().encode(legsByID) {
+            defaults.set(data, forKey: storageKey)
+        }
     }
 
     func legs(forID id: String) -> [GoViewModel.JourneyLeg]? {

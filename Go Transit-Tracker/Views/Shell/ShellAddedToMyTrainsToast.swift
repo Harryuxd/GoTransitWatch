@@ -2,7 +2,7 @@
 //  ShellAddedToMyTrainsToast.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style “Added to My Trains” toast above the tab bar.
+//  Flighty-style “Added to My Trips” toast above the tab bar.
 //
 
 import SwiftUI
@@ -25,7 +25,7 @@ struct ShellAddedToMyTrainsToast: View {
                 HStack(spacing: 0) {
                     Text("Added to ")
                         .foregroundStyle(ShellTheme.secondaryText)
-                    Text("My Trains")
+                    Text("My Trips")
                         .foregroundStyle(ShellTheme.primaryText)
                 }
                 .font(.system(size: 14, weight: .semibold))
@@ -36,7 +36,7 @@ struct ShellAddedToMyTrainsToast: View {
         }
         .buttonStyle(.plain)
         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
-        .accessibilityLabel("Added to My Trains. View trip.")
+        .accessibilityLabel("Added to My Trips. View trip.")
     }
 }
 

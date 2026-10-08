@@ -687,6 +687,9 @@ enum LiveActivityTripUpdater {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if trimmed.lowercased().hasPrefix("platform")
+            || trimmed.lowercased().hasPrefix("gate ")
+            || trimmed.lowercased().hasPrefix("bay ")
+            || trimmed.lowercased().hasPrefix("zone ")
             || trimmed.lowercased().hasPrefix("scheduled")
             || trimmed.lowercased().hasPrefix("predicted") {
             return trimmed

@@ -33,7 +33,7 @@ enum ShellTheme {
     static let sheetCornerRadius: CGFloat = 44
     static let cardRadius: CGFloat = 18
     static let horizontalPadding: CGFloat = 20
-    /// Pinned tab titles (Home, My Trains, Union, …) below the sheet grabber.
+    /// Pinned tab titles (Home, My Trips, Union, …) below the sheet grabber.
     static let sheetHeaderTopPadding: CGFloat = 28
     static let sheetHeaderBottomPadding: CGFloat = 12
     /// Extra space below the title row where the header scrim fades to clear.

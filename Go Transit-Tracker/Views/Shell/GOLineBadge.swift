@@ -186,7 +186,7 @@ struct ShellPlatformChip: View {
     var style: ShellPlatformChipStyle = .filled
     /// Trip-detail corridor card (largest filled capsule).
     var large: Bool = false
-    /// Train list rows (My Trains, Union, Home) — same size everywhere.
+    /// Train list rows (My Trips, Union, Home) — same size everywhere.
     var listRow: Bool = false
 
     private static let fill = Color("BadgeYellow")

@@ -2,7 +2,7 @@
 //  MyTrainsV2View.swift
 //  Go Transit-Tracker
 //
-//  V2 “My Trains” — only trips the rider added (saved list / Live Activity
+//  V2 “My Trips” — only trips the rider added (saved list / Live Activity
 //  tracking). Plan-a-trip and discover live on the Home tab.
 //
 
@@ -69,7 +69,7 @@ struct MyTrainsV2View: View {
         }
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader {
-            ShellSheetHeader(title: "My Trains") {
+            ShellSheetHeader(title: "My Trips") {
                 Button {
                     ShellHaptics.selection()
                     showingHistory = true
@@ -121,11 +121,11 @@ struct MyTrainsV2View: View {
             }
 
             VStack(spacing: 6) {
-                Text("No Saved Trains")
+                Text("No Saved Trips")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
 
-                Text("Swipe left on any train in Routes to track it here.")
+                Text("Add any train or bus trip from Search to see it here.")
                     .font(.system(size: 14))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -140,7 +140,7 @@ struct MyTrainsV2View: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 8)
-            .accessibilityHint("Opens Routes to choose stations and track a train.")
+            .accessibilityHint("Opens Search to choose a train or bus trip.")
         }
         .padding(.horizontal, 32)
         .multilineTextAlignment(.center)
@@ -151,7 +151,7 @@ struct MyTrainsV2View: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .bold))
-            Text("Find a train")
+            Text("Find a trip")
                 .font(.system(size: 17, weight: .semibold))
         }
         .padding(.horizontal, 24)
@@ -166,7 +166,7 @@ struct MyTrainsV2View: View {
     }
 }
 
-// MARK: - Find a train CTA
+// MARK: - Find a trip CTA
 
 private struct MyTrainsFindTrainCapsuleStyle: ViewModifier {
     func body(content: Content) -> some View {

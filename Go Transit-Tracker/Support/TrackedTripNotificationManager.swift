@@ -626,7 +626,7 @@ final class TrackedTripNotificationManager {
         }
     }
 
-    /// Fired once, right when a trip is added to My Trains (any trip — free or
+    /// Fired once, right when a trip is added to My Trips (any trip — free or
     /// Pro, bus or train, tracked or not): if there are already-active service
     /// alerts on this corridor, tell the rider right away instead of staying
     /// silent until something *changes* about one of them. Seeds the same

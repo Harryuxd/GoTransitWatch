@@ -1,0 +1,88 @@
+import XCTest
+@testable import Go_Transit_Tracker
+
+@MainActor
+final class MyTripsDataTests: XCTestCase {
+    func testBusGateSurvivesSavingAndReopening() {
+        let from = GOStation.transient(code: "00221", name: "Brampton Bus Terminal", locationType: "Bus Terminal")
+        let to = GOStation.transient(code: "02300", name: "Union Station Bus Terminal", locationType: "Bus Terminal")
+        let trip = GoViewModel.GoTrip(tripNumber: "mytrips-test", lineCode: "31", lineName: "31",
+            departDate: Date().addingTimeInterval(3600), arrivalDate: Date().addingTimeInterval(7200), duration: "1h",
+            platform: "27", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil)
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        XCTAssertEqual(reopened.mode, .bus)
+        XCTAssertEqual(reopened.platform, "27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: true), "Gate 27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(reopened.platform, isBus: true), "Gate 27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel("27", isBus: false), "Platform 27")
+    }
+
+    func testTransferDetailsPersistAcrossStoreInstances() {
+        let suite = "MyTripsPersistence-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let leg = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: "test", boardStopCode: "00221", boardStopName: "Brampton",
+            alightStopCode: "02300", alightStopName: "Union Bus Terminal",
+            departDate: Date(), arriveDate: Date().addingTimeInterval(3600),
+            intermediateStops: [.init(code: "00205", name: "Transfer stop", time: Date(), isMajor: true)])
+        BusJourneyLegStore(defaults: defaults).store([leg, leg], forID: "saved-test")
+        XCTAssertEqual(BusJourneyLegStore(defaults: defaults).legs(forID: "saved-test"), [leg, leg])
+    }
+
+    func testTrainFirstTransferKeepsPlatformLabelAndJourneyDetails() {
+        let from = GOStation.union
+        let to = GOStation.station(forStopCode: "BR")!
+        let depart = Date().addingTimeInterval(3600)
+        let first = GoViewModel.JourneyLeg(mode: .train, lineCode: "KI", lineName: "Kitchener",
+            tripNumber: UUID().uuidString, boardStopCode: "UN", boardStopName: "Union",
+            alightStopCode: "BE", alightStopName: "Bramalea", departDate: depart,
+            arriveDate: depart.addingTimeInterval(1800))
+        let second = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: "transfer", boardStopCode: "BE", boardStopName: "Bramalea",
+            alightStopCode: "BR", alightStopName: "Brampton",
+            departDate: depart.addingTimeInterval(2000), arriveDate: depart.addingTimeInterval(3600))
+        let trip = GoViewModel.GoTrip(tripNumber: first.tripNumber, lineCode: "KI", lineName: "Kitchener",
+            departDate: depart, arrivalDate: depart.addingTimeInterval(3600), duration: "1h",
+            platform: "4", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil, journeyLegs: [first, second])
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        XCTAssertEqual(payload.mode, "train")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: payload.mode == "bus"), "Platform 4")
+        XCTAssertEqual(reopened.journeyLegs, [first, second])
+        XCTAssertTrue(reopened.isMixedMode)
+        let spine = ShellTripListStopData.savedJourneyStopItems(legs: reopened.journeyLegs!, timeFormat: .twelveHour, now: depart)
+        XCTAssertEqual(spine.map(\.name), ["Union", "Bramalea", "Brampton"])
+        XCTAssertEqual(spine.map(\.isEndpoint), [true, false, true])
+        XCTAssertEqual(spine.last?.stopDate, second.arriveDate)
+    }
+
+    func testBoardingLabelsAndNoFabricatedBusGate() {
+        XCTAssertEqual(TripService.normalizedPlatform("Gate 43"), "43")
+        XCTAssertEqual(TripService.normalizedPlatform("Zone A"), "Zone A")
+        XCTAssertNil(TripService.normalizedPlatform("Zone --"))
+        XCTAssertEqual(LiveActivityTripUpdater.platformLabel("Zone A"), "Zone A")
+        XCTAssertEqual(ShellPlatformChip.displayLabel("Zone A", isBus: true), "Zone A")
+        XCTAssertNil(ProFeatureGate.platformChipRawText(platform: nil, likelyPlatform: nil,
+            hasPlatformAccess: true, route: .init(fromStop: "BE", toStop: "UN", lineCode: "31", destination: "UN")))
+    }
+
+    private final class BusGateService: GOTransitService {
+        override func getTripSchedule(date: String, tripNumber: String) async throws -> Data {
+            Data(#"{"Trips":{"Stops":[{"Code":"02300","Track":{"Scheduled":"37","Actual":"38"}},{"Code":"00221","Track":{"Scheduled":"99","Actual":"99"}}]}}"#.utf8)
+        }
+    }
+
+    func testGateLookupUsesBoardingStopAndPrefersActualAssignment() async {
+        let gate = await TripSchedulePlatformLookup.originPlatformToken(tripNumber: UUID().uuidString,
+            departDate: Date(), fromStopCode: "02300", service: BusGateService())
+        XCTAssertEqual(gate, "38")
+    }
+
+    func testMyTripsNavigationTitle() {
+        XCTAssertEqual(AppSection.myTrains.title, "My Trips")
+    }
+}

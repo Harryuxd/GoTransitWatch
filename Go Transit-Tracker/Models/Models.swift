@@ -502,8 +502,15 @@ struct TripService: Codable, Identifiable {
         guard let value else { return nil }
         var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "-" { return nil }
+        if trimmed.lowercased().hasPrefix("zone ") {
+            let zone = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !zone.isEmpty, zone != "--", zone != "—",
+                  zone.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+            return "Zone \(zone)"
+        }
 
         for prefix in [
+            "Gate ", "Gate:", "Bay ", "Bay:",
             "Scheduled platform:",
             "Scheduled platform ",
             "Predicted platform:",

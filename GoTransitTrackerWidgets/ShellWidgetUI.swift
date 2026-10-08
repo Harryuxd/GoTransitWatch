@@ -590,7 +590,7 @@ struct WidgetFlightyRouteBoard: View {
     }
 }
 
-// MARK: - My Trains board
+// MARK: - My Trips board
 
 struct WidgetFlightyMyTrainsBoard: View {
     @Environment(\.widgetFamily) private var family
@@ -612,7 +612,7 @@ struct WidgetFlightyMyTrainsBoard: View {
     }
 
     private var headerTitle: String {
-        guard let train = trains.first else { return "My Trains" }
+        guard let train = trains.first else { return "My Trips" }
         return WidgetSimpleFormatting.corridorLabel(
             fromCode: train.fromCode,
             toCode: train.toCode,
@@ -635,7 +635,7 @@ struct WidgetFlightyMyTrainsBoard: View {
 
                 if rows.isEmpty {
                     Spacer(minLength: 0)
-                    Text("No saved trains")
+                    Text("No saved trips")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(WidgetShellTheme.primaryText)
                     Text("Tap to plan a trip")
