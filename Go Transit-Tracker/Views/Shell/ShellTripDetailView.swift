@@ -712,8 +712,12 @@ struct ShellTripDetailView: View {
         .padding(.vertical, 14)
     }
 
+    private var passengerStopCount: Int {
+        PassengerStopCount.total(in: derivedStops, excluding: { $0.isNotStopping })
+    }
+
     private var corridorMetaText: String {
-        let stopsPart = derivedStops.isEmpty ? nil : "\(derivedStops.count) stops"
+        let stopsPart = derivedStops.isEmpty ? nil : PassengerStopCount.label(passengerStopCount)
         return [displayedDuration, stopsPart].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -722,7 +726,7 @@ struct ShellTripDetailView: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(title: "DURATION", value: displayedDuration)
-            statCard(title: "STOPS", value: derivedStops.isEmpty ? "—" : "\(derivedStops.count)")
+            statCard(title: "STOPS", value: derivedStops.isEmpty ? "—" : "\(passengerStopCount)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
                 title: trip.mode == .bus ? "GATE" : "PLATFORM",

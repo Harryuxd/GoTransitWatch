@@ -119,6 +119,12 @@ struct ShellBusJourneySection: View {
                     }
                 }
 
+                if leg.intermediateStops.isEmpty {
+                    Text(PassengerStopCount.label(leg.passengerStopCount))
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+
                 // Alight stop + arrive time ("Exit here" at the destination)
                 stopLine(label: isLastLeg ? "Exit here" : "Arrive",
                          name: leg.alightStopName ?? leg.alightStopCode ?? "—",
@@ -152,7 +158,7 @@ struct ShellBusJourneySection: View {
     }
 
     private func intermediateToggle(_ leg: GoViewModel.JourneyLeg, isExpanded: Bool) -> some View {
-        let count = leg.intermediateStops.count
+        let count = leg.passengerStopCount
         return Button {
             withAnimation(.easeInOut(duration: 0.25)) {
                 if isExpanded { expandedLegIDs.remove(leg.id) }
@@ -160,7 +166,7 @@ struct ShellBusJourneySection: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(isExpanded ? "Hide stops" : "Show \(count) stop\(count == 1 ? "" : "s") in between")
+                Text(isExpanded ? "Hide stops" : "\(PassengerStopCount.label(count)) · Show details")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
@@ -169,7 +175,7 @@ struct ShellBusJourneySection: View {
             .foregroundStyle(ShellTheme.accent)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isExpanded ? "Hide intermediate stops" : "Show \(count) intermediate stops")
+        .accessibilityLabel(isExpanded ? "Hide intermediate stops" : "Show details for \(PassengerStopCount.label(count)), including the destination")
     }
 
     private func intermediateStopLine(_ stop: GoViewModel.JourneyLeg.LegStop, tint: Color) -> some View {

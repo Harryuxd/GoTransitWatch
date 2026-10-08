@@ -171,6 +171,7 @@ final class APIDecodingTests: XCTestCase {
             ]
         )
         XCTAssertEqual(leg.intermediateStopCount, 2)
+        XCTAssertEqual(leg.passengerStopCount, 3)
         XCTAssertEqual(leg.intermediateStops.first?.id, "02730")
     }
 

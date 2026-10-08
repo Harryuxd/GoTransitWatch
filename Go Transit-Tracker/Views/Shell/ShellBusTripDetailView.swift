@@ -356,7 +356,7 @@ struct ShellBusTripDetailView: View {
                                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                     .font(.system(size: 11, weight: .bold))
 
-                                let count = leg.intermediateStops.count
+                                let count = leg.passengerStopCount
                                 let duration = legDurationString(for: leg)
                                 Text("Ride \(count) stop\(count == 1 ? "" : "s") (\(duration))")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -394,7 +394,10 @@ struct ShellBusTripDetailView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     } else {
-                        Spacer().frame(height: 12)
+                        Text("Ride \(PassengerStopCount.label(leg.passengerStopCount)) (\(legDurationString(for: leg)))")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .padding(.vertical, 6)
                     }
                 }
             }

@@ -2463,11 +2463,11 @@ private struct LiveActivityStopSpine: View {
     }
 
     private var accessibilityLabel: String {
-        let total = codes.count
-        guard lastPassedIndex >= 0 else {
+        let total = PassengerStopCount.total(in: codes)
+        guard lastPassedIndex > 0 else {
             return "\(total) stops, none passed yet"
         }
-        let passed = min(lastPassedIndex + 1, total)
+        let passed = min(lastPassedIndex, total)
         return "\(passed) of \(total) stops passed"
     }
 }
@@ -2942,8 +2942,7 @@ private func liveActivityStopsRemaining(
     let codes = liveActivitySpineStopCodes(state: state, fromCode: fromCode, toCode: toCode)
     guard codes.count >= 2 else { return nil }
     let passed = state.effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: now)
-    let clampedPassed = passed >= 0 ? passed : 0
-    let remaining = codes.count - 1 - clampedPassed
+    let remaining = PassengerStopCount.remaining(orderedStopCount: codes.count, lastPassedIndex: passed)
     return remaining > 0 ? remaining : nil
 }
 

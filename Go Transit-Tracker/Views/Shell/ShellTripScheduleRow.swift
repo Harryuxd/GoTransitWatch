@@ -145,15 +145,18 @@ enum ShellTripListStopData {
         to: GOStation,
         isExpress: Bool
     ) -> String? {
-        if isExpress { return "Express" }
-        let codes = effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
+        // Express trains may skip corridor stations; count only their supplied stops.
+        let codes = isExpress ? (stopCodes ?? []).filter { !$0.isEmpty }
+            : effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
         guard codes.count >= 2 else { return nil }
-        let intermediate = codes.count - 2
-        return intermediate <= 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
+        return PassengerStopCount.label(PassengerStopCount.total(in: codes))
     }
 
     static func stopsSummary(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> String? {
-        let timelineCodes = trip.timelineStops?.map(\.code).filter { !$0.isEmpty }
+        let timelineCodes = trip.timelineStops?.filter { !$0.isNotStopping }.map(\.code).filter { !$0.isEmpty }
+        if let timeline = trip.timelineStops, timeline.count > 2 {
+            return PassengerStopCount.label(PassengerStopCount.total(in: timeline, excluding: { $0.isNotStopping }))
+        }
         return stopsSummary(
             stopCodes: timelineCodes,
             lineCode: trip.lineCode,

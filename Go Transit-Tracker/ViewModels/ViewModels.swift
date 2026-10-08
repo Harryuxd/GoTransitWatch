@@ -548,6 +548,11 @@ class GoViewModel: ObservableObject {
         /// Count of stops passed through between board and alight.
         var intermediateStopCount: Int { intermediateStops.count }
 
+        /// Passenger stops after boarding, including this leg's alighting stop.
+        var passengerStopCount: Int {
+            PassengerStopCount.includingDestination(intermediateStops: intermediateStops.count)
+        }
+
         nonisolated init(
             mode: ServiceMode,
             lineCode: String?,

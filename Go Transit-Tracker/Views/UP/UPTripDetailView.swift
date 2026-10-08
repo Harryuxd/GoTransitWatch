@@ -172,7 +172,7 @@ struct UPTripDetailView: View {
                     detailStat(title: "DURATION", value: trip.duration)
                     detailStat(
                         title: "STOPS",
-                        value: stopTimeline.isEmpty ? "—" : "\(stopTimeline.count)"
+                        value: stopTimeline.isEmpty ? "—" : "\(PassengerStopCount.total(in: stopTimeline))"
                     )
                     detailStat(title: "SERVICE", value: "UP")
                 }
