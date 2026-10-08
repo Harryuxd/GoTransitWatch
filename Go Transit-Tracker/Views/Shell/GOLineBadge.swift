@@ -145,21 +145,23 @@ struct GOLineBadge: View {
 struct ShellBusRouteBadge: View {
     let number: String
     var numberSize: CGFloat = 22
+    var vertical: Bool = false
 
     private static let designNumberSize: CGFloat = 22
 
-    private var iconHeight: CGFloat { numberSize * (13.1 / Self.designNumberSize) }
+    private var iconHeight: CGFloat { vertical ? numberSize : numberSize * (13.1 / Self.designNumberSize) }
     private var horizontalPadding: CGFloat { numberSize * (11 / Self.designNumberSize) }
     private var verticalPadding: CGFloat { numberSize * (6 / Self.designNumberSize) }
     private var contentSpacing: CGFloat { numberSize * (6 / Self.designNumberSize) }
 
     var body: some View {
-        HStack(spacing: contentSpacing) {
+        (vertical ? AnyLayout(VStackLayout(spacing: contentSpacing)) : AnyLayout(HStackLayout(spacing: contentSpacing))) {
             Image(systemName: "bus.fill")
                 .font(.system(size: iconHeight, weight: .semibold))
             Text(number)
                 .font(.system(size: numberSize, weight: .bold, design: .rounded))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, horizontalPadding)
@@ -186,7 +188,7 @@ struct ShellPlatformChip: View {
     var style: ShellPlatformChipStyle = .filled
     /// Trip-detail corridor card (largest filled capsule).
     var large: Bool = false
-    /// Train list rows (My Trains, Union, Home) — same size everywhere.
+    /// Train list rows (My Trips, Union, Home) — same size everywhere.
     var listRow: Bool = false
 
     private static let fill = Color("BadgeYellow")

@@ -413,6 +413,10 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
     let tripNumber: String?
     /// Reminder: lead fire time. Tracking: when tracking started.
     let fireDate: Date
+    var mode: String? = nil
+
+    var isBus: Bool { mode == "bus" || (mode == nil && lineCode?.first?.isNumber == true) }
+    var vehicleSymbol: String { isBus ? "bus.fill" : "tram.fill" }
 }
 
 enum ReminderNotificationCategory {
@@ -1326,3 +1330,22 @@ nonisolated public enum TransitDateParser {
     }
 }
 
+
+/// Rider-facing counts exclude boarding and include the destination.
+enum PassengerStopCount {
+    nonisolated static func total<Stop>(in orderedStops: [Stop], excluding skipped: (Stop) -> Bool = { _ in false }) -> Int {
+        orderedStops.dropFirst().filter { !skipped($0) }.count
+    }
+
+    nonisolated static func includingDestination(intermediateStops: Int) -> Int {
+        max(0, intermediateStops) + 1
+    }
+
+    nonisolated static func remaining(orderedStopCount: Int, lastPassedIndex: Int) -> Int {
+        max(0, orderedStopCount - 1 - max(0, lastPassedIndex))
+    }
+
+    nonisolated static func label(_ count: Int) -> String {
+        "\(count) stop\(count == 1 ? "" : "s")"
+    }
+}

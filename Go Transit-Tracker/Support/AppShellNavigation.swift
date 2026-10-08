@@ -2,7 +2,7 @@
 //  AppShellNavigation.swift
 //  Go Transit-Tracker
 //
-//  Root shell sections: My Trains, Trips, Tracking, Map, Settings.
+//  Root shell sections: My Trips, Trips, Tracking, Map, Settings.
 //  Union live board is not a tab — Trips hub opens it as a sheet via focusUnion().
 //
 
@@ -21,7 +21,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .myTrains: return "My Trains"
+        case .myTrains: return "My Trips"
         case .trips:    return "Trips"
         case .tracked:  return "Tracking"
         case .map:      return "Map"
@@ -60,7 +60,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         transitV2SectionsBeforeUP + transitV2SectionsAfterUP
     }
 
-    /// My Trains · Union (UP Express tab is inserted after Union in `ShellMainTabChrome`).
+    /// My Trips · Union (UP Express tab is inserted after Union in `ShellMainTabChrome`).
     static var transitV2SectionsBeforeUP: [AppSection] {
         [.myTrains, .union]
     }
@@ -136,14 +136,15 @@ final class AppShellNavigationModel: ObservableObject {
     /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
     @Published var prefersLargeHomeSheet = false
 
-    /// One-shot: peek the home chrome at medium height (e.g. after adding to My Trains).
+    /// One-shot: peek the home chrome at medium height (e.g. after adding to My Trips).
     @Published var prefersMediumHomeSheet = false
 
-    /// Flighty-style confirmation after saving a trip to My Trains.
+    /// Flighty-style confirmation after saving a trip to My Trips.
     @Published var myTrainsAddedNotice: ShellMyTrainsAddedNotice?
 
     /// Transient offline action blocked notice (e.g. attempting to track a train while offline).
     @Published var offlineNotice: String?
+    @Published var expiredTripNotice = false
 
     /// Section the shell should return to when the top overlay closes.
     @Published var overlayReturnSection: AppSection = .myTrains
@@ -273,7 +274,7 @@ final class AppShellNavigationModel: ObservableObject {
         selectedSection = .myTrains
     }
 
-    /// Saves UX: jump to My Trains tab, expand sheet, show toast (detail opens from toast / saved row).
+    /// Saves UX: jump to My Trips tab, expand sheet, show toast (detail opens from toast / saved row).
     func notifyAddedToMyTrains(selection: TripDetailSelection) {
         selectedSection = .myTrains
         leavePlanTabs()

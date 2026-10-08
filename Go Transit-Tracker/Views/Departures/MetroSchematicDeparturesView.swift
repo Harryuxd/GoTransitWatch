@@ -417,7 +417,7 @@ private struct MetroTripCard: View {
             // Bottom Info Bar: Stops & Status
             HStack {
                 if let stops = trip.timelineStops, !stops.isEmpty {
-                    Label("\(stops.count) Stops on Route", systemImage: "point.filled.topleft.down.curvedto.point.bottomright.up")
+                    Label(PassengerStopCount.label(PassengerStopCount.total(in: stops, excluding: { $0.isNotStopping })), systemImage: "point.filled.topleft.down.curvedto.point.bottomright.up")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundColor(.secondary)
                 } else {

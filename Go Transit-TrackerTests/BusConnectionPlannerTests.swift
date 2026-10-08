@@ -31,6 +31,47 @@ final class BusConnectionPlannerTests: XCTestCase {
         assertValidTransfers(connection)
     }
 
+    func testGuelphBusEndpointFindsPublishedDirectTripsInsteadOfKiplingLoop() throws {
+        let schedule = try TestFixtures.decodeJSON(ScheduleLineResponse.self, named: "guelph_direct_bus_schedule")
+        let start = try date("2026-10-08 07:00:00")
+        let trips = BusConnectionPlanner.plan(trips: schedule.busTrips, from: "00201",
+            to: BusConnectionPlanner.busEndpoint(for: "GL"), earliest: start,
+            latest: start.addingTimeInterval(24 * 3600))
+        let morning = try XCTUnwrap(trips.first { $0.tripNumber == "17071" })
+        XCTAssertEqual(morning.departDate, try date("2026-10-08 07:19:00"))
+        XCTAssertEqual(morning.arrivalDate, try date("2026-10-08 07:29:00"))
+        XCTAssertEqual(morning.transferCount, 0)
+        XCTAssertEqual(morning.journeyLegs?.last?.alightStopCode, "02519")
+        XCTAssertTrue(trips.contains { $0.lineCode == "29" && $0.transferCount == 0 })
+    }
+
+    func testLaterDirectBusRemovesSlowerOutAndBackConnection() throws {
+        let schedule = try TestFixtures.decodeJSON(ScheduleLineResponse.self, named: "guelph_direct_bus_schedule")
+        let depart = try date("2026-10-08 07:20:00")
+        let arrive = try date("2026-10-08 11:10:00")
+        let first = GoViewModel.JourneyLeg(mode: .bus, lineCode: "29", lineName: "29", tripNumber: "detour",
+            boardStopCode: "00201", boardStopName: "University of Guelph", alightStopCode: "02778",
+            alightStopName: "Kipling Bus Terminal", departDate: depart, arriveDate: arrive.addingTimeInterval(-7200))
+        let second = GoViewModel.JourneyLeg(mode: .bus, lineCode: "29", lineName: "29", tripNumber: "return",
+            boardStopCode: "02778", boardStopName: "Kipling Bus Terminal", alightStopCode: "02519",
+            alightStopName: "Guelph Central GO", departDate: arrive.addingTimeInterval(-5400), arriveDate: arrive)
+        let detour = GoViewModel.GoTrip(tripNumber: "detour", lineCode: "29", lineName: "29",
+            departDate: depart, arrivalDate: arrive, duration: "3h 50m", platform: nil,
+            likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil, journeyLegs: [first, second])
+        let direct = BusConnectionPlanner.plan(trips: schedule.busTrips, from: "00201", to: "02519",
+            earliest: depart, latest: arrive)
+        let results = BusConnectionPlanner.removingDominatedConnections([detour] + direct)
+        XCTAssertFalse(results.contains { $0.tripNumber == "detour" })
+        XCTAssertEqual(results.count, direct.count)
+    }
+
+    func testPublishedGuelphBusFareMatchesPlanner() throws {
+        let fares = try TestFixtures.decodeJSON(FaresResponse.self, named: "guelph_bus_fares")
+        XCTAssertEqual(fares.adultDualFare?.eTicketAdult, 4.40)
+        XCTAssertEqual(fares.adultDualFare?.prestoAdult, 3.70)
+    }
+
     private func assertValidTransfers(_ trip: GoViewModel.GoTrip, file: StaticString = #filePath, line: UInt = #line) {
         let legs = trip.journeyLegs ?? []
         XCTAssertEqual(legs.count, 3, file: file, line: line)

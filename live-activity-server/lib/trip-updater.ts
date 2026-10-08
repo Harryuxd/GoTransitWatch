@@ -405,6 +405,15 @@ export async function refreshTripSnapshot(
   payload: TripReminderPayload,
   previous: ContentState | null = null
 ): Promise<TripSnapshot> {
+  if (payload.mode === "bus" || payload.stopCodes?.some(code => /^\d+$/.test(code))) {
+    return {
+      departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+      statusLabel: "Live tracking unavailable", statusDetail: "Scheduled times",
+      fromPlatformText: payload.platformText, toPlatformText: null, stopPlatforms: {},
+      isInMotion: null, atStationCode: null, atStationName: null,
+      prevStopCode: null, nextStopCode: null, corridorStopCodes: payload.stopCodes ?? [],
+    };
+  }
   if ((payload.lineCode ?? "").toUpperCase() === "UP") {
     return refreshUPExpress(payload);
   }

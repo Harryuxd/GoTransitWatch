@@ -1135,7 +1135,7 @@ struct GoTripCard: View {
     }
 
     private var rideSummaryText: String {
-        let stopCount = timelineStops.isEmpty ? nil : timelineStops.count
+        let stopCount = timelineStops.isEmpty ? nil : PassengerStopCount.total(in: timelineStops, excluding: { $0.isNotStopping })
         return FlightyTheme.rideSummary(stopCount: stopCount, duration: trip.duration)
     }
 

@@ -4,6 +4,17 @@ import XCTest
 @MainActor
 final class UnionPlatformEnrichmentTests: XCTestCase {
 
+    func testNextServiceDistinguishesPublishedActualFromScheduledPlatform() throws {
+        let scheduled = try JSONDecoder().decode(TripService.self,
+            from: Data(#"{"ScheduledPlatform":"2","ActualPlatform":null}"#.utf8))
+        let confirmed = try JSONDecoder().decode(TripService.self,
+            from: Data(#"{"ScheduledPlatform":"2","ActualPlatform":"2"}"#.utf8))
+        XCTAssertTrue(ShellPlatformChip.isScheduledPlatform(scheduled.resolvedPlatform))
+        XCTAssertFalse(ShellPlatformChip.isScheduledPlatform(confirmed.resolvedPlatform))
+        XCTAssertEqual(ShellPlatformChip.displayLabel(scheduled.resolvedPlatform), "Platform 2")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(confirmed.resolvedPlatform), "Platform 2")
+    }
+
     func testExtractNextServicePlatforms() {
         let json = """
         {
@@ -40,8 +51,8 @@ final class UnionPlatformEnrichmentTests: XCTestCase {
         }
 
         let platforms = UnionViewModel.extractNextServicePlatforms(from: response)
-        XCTAssertEqual(platforms["3539"], "5")
-        XCTAssertEqual(platforms["KI|23:34"], "5")
+        XCTAssertEqual(platforms["3539"], "5 · Scheduled")
+        XCTAssertEqual(platforms["KI|23:34"], "5 · Scheduled")
     }
 
     func testApplyNextServicePlatformsFillsMissingPlatformForTrip3539() {

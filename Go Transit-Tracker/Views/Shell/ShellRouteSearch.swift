@@ -2,7 +2,7 @@
 //  ShellRouteSearch.swift
 //  Go Transit-Tracker
 //
-//  Shared route picking rules for the V2 Search tab and My Trains discover
+//  Shared route picking rules for the V2 Search tab and My Trips discover
 //  empty state: valid TO stations (shared line / corridor), Metrolinx-popular
 //  lines & stations, and loading the next trip for a from→to pair.
 //

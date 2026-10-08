@@ -21,6 +21,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   isUnverifiedGhost = false) {
   const updated = { ...history };
   let alert: AttentionAlert | undefined;
+  if (next.statusDetail === "Scheduled times") return { alert, history: updated };
   if (next.kind !== "tracking") return { alert, history: updated };
 
   // Ghost train — Metrolinx has no record of this trip for the service day. Warn once (hedged:
@@ -62,7 +63,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`)) updated.delay = delay;
   }
   if (!departed && !history.boarded && (next.atStationCode === payload.fromCode || /boarding/i.test(next.statusLabel))) {
-    if (offer("milestones", `Train Arrived at ${payload.fromName}`, "Prepare to board your train.")) updated.boarded = true;
+    if (offer("milestones", `${payload.mode === "bus" ? "Bus" : "Train"} Arrived at ${payload.fromName}`, `Prepare to board your ${payload.mode === "bus" ? "bus" : "train"}.`)) updated.boarded = true;
   }
   const remaining = next.arrivalDate - now;
   const destinationIndex = next.stopCodes.indexOf(payload.toCode);
@@ -85,7 +86,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   const stops = intermediateStopNotificationCodes(next, payload, now);
   if (stops.reached && !(history.arrivedStops ?? []).includes(stops.reached)) {
     const name = STATION_NAMES[stops.reached] ?? stops.reached;
-    if (offer("milestones", `Arrived at ${name}`, `${payload.lineName} train is now stopped at ${name}.`)) {
+    if (offer("milestones", `Arrived at ${name}`, `${payload.lineName} ${payload.mode === "bus" ? "bus" : "train"} is now stopped at ${name}.`)) {
       updated.arrivedStops = [...(history.arrivedStops ?? []), stops.reached];
     }
   }

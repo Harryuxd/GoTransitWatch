@@ -654,7 +654,7 @@ private struct ModernTripCard: View {
                         }
 
                         if let stops = trip.timelineStops, !stops.isEmpty {
-                            Text("\(stops.count) stops")
+                            Text(PassengerStopCount.label(PassengerStopCount.total(in: stops, excluding: { $0.isNotStopping })))
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundColor(.secondary)
                         }

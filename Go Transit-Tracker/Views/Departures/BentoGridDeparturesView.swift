@@ -635,7 +635,7 @@ private struct BentoTripTile: View {
                         }
 
                         if let stops = trip.timelineStops, !stops.isEmpty {
-                            Text("\(stops.count) STOPS • \(trip.duration)")
+                            Text("\(PassengerStopCount.label(PassengerStopCount.total(in: stops, excluding: { $0.isNotStopping })).uppercased()) • \(trip.duration)")
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                                 .foregroundColor(Color(UIColor.secondaryLabel))
                         }

@@ -90,9 +90,10 @@ final class NetworkMonitorTests: XCTestCase {
         XCTAssertEqual(tracker.lastError, TrackingError.offline.localizedDescription)
         XCTAssertFalse(tracker.isSaved(tripID: payload.id))
 
-        // 3. saveToMyTrains() must set lastError to offline message and not add to savedTrips
+        // Downloaded trips can be saved offline; live tracking still needs internet.
         await tracker.saveToMyTrains(payload)
-        XCTAssertEqual(tracker.lastError, TrackingError.offline.localizedDescription)
-        XCTAssertFalse(tracker.isSaved(tripID: payload.id))
+        XCTAssertNil(tracker.lastError)
+        XCTAssertTrue(tracker.isSaved(tripID: payload.id))
+        await tracker.untrack(tripID: payload.id)
     }
 }

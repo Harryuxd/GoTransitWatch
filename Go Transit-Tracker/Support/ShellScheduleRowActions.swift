@@ -15,6 +15,10 @@ enum ShellScheduleRowActions {
         entitlementManager: EntitlementManager,
         settings: AppSettings
     ) {
+        guard ScheduleResumePolicy.canSave(departure: trip.departDate, arrival: trip.arrivalDate) else {
+            navigation.expiredTripNotice = true
+            return
+        }
         ShellHaptics.lightImpact()
         let tracker = TrainTrackingManager.shared
         let payload = TripPayloadFactory.makePayload(
@@ -23,17 +27,9 @@ enum ShellScheduleRowActions {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
-        if let legs = trip.journeyLegs {
-            BusJourneyLegStore.shared.store(legs, forID: payload.id)
-        }
 
         if tracker.isSaved(trip: trip, from: from, to: to) {
             Task {
-                if entitlementManager.hasAccess(to: .tracking),
-                   !tracker.isTracking(tripID: payload.id),
-                   NetworkMonitor.shared.isConnected {
-                    await tracker.track(payload, entitlementManager: entitlementManager)
-                }
                 guard let selection = ShellTripFactory.selection(from: payload) else { return }
                 navigation.notifyAddedToMyTrains(selection: selection)
                 navigation.presentTripDetail(selection)
@@ -41,14 +37,12 @@ enum ShellScheduleRowActions {
             return
         }
 
-        guard NetworkMonitor.shared.isConnected else {
-            ShellHaptics.error()
-            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
-            return
-        }
-
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
+            guard tracker.isSaved(tripID: payload.id) else {
+                navigation.expiredTripNotice = true
+                return
+            }
             ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {
@@ -70,14 +64,12 @@ enum ShellScheduleRowActions {
         entitlementManager: EntitlementManager,
         settings: AppSettings
     ) {
-        let tracker = TrainTrackingManager.shared
-        guard !tracker.isSaved(trip: trip, from: from, to: to) else { return }
-
-        guard NetworkMonitor.shared.isConnected else {
-            ShellHaptics.error()
-            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
+        guard ScheduleResumePolicy.canSave(departure: trip.departDate, arrival: trip.arrivalDate) else {
+            navigation.expiredTripNotice = true
             return
         }
+        let tracker = TrainTrackingManager.shared
+        guard !tracker.isSaved(trip: trip, from: from, to: to) else { return }
 
         ShellHaptics.lightImpact()
         let payload = TripPayloadFactory.makePayload(
@@ -86,14 +78,15 @@ enum ShellScheduleRowActions {
             to: to,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
-        if let legs = trip.journeyLegs {
-            BusJourneyLegStore.shared.store(legs, forID: payload.id)
-        }
         Task {
             await TrainTrackingManager.shared.saveToMyTrains(
                 payload,
                 entitlementManager: entitlementManager
             )
+            guard tracker.isSaved(tripID: payload.id) else {
+                navigation.expiredTripNotice = true
+                return
+            }
             ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {

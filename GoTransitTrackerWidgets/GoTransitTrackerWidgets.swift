@@ -321,7 +321,7 @@ struct NextDeparturesLockScreenWidget: Widget {
     }
 }
 
-// MARK: - My Trains widget
+// MARK: - My Trips widget
 
 /// Editable widget "type" the user picks in the widget's Edit screen.
 enum WidgetContentType: String, AppEnum {
@@ -330,14 +330,14 @@ enum WidgetContentType: String, AppEnum {
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Content"
     static var caseDisplayRepresentations: [WidgetContentType: DisplayRepresentation] = [
-        .savedTrains: "My saved trains",
+        .savedTrains: "My saved trips",
         .route: "A route",
     ]
 }
 
 struct MyTrainsConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Trains"
-    static var description = IntentDescription("Show your saved trains, or the next departures for a route.")
+    static var description = IntentDescription("Show your saved trips, or the next departures for a route.")
 
     @Parameter(title: "Show", default: .savedTrains)
     var contentType: WidgetContentType
@@ -525,8 +525,8 @@ struct MyTrainsWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: MyTrainsConfigIntent.self, provider: MyTrainsProvider()) { entry in
             MyTrainsWidgetView(entry: entry)
         }
-        .configurationDisplayName("My Trains")
-        .description("Your saved trains or a route — simple times, platform, and status. Requires Pro.")
+        .configurationDisplayName("My Trips")
+        .description("Your saved trips or a route — simple times, platform, and status. Requires Pro.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

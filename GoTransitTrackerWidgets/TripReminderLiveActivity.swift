@@ -79,12 +79,12 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                     )
                     LiveActivityPlatformPill(
                         platformText: display.text,
-                        role: display.role
+                        role: display.role, isBus: context.attributes.isBus
                     )
                 }
             } minimal: {
                 islandLink(tripURL) {
-                    Image(systemName: "tram.fill")
+                    Image(systemName: context.attributes.vehicleSymbol)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(LiveActivityTheme.paper)
                 }
@@ -668,12 +668,12 @@ private struct TripLiveActivitySmallFamilyView: View {
 
     private func smallArrivalPlatformChip(_ platform: String) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: "tram.fill")
+            Image(systemName: attributes.vehicleSymbol)
                 .font(.system(
                     size: LiveActivitySmallFamilyMetrics.platformPillIconSize + 1,
                     weight: .bold
                 ))
-            Text(platform)
+            Text(attributes.isBus ? platform.replacingOccurrences(of: "P", with: "G") : platform)
                 .font(.system(
                     size: LiveActivitySmallFamilyMetrics.platformPillTextSize + 2,
                     weight: .heavy,
@@ -837,7 +837,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                 hasDepartedOrigin: hasDeparted,
                 // Before departure, keep the route arc static. The live
                 // approach estimate must not look like trip progress.
-                trainAlongArc: nil
+                trainAlongArc: nil, vehicleSymbol: attributes.vehicleSymbol
             )
             .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
         default:
@@ -858,7 +858,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                     toCode: attributes.toCode
                 ),
                 lastPassedIndex: state.effectiveLastPassedIndex(fromCode: attributes.fromCode, toCode: attributes.toCode, now: now),
-                hasDepartedOrigin: hasDeparted
+                hasDepartedOrigin: hasDeparted, vehicleSymbol: attributes.vehicleSymbol
             )
             .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
         }
@@ -938,7 +938,7 @@ private struct TripLiveActivitySmallFamilyView: View {
     private func smallFamilyDestinationPlatformPill(show: Bool) -> some View {
         if show, let platform = destinationPlatformLabel {
             HStack(spacing: 2) {
-                Image(systemName: "tram.fill")
+                Image(systemName: attributes.vehicleSymbol)
                     .font(.system(
                         size: LiveActivitySmallFamilyMetrics.platformPillIconSize,
                         weight: .bold
@@ -1322,6 +1322,7 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
     var hasDepartedOrigin: Bool = true
     /// When set, draws a moving location marker along the arc (commute approach phase).
     var trainAlongArc: CGFloat? = nil
+    var vehicleSymbol: String = "tram.fill"
 
     /// White stroke length — trip progress only after leaving the boarding stop.
     /// Pre-boarding: empty arc; optional `trainAlongArc` dot shows upstream train only.
@@ -1384,7 +1385,7 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
                     fill: progressColor
                 )
                 smallFamilyArcEndpoint(
-                    systemName: "tram.fill",
+                    systemName: vehicleSymbol,
                     at: rightPoint,
                     size: dotSize,
                     fill: progressColor
@@ -1528,7 +1529,7 @@ private struct LiveActivityTripCardView: View {
                     fromName: attributes.fromName,
                     toName: attributes.toName,
                     showsBrandInCenter: false,
-                    usesDots: true
+                    usesDots: true, vehicleSymbol: attributes.vehicleSymbol
                 )
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -1718,6 +1719,7 @@ private struct LiveActivityTripCardCenter: View {
     /// Lock Screen: brand + spine + route caption stacked in the center column.
     var showsBrandInCenter: Bool = false
     var usesDots: Bool = false
+    var vehicleSymbol: String = "tram.fill"
 
     var body: some View {
         // Platform + next-stop copy live on the bottom status strip — center keeps
@@ -1734,7 +1736,7 @@ private struct LiveActivityTripCardCenter: View {
                 isInMotion: state.isInMotion,
                 departureDate: state.departureDate,
                 arrivalDate: state.arrivalDate,
-                usesDots: usesDots
+                vehicleSymbol: vehicleSymbol, usesDots: usesDots
             )
 
             if !compact {
@@ -2142,7 +2144,7 @@ private struct LiveActivityRouteRow: View {
                 compact: compact,
                 isInMotion: state.isInMotion,
                 departureDate: state.departureDate,
-                arrivalDate: state.arrivalDate
+                arrivalDate: state.arrivalDate, vehicleSymbol: attributes.vehicleSymbol
             )
             .frame(maxWidth: .infinity)
 
@@ -2211,6 +2213,7 @@ private struct LiveActivityRouteConnector: View {
     var isInMotion: Bool? = nil
     var departureDate: Date? = nil
     var arrivalDate: Date? = nil
+    var vehicleSymbol: String = "tram.fill"
 
     var body: some View {
         VStack(spacing: compact ? 2 : 4) {
@@ -2235,7 +2238,7 @@ private struct LiveActivityRouteConnector: View {
                 compact: compact,
                 isInMotion: isInMotion,
                 departureDate: departureDate,
-                arrivalDate: arrivalDate
+                arrivalDate: arrivalDate, vehicleSymbol: vehicleSymbol
             )
         }
     }
@@ -2250,6 +2253,7 @@ private struct LiveActivityStopSpine: View {
     var isInMotion: Bool? = nil
     var departureDate: Date? = nil
     var arrivalDate: Date? = nil
+    var vehicleSymbol: String = "tram.fill"
     var usesDots = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2414,7 +2418,7 @@ private struct LiveActivityStopSpine: View {
                     }
 
                     // Symmetrical Center Train Icon
-                    Image(systemName: "tram.fill")
+                    Image(systemName: vehicleSymbol)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(tramOpacity(progress: p, pulse: pulse, animate: animate)))
                         .frame(width: 16)
@@ -2463,11 +2467,11 @@ private struct LiveActivityStopSpine: View {
     }
 
     private var accessibilityLabel: String {
-        let total = codes.count
-        guard lastPassedIndex >= 0 else {
+        let total = PassengerStopCount.total(in: codes)
+        guard lastPassedIndex > 0 else {
             return "\(total) stops, none passed yet"
         }
-        let passed = min(lastPassedIndex + 1, total)
+        let passed = min(lastPassedIndex, total)
         return "\(passed) of \(total) stops passed"
     }
 }
@@ -2675,7 +2679,7 @@ private struct LiveActivityCompactLeading: View {
                     )
                     .frame(width: ringInnerSize, height: ringInnerSize)
                     .rotationEffect(.degrees(-90))
-                Image(systemName: "tram.fill")
+                Image(systemName: attributes.vehicleSymbol)
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(LiveActivityTheme.paper)
             }
@@ -2942,8 +2946,7 @@ private func liveActivityStopsRemaining(
     let codes = liveActivitySpineStopCodes(state: state, fromCode: fromCode, toCode: toCode)
     guard codes.count >= 2 else { return nil }
     let passed = state.effectiveLastPassedIndex(fromCode: fromCode, toCode: toCode, now: now)
-    let clampedPassed = passed >= 0 ? passed : 0
-    let remaining = codes.count - 1 - clampedPassed
+    let remaining = PassengerStopCount.remaining(orderedStopCount: codes.count, lastPassedIndex: passed)
     return remaining > 0 ? remaining : nil
 }
 
@@ -3107,7 +3110,7 @@ private func liveActivityInboundTrainStatusSubtext(
 ) -> String? {
     if DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
         || state.statusLabel.localizedCaseInsensitiveContains("unavailable") {
-        return "Live tracking unavailable"
+        return state.statusDetail == "Scheduled times" ? "Scheduled times" : "Live tracking unavailable"
     }
 
     let boardingStation = compactStationName(fromName)
@@ -3506,9 +3509,11 @@ private struct LiveActivityPlatformPill: View {
     let platformText: String?
     var role: LiveActivityPlatformRole = .departure
     var compact: Bool = true
+    var isBus: Bool = false
 
     private var label: String {
-        liveActivityCompactPlatformLabel(platformText)
+        let compact = liveActivityCompactPlatformLabel(platformText)
+        return isBus ? compact.replacingOccurrences(of: "P", with: "G") : compact
     }
 
     private var isKnown: Bool {
@@ -3692,7 +3697,7 @@ private struct LiveActivityExpandedStatusBar: View {
                 LiveActivityPlatformPill(
                     platformText: display.text,
                     role: display.role,
-                    compact: false
+                    compact: false, isBus: attributes.isBus
                 )
             }
         }
@@ -4005,7 +4010,7 @@ private func liveActivityCompactPlatformLabel(_ raw: String?) -> String {
     let prefixes = [
         "Scheduled platform ", "Scheduled Platform ",
         "Predicted platform ", "Predicted Platform ",
-        "Platform ", "Plat ", "Track ", "P "
+        "Platform ", "Plat ", "Track ", "P ", "Gate ", "G "
     ]
     for prefix in prefixes {
         if text.lowercased().hasPrefix(prefix.lowercased()) {

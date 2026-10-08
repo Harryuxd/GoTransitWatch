@@ -21,12 +21,6 @@ struct FlightyTripDetailSheet: View {
         Group {
         if ShellTripDetailPerfExperiment.blankSheet {
             ShellTripDetailBlankSheet()
-        } else if selection.trip.mode == .bus {
-            ShellBusTripDetailView(
-                trip: selection.trip,
-                from: selection.from,
-                to: selection.to
-            )
         } else {
             ShellTripDetailView(
                 trip: selection.trip,

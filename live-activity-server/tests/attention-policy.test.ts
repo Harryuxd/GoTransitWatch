@@ -119,3 +119,23 @@ test("closed-app journey continues stop by stop after Aldershot", () => {
     previous = next;
   }
 });
+
+
+test("schedule-only bus progress never invents train boarding or GPS milestones", () => {
+  const busPayload = { ...payload, mode: "bus", lineCode: "17", stopCodes: ["00201", "02519"] };
+  const scheduled = state({ statusLabel: "Live tracking unavailable", statusDetail: "Scheduled times",
+    isInMotion: null, atStationCode: null, prevStopCode: null, lastPassedIndex: 0 });
+  assert.equal(attentionUpdate(scheduled, scheduled, busPayload, {}, now, undefined, true).alert, undefined);
+});
+
+test("bus push refresh preserves the whole saved journey without consulting the train feeds", async () => {
+  const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
+  const busPayload = { ...payload, mode: "bus", lineCode: "17", stopCodes: ["00201", "02519"] };
+  const snapshot = await refreshTripSnapshot(busPayload);
+  assert.equal(snapshot.departureDate, busPayload.departureDate);
+  assert.equal(snapshot.arrivalDate, busPayload.arrivalDate);
+  assert.equal(snapshot.statusDetail, "Scheduled times");
+  assert.equal(snapshot.isInMotion, null);
+  assert.equal(snapshot.atStationCode, null);
+  assert.deepEqual(snapshot.corridorStopCodes, busPayload.stopCodes);
+});

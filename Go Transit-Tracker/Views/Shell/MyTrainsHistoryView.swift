@@ -2,8 +2,8 @@
 //  MyTrainsHistoryView.swift
 //  Go Transit-Tracker
 //
-//  History of all completed trips the rider has ever saved to My Trains.
-//  Opens as a sheet from the My Trains header. Sorted by date (newest first),
+//  History of all completed trips the rider has ever saved to My Trips.
+//  Opens as a sheet from the My Trips header. Sorted by date (newest first),
 //  deduplicated by stable trip ID.
 //
 
@@ -70,7 +70,7 @@ struct MyTrainsHistoryView: View {
             Text("No trips yet")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(ShellTheme.secondaryText)
-            Text("Completed trips from My Trains will appear here.")
+            Text("Completed trips from My Trips will appear here.")
                 .font(.system(size: 14))
                 .foregroundStyle(ShellTheme.tertiaryText)
                 .multilineTextAlignment(.center)

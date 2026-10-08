@@ -777,6 +777,8 @@ public enum StationDefaultPlatforms: Sendable {
         destination: String? = nil
     ) -> String? {
         guard lineCode?.uppercased() != "UP" else { return nil }
+        // Rail corridor defaults cannot be used as bus gate assignments.
+        if let lineCode, !lineCode.isEmpty, GOLine.find(code: lineCode) == nil { return nil }
 
         let canonicalFrom = GOStation.canonicalStopCode(for: fromStop) ?? fromStop.uppercased()
         let direction = travelDirection(

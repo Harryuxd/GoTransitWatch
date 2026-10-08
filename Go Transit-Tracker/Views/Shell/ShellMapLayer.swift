@@ -19,7 +19,7 @@ import Combine
 
 /// Which GO lines the persistent map draws.
 enum ShellMapLineMode: Hashable {
-    /// Only the lines used by the rider's My Trains list.
+    /// Only the lines used by the rider's My Trips list.
     case myTrains
     /// The whole GO network.
     case all
@@ -69,7 +69,7 @@ final class ShellMapController: ObservableObject {
     /// Base map layer (standard / hybrid / satellite) chosen from the map-layer menu.
     @Published var mapStyleMode: ShellMapStyleMode = .standard
 
-    /// Coordinates of the currently focused My Trains trip path (highlighted on
+    /// Coordinates of the currently focused My Trips trip path (highlighted on
     /// the persistent map). Empty = show the plain network.
     @Published private(set) var focusPath: [CLLocationCoordinate2D] = []
     /// GO line color for the focused trip highlight (official `route_color`).
@@ -81,11 +81,11 @@ final class ShellMapController: ObservableObject {
     @Published private(set) var focusFitTrigger = 0
 
     // MARK: Line visibility
-    /// Default: follow the rider's My Trains lines only (not the whole network).
+    /// Default: follow the rider's My Trips lines only (not the whole network).
     @Published var lineMode: ShellMapLineMode = .myTrains
     /// Line codes chosen in `.custom` mode.
     @Published var customLineCodes: Set<String> = []
-    /// Line codes used by the rider's My Trains list (pushed from the shell root).
+    /// Line codes used by the rider's My Trips list (pushed from the shell root).
     @Published var myTrainsLineCodes: Set<String> = []
 
     private var allLineCodes: Set<String> { Set(GOLine.all.map(\.code)) }
@@ -132,7 +132,7 @@ final class ShellMapController: ObservableObject {
         }
     }
 
-    /// Sets the highlighted My Trains / corridor path; no-op if unchanged.
+    /// Sets the highlighted My Trips / corridor path; no-op if unchanged.
     func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
         let validCoords = coords.filter {
             $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
@@ -220,7 +220,7 @@ struct ShellMapLayer: View {
         let visible = visibleLineCodes
         return stationCatalog.stations.compactMap { station in
             // Only stations served by a currently visible line (keeps the map
-            // focused on My Trains content instead of every rail).
+            // focused on My Trips content instead of every rail).
             guard station.lines.contains(where: { visible.contains($0) }) else { return nil }
             return MapStationPoint(
                 id: station.stopCode,
@@ -254,7 +254,7 @@ struct ShellMapLayer: View {
                     .stroke(line.color.opacity(hasFocusPath ? 0.28 : 1), lineWidth: 4)
             }
 
-            // Highlighted My Trains path — white casing + official GO line color.
+            // Highlighted My Trips path — white casing + official GO line color.
             if hasFocusPath && controller.focusPath.count >= 2 {
                 MapPolyline(coordinates: controller.focusPath)
                     .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))

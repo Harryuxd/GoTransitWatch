@@ -494,7 +494,11 @@ struct TripService: Codable, Identifiable {
         if let actual, let scheduled, actual != scheduled {
             return "\(actual) · was \(scheduled)"
         }
-        return actual ?? scheduled
+        if let actual { return actual }
+        if Self.normalizedPlatform(scheduledPlatform) != nil, let scheduled {
+            return "\(scheduled) · Scheduled"
+        }
+        return scheduled
     }
 
     /// True platform token — rejects Metrolinx HHmm times (e.g. `0910`) mis-filed as platforms.
@@ -502,8 +506,15 @@ struct TripService: Codable, Identifiable {
         guard let value else { return nil }
         var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "-" { return nil }
+        if trimmed.lowercased().hasPrefix("zone ") {
+            let zone = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !zone.isEmpty, zone != "--", zone != "—",
+                  zone.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+            return "Zone \(zone)"
+        }
 
         for prefix in [
+            "Gate ", "Gate:", "Bay ", "Bay:",
             "Scheduled platform:",
             "Scheduled platform ",
             "Predicted platform:",
@@ -1880,6 +1891,28 @@ struct RouteFareDual: Codable, Hashable {
             } else if isPaper {
                 eTicket = min(eTicket ?? .greatestFiniteMagnitude, amount)
             }
+        }
+
+        // Current Open Data schema keeps media on Tickets and fare names on
+        // nested Fares. Select the ordinary single ride, not day passes or
+        // PRESTO's discounted trips 36–40 / free trips 41+.
+        for category in payload.child(forKey: "AllFares")?.values(forKey: "FareCategory") ?? [] {
+            guard category.string(forKeys: ["Type"])?.lowercased() == "adult" else { continue }
+            for ticket in category.values(forKey: "Tickets") {
+                let media = ticket.string(forKeys: ["Type"])?.lowercased() ?? ""
+                for fare in ticket.values(forKey: "Fares") {
+                    let name = fare.string(forKeys: ["Type"])?.lowercased() ?? ""
+                    guard let amount = fare.child(forKey: "Amount")?.doubleValue, amount > 0 else { continue }
+                    if media == "paper", name.contains("single ride") {
+                        eTicket = amount
+                    } else if media == "presto", name.hasPrefix("prestotrips1-") {
+                        presto = amount
+                    }
+                }
+            }
+        }
+        if eTicket != nil || presto != nil {
+            return RouteFareDual(eTicketAdult: eTicket, prestoAdult: presto)
         }
 
         // Prefer scanning within an Adult passenger category so we don't mix in

@@ -2,12 +2,12 @@
 //  UnionV2View.swift
 //  Go Transit-Tracker
 //
-//  V2 Union board that matches the My Trains shell style: a fixed
+//  V2 Union board that matches the My Trips shell style: a fixed
 //  header, white background, and Flighty-style rows. Riders can switch the day
 //  (service-date picker), toggle Departures vs Arrivals, and the board is
 //  always populated — when today's live service is done it previews the next
 //  service day with a short explanatory banner. Reuses `UnionViewModel`; tapping
-//  a row opens the shared trip-detail sheet (same as My Trains).
+//  a row opens the shared trip-detail sheet (same as My Trips).
 //
 
 import SwiftUI
@@ -32,7 +32,9 @@ struct UnionV2View: View {
             // Today's live board — hide trains that already left (grace rows stay in VM for polling).
             base = viewModel.trips.filter { viewModel.shouldShowOnLiveDeparturesBoard($0, now: now) }
         } else {
-            base = viewModel.trips
+            base = viewModel.trips.filter { trip in
+                !viewModel.isLiveDeparturesPath || trip.departDate > now
+            }
         }
         guard let lineFilter else { return base }
         return base.filter { $0.lineCode == lineFilter }
@@ -73,6 +75,7 @@ struct UnionV2View: View {
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader { unionHeader }
             .onAppear {
+                now = Date()
                 viewModel.prepareInitialLoad()
                 if settings.autoRefreshDepartures { viewModel.startLiveRefresh() }
             }
@@ -86,6 +89,10 @@ struct UnionV2View: View {
                 ShellHaptics.selection()
             }
             .onDisappear { viewModel.stopLiveRefresh() }
+            .onScheduleResume { previous, current in
+                now = current
+                Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
+            }
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
                 now = value
             }

@@ -31,6 +31,7 @@ struct ShellTripDetailView: View {
     @State private var hasLoadedStops = false
     @State private var hasLoadedLive = false
     @State private var hasLoadedFare = false
+    @State private var boardingPlatform: String?
     // Phased open (blank-sheet speed → content fills in):
     // 1) header + corridor card (immediate)
     // 2) stop spine + Where's My Train shell (~80ms)
@@ -63,18 +64,20 @@ struct ShellTripDetailView: View {
 
     /// History entries intentionally carry no trip number and are static
     /// records. They should not trigger live alert/network sections.
-    private var isHistoryTrip: Bool { trip.tripNumber?.isEmpty ?? true }
+    private var isHistoryTrip: Bool {
+        (trip.tripNumber?.isEmpty ?? true)
+            && !(busJourneyLegs?.contains { !($0.tripNumber?.isEmpty ?? true) } ?? false)
+    }
 
-    /// Per-leg breakdown for bus / mixed itineraries. The reconstructed trip loses
-    /// `journeyLegs` (they don't round-trip through the Codable payload), so fall
-    /// back to the in-memory side store keyed by the stable save id. Only show the
-    /// section when there's a transfer or a bus leg — plain single trains don't need it.
     private var busJourneyLegs: [GoViewModel.JourneyLeg]? {
-        let inline = trip.journeyLegs ?? []
-        let key = TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)
-        let legs = inline.isEmpty ? (BusJourneyLegStore.shared.legs(forID: key) ?? []) : inline
-        guard legs.count >= 2 || legs.contains(where: { $0.mode == .bus }) else { return nil }
-        return legs
+        TripDetailJourney.legs(trip: trip, from: from, to: to)
+    }
+
+    private var firstServiceMode: GoViewModel.ServiceMode { busJourneyLegs?.first?.mode ?? trip.mode }
+    private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode) }
+    private var trainDestinationCode: String { busJourneyLegs?.first?.alightStopCode ?? to.stopCode }
+    private var trainDestinationName: String {
+        busJourneyLegs?.first?.alightStopName ?? to.routeHeadlineName
     }
 
     let trip: GoViewModel.GoTrip
@@ -88,12 +91,14 @@ struct ShellTripDetailView: View {
         self.trip = trip
         self.from = from
         self.to = to
+        let firstLeg = TripDetailJourney.legs(trip: trip, from: from, to: to)?.first
+        let trainFirst = (firstLeg?.mode ?? trip.mode) == .train
         _viewModel = StateObject(
             wrappedValue: TripDetailViewModel(
-                tripNumber: trip.tripNumber,
-                fromStopCode: from.stopCode,
-                toStopCode: to.stopCode,
-                serviceDate: trip.departDate
+                tripNumber: trainFirst ? (firstLeg?.tripNumber ?? trip.tripNumber) : nil,
+                fromStopCode: firstLeg?.boardStopCode ?? from.stopCode,
+                toStopCode: trainFirst ? (firstLeg?.alightStopCode ?? to.stopCode) : to.stopCode,
+                serviceDate: firstLeg?.departDate ?? trip.departDate
             )
         )
     }
@@ -102,18 +107,7 @@ struct ShellTripDetailView: View {
         (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
     }
 
-    @ViewBuilder
-    var body: some View {
-        if trip.mode == .bus || trip.isMixedMode {
-            ShellBusTripDetailView(
-                trip: trip,
-                from: from,
-                to: to
-            )
-        } else {
-            trainTripDetailBody
-        }
-    }
+    var body: some View { trainTripDetailBody }
 
     private var trainTripDetailBody: some View {
         ZStack(alignment: .top) {
@@ -152,11 +146,10 @@ struct ShellTripDetailView: View {
                             ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible)
                         }
 
-                        // Bus/mixed itineraries render their own journey spine above and
-                        // have no live train to track — keep Where's My Train train-only.
-                        if isStopSpineReady, busJourneyLegs == nil {
+                        // Only the first vehicle can be the train we're boarding.
+                        if isStopSpineReady, showsTrainPosition {
                         ShellWheresMyTrainSection(
-                            mode: trip.mode,
+                            mode: .train,
                             showsRouteMap: Self.showsRouteDetailMap && hasLoadedStops && mapCoordinates.count > 1,
                             liveMapDetail: hasLoadedLive ? wheresMyTrainLocationText : nil,
                             liveMapLastUpdated: Self.showsRouteDetailMap ? liveMapLastUpdated : nil,
@@ -182,14 +175,14 @@ struct ShellTripDetailView: View {
 
                             statsRow
 
-                            if unionBusConnectionsRailStop != nil {
+                            if showsTrainPosition, unionBusConnectionsRailStop != nil {
                                 ShellTripBusConnectionsSection(
                                     railStopCode: unionBusConnectionsRailStop!,
                                     subtitle: "Union Station Bus Terminal · Bay Street"
                                 )
                             }
 
-                            if isAlternatesReady {
+                            if isAlternatesReady, busJourneyLegs == nil {
                                 ShellCorridorAlternatesSection(
                                     from: from,
                                     to: to,
@@ -216,8 +209,7 @@ struct ShellTripDetailView: View {
                     // which pauses in the background — without this, refreshing after
                     // returning to the app shows a stale countdown until the next tick.
                     now = Date()
-                    await viewModel.refreshAll()
-                    await refreshLiveTrainPosition()
+                    await refreshDetailData()
                     if Self.showsRouteDetailMap { updateMapCamera() }
                     now = Date()
                     tripContextRefresh = UUID()
@@ -309,7 +301,7 @@ struct ShellTripDetailView: View {
             guard let number = notification.userInfo?["tripNumber"] as? String,
                   number == trip.tripNumber else { return }
             Task {
-                await viewModel.refreshAll()
+                await refreshDetailData()
                 await MainActor.run {
                     now = Date()
                     recomputeDerivedStops()
@@ -318,7 +310,7 @@ struct ShellTripDetailView: View {
             }
         }
         .onReceive(Timer.publish(every: TimeInterval(Self.liveMapRefreshIntervalSeconds), on: .main, in: .common).autoconnect()) { value in
-            guard isStopSpineReady else { return }
+            guard scenePhase == .active, isStopSpineReady else { return }
             now = value
             guard hasLoadedStops else { return }
             Task { await refreshLiveTrainPosition() }
@@ -328,8 +320,13 @@ struct ShellTripDetailView: View {
             // real time on return so relative phrases don't show a stale countdown.
             guard phase == .active else { return }
             now = Date()
-            guard isStopSpineReady, hasLoadedStops else { return }
-            Task { await refreshLiveTrainPosition() }
+            recomputeDerivedStops()
+            guard isStopSpineReady else { return }
+            Task {
+                await GOTransitService.shared.invalidateCache()
+                await refreshDetailData()
+                tripContextRefresh = UUID()
+            }
         }
         .shellSheet(isPresented: Self.showsRouteDetailMap ? $isTripMapExpanded : .constant(false)) {
             NavigationStack {
@@ -360,7 +357,12 @@ struct ShellTripDetailView: View {
     }
 
     private func loadInitialStops() async {
-        await viewModel.loadTripStops()
+        if showsTrainPosition { await viewModel.loadTripStops() }
+        if let number = busJourneyLegs?.first?.tripNumber ?? trip.tripNumber, !isHistoryTrip {
+            boardingPlatform = await TripSchedulePlatformLookup.originPlatformToken(
+                tripNumber: number, departDate: trip.departDate,
+                fromStopCode: from.stopCode, service: .shared)
+        }
         guard !Task.isCancelled else { return }
         hasLoadedStops = true
         recomputeDerivedStops()
@@ -371,8 +373,26 @@ struct ShellTripDetailView: View {
     }
 
     private func loadRouteFareIfNeeded() async {
-        await viewModel.loadRouteFare()
+        if busJourneyLegs != nil {
+            let fareFrom = busJourneyLegs?.first?.boardStopCode ?? from.stopCode
+            let fareTo = busJourneyLegs?.last?.alightStopCode ?? to.stopCode
+            if let fares = try? await GOTransitService.shared.getFares(from: fareFrom, to: fareTo) {
+                viewModel.routeFareDual = fares.adultDualFare
+            }
+        } else {
+            await viewModel.loadRouteFare()
+        }
         hasLoadedFare = true
+    }
+
+    private func refreshDetailData() async {
+        async let stops: Void = loadInitialStops()
+        async let live: Void = refreshLiveTrainPosition()
+        async let fare: Void = loadRouteFareIfNeeded()
+        async let exceptions: Void = ScheduleExceptionsStore.ensureLoaded(forceRefresh: true)
+        _ = await (stops, live, fare, exceptions)
+        now = Date()
+        recomputeDerivedStops()
     }
 
     // MARK: - Fixed header (Flighty-style)
@@ -380,9 +400,15 @@ struct ShellTripDetailView: View {
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                GOLineBadge(lineCode: trip.lineCode, logoHeight: 18, fontSize: 11, layout: .stacked)
-                    .frame(width: 40, alignment: .center)
-                    .padding(.top, 4)
+                Group {
+                    if firstServiceMode == .bus {
+                        ShellBusRouteBadge(number: busJourneyLegs?.first?.lineCode ?? trip.lineCode ?? "GO", numberSize: 15, vertical: true)
+                    } else {
+                        GOLineBadge(lineCode: busJourneyLegs?.first?.lineCode ?? trip.lineCode, logoHeight: 18, fontSize: 11, layout: .stacked)
+                    }
+                }
+                .frame(width: 40, alignment: .center)
+                .padding(.top, 4)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(headerMetadataLine)
@@ -394,7 +420,7 @@ struct ShellTripDetailView: View {
                     Text(tripRouteTitle)
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -434,11 +460,11 @@ struct ShellTripDetailView: View {
     }
 
     private var resolvedPlatform: String? {
-        viewModel.liveUnionPlatform ?? trip.platform
+        viewModel.liveUnionPlatform ?? boardingPlatform ?? trip.platform
     }
 
     private var resolvedLikelyPlatform: String? {
-        viewModel.liveUnionPlatform != nil ? nil : trip.likelyPlatform
+        resolvedPlatform != nil ? nil : trip.likelyPlatform
     }
 
     private var detailFareText: String? {
@@ -448,8 +474,7 @@ struct ShellTripDetailView: View {
 
     @ViewBuilder
     private var corridorTicketsRow: some View {
-        if let fareText = detailFareText {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Link(destination: goTransitTicketsURL) {
                     HStack(spacing: 4) {
                         Text("Buy tickets")
@@ -461,18 +486,17 @@ struct ShellTripDetailView: View {
                 }
                 .accessibilityLabel("Buy tickets on GO Transit website")
 
-                Text(fareText)
+                Text(detailFareText ?? "Fare unavailable")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .accessibilityLabel("Fare \(fareText)")
+                    .accessibilityLabel(detailFareText.map { "Fare \($0)" } ?? "Fare unavailable")
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 14)
-        }
     }
 
     private var goTransitTicketsURL: URL {
@@ -586,7 +610,7 @@ struct ShellTripDetailView: View {
             endpointStatusLine(event: event, date: time)
 
             if showPlatformChip {
-                ShellPlatformChip(platformText: platform, isBus: trip.mode == .bus, large: true)
+                ShellPlatformChip(platformText: platform, isBus: firstServiceMode == .bus, large: true)
                     .padding(.top, 2)
             }
         }
@@ -712,8 +736,13 @@ struct ShellTripDetailView: View {
         .padding(.vertical, 14)
     }
 
+    private var passengerStopCount: Int {
+        if let legs = busJourneyLegs { return legs.reduce(0) { $0 + $1.passengerStopCount } }
+        return PassengerStopCount.total(in: derivedStops, excluding: { $0.isNotStopping })
+    }
+
     private var corridorMetaText: String {
-        let stopsPart = derivedStops.isEmpty ? nil : "\(derivedStops.count) stops"
+        let stopsPart = passengerStopCount == 0 ? nil : PassengerStopCount.label(passengerStopCount)
         return [displayedDuration, stopsPart].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -722,15 +751,15 @@ struct ShellTripDetailView: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(title: "DURATION", value: displayedDuration)
-            statCard(title: "STOPS", value: derivedStops.isEmpty ? "—" : "\(derivedStops.count)")
+            statCard(title: "STOPS", value: passengerStopCount == 0 ? "—" : "\(passengerStopCount)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
-                title: trip.mode == .bus ? "GATE" : "PLATFORM",
+                title: firstServiceMode == .bus ? "GATE" : "PLATFORM",
                 value: ProFeatureGate.platformStatValue(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
                     hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
-                    isBus: trip.mode == .bus,
+                    isBus: firstServiceMode == .bus,
                     fromStop: from.stopCode,
                     toStop: to.stopCode,
                     lineCode: trip.lineCode,
@@ -748,7 +777,7 @@ struct ShellTripDetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)
         }
@@ -1007,6 +1036,7 @@ struct ShellTripDetailView: View {
 
     @MainActor
     private func refreshLiveTrainPosition() async {
+        guard showsTrainPosition, !isHistoryTrip else { return }
         await viewModel.loadLiveTrainSnapshot()
         hasLoadedLive = true
         recomputeDerivedStops()
@@ -1043,8 +1073,8 @@ struct ShellTripDetailView: View {
                 }
                 return "Leaving \(from.routeHeadlineName)"
             }
-            if GOStation.glanceStopCodesMatch(atCode, to.stopCode) {
-                return "At \(to.routeHeadlineName)"
+            if GOStation.glanceStopCodesMatch(atCode, trainDestinationCode) {
+                return "At \(trainDestinationName)"
             }
             return "At \(atName)"
         }
@@ -1058,7 +1088,7 @@ struct ShellTripDetailView: View {
     private var liveTrainMapDetail: String? {
         guard let train = viewModel.liveTrainCoordinate else { return nil }
         let boardName = from.routeHeadlineName
-        let destName = to.routeHeadlineName
+        let destName = trainDestinationName
         let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
 
         if let board = GOStation.station(forStopCode: from.stopCode) {
@@ -1078,7 +1108,7 @@ struct ShellTripDetailView: View {
             }
         }
 
-        if let dest = GOStation.station(forStopCode: to.stopCode) {
+        if let dest = GOStation.station(forStopCode: trainDestinationCode) {
             let meters = dest.distance(from: trainLocation)
             if meters < 450 { return "Near \(destName)" }
         }
@@ -1136,7 +1166,7 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Same spine model as expanded schedule / My Trains rows (`ShellStopSpine`).
+    /// Same spine model as expanded schedule / My Trips rows (`ShellStopSpine`).
     private var shellStopSpineItems: [ShellStopItem] {
         let timeline = derivedStops
         guard !timeline.isEmpty else { return [] }
@@ -1373,14 +1403,21 @@ struct ShellTripDetailView: View {
             Label("Report data issue", systemImage: "exclamationmark.bubble")
         }
 
-        Section {
-            Menu {
-                liveActivityToggleRow(enabled: true)
-                liveActivityToggleRow(enabled: false)
-            } label: {
-                Text("Live Activity")
-                Text(isLiveActivityOn ? "On" : "Off")
-                Image(systemName: "bolt.fill")
+        if showsTrainPosition {
+            Section {
+                Menu {
+                    Picker("Live Activity", selection: Binding(
+                        get: { isLiveActivityOn },
+                        set: { setLiveActivity(on: $0) }
+                    )) {
+                        Text("On").tag(true)
+                        Text("Off").tag(false)
+                    }
+                } label: {
+                    Text("Live Activity")
+                    Text(isLiveActivityOn ? "On" : "Off")
+                    Image(systemName: "bolt.fill")
+                }
             }
         }
 
@@ -1439,7 +1476,7 @@ struct ShellTripDetailView: View {
         Button(role: .destructive) {
             removeTrip()
         } label: {
-            Label("Delete train", systemImage: "trash")
+            Label("Delete trip", systemImage: "trash")
         }
     }
 
@@ -1462,21 +1499,6 @@ struct ShellTripDetailView: View {
                     stationDetailPoint = mapStationPoint(for: station)
                 } label: {
                     Label(stop.name, systemImage: "circle.fill")
-                }
-            }
-        }
-    }
-
-    private func liveActivityToggleRow(enabled: Bool) -> some View {
-        Button {
-            setLiveActivity(on: enabled)
-        } label: {
-            HStack {
-                Image(systemName: "bolt.fill")
-                Text(enabled ? "On" : "Off")
-                Spacer(minLength: 8)
-                if isLiveActivityOn == enabled {
-                    Image(systemName: "checkmark")
                 }
             }
         }
@@ -1550,12 +1572,12 @@ struct ShellTripDetailView: View {
                 await tracker.track(reminderPayload)
             } else if tracker.hasLiveActivity(trip: trip, from: from, to: to) {
                 ShellHaptics.liveActivityStopped()
-                await tracker.untrack(trip: trip, from: from, to: to)
+                await tracker.pauseLiveActivity(trip: trip, from: from, to: to)
             }
         }
     }
 
-    /// Remove the trip from My Trains (ends the Live Activity) and close the sheet.
+    /// Remove the trip from My Trips (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
             ShellHaptics.trainRemoved()
@@ -1680,7 +1702,20 @@ struct ShellTripDetailView: View {
     }
 
     private func computeStopTimeline() -> [DerivedStop] {
-        let source = viewModel.stops.isEmpty ? (trip.timelineStops ?? []) : viewModel.stops
+        let firstLegStops: [GoViewModel.TimelineStop]? = busJourneyLegs?.first.map { leg in
+            let board = GoViewModel.TimelineStop(code: leg.boardStopCode ?? from.stopCode,
+                name: leg.boardStopName ?? from.displayName, time: leg.departDate ?? trip.departDate,
+                isMajor: true, isPassed: false)
+            let alight = GoViewModel.TimelineStop(code: leg.alightStopCode ?? to.stopCode,
+                name: leg.alightStopName ?? to.displayName, time: leg.arriveDate ?? trip.arrivalDate,
+                isMajor: true, isPassed: false)
+            return [board] + leg.intermediateStops.compactMap { stop in
+                guard let time = stop.time else { return nil }
+                return GoViewModel.TimelineStop(code: stop.code, name: stop.name, time: time,
+                    isMajor: stop.isMajor, isPassed: false)
+            } + [alight]
+        }
+        let source = viewModel.stops.isEmpty ? (firstLegStops ?? trip.timelineStops ?? []) : viewModel.stops
         let glanceDelay = viewModel.liveDelaySeconds
         let gpsPassedThroughIndex = liveGPSPassedThroughIndex(in: source)
 
@@ -1813,7 +1848,7 @@ struct ShellTripDetailView: View {
 
     /// Keep corridor hero on the Routes row until Schedule/Trip + Glance both land — one update, not a mid-load flip.
     private var isCorridorLiveReady: Bool {
-        hasLoadedStops && hasLoadedLive
+        busJourneyLegs == nil && hasLoadedStops && hasLoadedLive
     }
 
     private var displayedCorridorDates: (depart: Date, arrive: Date) {
@@ -1875,6 +1910,10 @@ struct ShellTripDetailView: View {
     }
 
     private var reminderPayload: TripReminderPayload {
+        if busJourneyLegs != nil {
+            return TripPayloadFactory.makePayload(trip: trip, from: from, to: to,
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager))
+        }
         let codes = derivedStops.map(\.code).filter { !$0.isEmpty }
         let scheduled = viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
         return TripReminderPayload(

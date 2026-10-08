@@ -1,0 +1,187 @@
+import XCTest
+@testable import Go_Transit_Tracker
+
+@MainActor
+final class MyTripsDataTests: XCTestCase {
+    private func shortBusPayload(arrival: Date, now: Date) -> TripReminderPayload {
+        let trip = GoViewModel.GoTrip(tripNumber: "bus-lifecycle", lineCode: "17", lineName: "17",
+            departDate: now.addingTimeInterval(-13 * 60), arrivalDate: arrival, duration: "10 min",
+            platform: nil, likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .trackingUnavailable, statusDetail: nil, mode: .bus, timelineStops: nil)
+        return TripPayloadFactory.makePayload(trip: trip,
+            from: .transient(code: "00201", name: "University of Guelph", locationType: "Bus Stop"),
+            to: .transient(code: "02519", name: "Guelph Central", locationType: "Bus Stop"), hasPlatformAccess: true)
+    }
+
+    func testTenMinuteBusPrunesAtActualArrivalEvenIfRecentlySaved() {
+        let now = Date()
+        let payload = shortBusPayload(arrival: now.addingTimeInterval(-3 * 60), now: now)
+        XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: now, trackedAt: now.addingTimeInterval(-240)))
+        XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: payload.arrivalDate))
+        XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: payload.arrivalDate.addingTimeInterval(-1)))
+    }
+
+    func testDelayedArrivalRemainsVisibleUntilUpdatedETA() {
+        let now = Date()
+        let payload = shortBusPayload(arrival: now.addingTimeInterval(120), now: now)
+        XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: now))
+        XCTAssertEqual(TrainTrackingManager.effectiveDestinationArrival(for: payload), payload.arrivalDate)
+    }
+
+    func testBusNotificationsUseBusCopyAndDoNotClaimScheduleIsLive() {
+        let now = Date()
+        let payload = shortBusPayload(arrival: now.addingTimeInterval(120), now: now)
+        XCTAssertEqual(TripNotificationCopy.departureTitle(for: payload), "Bus Departed")
+        XCTAssertEqual(TripNotificationCopy.departureTitle(for: payload, scheduled: true), "Scheduled Bus Departure")
+    }
+
+    func testScheduledBusActivityPreservesWholeJourneyWithoutTrainGPSOrGhostWarning() {
+        let now = Date()
+        let payload = shortBusPayload(arrival: now.addingTimeInterval(120), now: now)
+        let snapshot = LiveActivityTripUpdater.scheduledJourneySnapshot(payload: payload)
+        XCTAssertEqual(snapshot.departureDate, payload.departureDate)
+        XCTAssertEqual(snapshot.arrivalDate, payload.arrivalDate)
+        XCTAssertEqual(snapshot.corridorStopCodes, payload.resolvedStopCodes)
+        XCTAssertEqual(snapshot.statusDetail, "Scheduled times")
+        XCTAssertNil(snapshot.trainLatitude)
+        XCTAssertNil(snapshot.isInMotion)
+        XCTAssertNil(snapshot.atStationCode)
+        XCTAssertFalse(snapshot.isUnverifiedGhost)
+    }
+
+    func testBusGateSurvivesSavingAndReopening() {
+        let from = GOStation.transient(code: "00221", name: "Brampton Bus Terminal", locationType: "Bus Terminal")
+        let to = GOStation.transient(code: "02300", name: "Union Station Bus Terminal", locationType: "Bus Terminal")
+        let trip = GoViewModel.GoTrip(tripNumber: "mytrips-test", lineCode: "31", lineName: "31",
+            departDate: Date().addingTimeInterval(3600), arrivalDate: Date().addingTimeInterval(7200), duration: "1h",
+            platform: "27", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil)
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        XCTAssertEqual(reopened.mode, .bus)
+        XCTAssertEqual(reopened.platform, "27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: true), "Gate 27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(reopened.platform, isBus: true), "Gate 27")
+        XCTAssertEqual(ShellPlatformChip.displayLabel("27", isBus: false), "Platform 27")
+    }
+
+    func testTransferDetailsPersistAcrossStoreInstances() {
+        let suite = "MyTripsPersistence-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let leg = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: "test", boardStopCode: "00221", boardStopName: "Brampton",
+            alightStopCode: "02300", alightStopName: "Union Bus Terminal",
+            departDate: Date(), arriveDate: Date().addingTimeInterval(3600),
+            intermediateStops: [.init(code: "00205", name: "Transfer stop", time: Date(), isMajor: true)])
+        BusJourneyLegStore(defaults: defaults).store([leg, leg], forID: "saved-test")
+        XCTAssertEqual(BusJourneyLegStore(defaults: defaults).legs(forID: "saved-test"), [leg, leg])
+    }
+
+    func testTrainFirstTransferKeepsPlatformLabelAndJourneyDetails() {
+        let from = GOStation.union
+        let to = GOStation.station(forStopCode: "BR")!
+        let depart = Date().addingTimeInterval(3600)
+        let first = GoViewModel.JourneyLeg(mode: .train, lineCode: "KI", lineName: "Kitchener",
+            tripNumber: UUID().uuidString, boardStopCode: "UN", boardStopName: "Union",
+            alightStopCode: "BE", alightStopName: "Bramalea", departDate: depart,
+            arriveDate: depart.addingTimeInterval(1800))
+        let second = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: "transfer", boardStopCode: "BE", boardStopName: "Bramalea",
+            alightStopCode: "BR", alightStopName: "Brampton",
+            departDate: depart.addingTimeInterval(2000), arriveDate: depart.addingTimeInterval(3600))
+        let trip = GoViewModel.GoTrip(tripNumber: first.tripNumber, lineCode: "KI", lineName: "Kitchener",
+            departDate: depart, arrivalDate: depart.addingTimeInterval(3600), duration: "1h",
+            platform: "4", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil, journeyLegs: [first, second])
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        XCTAssertEqual(payload.mode, "train")
+        XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: payload.mode == "bus"), "Platform 4")
+        XCTAssertEqual(reopened.journeyLegs, [first, second])
+        XCTAssertTrue(reopened.isMixedMode)
+        let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)
+        XCTAssertEqual(detailLegs, [first, second])
+        XCTAssertTrue(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs!.first!.mode))
+        let spine = ShellTripListStopData.savedJourneyStopItems(legs: reopened.journeyLegs!, timeFormat: .twelveHour, now: depart)
+        XCTAssertEqual(spine.map(\.name), ["Union", "Bramalea", "Brampton"])
+        XCTAssertEqual(spine.map(\.isEndpoint), [true, false, true])
+        XCTAssertEqual(spine.last?.stopDate, second.arriveDate)
+    }
+
+    func testBusFirstMixedTripDoesNotShowTrainPositionAndRetainsWholeJourney() {
+        let from = GOStation.transient(code: "00221", name: "Brampton Bus Terminal", locationType: "Bus Terminal")
+        let to = GOStation.union
+        let depart = Date().addingTimeInterval(3600)
+        let bus = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: UUID().uuidString, boardStopCode: from.stopCode, boardStopName: from.name,
+            alightStopCode: "BE", alightStopName: "Bramalea", departDate: depart,
+            arriveDate: depart.addingTimeInterval(1800))
+        let train = GoViewModel.JourneyLeg(mode: .train, lineCode: "KI", lineName: "Kitchener",
+            tripNumber: "transfer", boardStopCode: "BE", boardStopName: "Bramalea",
+            alightStopCode: "UN", alightStopName: "Union", departDate: depart.addingTimeInterval(2000),
+            arriveDate: depart.addingTimeInterval(3600))
+        let trip = GoViewModel.GoTrip(tripNumber: bus.tripNumber, lineCode: "31", lineName: "Brampton",
+            departDate: depart, arrivalDate: train.arriveDate!, duration: "1h",
+            platform: "27", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .bus, timelineStops: nil, journeyLegs: [bus, train])
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)!
+        XCTAssertEqual(detailLegs, [bus, train])
+        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs.first!.mode))
+        XCTAssertEqual(payload.mode, "bus")
+        XCTAssertEqual(payload.arrivalDate, train.arriveDate)
+        XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: true), "Gate 27")
+    }
+
+    func testBoardingLabelsAndNoFabricatedBusGate() {
+        XCTAssertEqual(TripService.normalizedPlatform("Gate 43"), "43")
+        XCTAssertEqual(TripService.normalizedPlatform("Zone A"), "Zone A")
+        XCTAssertNil(TripService.normalizedPlatform("Zone --"))
+        XCTAssertEqual(LiveActivityTripUpdater.platformLabel("Zone A"), "Zone A")
+        XCTAssertEqual(ShellPlatformChip.displayLabel("Zone A", isBus: true), "Zone A")
+        XCTAssertNil(ProFeatureGate.platformChipRawText(platform: nil, likelyPlatform: nil,
+            hasPlatformAccess: true, route: .init(fromStop: "BE", toStop: "UN", lineCode: "31", destination: "UN")))
+    }
+
+    private final class BusGateService: GOTransitService {
+        override func getTripSchedule(date: String, tripNumber: String) async throws -> Data {
+            Data(#"{"Trips":{"Stops":[{"Code":"02300","Track":{"Scheduled":"37","Actual":"38"}},{"Code":"00221","Track":{"Scheduled":"99","Actual":"99"}}]}}"#.utf8)
+        }
+    }
+
+    func testGateLookupUsesBoardingStopAndPrefersActualAssignment() async {
+        let gate = await TripSchedulePlatformLookup.originPlatformToken(tripNumber: UUID().uuidString,
+            departDate: Date(), fromStopCode: "02300", service: BusGateService())
+        XCTAssertEqual(gate, "38")
+    }
+
+    private final class ScheduledOnlyService: GOTransitService {
+        override func getTripSchedule(date: String, tripNumber: String) async throws -> Data {
+            Data(#"{"Trips":{"Stops":[{"Code":"BR","Track":{"Scheduled":"2","Actual":"2"}}]}}"#.utf8)
+        }
+    }
+
+    func testScheduleTrackKeepsItsMarkerThroughLookupSavingAndReopening() async throws {
+        let token = await TripSchedulePlatformLookup.originPlatformToken(tripNumber: UUID().uuidString,
+            departDate: Date(), fromStopCode: "BR", service: ScheduledOnlyService())
+        XCTAssertTrue(ShellPlatformChip.isScheduledPlatform(token))
+        let from = try XCTUnwrap(GOStation.station(forStopCode: "BR"))
+        let trip = GoViewModel.GoTrip(tripNumber: UUID().uuidString, lineCode: "KI", lineName: "Kitchener",
+            departDate: Date().addingTimeInterval(3600), arrivalDate: Date().addingTimeInterval(7200), duration: "1h",
+            platform: token, likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .scheduled, statusDetail: nil, mode: .train, timelineStops: nil)
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: .union, hasPlatformAccess: true)
+        let reopened = ShellTripFactory.goTrip(from: payload)
+        XCTAssertNil(reopened.platform)
+        XCTAssertEqual(reopened.likelyPlatform, "2")
+        let savedAgain = TripPayloadFactory.makePayload(trip: reopened, from: from, to: .union, hasPlatformAccess: true)
+        XCTAssertTrue(ShellPlatformChip.isScheduledPlatform(savedAgain.platformText))
+        XCTAssertEqual(ShellPlatformChip.displayLabel(savedAgain.platformText), "Platform 2")
+    }
+
+    func testMyTripsNavigationTitle() {
+        XCTAssertEqual(AppSection.myTrains.title, "My Trips")
+    }
+}

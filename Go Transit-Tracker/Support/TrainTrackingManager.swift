@@ -3,9 +3,9 @@
 //  Go Transit-Tracker
 //
 //  Owns two related concepts:
-//  1) Saved trains (My Trains) — removed automatically after destination arrival
+//  1) Saved trains (My Trips) — removed automatically after destination arrival
 //     (+ short grace), or when the user untracks / swipes to delete.
-//  2) Active Live Activity session(s) — one per in-window My Trains save (Pro);
+//  2) Active Live Activity session(s) — one per in-window My Trips save (Pro);
 //     each polls NextService + ServiceataGlance until arrival or untrack.
 //
 //  Adding a train saves it and starts a Live Activity when allowed (without
@@ -33,8 +33,8 @@ final class TrainTrackingManager: ObservableObject {
 
     private static let persistedPayloadKey = "trainTracking.persistedPayload.v1"
     private static let persistedSessionKey = "trainTracking.persistedSession.v1"
-    /// Rider-added list for My Trains / Tracked tab (pruned after arrival).
-    /// Shared key so the My Trains widget reads the same saved list.
+    /// Rider-added list for My Trips / Tracked tab (pruned after arrival).
+    /// Shared key so the My Trips widget reads the same saved list.
     private static let savedTripsKey = SharedDefaults.savedTrainsKey
     /// Parallel map of tripID → when the user last starred / saved that trip.
     private static let savedTrackedAtKey = "trainTracking.savedTrackedAt.v1"
@@ -45,7 +45,8 @@ final class TrainTrackingManager: ObservableObject {
     @Published private(set) var motionLabel: String?
     /// Starred trains — order is most-recently-starred first.
     @Published private(set) var savedTrips: [TripReminderPayload] = []
-    /// Star timestamps for My Trains “Tracked …” copy (not part of the payload).
+    @Published private var pausedLiveActivityIDs = Set(SharedDefaults.userDefaults().stringArray(forKey: "tracking.pausedLiveActivities.v1") ?? [])
+    /// Star timestamps for My Trips “Tracked …” copy (not part of the payload).
     private var savedTrackedAt: [String: Date] = [:]
 
     private var pollTask: Task<Void, Never>?
@@ -75,6 +76,8 @@ final class TrainTrackingManager: ObservableObject {
         // Drop orphan timestamps if a trip was untracked while this map lagged.
         let ids = Set(savedTrips.map(\.id))
         savedTrackedAt = savedTrackedAt.filter { ids.contains($0.key) }
+        pausedLiveActivityIDs.formIntersection(Set(savedTrips.map(Self.savedTripIdentity(for:))))
+        persistPausedLiveActivities()
         Task { await pruneArrivedSavedTrips() }
     }
 
@@ -129,7 +132,7 @@ final class TrainTrackingManager: ObservableObject {
         findTrackingActivity(trip: trip, from: from, to: to) != nil
     }
 
-    /// End tracking + remove from My Trains for this corridor trip (resolves stable vs legacy ids).
+    /// End tracking + remove from My Trips for this corridor trip (resolves stable vs legacy ids).
     func untrack(
         trip: GoViewModel.GoTrip,
         from: GOStation,
@@ -161,7 +164,7 @@ final class TrainTrackingManager: ObservableObject {
         }
     }
 
-    /// When opening trip detail from a Live Activity deep link, adopt the session into My Trains.
+    /// When opening trip detail from a Live Activity deep link, adopt the session into My Trips.
     func reconcileVisibleTrip(
         trip: GoViewModel.GoTrip,
         from: GOStation,
@@ -191,7 +194,7 @@ final class TrainTrackingManager: ObservableObject {
         reconcilePollingAfterSessionChange()
     }
 
-    /// When the user last starred this trip, if known (used by My Trains subtitle).
+    /// When the user last starred this trip, if known (used by My Trips subtitle).
     func trackedDate(for tripID: String) -> Date? {
         savedTrackedAt[tripID]
     }
@@ -212,7 +215,7 @@ final class TrainTrackingManager: ObservableObject {
         }
     }
 
-    /// Re-attach push tokens and refresh every in-window My Trains Live Activity after cold launch.
+    /// Re-attach push tokens and refresh every in-window My Trips Live Activity after cold launch.
     func restoreIfNeeded() async {
         guard EntitlementManager.shared.hasAccess(to: .tracking) else {
             await endOrphanActivitiesIfNeeded()
@@ -279,6 +282,10 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Add to Tracked list and start / replace the Live Activity when possible.
     func track(_ payload: TripReminderPayload, entitlementManager: EntitlementManager? = nil) async {
+        guard ScheduleResumePolicy.canSave(departure: payload.departureDate, arrival: payload.arrivalDate) else {
+            lastError = "This trip has ended. Choose an upcoming trip."
+            return
+        }
         guard NetworkMonitor.shared.isConnected else {
             lastError = TrackingError.offline.localizedDescription
             return
@@ -288,8 +295,28 @@ final class TrainTrackingManager: ObservableObject {
             lastError = TrackingError.premiumRequired.localizedDescription
             return
         }
+        pausedLiveActivityIDs.remove(Self.savedTripIdentity(for: payload))
+        persistPausedLiveActivities()
         upsertSaved(payload)
         await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
+    }
+
+    /// Turning off the Lock Screen card keeps the trip in My Trips and prevents
+    /// automatic recovery/polling from immediately creating another activity.
+    func pauseLiveActivity(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) async {
+        guard let payload = matchingSavedPayload(trip: trip, from: from, to: to) else { return }
+        pausedLiveActivityIDs.insert(Self.savedTripIdentity(for: payload))
+        persistPausedLiveActivities()
+        if let activity = findTrackingActivity(for: payload),
+           let tripID = tripID(fromSessionID: activity.attributes.sessionID) {
+            await endLiveActivity(forTripID: tripID, clearError: true)
+        }
+        objectWillChange.send()
+        reconcilePollingAfterSessionChange()
+    }
+
+    private func persistPausedLiveActivities() {
+        SharedDefaults.userDefaults().set(Array(pausedLiveActivityIDs), forKey: "tracking.pausedLiveActivities.v1")
     }
 
     /// Remove from Tracked permanently and end Live Activity if this trip is active.
@@ -396,17 +423,18 @@ final class TrainTrackingManager: ObservableObject {
 
     // MARK: - Saved trips (star / Tracked tab)
 
-    /// Adds a trip to My Trains. With Pro tracking, also starts / replaces the Live Activity
+    /// Adds a trip to My Trips. With Pro tracking, also starts / replaces the Live Activity
     /// (same as the trip-detail track control). Without Pro, only saves the list.
-    /// Saves to My Trains; Pro riders also get a tracking Live Activity when possible.
+    /// Saves to My Trips; Pro riders also get a tracking Live Activity when possible.
     func saveToMyTrains(
         _ payload: TripReminderPayload,
         entitlementManager: EntitlementManager? = nil
     ) async {
-        guard NetworkMonitor.shared.isConnected else {
-            lastError = TrackingError.offline.localizedDescription
+        guard ScheduleResumePolicy.canSave(departure: payload.departureDate, arrival: payload.arrivalDate) else {
+            lastError = "This trip has ended. Choose an upcoming trip."
             return
         }
+        lastError = nil
         let manager = entitlementManager ?? .shared
         let isFirstSavedTrip = savedTrips.isEmpty
         upsertSaved(payload)
@@ -414,7 +442,8 @@ final class TrainTrackingManager: ObservableObject {
             isFirstSavedTrip: isFirstSavedTrip
         )
         AppStoreReviewPromptCoordinator.shared.registerMyTrainsSave(payload: payload)
-        // Any trip saved to My Trains — free or Pro, bus or train — gets a single
+        guard NetworkMonitor.shared.isConnected else { return }
+        // Any trip saved to My Trips — free or Pro, bus or train — gets a single
         // heads-up right away if there are already-active alerts on its corridor,
         // rather than staying silent until something about one of them changes.
         await TrackedTripNotificationManager.shared.notifyNewSavedTripServiceAlerts(for: payload)
@@ -445,7 +474,7 @@ final class TrainTrackingManager: ObservableObject {
         _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 
-    /// Whether a saved trip should leave My Trains (matches `pruneArrivedSavedTrips`).
+    /// Whether a saved trip should leave My Trips (matches `pruneArrivedSavedTrips`).
     func savedTripShouldPrune(_ payload: TripReminderPayload, now: Date = Date()) -> Bool {
         Self.savedTripShouldPrune(payload, now: now, trackedAt: savedTrackedAt[payload.id])
     }
@@ -455,22 +484,14 @@ final class TrainTrackingManager: ObservableObject {
         now: Date,
         trackedAt: Date? = nil
     ) -> Bool {
-        // Just added — don’t drop before the first live refresh settles (delayed trips).
-        if let trackedAt, now.timeIntervalSince(trackedAt) < 10 * 60 { return false }
-
-        let grace: TimeInterval = 2 * 60
-        let effectiveArrival = effectiveDestinationArrival(for: payload)
-        if now >= effectiveArrival.addingTimeInterval(grace) { return true }
-        if payload.statusLabel.localizedCaseInsensitiveContains("arrived"),
-           now >= effectiveArrival {
-            return true
-        }
-        return false
+        // Live-adjusted arrival is already persisted in the payload. A minimum
+        // ride duration would keep short bus trips visible after they finish.
+        return now >= effectiveDestinationArrival(for: payload)
     }
 
     /// Destination clock used for prune / auto-untrack — never regress below the saved live ETA.
     nonisolated static func effectiveDestinationArrival(for payload: TripReminderPayload) -> Date {
-        max(payload.arrivalDate, payload.departureDate.addingTimeInterval(15 * 60))
+        payload.arrivalDate
     }
 
     nonisolated static func savedTripIdentity(for payload: TripReminderPayload) -> String {
@@ -481,12 +502,12 @@ final class TrainTrackingManager: ObservableObject {
         return "save|\(num)|\(line)|\(payload.fromCode)-\(payload.toCode)|\(Int(day.timeIntervalSince1970))"
     }
 
-    /// Pull-to-refresh on My Trains / Tracked — refresh live tracking and drop finished saves.
+    /// Pull-to-refresh on My Trips / Tracked — refresh live tracking and drop finished saves.
     func refreshFromUserPull(now: Date = Date()) async {
         await refreshMyTrainsWhileVisible(now: now)
     }
 
-    /// Foreground My Trains — poll live tracking, refresh in-service saves, prune arrivals.
+    /// Foreground My Trips — poll live tracking, refresh in-service saves, prune arrivals.
     func refreshMyTrainsWhileVisible(now: Date = Date()) async {
         #if DEBUG
         if isDebugPhasePreview { return }
@@ -516,7 +537,7 @@ final class TrainTrackingManager: ObservableObject {
         await evaluateServiceAlertNotificationsForSavedTrips(now: now)
     }
 
-    /// Re-check Metrolinx schedule exceptions for every in-window My Trains save.
+    /// Re-check Metrolinx schedule exceptions for every in-window My Trips save.
     private func evaluateStopSkipNotificationsForSavedTrips(now: Date = Date()) async {
         await ScheduleExceptionsStore.ensureLoaded(forceRefresh: false)
         let candidates = savedTrips.filter { trip in
@@ -530,7 +551,7 @@ final class TrainTrackingManager: ObservableObject {
         }
     }
 
-    /// Re-check Metrolinx service alerts for every in-window My Trains save — not
+    /// Re-check Metrolinx service alerts for every in-window My Trips save — not
     /// just actively Live-Activity-tracked ones. Covers the gap where a free rider
     /// (or a Pro rider who saved without starting tracking) saved a trip with no
     /// alerts active at the time, then an alert posted later and nothing was
@@ -569,9 +590,8 @@ final class TrainTrackingManager: ObservableObject {
         for payload: TripReminderPayload,
         entitlementManager: EntitlementManager? = nil
     ) async {
-        // Live Activities are train-only (they poll the trains glance feed). Bus and
-        // mixed itineraries are saved as reminders but never start an LA.
-        guard payload.mode != "bus" else { return }
+        // Buses use scheduled journey progress; rail retains the live feed.
+        guard !pausedLiveActivityIDs.contains(Self.savedTripIdentity(for: payload)) else { return }
         let manager = entitlementManager ?? .shared
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
@@ -639,6 +659,9 @@ final class TrainTrackingManager: ObservableObject {
     private func removeSaved(tripID: String) {
         let next = savedTrips.filter { $0.id != tripID }
         guard next.count != savedTrips.count else { return }
+        let removed = savedTrips.filter { $0.id == tripID }
+        for payload in removed { pausedLiveActivityIDs.remove(Self.savedTripIdentity(for: payload)) }
+        persistPausedLiveActivities()
         savedTrips = next
         savedTrackedAt.removeValue(forKey: tripID)
         Self.persistSavedTrips(next)
@@ -674,7 +697,9 @@ final class TrainTrackingManager: ObservableObject {
     // MARK: - Live Activity session
 
     private func trackingKindActivities() -> [Activity<TripReminderActivityAttributes>] {
-        Activity<TripReminderActivityAttributes>.activities.filter { $0.attributes.kind == .tracking }
+        Activity<TripReminderActivityAttributes>.activities.filter {
+            $0.attributes.kind == .tracking && ($0.activityState == .active || $0.activityState == .stale)
+        }
     }
 
     private func activity(forTripID tripID: String) -> Activity<TripReminderActivityAttributes>? {
@@ -761,7 +786,7 @@ final class TrainTrackingManager: ObservableObject {
         "track-\(tripID)"
     }
 
-    /// Start Live Activities for in-window My Trains saves that do not have one yet.
+    /// Start Live Activities for in-window My Trips saves that do not have one yet.
     private func syncLiveActivitiesForSavedTrips(now: Date = Date()) async {
         guard EntitlementManager.shared.hasAccess(to: .tracking) else { return }
         #if DEBUG
@@ -854,7 +879,7 @@ final class TrainTrackingManager: ObservableObject {
             lineName: payload.lineName,
             lineCode: payload.lineCode,
             tripNumber: payload.tripNumber,
-            fireDate: Date()
+            fireDate: Date(), mode: payload.mode
         )
 
         // Seed with a live snapshot so the first frame isn't stuck on schedule-only data.
@@ -981,7 +1006,7 @@ final class TrainTrackingManager: ObservableObject {
         }
     }
 
-    /// Ends one My Trains tracking Live Activity (untrack / arrival).
+    /// Ends one My Trips tracking Live Activity (untrack / arrival).
     private func endLiveActivity(forTripID tripID: String, clearError: Bool) async {
         let sessionID = trackingSessionID(for: tripID)
         pushTokenTasksBySession[sessionID]?.cancel()

@@ -350,7 +350,7 @@ final class ReminderManager: ObservableObject {
             lineName: payload.lineName,
             lineCode: payload.lineCode,
             tripNumber: payload.tripNumber,
-            fireDate: reminder.fireDate
+            fireDate: reminder.fireDate, mode: payload.mode
         )
 
         // Seed with a live API snapshot so status/platform aren't frozen at schedule time.

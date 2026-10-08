@@ -10,7 +10,7 @@
 //    • By stops (From → To)  → corridor picker
 //    • By stop               → single stop → reachable destination
 //  Finishing lands on the Routes board (corridor + service mode) where trips can
-//  be added to My Trains.
+//  be added to My Trips.
 //
 //  App-only (bus route/stop search never touches the train-only widget target).
 //
@@ -905,6 +905,7 @@ struct ShellAddRouteFlow: View {
                     .appPreferredColorScheme()
             }
             .onAppear {
+                now = Date()
                 if navigation.isPresentingFindTab {
                     Task { await model.prepare() }
                 }
@@ -916,6 +917,18 @@ struct ShellAddRouteFlow: View {
             .onDisappear {
                 mapController.setFocusPath([], lineCode: nil)
                 mapController.lineMode = .myTrains
+            }
+            .onScheduleResume { previous, current in
+                now = current
+                let day = ScheduleResumePolicy.serviceDate(selected: model.selectedDate,
+                    previouslyActiveAt: previous, now: current)
+                // Assign the VM date before the published model date to prevent
+                // its onChange handler from launching a second request.
+                routeViewModel.selectedServiceDate = day
+                model.selectedDate = day
+                if model.step == .result {
+                    Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
+                }
             }
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
                 now = tick
@@ -950,12 +963,20 @@ struct ShellAddRouteFlow: View {
             }
             .onChange(of: model.selectedDate) { _, newDate in
                 if model.step == .result {
-                    routeViewModel.setSelectedServiceDate(newDate)
+                    if !Calendar.current.isDate(routeViewModel.selectedServiceDate, inSameDayAs: newDate) {
+                        routeViewModel.setSelectedServiceDate(newDate)
+                    }
                 }
             }
             .onChange(of: navigation.isPresentingFindTab) { _, presenting in
                 if presenting {
+                    now = Date()
                     Task { await model.prepare() }
+                    if model.step == .result {
+                        Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
+                    }
+                } else {
+                    routeViewModel.stopAutoRefresh()
                 }
             }
             .onChange(of: displayedTrips.count) { oldCount, newCount in
@@ -1583,28 +1604,6 @@ struct ShellAddRouteFlow: View {
                         loadingRow("Loading routes…")
                     }
                 } else {
-                    if !model.routeResults.isEmpty {
-                        Section {
-                            ForEach(model.routeResults) { route in
-                                routeRow(route)
-                            }
-                        } header: {
-                            if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
-                                sectionHeader("Routes & Lines")
-                            }
-                        }
-                    }
-                    if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
-                        Section {
-                            ForEach(model.stopResults) { stop in
-                                stopRow(stop) {
-                                    model.beginCorridor(from: model.resolveStation(stop))
-                                }
-                            }
-                        } header: {
-                            sectionHeader("Stops & Stations")
-                        }
-                    }
                     if model.step == .entry, model.query.isEmpty, !recentSearches.isEmpty {
                         Section {
                             ForEach(recentSearches) { recent in
@@ -1679,6 +1678,28 @@ struct ShellAddRouteFlow: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                        }
+                    }
+                    if !model.routeResults.isEmpty {
+                        Section {
+                            ForEach(model.routeResults) { route in
+                                routeRow(route)
+                            }
+                        } header: {
+                            if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
+                                sectionHeader("Routes & Lines")
+                            }
+                        }
+                    }
+                    if model.step == .entry, !model.query.isEmpty, !model.stopResults.isEmpty {
+                        Section {
+                            ForEach(model.stopResults) { stop in
+                                stopRow(stop) {
+                                    model.beginCorridor(from: model.resolveStation(stop))
+                                }
+                            }
+                        } header: {
+                            sectionHeader("Stops & Stations")
                         }
                     }
                     if model.step == .entry, model.query.isEmpty {
@@ -1958,6 +1979,7 @@ struct ShellAddRouteFlow: View {
         }
         .refreshable {
             ShellHaptics.lightImpact()
+            now = Date()
             await routeViewModel.loadTrips(forceScheduleRefresh: true)
             ShellHaptics.refreshCompleted()
         }

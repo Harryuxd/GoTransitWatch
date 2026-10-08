@@ -33,15 +33,16 @@ enum ShellTripFactory {
             departDate: payload.departureDate,
             arrivalDate: payload.arrivalDate,
             duration: FlightyTheme.durationLabel(minutes: minutes),
-            platform: platformNumber(from: payload.platformText),
-            likelyPlatform: nil,
+            platform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? nil : platformNumber(from: payload.platformText),
+            likelyPlatform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? platformNumber(from: payload.platformText) : nil,
             likelyPlatformConfidence: nil,
             likelyPlatformSampleSize: nil,
             status: completed ? .departed : .onTime,
             statusDetail: payload.statusDetail,
             mode: mode,
             timelineStops: nil,
-            isExpress: payload.isExpress
+            isExpress: payload.isExpress,
+            journeyLegs: BusJourneyLegStore.shared.legs(forID: payload.id)
         )
     }
 

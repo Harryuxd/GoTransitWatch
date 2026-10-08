@@ -118,6 +118,11 @@ struct RootTabView: View {
         } message: {
             Text("Ask the sender to share the trip again.")
         }
+        .alert("This trip has ended", isPresented: $appShellNavigation.expiredTripNotice) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Refresh the schedule and choose an upcoming trip to add to My Trips.")
+        }
     }
 
     private var selectedSectionBinding: Binding<AppSection> {

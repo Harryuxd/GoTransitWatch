@@ -52,6 +52,8 @@ final class EntitlementManager: ObservableObject {
     @Published private(set) var hasLifetimePurchase = false
     @Published private(set) var isInGracePeriod = false
     @Published private(set) var gracePeriodEndsAt: Date?
+    @Published private(set) var isPromoActive = false
+    @Published private(set) var promoExpiresAt: Date?
     @Published private(set) var availableProducts: [Product] = []
     @Published private(set) var isPurchasing = false
     #if DEBUG
@@ -366,16 +368,21 @@ final class EntitlementManager: ObservableObject {
             }
         }
 
-        let graceActive = isGracePeriodActive && !hasActiveSubscription && !hasLifetimeEntitlement
+        PromoCodeManager.shared.refreshState()
+        let promoActive = PromoCodeManager.shared.isPromoActive
+        isPromoActive = promoActive
+        promoExpiresAt = PromoCodeManager.shared.promoExpiresAt
+
+        let graceActive = isGracePeriodActive && !hasActiveSubscription && !hasLifetimeEntitlement && !promoActive
         isInGracePeriod = graceActive
         gracePeriodEndsAt = graceActive ? gracePeriodEndDate : nil
 
-        if hasActiveSubscription || hasLifetimeEntitlement {
+        if hasActiveSubscription || hasLifetimeEntitlement || promoActive {
             defaults.set(true, forKey: Keys.hasSeenEntitlement)
         }
 
         hasLifetimePurchase = hasLifetimeEntitlement
-        isProActive = hasActiveSubscription || hasLifetimeEntitlement || graceActive
+        isProActive = hasActiveSubscription || hasLifetimeEntitlement || graceActive || promoActive
 
         if hasLifetimeEntitlement {
             subscriptionState = .lifetime
@@ -383,6 +390,9 @@ final class EntitlementManager: ObservableObject {
         } else if hasActiveSubscription {
             subscriptionState = .subscribed
             trialState = .inactive
+        } else if promoActive {
+            subscriptionState = .trial
+            trialState = .active
         } else if graceActive {
             subscriptionState = .trial
             trialState = .active

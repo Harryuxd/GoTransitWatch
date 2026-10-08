@@ -2,7 +2,7 @@
 //  ShellTripScheduleRow.swift
 //  Go Transit-Tracker
 //
-//  Single train list row for Home, My Trains, Union, and discover previews.
+//  Single train list row for Home, My Trips, Union, and discover previews.
 //
 
 import SwiftUI
@@ -138,6 +138,28 @@ enum ShellTripListStopData {
         return [from.stopCode, to.stopCode]
     }
 
+    /// Combine saved vehicle legs without repeating the shared transfer stop.
+    static func savedJourneyStopItems(
+        legs: [GoViewModel.JourneyLeg], timeFormat: AppSettings.TimeFormat, now: Date
+    ) -> [ShellStopItem] {
+        var stops: [(code: String, name: String, date: Date?)] = []
+        func append(_ code: String?, _ name: String?, _ date: Date?) {
+            guard let code, !code.isEmpty, stops.last?.code != code else { return }
+            stops.append((code, name ?? RouteStopsProvider.name(forStopCode: code), date))
+        }
+        for leg in legs {
+            append(leg.boardStopCode, leg.boardStopName, leg.departDate)
+            for stop in leg.intermediateStops { append(stop.code, stop.name, stop.time) }
+            append(leg.alightStopCode, leg.alightStopName, leg.arriveDate)
+        }
+        return stops.enumerated().map { index, stop in
+            ShellStopItem(id: "\(stop.code)-\(index)", name: stop.name,
+                time: stop.date.map { timeString($0, format: timeFormat) }, stopDate: stop.date,
+                isEndpoint: index == 0 || index == stops.count - 1,
+                apiPassed: stop.date.map { $0 <= now } ?? false)
+        }
+    }
+
     static func stopsSummary(
         stopCodes: [String]?,
         lineCode: String?,
@@ -145,15 +167,18 @@ enum ShellTripListStopData {
         to: GOStation,
         isExpress: Bool
     ) -> String? {
-        if isExpress { return "Express" }
-        let codes = effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
+        // Express trains may skip corridor stations; count only their supplied stops.
+        let codes = isExpress ? (stopCodes ?? []).filter { !$0.isEmpty }
+            : effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
         guard codes.count >= 2 else { return nil }
-        let intermediate = codes.count - 2
-        return intermediate <= 0 ? "Nonstop" : "\(intermediate) stop\(intermediate == 1 ? "" : "s")"
+        return PassengerStopCount.label(PassengerStopCount.total(in: codes))
     }
 
     static func stopsSummary(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> String? {
-        let timelineCodes = trip.timelineStops?.map(\.code).filter { !$0.isEmpty }
+        let timelineCodes = trip.timelineStops?.filter { !$0.isNotStopping }.map(\.code).filter { !$0.isEmpty }
+        if let timeline = trip.timelineStops, timeline.count > 2 {
+            return PassengerStopCount.label(PassengerStopCount.total(in: timeline, excluding: { $0.isNotStopping }))
+        }
         return stopsSummary(
             stopCodes: timelineCodes,
             lineCode: trip.lineCode,
@@ -322,19 +347,22 @@ struct ShellTripListRow: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
-                        ShellTripListCountdownColumn(
-                            departure: countdownDate ?? departDate,
-                            now: now,
-                            isCompleted: isCompleted,
-                            hasDeparted: hasDeparted
-                        )
+                        VStack(spacing: 8) {
+                            ShellTripListCountdownColumn(
+                                departure: countdownDate ?? departDate,
+                                now: now,
+                                isCompleted: isCompleted,
+                                hasDeparted: hasDeparted
+                            )
+                            if let label = legCompositionLabel ?? (transferDetailLabel == "Direct Trip" ? transferDetailLabel : nil) {
+                                ShellLegCompositionTag(text: label)
+                            }
+                        }
+                        .frame(width: ShellTripListLayout.countdownWidth)
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 GOLineBadge(lineCode: lineCode)
-                                if let legCompositionLabel {
-                                    ShellLegCompositionTag(text: legCompositionLabel)
-                                }
                                 ShellTripListStopsControl(
                                     text: stopsSummary,
                                     isExpress: isExpress,
@@ -364,7 +392,8 @@ struct ShellTripListRow: View {
                             Text(title)
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(ShellTheme.primaryText)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .truncationMode(.tail)
                                 .minimumScaleFactor(0.85)
 
@@ -395,8 +424,7 @@ struct ShellTripListRow: View {
                                                         Text(code)
                                                             .font(.system(size: 10, weight: .bold, design: .rounded))
                                                             .foregroundStyle(.white)
-                                                            .frame(minWidth: 20, minHeight: 20)
-                                                            .padding(.horizontal, 4)
+                                                            .frame(width: 20, height: 20)
                                                             .background(
                                                                 leg.mode == .train
                                                                     ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
@@ -412,7 +440,7 @@ struct ShellTripListRow: View {
                                                             .lineLimit(1)
                                                     }
                                                 }
-                                                .padding(.leading, 2)
+                                                .padding(.leading, 3)
                                                 .padding(.trailing, 8)
                                                 .padding(.vertical, 3)
                                                 .background {
@@ -427,7 +455,7 @@ struct ShellTripListRow: View {
                                         }
                                     }
                                 }
-                            } else if let transferDetailLabel {
+                            } else if let transferDetailLabel, transferDetailLabel != "Direct Trip" {
                                 HStack(spacing: 5) {
                                     Image(systemName: "arrow.triangle.swap")
                                         .font(.system(size: 11, weight: .semibold))
@@ -531,6 +559,7 @@ struct ShellLegCompositionTag: View {
             Text(text)
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(ShellTheme.secondaryText)
         .padding(.horizontal, 7)
@@ -547,17 +576,29 @@ struct ShellTripListStopsControl: View {
     let isExpanded: Bool
     let onToggle: () -> Void
 
+    private var expressContent: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold))
+            Text("Express").font(.system(size: 12, weight: .semibold))
+            if let text { Text("· \(text)").font(.system(size: 12, weight: .medium)) }
+            if canExpand {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
+            }
+        }
+        .foregroundStyle(ShellTheme.express)
+        .lineLimit(1)
+    }
+
     var body: some View {
         if isExpress {
-            HStack(spacing: 4) {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 11, weight: .bold))
-                Text("Express")
-                    .font(.system(size: 12, weight: .semibold))
+            if canExpand {
+                Button(action: onToggle) { expressContent }
+                    .buttonStyle(.plain)
+            } else {
+                expressContent
             }
-            .foregroundStyle(ShellTheme.express)
-            .lineLimit(1)
-            .accessibilityLabel("Express train")
         } else if let text {
             if canExpand {
                 Button(action: onToggle) {
@@ -640,7 +681,7 @@ struct ShellTripScheduleRow: View {
     }
 
     private var isBusRow: Bool {
-        trip.mode == .bus
+        (trip.journeyLegs?.first?.mode ?? trip.mode) == .bus
     }
 
     private var involvesBus: Bool {
@@ -835,7 +876,7 @@ struct ShellTripScheduleRow: View {
     }
 }
 
-// MARK: - Saved trip row (My Trains)
+// MARK: - Saved trip row (My Trips)
 
 struct ShellTripReminderRow: View {
     @EnvironmentObject private var settings: AppSettings
@@ -847,7 +888,7 @@ struct ShellTripReminderRow: View {
     var motionLabel: String?
     let onTap: () -> Void
 
-    @State private var isExpanded = false
+    @State private var isExpanded = true
     @State private var loadedStopItems: [ShellStopItem]?
 
     var body: some View {
@@ -886,17 +927,15 @@ struct ShellTripReminderRow: View {
                 to: toStation,
                 isExpress: payload.isExpress
             ),
-            canExpandStops: ShellTripListStopData.canExpandStops(
-                stopCodes: payload.stopCodes,
-                lineCode: payload.lineCode,
-                from: fromStation,
-                to: toStation,
-                isExpress: payload.isExpress
-            ),
+            legCompositionLabel: savedJourneyLegs.count > 1 ? ShellTripFactory.goTrip(from: payload).legCompositionLabel : nil,
+            transferDetailLabel: savedTransferDetail,
+            canExpandStops: payload.resolvedStopCodes.count >= 2,
+            isBus: payload.mode.lowercased() == "bus",
             isExpanded: $isExpanded,
             stopItems: placeholderItems,
             loadedStopItems: loadedStopItems,
             onExpandTask: { await loadDetailedStops() },
+            journeyLegs: savedJourneyLegs.isEmpty ? nil : savedJourneyLegs,
             now: now,
             onTap: onTap
         )
@@ -906,10 +945,19 @@ struct ShellTripReminderRow: View {
         }
     }
 
+    private var savedJourneyLegs: [GoViewModel.JourneyLeg] {
+        BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+    }
+
+    private var savedTransferDetail: String? {
+        guard let legs = BusJourneyLegStore.shared.legs(forID: payload.id), !legs.isEmpty else { return nil }
+        if legs.count == 1 { return legs[0].mode == .bus ? "Direct Trip" : nil }
+        if legs.count == 2, let point = legs[0].alightStopName { return "Transfer at \(point)" }
+        return "\(legs.count - 1) transfers"
+    }
+
     private var routeTitle: String {
-        payload.routeLabel
-            .replacingOccurrences(of: " → ", with: " – ")
-            .replacingOccurrences(of: "→", with: "–")
+        "\(GOStation.compactGlanceStationName(payload.fromName)) – \(GOStation.compactGlanceStationName(payload.toName))"
     }
 
     private var isDelayed: Bool {
@@ -948,7 +996,7 @@ struct ShellTripReminderRow: View {
     }
 
     private func stopItems(from payload: TripReminderPayload, from: GOStation, to: GOStation, now: Date) -> [ShellStopItem] {
-        let codes = ShellTripListStopData.effectiveStopCodes(
+        let codes = payload.isExpress ? payload.resolvedStopCodes : ShellTripListStopData.effectiveStopCodes(
             stopCodes: payload.stopCodes,
             lineCode: payload.lineCode,
             from: from,
@@ -964,7 +1012,7 @@ struct ShellTripReminderRow: View {
             let time = date.map { ShellTripListStopData.timeString($0, format: settings.timeFormat) }
             return ShellStopItem(
                 id: "\(code)-\(index)",
-                name: station?.displayName ?? code,
+                name: station?.displayName ?? GOStopSearchCatalog.shared.entry(forCode: code)?.name ?? code,
                 time: time,
                 stopDate: date,
                 isEndpoint: isEndpoint,
@@ -980,7 +1028,11 @@ struct ShellTripReminderRow: View {
 
     @MainActor
     private func loadDetailedStops(force: Bool = false) async {
-        guard force || loadedStopItems == nil,
+        if let legs = BusJourneyLegStore.shared.legs(forID: payload.id), legs.count > 1 {
+            let items = ShellTripListStopData.savedJourneyStopItems(legs: legs, timeFormat: settings.timeFormat, now: now)
+            if !items.isEmpty { loadedStopItems = items; return }
+        }
+        guard NetworkMonitor.shared.isConnected, force || loadedStopItems == nil,
               let tripNumber = payload.tripNumber,
               !tripNumber.isEmpty else { return }
 

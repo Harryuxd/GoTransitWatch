@@ -18,7 +18,7 @@ final class ShellTripListStopDataTests: XCTestCase {
         )
 
         XCTAssertNotEqual(summary, "Nonstop")
-        XCTAssertEqual(summary, "5 stops")
+        XCTAssertEqual(summary, "6 stops")
     }
 
     func testScheduleSpineWinsOverEndpointPair() {
@@ -37,6 +37,36 @@ final class ShellTripListStopDataTests: XCTestCase {
             isExpress: false
         )
 
-        XCTAssertEqual(summary, "5 stops")
+        XCTAssertEqual(summary, "6 stops")
+    }
+    func testThreeIntermediateStopsIncludesDestination() {
+        let from = GOStation.station(forStopCode: "UN")!
+        let to = GOStation.station(forStopCode: "BE")!
+        XCTAssertEqual(ShellTripListStopData.stopsSummary(stopCodes: ["UN", "BL", "MD", "MA", "BE"], lineCode: "GT", from: from, to: to, isExpress: false), "4 stops")
+        XCTAssertEqual(PassengerStopCount.includingDestination(intermediateStops: 3), 4)
+    }
+
+    func testDirectTripIsOneStopAndEmptyTimelineHasNoStops() {
+        XCTAssertEqual(PassengerStopCount.total(in: ["origin", "destination"]), 1)
+        XCTAssertEqual(PassengerStopCount.label(1), "1 stop")
+        XCTAssertEqual(PassengerStopCount.total(in: [String]()), 0)
+        XCTAssertEqual(PassengerStopCount.total(in: ["origin"]), 0)
+    }
+
+    func testSkippedStopsDoNotCountAsPassengerStops() {
+        XCTAssertEqual(PassengerStopCount.total(in: ["origin", "skipped", "calling", "destination"], excluding: { $0 == "skipped" }), 2)
+    }
+
+    func testStopsRemainingIncludesDestinationUntilArrival() {
+        XCTAssertEqual(PassengerStopCount.remaining(orderedStopCount: 5, lastPassedIndex: -1), 4)
+        XCTAssertEqual(PassengerStopCount.remaining(orderedStopCount: 5, lastPassedIndex: 0), 4)
+        XCTAssertEqual(PassengerStopCount.remaining(orderedStopCount: 5, lastPassedIndex: 3), 1)
+        XCTAssertEqual(PassengerStopCount.remaining(orderedStopCount: 5, lastPassedIndex: 4), 0)
+    }
+
+    func testExpressEndpointPairDoesNotInventSkippedCorridorStops() {
+        let from = GOStation.station(forStopCode: "UN")!
+        let to = GOStation.station(forStopCode: "BE")!
+        XCTAssertEqual(ShellTripListStopData.stopsSummary(stopCodes: ["UN", "BE"], lineCode: "GT", from: from, to: to, isExpress: true), "1 stop")
     }
 }

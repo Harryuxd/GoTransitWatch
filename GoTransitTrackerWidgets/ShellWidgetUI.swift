@@ -199,11 +199,13 @@ struct WidgetSimpleStatusLabel: View {
     let status: DepartureStatus
     let statusDetail: String?
     var fontSize: CGFloat = 14
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let label = WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
+        let label = family == .systemSmall && status == .delayed
+            ? "Late" : WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
 
-        if status == .scheduled {
+        if status == .scheduled || (family == .systemSmall && status == .delayed) {
             Text(label)
                 .font(.system(size: fontSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
@@ -212,7 +214,8 @@ struct WidgetSimpleStatusLabel: View {
                 .allowsTightening(true)
                 .padding(.horizontal, fontSize <= 13 ? 5 : 6)
                 .padding(.vertical, fontSize <= 13 ? 2 : 3)
-                .background(WidgetShellTheme.onTime, in: Capsule())
+                .background(status == .delayed ? WidgetShellTheme.late : WidgetShellTheme.onTime,
+                            in: RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20))
         } else {
             Text(label)
                 .font(.system(size: fontSize, weight: .semibold, design: .rounded))
@@ -405,7 +408,7 @@ struct WidgetCompactPlatformPill: View {
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
             .background {
-                Capsule()
+                RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20)
                     .fill(
                         isKnown
                             ? WidgetShellTheme.platformFill
@@ -590,7 +593,7 @@ struct WidgetFlightyRouteBoard: View {
     }
 }
 
-// MARK: - My Trains board
+// MARK: - My Trips board
 
 struct WidgetFlightyMyTrainsBoard: View {
     @Environment(\.widgetFamily) private var family
@@ -612,7 +615,7 @@ struct WidgetFlightyMyTrainsBoard: View {
     }
 
     private var headerTitle: String {
-        guard let train = trains.first else { return "My Trains" }
+        guard let train = trains.first else { return "My Trips" }
         return WidgetSimpleFormatting.corridorLabel(
             fromCode: train.fromCode,
             toCode: train.toCode,
@@ -635,7 +638,7 @@ struct WidgetFlightyMyTrainsBoard: View {
 
                 if rows.isEmpty {
                     Spacer(minLength: 0)
-                    Text("No saved trains")
+                    Text("No saved trips")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(WidgetShellTheme.primaryText)
                     Text("Tap to plan a trip")
@@ -822,12 +825,13 @@ private struct WidgetScheduledPlatformGradientSlab: View {
 private struct WidgetScheduledPlatformCapsuleBorder: View {
     var lineWidth: CGFloat = 1.2
     let phase: CGFloat
+    @Environment(\.widgetFamily) private var family
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         WidgetScheduledPlatformGradientSlab(phase: phase, reduceMotion: reduceMotion)
             .mask {
-                Capsule()
+                RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20)
                     .strokeBorder(lineWidth: lineWidth)
             }
             .allowsHitTesting(false)
