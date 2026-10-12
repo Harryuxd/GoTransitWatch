@@ -23,7 +23,7 @@ struct ProPaywallView: View {
     @State private var isRestoring = false
     @State private var presentedLegalDocument: LegalDocument?
     @State private var selectedPlan: SelectedPlan = .yearly
-    @State private var showPromoCodeSheet = false
+    @State private var promoCodeInput: String = ""
 
     var body: some View {
         NavigationStack {
@@ -31,19 +31,13 @@ struct ProPaywallView: View {
                 paywallTopBar
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        heroSection
-                        comparisonSection
-                        planSelectionSection
-
-                        if let message {
-                            Text(message)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(bodyTextColor)
-                        }
-                    }
-                    .padding(20)
+                    paywallContent
+                        .padding(20)
+                        .padding(.bottom, 88)
                 }
+            }
+            .overlay(alignment: .bottom) {
+                floatingPurchaseBar
             }
             .background(
                 ZStack {
@@ -70,9 +64,6 @@ struct ProPaywallView: View {
             LegalDocumentView(document: document)
                 .presentationBackground(Color.white)
         }
-        .sheet(isPresented: $showPromoCodeSheet) {
-            PromoCodeRedemptionSheet()
-        }
         .onAppear {
             AppAnalytics.logScreenView(.paywall)
             AppAnalytics.logEvent(.paywallView(source: source.rawValue))
@@ -82,25 +73,39 @@ struct ProPaywallView: View {
         }
     }
 
-    private var heroSection: some View {
-        VStack(spacing: 18) {
-            Image("LifetimeSub")
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 320, maxHeight: 220)
-                .frame(maxWidth: .infinity)
-                .shadow(color: lifetimeAccent.opacity(0.35), radius: 30, y: 12)
-
-            Text("Unlock GO transit watch Pro")
-                .font(.system(size: 32, weight: .black, design: .rounded))
-                .foregroundStyle(heroTitleColor)
-
-            Text(heroSubtitle)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(heroSubtitleColor)
+    /// Editorial paywall: headline, comparison table, plans, restore/promo/legal.
+    private var paywallContent: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            editorialHero
+            comparisonSection
+            planSelectionSection
+            messageText
         }
-        .frame(maxWidth: .infinity)
-        .multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder
+    private var messageText: some View {
+        if let message {
+            Text(message)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(bodyTextColor)
+        }
+    }
+
+    // MARK: - Hero
+
+    private var editorialHero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("GO further\nwith Pro")
+                .font(.system(size: 44, weight: .black, design: .rounded))
+                .foregroundStyle(heroTitleColor)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(heroSubtitle)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(heroSubtitleColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var heroSubtitle: String {
@@ -151,7 +156,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO transit watch Pro Lifetime",
+                    title: "Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
                     originalPrice: "$59.99",
                     priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$39.99",
@@ -168,7 +173,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO transit watch Pro Yearly",
+                    title: "Pro Yearly",
                     subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
                     originalPrice: "$49.99/yr",
                     priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$29.99/year",
@@ -185,7 +190,7 @@ struct ProPaywallView: View {
                 }
             } label: {
                 planCard(
-                    title: "GO transit watch Pro Monthly",
+                    title: "Pro Monthly",
                     subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
                     originalPrice: "$4.99/mo",
                     priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
@@ -196,7 +201,6 @@ struct ProPaywallView: View {
             .buttonStyle(.plain)
             .disabled(entitlementManager.isPurchasing)
 
-            purchaseButton
             restoreButton
             promoCodeButton
             legalAndDisclosureSection
@@ -204,33 +208,97 @@ struct ProPaywallView: View {
     }
 
     private var promoCodeButton: some View {
-        Button {
-            ShellHaptics.selection()
-            showPromoCodeSheet = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "ticket.fill")
-                    .foregroundStyle(Color.lime)
-                    .font(.system(size: 14))
-                Text("Have a station or giveaway promo code?")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.85))
-                Spacer()
+        HStack(spacing: 10) {
+            TextField("", text: $promoCodeInput, prompt: promoCodePlaceholder)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit { redeemPromoCode() }
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 13)
+                .background(Color.white.opacity(0.08), in: Capsule(style: .continuous))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                }
+
+            Button {
+                redeemPromoCode()
+            } label: {
                 Text("Redeem")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.lime)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 13)
+                    .background(
+                        promoCodeTrimmed.isEmpty ? Color.white.opacity(0.4) : Color.white,
+                        in: Capsule(style: .continuous)
+                    )
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
-            }
+            .buttonStyle(.plain)
+            .disabled(promoCodeTrimmed.isEmpty)
         }
-        .buttonStyle(.plain)
         .padding(.top, 4)
+    }
+
+    private var promoCodePlaceholder: Text {
+        Text("Enter promo code")
+            .foregroundColor(Color.white.opacity(0.5))
+    }
+
+    private var promoCodeTrimmed: String {
+        promoCodeInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @MainActor
+    private func redeemPromoCode() {
+        guard !promoCodeTrimmed.isEmpty else { return }
+        ShellHaptics.selection()
+        switch PromoCodeManager.shared.redeem(code: promoCodeInput) {
+        case .success(_, let description):
+            ShellHaptics.success()
+            message = "Success! Unlocked: \(description)"
+            promoCodeInput = ""
+            Task { await entitlementManager.refreshEntitlements() }
+            if entitlementManager.isProActive {
+                entitlementManager.dismissPaywall()
+                dismiss()
+            }
+        case .alreadyUsed:
+            ShellHaptics.error()
+            message = "This promo code was already used on this device."
+        case .invalidCode:
+            ShellHaptics.error()
+            message = "Invalid code. Try your home station (e.g. UNION) or line name."
+        }
+    }
+
+    /// Fixed bottom bar: fade + gold Continue CTA stays visible while scrolling plans.
+    private var floatingPurchaseBar: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [
+                    lifetimeBackgroundTop.opacity(0),
+                    lifetimeBackgroundTop.opacity(0.92)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 28)
+            .allowsHitTesting(false)
+
+            purchaseButton
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+        }
+        .padding(.bottom, 8)
+        .background {
+            Rectangle()
+                .fill(lifetimeBackgroundTop.opacity(0.96))
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var purchaseButton: some View {
@@ -376,23 +444,10 @@ struct ProPaywallView: View {
             .accessibilityLabel("Close")
 
             Spacer(minLength: 8)
-
-            Text("GO transit watch Pro")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(sectionTitleColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-
-            Spacer(minLength: 8)
-
-            Color.clear
-                .frame(width: 46, height: 46)
-                .accessibilityHidden(true)
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(toolbarBackgroundColor)
     }
 
     private func planCard(title: String, subtitle: String, originalPrice: String? = nil, priceLabel: String, badge: String, isSelected: Bool) -> some View {
@@ -456,11 +511,7 @@ struct ProPaywallView: View {
     }
 
     private var purchaseButtonTitle: String {
-        switch selectedPlan {
-        case .lifetime: return entitlementManager.lifetimePurchaseButtonTitle
-        case .yearly:   return entitlementManager.yearlyPurchaseButtonTitle
-        case .monthly:  return entitlementManager.monthlyPurchaseButtonTitle
-        }
+        "Continue"
     }
 
     @MainActor
@@ -541,10 +592,6 @@ struct ProPaywallView: View {
                 endPoint: .bottomTrailing
             )
         )
-    }
-
-    private var toolbarBackgroundColor: Color {
-        lifetimeBackgroundTop
     }
 
     private var closeButtonColor: Color {

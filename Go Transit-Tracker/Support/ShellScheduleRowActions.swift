@@ -37,6 +37,12 @@ enum ShellScheduleRowActions {
             return
         }
 
+        // Adding a new trip to My Trips is a Pro feature.
+        guard entitlementManager.hasAccess(to: .savedTrips) else {
+            entitlementManager.presentPaywall(source: .savedTrips, bypassSessionLimit: true)
+            return
+        }
+
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
             guard tracker.isSaved(tripID: payload.id) else {
@@ -70,6 +76,12 @@ enum ShellScheduleRowActions {
         }
         let tracker = TrainTrackingManager.shared
         guard !tracker.isSaved(trip: trip, from: from, to: to) else { return }
+
+        // Adding a new trip to My Trips is a Pro feature.
+        guard entitlementManager.hasAccess(to: .savedTrips) else {
+            entitlementManager.presentPaywall(source: .savedTrips, bypassSessionLimit: true)
+            return
+        }
 
         ShellHaptics.lightImpact()
         let payload = TripPayloadFactory.makePayload(

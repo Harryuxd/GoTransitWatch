@@ -22,11 +22,10 @@ export function assertAuthorized(req: IncomingMessage): void {
 export function assertCronAuthorized(req: IncomingMessage): void {
   const cronSecret = process.env.CRON_SECRET?.trim();
   if (!cronSecret) {
-    // Local dev — allow when CRON_SECRET unset.
-    return;
+    throw new Error("CRON_SECRET is not configured");
   }
-  const auth = req.headers.authorization;
-  if (auth !== `Bearer ${cronSecret}`) {
+  const token = readBearerToken(req);
+  if (!token || token !== cronSecret) {
     const err = new Error("Unauthorized cron");
     (err as Error & { statusCode?: number }).statusCode = 401;
     throw err;

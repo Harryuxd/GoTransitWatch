@@ -128,7 +128,11 @@ struct UnionV2View: View {
     }
 
     private var dateButton: some View {
-        ShellCompactServiceDatePicker(selection: serviceDateSelection) {
+        ShellCompactServiceDatePicker(
+            selection: serviceDateSelection,
+            isLocked: !entitlementManager.hasAccess(to: .datePicker),
+            onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
+        ) {
             ShellHeaderCircleButton(
                 systemName: "calendar",
                 isActive: !viewModel.isViewingToday

@@ -104,7 +104,9 @@ struct ShellTripDetailView: View {
     }
 
     private var lineColor: Color {
-        (GOLine.find(code: trip.lineCode)?.displayColor ?? Color("TransitGreen"))
+        let code = busJourneyLegs?.first?.lineCode ?? trip.lineCode
+        if firstServiceMode == .bus { return GOBusRouteColor.fill(for: code ?? "GO") }
+        return GOLine.find(code: code)?.displayColor ?? Color("TransitGreen")
     }
 
     var body: some View { trainTripDetailBody }
@@ -182,13 +184,13 @@ struct ShellTripDetailView: View {
                                 )
                             }
 
-                            if isAlternatesReady, busJourneyLegs == nil {
+                            if isAlternatesReady {
                                 ShellCorridorAlternatesSection(
                                     from: from,
                                     to: to,
                                     currentTrip: trip,
                                     refreshTrigger: tripContextRefresh,
-                                    loadWhenReady: hasLoadedStops,
+                                    loadWhenReady: busJourneyLegs != nil || hasLoadedStops,
                                     onTripTap: openAlternateTrip
                                 )
                                 .id("alternates")
@@ -400,15 +402,13 @@ struct ShellTripDetailView: View {
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                Group {
-                    if firstServiceMode == .bus {
-                        ShellBusRouteBadge(number: busJourneyLegs?.first?.lineCode ?? trip.lineCode ?? "GO", numberSize: 15, vertical: true)
-                    } else {
+                if firstServiceMode != .bus {
+                    Group {
                         GOLineBadge(lineCode: busJourneyLegs?.first?.lineCode ?? trip.lineCode, logoHeight: 18, fontSize: 11, layout: .stacked)
                     }
+                    .frame(width: 40, alignment: .center)
+                    .padding(.top, 4)
                 }
-                .frame(width: 40, alignment: .center)
-                .padding(.top, 4)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(headerMetadataLine)
@@ -417,7 +417,7 @@ struct ShellTripDetailView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
 
-                    Text(tripRouteTitle)
+                    (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
                         .lineLimit(2)
@@ -468,7 +468,9 @@ struct ShellTripDetailView: View {
     }
 
     private var detailFareText: String? {
-        if let dual = viewModel.routeFareDual?.summaryLine { return dual }
+        if let dual = viewModel.routeFareDual, let amount = dual.eTicketAdult {
+            return "\(dual.money(amount)) e-ticket"
+        }
         return viewModel.routeFare?.formattedAmount
     }
 
@@ -743,7 +745,8 @@ struct ShellTripDetailView: View {
 
     private var corridorMetaText: String {
         let stopsPart = passengerStopCount == 0 ? nil : PassengerStopCount.label(passengerStopCount)
-        return [displayedDuration, stopsPart].compactMap { $0 }.joined(separator: " · ")
+        let transferPart = trip.transferCount == 0 ? "Direct trip" : "\(trip.transferCount) \(trip.transferCount == 1 ? "transfer" : "transfers")"
+        return [displayedDuration, stopsPart, transferPart].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: - Stats row
@@ -1504,52 +1507,11 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Green used for the Get Pro CTA (distinct from the app's default accent).
-    private var proTint: Color { Color("ProGreen") }
-
-    @ViewBuilder
     private var getProPill: some View {
-        if #available(iOS 26.0, *) {
-            Button(role: .confirm) {
-                entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
-            } label: {
-                Label {
-                    Text("Get Pro").fontWeight(.heavy)
-                } icon: {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 19, weight: .bold))
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .tint(proTint)
-            .frame(height: 56)
-            .accessibilityLabel("Get GO transit watch Pro")
-        } else {
-            legacyGetProPill
-        }
-    }
-
-    private var legacyGetProPill: some View {
-        Button {
+        ShellGetProButton {
             entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 19, weight: .bold))
-                Text("Get Pro")
-                    .font(.system(size: 17, weight: .heavy))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 24)
-            .frame(height: 56)
-            .background(proTint, in: Capsule())
-            .shadow(color: proTint.opacity(0.35), radius: 10, y: 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Get GO transit watch Pro")
+        .frame(minHeight: 44)
     }
 
     /// Toggle the Live Activity / tracking state from the More menu.
@@ -1964,6 +1926,10 @@ struct ShellTripDetailView: View {
 
     /// e.g. 62 → `1h 2min`, 45 → `45 min`
     private func compactHM(minutes: Int) -> String {
+        if minutes > 24 * 60 {
+            let days = minutes / (24 * 60)
+            return "\(days) \(days == 1 ? "day" : "days")"
+        }
         guard minutes >= 60 else { return "\(minutes) min" }
         let hours = minutes / 60
         let rem = minutes % 60

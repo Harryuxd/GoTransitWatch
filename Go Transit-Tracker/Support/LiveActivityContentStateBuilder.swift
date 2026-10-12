@@ -10,6 +10,53 @@
 import Foundation
 
 enum LiveActivityContentStateBuilder {
+    /// Copy the saved itinerary into stable ActivityAttributes; push updates cannot
+    /// remove names or colors when the app is suspended.
+    static func journeyLegs(payload: TripReminderPayload) -> [TripLiveActivityJourneyLeg]? {
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        guard payload.mode == "bus" || legs.contains(where: { $0.mode == .bus }) else { return nil }
+        if legs.isEmpty {
+            return [TripLiveActivityJourneyLeg(route: payload.lineCode ?? "GO", mode: payload.mode,
+                colorHex: GOBusRouteColor.fillHex(for: payload.lineCode ?? "GO"),
+                stopCodes: [payload.fromCode, payload.toCode], stopNames: [payload.fromName, payload.toName],
+                stopTimes: [payload.departureDate, payload.arrivalDate], hasKnownStoppingPattern: false)]
+        }
+        func name(_ supplied: String?, code: String, fallback: String) -> String {
+            let text = supplied?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty && text.caseInsensitiveCompare(code) != .orderedSame { return text }
+            return GOStopSearchCatalog.shared.entry(forCode: code)?.name
+                ?? GOStation.station(forStopCode: code)?.displayName ?? fallback
+        }
+        let metadata = legs.map { leg in
+            let route = leg.lineCode ?? "GO"
+            return TripLiveActivityJourneyLeg(route: route, mode: leg.mode == .bus ? "bus" : "train",
+                colorHex: leg.mode == .bus ? GOBusRouteColor.fillHex(for: route) : (GOLine.find(code: route)?.color ?? "00853F"),
+                stopCodes: [leg.boardStopCode ?? payload.fromCode] + leg.intermediateStops.map(\.code) + [leg.alightStopCode ?? payload.toCode],
+                stopNames: [name(leg.boardStopName, code: leg.boardStopCode ?? payload.fromCode, fallback: payload.fromName)]
+                    + leg.intermediateStops.map { name($0.name, code: $0.code, fallback: "Bus stop") }
+                    + [name(leg.alightStopName, code: leg.alightStopCode ?? payload.toCode, fallback: payload.toName)],
+                stopTimes: [leg.departDate] + leg.intermediateStops.map(\.time) + [leg.arriveDate])
+        }
+        // Leave space for ContentState and the ordinary ActivityAttributes fields.
+        // Long local-bus patterns can otherwise exceed ActivityKit's 4 KB limit.
+        let codesSize = (try? JSONEncoder().encode(payload.resolvedStopCodes).count) ?? 0
+        let budget = max(600, 2600 - codesSize)
+        if ((try? JSONEncoder().encode(metadata).count) ?? Int.max) <= budget { return metadata }
+        let compactNames = metadata.map { leg in
+            TripLiveActivityJourneyLeg(route: leg.route, mode: leg.mode, colorHex: leg.colorHex,
+                stopCodes: leg.stopCodes, stopNames: leg.stopNames.indices.map {
+                    $0 == 0 || $0 == leg.stopNames.count - 1 ? leg.stopNames[$0] : ""
+                }, stopTimes: leg.stopTimes, hasKnownStoppingPattern: leg.hasKnownStoppingPattern)
+        }
+        if ((try? JSONEncoder().encode(compactNames).count) ?? Int.max) <= budget { return compactNames }
+        return metadata.map { leg in
+            TripLiveActivityJourneyLeg(route: leg.route, mode: leg.mode, colorHex: leg.colorHex,
+                stopCodes: [leg.stopCodes.first ?? "", leg.stopCodes.last ?? ""],
+                stopNames: [leg.boardingName, leg.alightingName], stopTimes: [leg.departure, leg.arrival],
+                hasKnownStoppingPattern: false)
+        }
+    }
+
     /// Prefer Schedule/Trip corridor over the live-board `[from, to]` fallback (trip 1017).
     static func preferredStopCodes(payloadCodes: [String], scheduleCodes: [String]) -> [String] {
         let payload = payloadCodes.filter { !$0.isEmpty }

@@ -30,16 +30,20 @@ struct PaywallComparisonTable: View {
     let style: Style
 
     private let rows: [Row] = [
-        Row(title: "Live departures & schedules", free: true, pro: true),
-        Row(title: "Trip planner", free: true, pro: true),
+        Row(title: "Next 2 departures", free: true, pro: true),
         Row(title: "GO network map", free: true, pro: true),
-        Row(title: "Union departures & alerts", free: true, pro: true),
-        Row(title: "Favorite routes", free: true, pro: true),
-        Row(title: "Home Screen widgets", free: false, pro: true),
+        Row(title: "Full-day schedules", free: false, pro: true),
+        Row(title: "Trip planner & search", free: false, pro: true),
+        Row(title: "Union departures", free: false, pro: true),
+        Row(title: "Save trips to My Trips", free: false, pro: true),
+        Row(title: "Pick any service date", free: false, pro: true),
+        Row(title: "Auto-select nearest station", free: false, pro: true),
         Row(title: "Platform numbers", free: false, pro: true),
+        Row(title: "Home Screen widgets", free: false, pro: true),
         Row(title: "Trip reminders & Live Activities", free: false, pro: true),
         Row(title: "Train tracking", free: false, pro: true),
-        Row(title: "Commute routine", free: false, pro: true),
+        Row(title: "Custom app icons", free: false, pro: true),
+        Row(title: "Ad-free experience (coming soon)", free: false, pro: true),
     ]
 
     private let markColumnWidth: CGFloat = 56

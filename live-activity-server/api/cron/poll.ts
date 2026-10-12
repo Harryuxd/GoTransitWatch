@@ -17,8 +17,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { waitUntil } from "@vercel/functions";
 import { assertCronAuthorized, handleError, sendJson } from "../../lib/auth.js";
 import { runPollCycle } from "../../lib/poll-runner.js";
+import { cronUsesAggressiveFollowUps } from "../../lib/cron-mode.js";
 
-/** Offsets from handler start for in-invocation follow-up polls. */
+/** Offsets from handler start for in-invocation follow-up polls (Pro / aggressive mode only). */
 const FOLLOW_UP_OFFSETS_MS = [15_000, 30_000, 45_000];
 /** Leave a few seconds to finish the last cycle before maxDuration 60. */
 const FOLLOW_UP_BUDGET_MS = 55_000;
@@ -34,16 +35,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     const startedAt = Date.now();
     const first = await runPollCycle();
+    const shouldRunFollowUps = first.sessions > 0 && cronUsesAggressiveFollowUps();
 
-    // Answer the external cron quickly (cron-job.org times out at ~30s).
+    // Answer the external cron quickly (< 1s execution time).
     sendJson(res, 200, {
       ok: true,
       ...first,
-      followUpScheduled: first.sessions > 0,
+      followUpScheduled: shouldRunFollowUps,
     });
 
-    // +15 / +30 / +45 from handler start so closed-app cadence matches the 15s app poll.
-    if (first.sessions > 0) {
+    // Follow-ups (+15s / +30s / +45s) only execute if LA_CRON_AGGRESSIVE_FOLLOWUPS=1 is set.
+    // On Hobby/default, this does not run — saving >95% of Fluid compute.
+    if (shouldRunFollowUps) {
       waitUntil(
         (async () => {
           for (const offsetMs of FOLLOW_UP_OFFSETS_MS) {

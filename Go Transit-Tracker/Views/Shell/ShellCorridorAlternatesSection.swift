@@ -2,7 +2,7 @@
 //  ShellCorridorAlternatesSection.swift
 //  Go Transit-Tracker
 //
-//  Other upcoming trains on the same from→to corridor (trip detail, etc.).
+//  Later trips on the same from→to corridor (trip detail, etc.).
 //
 
 import SwiftUI
@@ -19,7 +19,7 @@ struct ShellCorridorAlternatesSection: View {
 
     @ObservedObject private var tracker = TrainTrackingManager.shared
 
-    @StateObject private var routeViewModel = GoViewModel()
+    @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true)
     @State private var now = Date()
     @State private var didLoadOnce = false
 
@@ -32,7 +32,7 @@ struct ShellCorridorAlternatesSection: View {
             .filter { trip in
                 guard trip.id != currentTrip.id else { return false }
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
-                return trip.departDate > now
+                return trip.departDate > max(now, currentTrip.departDate)
             }
             .sorted { $0.departDate < $1.departDate }
             .prefix(6)
@@ -62,7 +62,7 @@ struct ShellCorridorAlternatesSection: View {
     private var loadingBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader
-            TripDetailLoadingSkeleton(label: "Loading other trains")
+            TripDetailLoadingSkeleton(label: "Loading next trips")
         }
     }
 
@@ -96,7 +96,7 @@ struct ShellCorridorAlternatesSection: View {
 
     private var sectionHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("MORE TRAINS")
+            Text("NEXT TRIPS")
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)
@@ -109,6 +109,7 @@ struct ShellCorridorAlternatesSection: View {
 
     @MainActor
     private func loadCorridor() async {
+        routeViewModel.configureInitialServiceMode(currentTrip.mode == .bus || currentTrip.isMixedMode ? .both : .trains)
         routeViewModel.fromStation = from
         routeViewModel.toStation = to
         await routeViewModel.loadCorridorAlternates(serviceDate: currentTrip.departDate)

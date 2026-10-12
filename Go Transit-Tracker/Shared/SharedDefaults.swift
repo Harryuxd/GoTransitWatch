@@ -5,6 +5,20 @@ enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case reminders
     case tracking
     case platformNumbers
+    /// Trip planner / Search tab (plan a FROM→TO corridor, Add Route flow).
+    case tripPlanner
+    /// Union departures board.
+    case unionDepartures
+    /// Saving trains to My Trips.
+    case savedTrips
+    /// Choosing a non-default service date in Routes / Union / UP Express.
+    case datePicker
+    /// Alternate / custom app icons.
+    case appIcons
+    /// Location-based automatic FROM-station selection.
+    case autoStation
+    /// Full-day schedule beyond the free next-N preview.
+    case fullSchedule
 }
 
 enum SubscriptionState: String, Codable {
@@ -32,6 +46,13 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case lockedWidget
     case managePro
     case commuteRoutine
+    case tripPlanner
+    case unionDepartures
+    case savedTrips
+    case datePicker
+    case appIcons
+    case autoStation
+    case fullSchedule
 
     var id: String { rawValue }
 

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct AppIconSelectionView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var iconManager = AppIconManager.shared
 
     var body: some View {
@@ -85,7 +86,14 @@ struct AppIconSelectionView: View {
 
                 Toggle("", isOn: Binding(
                     get: { iconManager.isAutoSeasonalEnabled },
-                    set: { iconManager.setAutoSeasonalEnabled($0) }
+                    set: { newValue in
+                        // Custom / seasonal icons are a Pro feature.
+                        if newValue, !entitlementManager.hasAccess(to: .appIcons) {
+                            entitlementManager.presentPaywall(source: .appIcons, bypassSessionLimit: true)
+                            return
+                        }
+                        iconManager.setAutoSeasonalEnabled(newValue)
+                    }
                 ))
                 .labelsHidden()
                 .tint(ShellTheme.accent)
@@ -128,6 +136,12 @@ struct AppIconSelectionView: View {
 
         return Button {
             ShellHaptics.heavyImpact()
+            // Switching to any non-default icon requires Pro. Selecting the default
+            // icon is always allowed so free riders can revert.
+            if option != .primary, !entitlementManager.hasAccess(to: .appIcons) {
+                entitlementManager.presentPaywall(source: .appIcons, bypassSessionLimit: true)
+                return
+            }
             iconManager.selectIcon(option, disableAutoSeasonal: true)
         } label: {
             HStack(spacing: 16) {

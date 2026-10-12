@@ -2282,6 +2282,9 @@ class GoViewModel: ObservableObject {
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
         let calendar = Calendar.current
         let serviceDay = calendar.startOfDay(for: serviceDate)
+        // Non-Pro riders past their grace window only generate the next couple of
+        // departures — the rest of the board is withheld behind the Pro paywall.
+        let freePreviewLimit = EntitlementManager.shared.freeTripLimit
 
         let scheduleKey = savedScheduleKey(for: serviceDate)
         let savedSchedule = TransitDataCache.loadTrips(key: scheduleKey)
@@ -2293,7 +2296,10 @@ class GoViewModel: ObservableObject {
         }
 
         // Reuse the day Journey sweep across live polls and other GoViewModel instances (e.g. trip detail alternates).
-        if !forceRefresh,
+        // Free riders bypass the shared full-day cache so they never read (or poison
+        // it with) more than the free preview.
+        if freePreviewLimit == nil,
+           !forceRefresh,
            let cached = CorridorScheduledTripsCache.sharedTrips(
                fromCode: fromCode,
                toCode: toCode,
@@ -2362,10 +2368,18 @@ class GoViewModel: ObservableObject {
             }
         }
 
-        // 2. Fetch all day windows concurrently for Journey API (trains, transfers, general itineraries)
-        let strideStep = (fromStation.isBusOnlyStop || toStation.isBusOnlyStop) ? 4 : 2
-        let windowStarts: [Date] = stride(from: 0, through: 22, by: strideStep).compactMap { hourOffset in
-            calendar.date(byAdding: .hour, value: hourOffset, to: startOfDay)
+        // 2. Fetch day windows concurrently for Journey API (trains, transfers, general itineraries).
+        // Free riders fetch a single window from "now" (just enough for the preview);
+        // Pro/grace riders sweep the whole day.
+        let journeyMaxPerWindow = freePreviewLimit.map { max(1, $0 + 1) } ?? 5
+        let windowStarts: [Date]
+        if freePreviewLimit != nil {
+            windowStarts = [max(now, startOfDay)]
+        } else {
+            let strideStep = (fromStation.isBusOnlyStop || toStation.isBusOnlyStop) ? 4 : 2
+            windowStarts = stride(from: 0, through: 22, by: strideStep).compactMap { hourOffset in
+                calendar.date(byAdding: .hour, value: hourOffset, to: startOfDay)
+            }
         }
         let journeyService = service
         let windowPayloads: [Data] = await withTaskGroup(of: Data?.self, returning: [Data].self) { group in
@@ -2378,7 +2392,7 @@ class GoViewModel: ObservableObject {
                         fromStop: fromCode,
                         toStop: toCode,
                         startTime: timeString,
-                        maxJourney: 5
+                        maxJourney: journeyMaxPerWindow
                     )
                 }
             }
@@ -2578,6 +2592,16 @@ class GoViewModel: ObservableObject {
             }
             finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
             finalized.sort { $0.departDate < $1.departDate }
+        }
+
+        // Free preview: return only the next few departures and never cache the
+        // (intentionally withheld) rest of the day, locally or in the shared cache.
+        if let freePreviewLimit {
+            corridorFastestTrainMinutes = fastestTrainMinutes
+            let upcoming = finalized
+                .filter { $0.departDate > Date() }
+                .sorted { $0.departDate < $1.departDate }
+            return Array(upcoming.prefix(freePreviewLimit))
         }
 
         // A partial/failed Journey sweep must not replace a complete saved day

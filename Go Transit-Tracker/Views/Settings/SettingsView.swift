@@ -47,10 +47,8 @@ struct SettingsView: View {
         // Settings is presented as its own sheet; it keeps a local paywall binding
         // so the paywall stacks on top of Settings. The chrome-level binding
         // (ShellMainTabChrome) handles launch + all other tabs.
-        .shellSheet(item: $entitlementManager.presentedPaywallSource) { source in
+        .fullScreenCover(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
-                .presentationDetents(isPadLayout ? [.large] : [.fraction(0.95)])
-                .presentationDragIndicator(.visible)
         }
         .shellSheet(item: $presentedLegalDocument) { document in
             LegalDocumentView(document: document)
@@ -583,8 +581,13 @@ struct SettingsView: View {
 
     private var autoSwitchBinding: Binding<Bool> {
         Binding(
-            get: { settings.allowAutoSwitchFromStation },
+            get: { settings.allowAutoSwitchFromStation && entitlementManager.hasAccess(to: .autoStation) },
             set: { newValue in
+                // Auto-select nearest station is a Pro feature — free riders get the paywall.
+                if newValue, !entitlementManager.hasAccess(to: .autoStation) {
+                    entitlementManager.presentPaywall(source: .autoStation, bypassSessionLimit: true)
+                    return
+                }
                 settings.allowAutoSwitchFromStation = newValue
                 if newValue {
                     locationManager.requestLocationIfNeeded()

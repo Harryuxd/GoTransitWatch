@@ -103,6 +103,10 @@ enum FlightyTheme {
     /// Uses hours once the trip is longer than 60 minutes.
     static func durationLabel(minutes: Int) -> String {
         let total = max(1, minutes)
+        if total > 24 * 60 {
+            let days = total / (24 * 60)
+            return "\(days) \(days == 1 ? "day" : "days")"
+        }
         let hours = total / 60
         let mins = total % 60
         if hours == 0 { return "\(mins) min" }

@@ -81,6 +81,10 @@ struct ShellUPExpressView: View {
                 }
             }
         }
+        .onChange(of: entitlementManager.isProActive) { _, _ in
+            // Unlocking Pro lifts the free 2-trip cap — reload the full board now.
+            Task { await viewModel.loadBoard(forceScheduleRefresh: true) }
+        }
     }
 
     private var pinnedChrome: some View {
@@ -111,7 +115,11 @@ struct ShellUPExpressView: View {
     }
 
     private var serviceDateMenu: some View {
-        ShellCompactServiceDatePicker(selection: serviceDateSelection) {
+        ShellCompactServiceDatePicker(
+            selection: serviceDateSelection,
+            isLocked: !entitlementManager.hasAccess(to: .datePicker),
+            onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
+        ) {
             ShellServiceDateChevronLabel(date: viewModel.selectedServiceDate)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,6 +207,7 @@ private struct ShellUPHomeRouteSelectors: View, Equatable {
 // MARK: - Upcoming trains
 
 private struct ShellUPUpcomingTrainsSection: View {
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject var viewModel: UPExpressViewModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
 
@@ -208,6 +217,22 @@ private struct ShellUPUpcomingTrainsSection: View {
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
     @State private var now = Date()
+
+    private var freePreviewLimit: Int? {
+        entitlementManager.freeTripLimit
+    }
+
+    private var visibleTrips: [GoViewModel.GoTrip] {
+        if let limit = freePreviewLimit {
+            return Array(displayedTrips.prefix(limit))
+        }
+        return displayedTrips
+    }
+
+    private var showsProTeaser: Bool {
+        guard let limit = freePreviewLimit else { return false }
+        return displayedTrips.count >= limit
+    }
 
     private var viewingToday: Bool {
         Calendar.current.isDateInToday(viewModel.selectedServiceDate)
@@ -305,7 +330,7 @@ private struct ShellUPUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else {
-            ForEach(displayedTrips, id: \.id) { trip in
+            ForEach(visibleTrips, id: \.id) { trip in
                 ShellTripScheduleRow(
                     trip: trip,
                     from: from,
@@ -317,6 +342,14 @@ private struct ShellUPUpcomingTrainsSection: View {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()
+            }
+
+            if showsProTeaser {
+                ShellProPreviewTeaser {
+                    entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
+                }
+                .shellScheduleListRowChrome()
+                .listRowSeparator(.hidden)
             }
         }
     }

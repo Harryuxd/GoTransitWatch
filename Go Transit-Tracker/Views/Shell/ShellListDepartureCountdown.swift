@@ -14,7 +14,7 @@ enum ShellListDepartureCountdown {
         var isHour: Bool = false
     }
 
-    /// Big + small lines for list rows (e.g. `5` / `MINUTES`, `1h` / `15 MINUTES`).
+    /// Big + small lines for list rows (e.g. `5` / `MINUTES`, `1h` / `15 MINUTES`, `2` / `DAYS`).
     static func lines(
         until departure: Date,
         now: Date,
@@ -40,6 +40,11 @@ enum ShellListDepartureCountdown {
         let totalMinutes = max(1, Int(ceil(seconds / 60)))
         if totalMinutes < 60 {
             return Lines(primary: "\(totalMinutes)", secondary: "MINUTES")
+        }
+
+        if seconds > 24 * 3600 {
+            let days = Int(seconds / (24 * 3600))
+            return Lines(primary: "\(days)", secondary: days == 1 ? "DAY" : "DAYS")
         }
 
         let hours = totalMinutes / 60
