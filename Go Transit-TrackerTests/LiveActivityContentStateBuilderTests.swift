@@ -152,4 +152,45 @@ final class LiveActivityContentStateBuilderTests: XCTestCase {
         XCTAssertTrue(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
         XCTAssertEqual(state.nextPassengerStopCode(fromCode: "UN", toCode: "BR"), "ET")
     }
+
+    /// Trip 3982: escalating delay kept the live departure estimate a few minutes
+    /// ahead of "now" every poll, but glance kept confirming the train stopped at
+    /// the origin platform (`isInMotion == false`) well past that moving estimate.
+    /// The clock alone must not override a live "still at origin, not moving" read.
+    func testTracking_confirmedStoppedAtOriginPastDeparture_staysBoarding() {
+        let depart = Date().addingTimeInterval(-600)
+        let snap = snapshot(
+            at: "UN",
+            prev: nil,
+            next: nil,
+            inMotion: false,
+            departure: depart,
+            corridor: ["UN", "ET", "BR"]
+        )
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snap,
+            payload: samplePayload()
+        )
+        XCTAssertFalse(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
+        XCTAssertEqual(state.lastPassedIndex, -1)
+    }
+
+    /// Same confirmed-at-origin position, but `isInMotion` is unknown (nil) rather
+    /// than explicitly false — still not evidence of departure.
+    func testTracking_confirmedAtOriginUnknownMotionPastDeparture_staysBoarding() {
+        let depart = Date().addingTimeInterval(-600)
+        let snap = snapshot(
+            at: "UN",
+            prev: nil,
+            next: nil,
+            inMotion: nil,
+            departure: depart,
+            corridor: ["UN", "ET", "BR"]
+        )
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snap,
+            payload: samplePayload()
+        )
+        XCTAssertFalse(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
+    }
 }

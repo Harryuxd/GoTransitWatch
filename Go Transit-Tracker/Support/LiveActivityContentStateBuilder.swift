@@ -250,6 +250,15 @@ enum LiveActivityContentStateBuilder {
             if atIndex > fromIndex { return true }
             if atIndex < fromIndex { return false }
             if isPreDeparture { return false }
+            // Confirmed still at the origin stop, past the departure window, and not
+            // reported moving: trust the live position over the clock below — a long
+            // boarding dwell during an escalating delay is not evidence of departure
+            // (3982: NextService kept re-predicting departure a few minutes out every
+            // poll, so the clock alone would otherwise flip this to "Departed" while
+            // the train was still confirmed sitting at the platform). A confirmed
+            // `isInMotion == true` still falls through to the motion/clock heuristic
+            // below (handles stale GPS snap-to-stop, e.g. trip 1017).
+            if isInMotion != true { return false }
         }
 
         // Before departure time, motion at origin is arriving/positioning for boarding, not departure.
