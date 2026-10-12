@@ -1,0 +1,150 @@
+import Foundation
+
+/// Metrolinx's official GTFS timetable fills service days missing from OpenData,
+/// including holiday schedules. Only served bus trips for the selected date are parsed.
+actor GOBusGTFSSchedule {
+    static let shared = GOBusGTFSSchedule()
+    private static let feedURL = URL(string: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip")!
+    private var byDate: [String: [BusRouteTrip]] = [:]
+    private var download: Task<Data, Error>?
+
+    func trips(on date: Date) async throws -> [BusRouteTrip] {
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "yyyyMMdd"
+        let key = formatter.string(from: date)
+        if let cached = byDate[key] { return cached }
+        let data = try await feedData()
+        let trips = try await Task.detached(priority: .userInitiated) {
+            try Self.parse(data: data, date: date)
+        }.value
+        if byDate.count >= 3 { byDate.removeAll() }
+        byDate[key] = trips
+        return trips
+    }
+
+    private func feedData() async throws -> Data {
+        if let download { return try await download.value }
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("go-bus-gtfs.zip")
+        if let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+           Date().timeIntervalSince(modified) < 24 * 3600 {
+            return try Data(contentsOf: file)
+        }
+        let task = Task<Data, Error> {
+            var request = URLRequest(url: Self.feedURL)
+            request.timeoutInterval = 30
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw APIError.noData }
+                try data.write(to: file, options: .atomic)
+                return data
+            } catch {
+                if let cached = try? Data(contentsOf: file) { return cached }
+                throw error
+            }
+        }
+        download = task
+        defer { download = nil }
+        return try await task.value
+    }
+
+    nonisolated static func parse(data: Data, date: Date) throws -> [BusRouteTrip] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let zipURL = directory.appendingPathComponent("feed.zip")
+        try data.write(to: zipURL)
+        guard let archive = UPZipArchive(url: zipURL) else { throw APIError.noData }
+        let required: Set<String> = ["routes.txt", "trips.txt", "stop_times.txt", "calendar_dates.txt", "calendar.txt"]
+        for entry in archive.entries where required.contains(URL(fileURLWithPath: entry.path).lastPathComponent) {
+            try archive.extract(entry, to: directory.appendingPathComponent(URL(fileURLWithPath: entry.path).lastPathComponent))
+        }
+        func csv(_ name: String, visit: ([String: String]) -> Void) throws {
+            guard FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) else { return }
+            let text = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
+            var headers: [String] = []
+            for line in text.split(whereSeparator: \.isNewline) {
+                let values = UPExpressService.parseCSVLine(String(line))
+                if headers.isEmpty {
+                    headers = values.map { $0.replacingOccurrences(of: "\u{FEFF}", with: "") }
+                } else {
+                    visit(Dictionary(uniqueKeysWithValues: zip(headers, values).map { ($0, $1) }))
+                }
+            }
+        }
+        return try parseTables(date: date, csv: csv, stopTimesURL: directory.appendingPathComponent("stop_times.txt"))
+    }
+
+    nonisolated private static func parseTables(date: Date,
+        csv: (String, ([String: String]) -> Void) throws -> Void, stopTimesURL: URL) throws -> [BusRouteTrip] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        let day = calendar.startOfDay(for: date)
+        let formatter = DateFormatter()
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyyMMdd"
+        let key = formatter.string(from: day)
+        let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        let weekday = weekdays[calendar.component(.weekday, from: day) - 1]
+        var active = Set<String>()
+        try csv("calendar.txt") { row in
+            if let service = row["service_id"], row[weekday] == "1",
+               (row["start_date"] ?? "") <= key, (row["end_date"] ?? "") >= key { active.insert(service) }
+        }
+        try csv("calendar_dates.txt") { row in
+            guard row["date"] == key, let service = row["service_id"] else { return }
+            if row["exception_type"] == "1" { active.insert(service) }
+            else if row["exception_type"] == "2" { active.remove(service) }
+        }
+        guard !active.isEmpty else { return [] }
+        var routes: [String: String] = [:]
+        try csv("routes.txt") { row in
+            if row["route_type"] == "3", let id = row["route_id"], let code = row["route_short_name"] { routes[id] = code }
+        }
+        var trips: [String: (route: String, number: String, direction: String, display: String?)] = [:]
+        try csv("trips.txt") { row in
+            guard active.contains(row["service_id"] ?? ""), let id = row["trip_id"],
+                  let base = routes[row["route_id"] ?? ""] else { return }
+            let variant = row["route_variant"].flatMap { $0.isEmpty ? nil : $0 } ?? base
+            trips[id] = (variant, String(id.split(separator: "-").last ?? Substring(id)), row["direction_id"] ?? "", row["trip_headsign"])
+        }
+        var stops: [String: [BusRouteStop]] = [:]
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let text = try String(contentsOf: stopTimesURL, encoding: .utf8)
+        var columns: [String: Int] = [:]
+        text.enumerateLines { line, _ in
+            // The fields used here precede stop_headsign (which may contain commas).
+            let values = line.split(separator: ",", omittingEmptySubsequences: false)
+            if columns.isEmpty {
+                columns = Dictionary(uniqueKeysWithValues: values.enumerated().map {
+                    (String($0.element).replacingOccurrences(of: "\u{FEFF}", with: ""), $0.offset)
+                })
+                return
+            }
+            func value(_ name: String) -> String? {
+                guard let index = columns[name], index < values.count else { return nil }
+                return String(values[index]).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
+            guard let id = value("trip_id"), trips[id] != nil, let code = value("stop_id"),
+                  let order = value("stop_sequence").flatMap(Int.init),
+                  let raw = value("departure_time"), let seconds = transitSeconds(raw) else { return }
+            // Pickup-only / dropoff-only stops still belong to the passenger pattern.
+            // Stops explicitly forbidding both are operational timing points.
+            guard value("pickup_type") != "1" || value("drop_off_type") != "1" else { return }
+            let time = formatter.string(from: day.addingTimeInterval(Double(seconds)))
+            stops[id, default: []].append(.init(code: code, order: order, time: time, sortingTime: time, isMajor: false))
+        }
+        return trips.compactMap { id, trip in
+            guard let pattern = stops[id], pattern.count >= 2 else { return nil }
+            return BusRouteTrip(lineCode: trip.route, direction: trip.direction, type: "B", number: trip.number,
+                display: trip.display, stops: pattern.sorted { $0.order < $1.order })
+        }
+    }
+
+    nonisolated static func transitSeconds(_ raw: String) -> Int? {
+        let parts = raw.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 3, parts[0] >= 0, (0..<60).contains(parts[1]), (0..<60).contains(parts[2]) else { return nil }
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    }
+}

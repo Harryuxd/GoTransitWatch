@@ -101,13 +101,13 @@ struct ShellSearchView: View {
         }
         .onChange(of: location.nearestStation) { _, nearest in
             guard let nearest,
-                  settings.allowAutoSwitchFromStation,
+                  autoSwitchFromStationEnabled,
                   !hasManuallyChangedFromThisSession,
                   nearest.stopCode != fromStation.stopCode else { return }
             applyFromStationPick(nearest)
         }
         .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
-            if isEnabled {
+            if isEnabled, autoSwitchFromStationEnabled {
                 hasManuallyChangedFromThisSession = false
                 location.requestLocationIfNeeded()
                 if let nearest = location.nearestStation, nearest.stopCode != fromStation.stopCode {
@@ -117,7 +117,7 @@ struct ShellSearchView: View {
         }
         .onScheduleResume { previous, current in
             location.requestLocationIfNeeded()
-            if settings.allowAutoSwitchFromStation,
+            if autoSwitchFromStationEnabled,
                !hasManuallyChangedFromThisSession,
                let nearest = location.nearestStation,
                nearest.stopCode != fromStation.stopCode {
@@ -154,6 +154,11 @@ struct ShellSearchView: View {
             } else {
                 routeViewModel.stopAutoRefresh()
             }
+        }
+        .onChange(of: entitlementManager.isProActive) { _, _ in
+            // Unlocking (or losing) Pro changes the free 2-trip cap — reload the
+            // board immediately so the full schedule appears right after purchase.
+            Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
         }
     }
 
@@ -211,7 +216,11 @@ struct ShellSearchView: View {
     }
 
     private var serviceDateMenu: some View {
-        ShellCompactServiceDatePicker(selection: serviceDateSelection) {
+        ShellCompactServiceDatePicker(
+            selection: serviceDateSelection,
+            isLocked: !entitlementManager.hasAccess(to: .datePicker),
+            onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
+        ) {
             ShellServiceDateChevronLabel(date: routeViewModel.selectedServiceDate)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -222,6 +231,11 @@ struct ShellSearchView: View {
         let swappedTo = fromStation
         return swappedFrom.stopCode != swappedTo.stopCode
             && !GORouteLineAlignment.sharedLines(between: swappedFrom, and: swappedTo).isEmpty
+    }
+
+    /// Location-based auto-select is a Pro feature; free riders keep their manual pick.
+    private var autoSwitchFromStationEnabled: Bool {
+        settings.allowAutoSwitchFromStation && entitlementManager.hasAccess(to: .autoStation)
     }
 
     // MARK: - Actions
@@ -235,7 +249,7 @@ struct ShellSearchView: View {
         let savedFrom = savedRoute?.0
         let savedTo = savedRoute?.1
 
-        if settings.allowAutoSwitchFromStation,
+        if autoSwitchFromStationEnabled,
            !hasManuallyChangedFromThisSession,
            let nearest = location.nearestStation {
             fromStation = nearest
@@ -463,6 +477,7 @@ private struct ShellRoutesListViewportHeightKey: PreferenceKey {
 
 private struct ShellHomeUpcomingTrainsSection: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject var routeViewModel: GoViewModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
 
@@ -503,8 +518,24 @@ private struct ShellHomeUpcomingTrainsSection: View {
         .sorted { $0.departDate < $1.departDate }
     }
 
+    /// Non-Pro riders past their grace window see only the next few departures.
+    private var freePreviewLimit: Int? {
+        entitlementManager.freeTripLimit
+    }
+
     private var visibleTrips: [GoViewModel.GoTrip] {
-        Array(displayedTrips.prefix(displayedTripCount))
+        let base = Array(displayedTrips.prefix(displayedTripCount))
+        if let limit = freePreviewLimit {
+            return Array(base.prefix(limit))
+        }
+        return base
+    }
+
+    /// Show the locked "Subscribe to Pro" teaser when a free rider has real rows
+    /// but the full board is withheld.
+    private var showsProTeaser: Bool {
+        guard let limit = freePreviewLimit else { return false }
+        return displayedTrips.count >= limit
     }
 
     /// Weekday name for the next-service CTA, e.g. "Monday". Falls back to
@@ -667,6 +698,14 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()
+            }
+
+            if showsProTeaser {
+                ShellProPreviewTeaser {
+                    entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
+                }
+                .shellScheduleListRowChrome()
+                .listRowSeparator(.hidden)
             }
         }
     }

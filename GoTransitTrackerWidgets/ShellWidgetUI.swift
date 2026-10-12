@@ -207,13 +207,13 @@ struct WidgetSimpleStatusLabel: View {
 
         if status == .scheduled || (family == .systemSmall && status == .delayed) {
             Text(label)
-                .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                .font(.system(size: family == .systemSmall ? 14 : fontSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .allowsTightening(true)
-                .padding(.horizontal, fontSize <= 13 ? 5 : 6)
-                .padding(.vertical, fontSize <= 13 ? 2 : 3)
+                .padding(.horizontal, family == .systemSmall ? 10 : (fontSize <= 13 ? 5 : 6))
+                .padding(.vertical, family == .systemSmall ? 6 : (fontSize <= 13 ? 2 : 3))
                 .background(status == .delayed ? WidgetShellTheme.late : WidgetShellTheme.onTime,
                             in: RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20))
         } else {
@@ -753,8 +753,11 @@ struct WidgetFlightyPremiumLockedView: View {
                         .foregroundStyle(WidgetShellTheme.tertiaryText)
                 }
                 Text("Unlock widgets")
-                    .font(.system(size: family == .systemSmall ? 16 : 20, weight: .bold))
+                    .font(.system(size: family == .systemSmall ? 14 : 20, weight: .bold))
                     .foregroundStyle(WidgetShellTheme.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .allowsTightening(true)
                 Text("Live departures and platforms on your Home Screen.")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(WidgetShellTheme.secondaryText)

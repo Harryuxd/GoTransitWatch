@@ -20,7 +20,16 @@ enum BusConnectionPlanner {
 
     private static let hubs: Set<String> = [
         "PA", "00019", "00132", "00133", "08041", "02728",
-        "02673", "02778", "00013", "00011"
+        "02673", "02778", "00013", "00011",
+        "00310", "02185", // McMaster transfer stops shared by routes 15, 41, and 47.
+        "02620", "00732", "01011", "01004" // Hamilton walking-transfer stops.
+    ]
+
+    // Verified pedestrian transfers used by GO's published 15 → 16 → 40C
+    // itinerary. Keep the two boarding locations distinct in the saved journey.
+    private static let walkingTransfers: [String: (to: String, minimumSeconds: TimeInterval)] = [
+        "02620": ("00732", 8 * 60), // McMaster Innovation Park → Main / Longwood
+        "01011": ("01004", 5 * 60)  // Main / Pearl → King / Pearl
     ]
 
     static func busEndpoint(for code: String) -> String {
@@ -33,24 +42,34 @@ enum BusConnectionPlanner {
         }
     }
 
-    static func load(service: GOTransitService, date: Date, from: String, to: String) async -> [GoViewModel.GoTrip] {
+    static func load(service: GOTransitService, date: Date, from: String, to: String, now: Date = Date()) async -> [GoViewModel.GoTrip] {
         async let origin = destinations(service: service, stop: from)
         async let destination = destinations(service: service, stop: to)
         let (originLines, destinationLines) = await (origin, destination)
         let initial = Set(originLines.map { Request(line: $0.lineCode, direction: $0.direction) }
-            + destinationLines.map { Request(line: $0.lineCode, direction: reverse($0.direction)) })
+            + destinationLines.flatMap { [Request(line: $0.lineCode, direction: $0.direction),
+                                          Request(line: $0.lineCode, direction: reverse($0.direction))] })
         guard !initial.isEmpty else { return [] }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd"
         let dateString = formatter.string(from: date)
         var trips = await schedules(service: service, date: dateString, requests: initial)
+        if trips.isEmpty {
+            let fallback = (try? await service.getBusGTFSFallback(for: date)) ?? []
+            let start = Calendar.current.startOfDay(for: date)
+            let earliest = Calendar.current.isDate(date, inSameDayAs: now) ? max(start, now) : start
+            let end = Calendar.current.date(byAdding: .hour, value: 30, to: start)!
+            return plan(trips: fallback, from: from, to: to, earliest: earliest, latest: end)
+        }
 
-        let reachable = Set(trips.filter { $0.stops.contains { $0.code == from } }.flatMap { trip in
+        let reachableCore = Set(trips.filter { $0.stops.contains { $0.code == from } }.flatMap { trip in
             Array(trip.stops.drop(while: { $0.code != from }).dropFirst()).map(\.code)
         }).intersection(hubs)
-        let incoming = Set(trips.filter { $0.stops.contains { $0.code == to } }.flatMap { trip in
+        let incomingCore = Set(trips.filter { $0.stops.contains { $0.code == to } }.flatMap { trip in
             Array(trip.stops.prefix(while: { $0.code != to })).map(\.code)
         }).intersection(hubs)
+        let reachable = reachableCore.union(reachableCore.compactMap { walkingTransfers[$0]?.to })
+        let incoming = incomingCore.union(walkingTransfers.compactMap { incomingCore.contains($0.value.to) ? $0.key : nil })
         var hubLines: [String: [StopDestinationLine]] = [:]
         let stops = Array(reachable.union(incoming)).sorted()
         for start in stride(from: 0, to: stops.count, by: 6) {
@@ -141,18 +160,28 @@ enum BusConnectionPlanner {
         var best: [String: [Segment]] = [:]
         func explore(_ path: [Segment], visited: Set<String>) {
             guard let first = path.first, let last = path.last else { return }
-            if last.to == to {
+            // Square One uses separate direction-specific boarding codes for
+            // the same terminal. Keep the actual alighting code in the itinerary.
+            let squareOneCodes: Set<String> = ["00132", "00133"]
+            if last.to == to || (squareOneCodes.contains(last.to) && squareOneCodes.contains(to)) {
                 let key = first.trip.number
                 if let existing = best[key], let previous = existing.last {
-                    if previous.arrival < last.arrival || (previous.arrival == last.arrival && existing.count <= path.count) { return }
+                    if previous.arrival < last.arrival { return }
+                    if previous.arrival == last.arrival {
+                        if existing.count < path.count { return }
+                        if existing.count == path.count,
+                           minimumConnectionBuffer(existing) >= minimumConnectionBuffer(path) { return }
+                    }
                 }
                 best[key] = path
                 return
             }
             guard path.count < 3 else { return }
-            for next in edges[last.to] ?? [] {
+            let boardingCodes = [last.to] + (walkingTransfers[last.to].map { [$0.to] } ?? [])
+            for next in boardingCodes.flatMap({ edges[$0] ?? [] }) {
+                let minimum = next.from == last.to ? 180 : (walkingTransfers[last.to]?.minimumSeconds ?? .infinity)
                 let wait = next.departure.timeIntervalSince(last.arrival)
-                guard wait >= 180, wait <= 75 * 60,
+                guard wait >= minimum, wait <= 75 * 60,
                       !path.contains(where: { $0.trip.number == next.trip.number }),
                       !visited.contains(next.to),
                       next.arrival.timeIntervalSince(first.departure) <= 6 * 3600 else { continue }
@@ -191,6 +220,16 @@ enum BusConnectionPlanner {
                 journeyLegs: legs
             )
         }.sorted { $0.departDate < $1.departDate }
+    }
+
+    /// Equal-arrival, equal-transfer options prefer a less fragile connection.
+    /// This also makes the choice stable when GTFS dictionary iteration changes.
+    private static func minimumConnectionBuffer(_ path: [Segment]) -> TimeInterval {
+        zip(path, path.dropFirst()).map { previous, next in
+            let required: TimeInterval = previous.to == next.from
+                ? 180 : (walkingTransfers[previous.to]?.minimumSeconds ?? .infinity)
+            return next.departure.timeIntervalSince(previous.arrival) - required
+        }.min() ?? .infinity
     }
 
     private static func stopDate(_ stop: BusRouteStop, reference: Date) -> Date? {

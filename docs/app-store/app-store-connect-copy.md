@@ -14,24 +14,31 @@ Plan GO trips faster with live departures, route planning, station map tools, an
 
 ## Description
 
-GO transit watch helps you check GO schedules, compare trip options, browse Union departures, and explore the GO network on a clean native map.
+GO transit watch is the fastest, cleanest way to catch your GO train or bus. No clutter, no ads, no learning curve — open the app and your next departure is right there.
 
-Free features:
-- Browse schedules and live departures
-- Plan trips between GO stations
-- Explore routes on the GO map
-- Check Union departures and service alerts
-- Save favorite routes
+Key features:
+• Speed: See your next departures the moment you open the app — no searching, no menus to dig through.
+• Delays and cancellations: Know at a glance, with real-time status down to the minute and alerts when something changes.
+• Platforms: See which platform your train is leaving from, often before it's announced at the station.
+• Notifications: Track a trip and get notified when it's delayed, cancelled, or boarding — even for trains you've only saved.
+• Widgets: Check your next departure right from your Home Screen without opening the app.
+• Simplicity: A clean native design that looks and feels at home on iPhone and iPad.
 
-GO transit watch Pro unlocks:
-- Home Screen widgets
-- Platform numbers on departures and trip details
-- Trip reminders and Live Activities
-- Train tracking on the Tracked tab
+Also:
+• Trains and buses together: Plan GO train, GO bus, and mixed train-and-bus trips in one place — most GO apps only do trains.
+• UP Express: Pearson ⇄ Union schedules and departures built right in.
+• Live map: Watch trains move across a high-detail map of the entire GO network and follow your trip's live GPS.
+• Live Activities, Dynamic Island, CarPlay & Apple Watch: Keep your countdown, platform, and status in front of you on the Lock Screen, in the Dynamic Island, and while you drive.
+• Real fares: Compare one-way e-ticket and PRESTO fares before you go.
+• Union departures board: A live Union Station departures and arrivals board with date and line filters.
+• Favourite lines and stations: Follow the lines and stops you ride and get alerted when they're disrupted.
+• Automatic dark mode for late-night rides, 12-hour or 24-hour time, and one-tap trip sharing with friends and family.
 
-New installs get full Pro access for the first 30 days. After that, subscribe yearly or buy lifetime to keep Pro features.
+New installs get full Pro access free for the first 30 days — no commitment, nothing to cancel. After that, keep Pro features with an auto-renewing monthly or yearly subscription, or a one-time lifetime purchase. Subscriptions are compatible with Apple Family Sharing: one purchase can cover the whole family. You can cancel anytime in your Apple Account settings.
 
-GO transit watch is built for riders who want a faster, cleaner way to check GO service on iPhone and iPad.
+Privacy policy and terms:
+https://gotrainwatch.ca/legal/privacy
+https://gotrainwatch.ca/legal/terms
 
 ## Keywords
 

@@ -889,6 +889,24 @@ struct ShellAddRouteFlow: View {
 
     @State private var displayedTripCount: Int = 5
 
+    /// Whether the rider may use the trip planner (free during grace, then Pro).
+    private var hasTripPlanner: Bool {
+        entitlementManager.hasAccess(to: .tripPlanner)
+    }
+
+    /// Gate a trip-planning interaction. Returns `false` (and shows the paywall)
+    /// for free riders — the Search tab itself stays open so Settings is reachable.
+    @discardableResult
+    private func gateTripPlanner() -> Bool {
+        guard hasTripPlanner else {
+            searchFocused = false
+            ShellHaptics.selection()
+            entitlementManager.presentPaywall(source: .tripPlanner, bypassSessionLimit: true)
+            return false
+        }
+        return true
+    }
+
     var body: some View {
         content
             .background(ShellTheme.sheetBackground)
@@ -977,6 +995,14 @@ struct ShellAddRouteFlow: View {
                     }
                 } else {
                     routeViewModel.stopAutoRefresh()
+                }
+            }
+            .onChange(of: searchFocused) { _, focused in
+                // Tapping the search field is a trip-planner interaction — gate it
+                // for free riders (but never on the auto-focus path, which is
+                // already suppressed for them).
+                if focused, !hasTripPlanner {
+                    gateTripPlanner()
                 }
             }
             .onChange(of: displayedTrips.count) { oldCount, newCount in
@@ -1243,7 +1269,11 @@ struct ShellAddRouteFlow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    ShellCompactServiceDatePicker(selection: $model.selectedDate) {
+                    ShellCompactServiceDatePicker(
+                        selection: $model.selectedDate,
+                        isLocked: !entitlementManager.hasAccess(to: .datePicker),
+                        onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
+                    ) {
                         ShellServiceDateChevronLabel(date: model.selectedDate)
                     }
 
@@ -1456,7 +1486,7 @@ struct ShellAddRouteFlow: View {
                 .foregroundStyle(ShellTheme.primaryText)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: 130)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
                 .frame(height: 50)
                 .background(ShellTheme.fieldBackground, in: Capsule())
@@ -1516,6 +1546,9 @@ struct ShellAddRouteFlow: View {
         ))
         .id(placeholder)
         .onAppear {
+            // Don't auto-focus (and spring the keyboard) for free riders — they'd
+            // just hit the paywall on tab open; let them reach Settings in peace.
+            guard hasTripPlanner else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(200))
                 searchFocused = true
@@ -1607,7 +1640,10 @@ struct ShellAddRouteFlow: View {
                     if model.step == .entry, model.query.isEmpty, !recentSearches.isEmpty {
                         Section {
                             ForEach(recentSearches) { recent in
-                                Button { model.startFromRecent(recent) } label: {
+                                Button {
+                                    guard gateTripPlanner() else { return }
+                                    model.startFromRecent(recent)
+                                } label: {
                                     HStack(spacing: 12) {
                                         if let routeCode = recent.routeCode, !routeCode.isEmpty {
                                             if recent.routeKind == "bus" {
@@ -1720,12 +1756,15 @@ struct ShellAddRouteFlow: View {
     private var moreSection: some View {
         Section {
             moreRow("Find by route number", symbol: "number") {
+                guard gateTripPlanner() else { return }
                 model.beginRouteSearch()
             }
             moreRow("Find by stops (From \u{2192} To)", symbol: "arrow.left.and.right") {
+                guard gateTripPlanner() else { return }
                 model.beginCorridor()
             }
             moreRow("Find by stop", symbol: "mappin.and.ellipse") {
+                guard gateTripPlanner() else { return }
                 model.beginStopPick()
             }
         } header: { sectionHeader("More") }
@@ -1926,6 +1965,9 @@ struct ShellAddRouteFlow: View {
                     Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.vertical, 12)
                         .shellScheduleListRowChrome()
                 }
                 if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
@@ -1939,7 +1981,7 @@ struct ShellAddRouteFlow: View {
                         Text(routeViewModel.error == nil ? "No upcoming trips on this corridor." : "Schedule unavailable")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
-                        Text(routeViewModel.error ?? "Try another destination or change the date.")
+                        Text(routeViewModel.error ?? "Try another destination, change the date, or check other transit options.")
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
@@ -1950,11 +1992,14 @@ struct ShellAddRouteFlow: View {
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(visibleTrips, id: \.id) { trip in
-                        if viewingToday, !Calendar.current.isDateInToday(trip.departDate) {
+                        if showsDateHeader(for: trip) {
                             Text(trip.departDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(ShellTheme.secondaryText)
+                                .padding(.horizontal, ShellTheme.horizontalPadding)
+                                .padding(.vertical, 12)
                                 .shellScheduleListRowChrome()
+                                .listRowSeparator(.hidden)
                         }
                         ShellTripScheduleRow(
                             trip: trip,
@@ -1975,7 +2020,17 @@ struct ShellAddRouteFlow: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: ShellTheme.chromeInset)
+            VStack(spacing: 0) {
+                if !routeViewModel.isLoading, displayedTrips.isEmpty, let result = model.result {
+                    ShellTransitMapsButtons(
+                        from: model.resolveStation(forCode: result.fromCode),
+                        to: model.resolveStation(forCode: result.toCode)
+                    )
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.bottom, 16)
+                }
+                Color.clear.frame(height: ShellTheme.chromeInset)
+            }
         }
         .refreshable {
             ShellHaptics.lightImpact()
@@ -1983,6 +2038,12 @@ struct ShellAddRouteFlow: View {
             await routeViewModel.loadTrips(forceScheduleRefresh: true)
             ShellHaptics.refreshCompleted()
         }
+    }
+
+    private func showsDateHeader(for trip: GoViewModel.GoTrip) -> Bool {
+        guard viewingToday, !Calendar.current.isDateInToday(trip.departDate) else { return false }
+        guard let index = visibleTrips.firstIndex(where: { $0.id == trip.id }), index > 0 else { return true }
+        return !Calendar.current.isDate(visibleTrips[index - 1].departDate, inSameDayAs: trip.departDate)
     }
 
     private var viewingToday: Bool {
@@ -2029,7 +2090,10 @@ struct ShellAddRouteFlow: View {
     // MARK: Shared rows / states
 
     private func routeRow(_ route: ShellRouteEntry) -> some View {
-        Button { model.selectRoute(route) } label: {
+        Button {
+            guard gateTripPlanner() else { return }
+            model.selectRoute(route)
+        } label: {
             HStack(spacing: 12) {
                 routeLeadingBadge(route)
                     .frame(minWidth: 42, alignment: .leading)
@@ -2076,7 +2140,10 @@ struct ShellAddRouteFlow: View {
     }
 
     private func stopRow(_ entry: GOStopEntry, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            guard gateTripPlanner() else { return }
+            action()
+        } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HighlightedText(text: entry.name, query: activeSearchQuery)
@@ -2472,5 +2539,68 @@ private struct RouteChainMenuChip: View, Equatable {
             insertion: .move(edge: .trailing).combined(with: .opacity),
             removal: .opacity
         ))
+    }
+}
+
+/// Public map links preserve both endpoints and select transit directions.
+/// Compact alternatives pinned above the tab bar when the schedule is empty.
+struct ShellTransitMapsButtons: View {
+    let from: GOStation
+    let to: GOStation
+    @Environment(\.openURL) private var openURL
+
+    private func directionsURL(google: Bool) -> URL? {
+        var components = URLComponents(string: google
+            ? "https://www.google.com/maps/dir/"
+            : "https://maps.apple.com/")
+        func location(_ station: GOStation) -> String {
+            if station.hasCoordinates { return "\(station.latitude),\(station.longitude)" }
+            return "\(station.displayName), Ontario, Canada"
+        }
+        components?.queryItems = google ? [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "origin", value: location(from)),
+            URLQueryItem(name: "destination", value: location(to)),
+            URLQueryItem(name: "travelmode", value: "transit")
+        ] : [
+            URLQueryItem(name: "saddr", value: location(from)),
+            URLQueryItem(name: "daddr", value: location(to)),
+            URLQueryItem(name: "dirflg", value: "r")
+        ]
+        return components?.url
+    }
+
+    private var googleButton: some View {
+        Button {
+            if let url = directionsURL(google: true) { openURL(url) }
+        } label: {
+            Label("Try Google Maps", systemImage: "arrow.up.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 200, height: 20)
+        }
+        .tint(.blue)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if #available(iOS 26.0, *) {
+                googleButton.buttonStyle(.glassProminent)
+            } else {
+                googleButton.buttonStyle(.borderedProminent)
+            }
+            Button {
+                if let url = directionsURL(google: false) { openURL(url) }
+            } label: {
+                Text("Try Apple Maps")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 200, height: 20)
+            }
+            .buttonStyle(.bordered)
+            .tint(.blue)
+
+        }
+        .controlSize(.regular)
+        .frame(maxWidth: .infinity)
     }
 }

@@ -879,7 +879,8 @@ final class TrainTrackingManager: ObservableObject {
             lineName: payload.lineName,
             lineCode: payload.lineCode,
             tripNumber: payload.tripNumber,
-            fireDate: Date(), mode: payload.mode
+            fireDate: Date(), mode: payload.mode,
+            journeyLegs: LiveActivityContentStateBuilder.journeyLegs(payload: payload)
         )
 
         // Seed with a live snapshot so the first frame isn't stuck on schedule-only data.

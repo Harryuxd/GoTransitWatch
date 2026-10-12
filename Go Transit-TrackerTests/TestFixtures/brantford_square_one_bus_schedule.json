@@ -1,0 +1,130 @@
+{
+  "Lines": {
+    "Line": [
+      {
+        "Code": "15",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "15570",
+            "Display": "",
+            "Stops": [
+              {
+                "Code": "02617",
+                "Order": 1,
+                "Time": "2026-10-13 12:51:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02616",
+                "Order": 2,
+                "Time": "2026-10-13 12:54:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02614",
+                "Order": 3,
+                "Time": "2026-10-13 12:57:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02612",
+                "Order": 4,
+                "Time": "2026-10-13 12:58:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02609",
+                "Order": 5,
+                "Time": "2026-10-13 13:00:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02608",
+                "Order": 6,
+                "Time": "2026-10-13 13:01:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02620",
+                "Order": 7,
+                "Time": "2026-10-13 13:25:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02185",
+                "Order": 8,
+                "Time": "2026-10-13 13:30:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00310",
+                "Order": 9,
+                "Time": "2026-10-13 13:36:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00180",
+                "Order": 10,
+                "Time": "2026-10-13 13:51:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Code": "47D",
+        "Direction": "E",
+        "Type": "B",
+        "Trip": [
+          {
+            "Number": "47416",
+            "Display": "47D - Hwy. 407 Bus Term",
+            "Stops": [
+              {
+                "Code": "00310",
+                "Order": 1,
+                "Time": "2026-10-13 13:40:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "00132",
+                "Order": 2,
+                "Time": "2026-10-13 14:15:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "08041",
+                "Order": 3,
+                "Time": "2026-10-13 14:35:00",
+                "sortingTime": null,
+                "IsMajor": false
+              },
+              {
+                "Code": "02673",
+                "Order": 4,
+                "Time": "2026-10-13 14:55:00",
+                "sortingTime": null,
+                "IsMajor": false
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

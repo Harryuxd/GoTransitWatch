@@ -73,11 +73,9 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
-        .shellSheet(item: $entitlementManager.presentedPaywallSource) { source in
+        .fullScreenCover(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)
-                .presentationDetents([.fraction(0.95)])
-                .presentationDragIndicator(.visible)
                 .environmentObject(entitlementManager)
         }
         .onAppear {
@@ -308,6 +306,14 @@ struct ShellMainTabChrome: View {
                 return .section(resolved)
             },
             set: { newValue in
+                // Pro-gated tabs (trip planner / Union / My Trips) show the paywall and
+                // keep the current tab for free riders past their grace window.
+                if let gate = Self.paywalledTab(newValue),
+                   !entitlementManager.hasAccess(to: gate.feature) {
+                    ShellHaptics.selection()
+                    entitlementManager.presentPaywall(source: gate.source, bypassSessionLimit: true)
+                    return
+                }
                 ShellHaptics.selection()
                 switch newValue {
                 case .section(let section):
@@ -322,6 +328,23 @@ struct ShellMainTabChrome: View {
                 }
             }
         )
+    }
+
+    /// Maps a destination tab to the Pro feature + paywall source that gates it.
+    ///
+    /// The Search tab (`.find`) is intentionally *not* gated here: it also hosts
+    /// the Settings gear, so blocking the whole tab would trap free riders out of
+    /// Settings. Trip-planner interactions inside it are gated individually
+    /// (see `ShellAddRouteFlow`).
+    private static func paywalledTab(_ tab: ShellTab) -> (feature: EntitledFeature, source: PurchaseSource)? {
+        switch tab {
+        case .section(.union):
+            return (.unionDepartures, .unionDepartures)
+        case .section(.myTrains):
+            return (.savedTrips, .savedTrips)
+        default:
+            return nil
+        }
     }
 
     @ViewBuilder

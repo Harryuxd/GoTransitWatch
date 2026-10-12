@@ -273,6 +273,15 @@ class GOTransitService: ObservableObject {
         try await fetch("/ServiceUpdate/Exceptions/\(mode)")
     }
 
+    /// Official static timetable fallback when OpenData omits a service day.
+    func getBusGTFSFallback(for date: Date) async throws -> [BusRouteTrip] {
+        #if GO_WIDGET_EXTENSION
+        throw APIError.noData
+        #else
+        return try await GOBusGTFSSchedule.shared.trips(on: date)
+        #endif
+    }
+
     // MARK: - Schedule
     /// GET /Schedule/Line/{Date}/{LineCode}/{LineDirection}
     /// e.g. date = "20260402", lineCode = "LW", direction = "Inbound"

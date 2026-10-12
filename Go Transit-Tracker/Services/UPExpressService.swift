@@ -600,7 +600,7 @@ final class UPExpressService {
         }
     }
 
-    nonisolated private static func parseCSVLine(_ line: String) -> [String] {
+    nonisolated static func parseCSVLine(_ line: String) -> [String] {
         var fields: [String] = []
         var current = ""
         var inQuotes = false
@@ -634,7 +634,7 @@ final class UPExpressService {
 
 // MARK: - Minimal ZIP reader (stored / deflated)
 
-nonisolated private struct UPZipArchive: Sendable {
+nonisolated struct UPZipArchive: Sendable {
     nonisolated struct Entry: Sendable {
         let path: String
         let compressionMethod: UInt16

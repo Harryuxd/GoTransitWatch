@@ -414,6 +414,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
     /// Reminder: lead fire time. Tracking: when tracking started.
     let fireDate: Date
     var mode: String? = nil
+    var journeyLegs: [TripLiveActivityJourneyLeg]? = nil
 
     var isBus: Bool { mode == "bus" || (mode == nil && lineCode?.first?.isNumber == true) }
     var vehicleSymbol: String { isBus ? "bus.fill" : "tram.fill" }
@@ -1347,5 +1348,59 @@ enum PassengerStopCount {
 
     nonisolated static func label(_ count: Int) -> String {
         "\(count) stop\(count == 1 ? "" : "s")"
+    }
+}
+
+/// Stable, compact journey metadata available to the widget even when the app is suspended.
+/// Parallel arrays avoid repeating field names for every bus stop in ActivityKit's payload.
+nonisolated struct TripLiveActivityJourneyLeg: Codable, Hashable {
+    let route: String
+    let mode: String
+    let colorHex: String
+    let stopCodes: [String]
+    let stopNames: [String]
+    let stopTimes: [Date?]
+    var hasKnownStoppingPattern: Bool = true
+
+    var departure: Date? { stopTimes.first ?? nil }
+    var arrival: Date? { stopTimes.last ?? nil }
+    var boardingName: String { stopNames.first ?? "Boarding stop" }
+    var alightingName: String { stopNames.last ?? "Destination" }
+}
+
+/// Schedule-based bus guidance. Never infer a stop count from endpoint-only fallback data.
+nonisolated enum TripLiveActivityJourneyProgress {
+    enum Phase: Equatable { case boarding, riding, transfer, arrived }
+    struct Guidance {
+        let legIndex: Int
+        let phase: Phase
+        let remainingStops: Int?
+        let nextStopName: String?
+        let lastPassedIndex: Int
+    }
+
+    static func guidance(legs: [TripLiveActivityJourneyLeg], now: Date) -> Guidance? {
+        guard !legs.isEmpty else { return nil }
+        let index = legs.firstIndex { ($0.arrival ?? .distantFuture) > now } ?? legs.count - 1
+        let leg = legs[index]
+        if let arrival = legs.last?.arrival, now >= arrival {
+            return Guidance(legIndex: index, phase: .arrived, remainingStops: 0, nextStopName: nil,
+                            lastPassedIndex: max(0, leg.stopCodes.count - 1))
+        }
+        if let departure = leg.departure, now < departure {
+            return Guidance(legIndex: index, phase: index == 0 ? .boarding : .transfer,
+                            remainingStops: nil, nextStopName: nil, lastPassedIndex: -1)
+        }
+        let passed = leg.stopTimes.indices.last { i in
+            guard let date = leg.stopTimes[i] else { return false }
+            return date <= now
+        } ?? 0
+        let known = leg.hasKnownStoppingPattern && leg.stopCodes.count >= 2
+            && leg.stopTimes.count == leg.stopCodes.count && leg.stopTimes.allSatisfy { $0 != nil }
+        let next = passed + 1
+        return Guidance(legIndex: index, phase: .riding,
+                        remainingStops: known ? max(0, leg.stopCodes.count - next) : nil,
+                        nextStopName: known && next < leg.stopNames.count && !leg.stopNames[next].isEmpty ? leg.stopNames[next] : nil,
+                        lastPassedIndex: passed)
     }
 }

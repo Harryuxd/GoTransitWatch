@@ -16,7 +16,7 @@ enum ShellTripListLayout {
     static let accentBarSpacing: CGFloat = 10
 
     static var separatorLeadingInset: CGFloat {
-        ShellTheme.horizontalPadding + accentBarWidth + accentBarSpacing + countdownWidth + columnSpacing
+        ShellTheme.horizontalPadding
     }
 }
 
@@ -167,16 +167,19 @@ enum ShellTripListStopData {
         to: GOStation,
         isExpress: Bool
     ) -> String? {
-        // Express trains may skip corridor stations; count only their supplied stops.
-        let codes = isExpress ? (stopCodes ?? []).filter { !$0.isEmpty }
-            : effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to)
-        guard codes.count >= 2 else { return nil }
+        // Line geometry is not a stopping pattern: trains can skip stations even
+        // when Journey does not mark them express. Endpoint-only saved payloads
+        // are incomplete, so wait for the detailed timetable before counting.
+        let codes = (stopCodes ?? []).filter { !$0.isEmpty }
+        guard codes.count > 2 || (isExpress && codes.count >= 2) else {
+            return isExpress ? nil : "Stops"
+        }
         return PassengerStopCount.label(PassengerStopCount.total(in: codes))
     }
 
     static func stopsSummary(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> String? {
         let timelineCodes = trip.timelineStops?.filter { !$0.isNotStopping }.map(\.code).filter { !$0.isEmpty }
-        if let timeline = trip.timelineStops, timeline.count > 2 {
+        if let timeline = trip.timelineStops, timeline.count >= 2 {
             return PassengerStopCount.label(PassengerStopCount.total(in: timeline, excluding: { $0.isNotStopping }))
         }
         return stopsSummary(
@@ -186,6 +189,11 @@ enum ShellTripListStopData {
             to: to,
             isExpress: trip.isExpress
         )
+    }
+
+    static func resolvedStopsSummary(loadedStops: [ShellStopItem]?, fallback: String?) -> String? {
+        guard let loadedStops, loadedStops.count >= 2 else { return fallback }
+        return PassengerStopCount.label(PassengerStopCount.total(in: loadedStops, excluding: { $0.isNotStopping }))
     }
 
     static func canExpandStops(
@@ -324,6 +332,10 @@ struct ShellTripListRow: View {
     private var durationText: String? {
         let totalMinutes = Int(arriveDate.timeIntervalSince(departDate) / 60)
         guard totalMinutes > 0 else { return nil }
+        if totalMinutes > 24 * 60 {
+            let days = totalMinutes / (24 * 60)
+            return "\(days) \(days == 1 ? "day" : "days")"
+        }
         let hours = totalMinutes / 60
         let mins = totalMinutes % 60
         if hours > 0 && mins > 0 {
@@ -354,9 +366,6 @@ struct ShellTripListRow: View {
                                 isCompleted: isCompleted,
                                 hasDeparted: hasDeparted
                             )
-                            if let label = legCompositionLabel ?? (transferDetailLabel == "Direct Trip" ? transferDetailLabel : nil) {
-                                ShellLegCompositionTag(text: label)
-                            }
                         }
                         .frame(width: ShellTripListLayout.countdownWidth)
 
@@ -364,7 +373,7 @@ struct ShellTripListRow: View {
                             HStack(spacing: 8) {
                                 GOLineBadge(lineCode: lineCode)
                                 ShellTripListStopsControl(
-                                    text: stopsSummary,
+                                    text: ShellTripListStopData.resolvedStopsSummary(loadedStops: loadedStopItems, fallback: stopsSummary),
                                     isExpress: isExpress,
                                     canExpand: canExpandStops,
                                     isExpanded: isExpanded,
@@ -373,6 +382,7 @@ struct ShellTripListRow: View {
                                     }
                                 )
                                 Spacer(minLength: 4)
+                                if !statusText.isEmpty {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(statusText)
                                         .font(.system(size: 12, weight: .semibold))
@@ -386,6 +396,7 @@ struct ShellTripListRow: View {
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.85)
                                     }
+                                }
                                 }
                             }
 
@@ -495,33 +506,6 @@ struct ShellTripListRow: View {
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-
-                    if let fareDual, fareDual.hasAny {
-                        HStack(spacing: 12) {
-                            if let eTicket = fareDual.eTicketAdult {
-                                HStack(spacing: 4) {
-                                    Text("E-Ticket:")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(ShellTheme.tertiaryText)
-                                    Text(fareDual.money(eTicket))
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(ShellTheme.primaryText)
-                                }
-                            }
-                            if let presto = fareDual.prestoAdult {
-                                HStack(spacing: 4) {
-                                    Text("PRESTO:")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(ShellTheme.tertiaryText)
-                                    Text(fareDual.money(presto))
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                                        .foregroundStyle(ShellTheme.onTime)
-                                }
-                            }
-                        }
-                        .padding(.leading, ShellTripListLayout.countdownWidth + ShellTripListLayout.columnSpacing)
-                        .padding(.top, 2)
-                    }
                 }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
@@ -535,7 +519,7 @@ struct ShellTripListRow: View {
                     lineColor: lineColor,
                     now: now
                 )
-                .padding(.leading, ShellTripListLayout.separatorLeadingInset)
+                .padding(.leading, ShellTheme.horizontalPadding + ShellTripListLayout.accentBarWidth + ShellTripListLayout.accentBarSpacing + ShellTripListLayout.countdownWidth + ShellTripListLayout.columnSpacing)
                 .padding(.trailing, ShellTheme.horizontalPadding)
                 .padding(.bottom, 14)
                 .transition(.opacity)
@@ -792,7 +776,7 @@ struct ShellTripScheduleRow: View {
             }
             return ("Early", nil)
         case .trackingUnavailable:
-            return ("Live tracking unavailable", nil)
+            return ("", nil)
         default:
             return ("On Time", nil)
         }
@@ -838,9 +822,6 @@ struct ShellTripScheduleRow: View {
     }
 
     private var timeColor: Color {
-        if trip.status == .trackingUnavailable {
-            return ShellTheme.tertiaryText
-        }
         return OriginBoardingState.shouldSurfaceDelayUI(
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail
@@ -897,7 +878,7 @@ struct ShellTripReminderRow: View {
         let completed = !isUnavailable && payload.statusLabel.localizedCaseInsensitiveContains("arrived")
         let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < payload.arrivalDate
         let delayed = isDelayed
-        let timeColor: Color = (completed || isUnavailable)
+        let timeColor: Color = completed
             ? ShellTheme.tertiaryText
             : (delayed ? ShellTheme.late : ShellTheme.onTime)
         let fromStation = GOStation.station(forStopCode: payload.fromCode)
@@ -971,7 +952,7 @@ struct ShellTripReminderRow: View {
         let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if label.localizedCaseInsensitiveContains("unavailable")
             || DepartureStatus(fromString: label) == .trackingUnavailable {
-            return DepartureStatus.trackingUnavailable.label
+            return ""
         }
         if completed { return "Arrived" }
         if isActive, let motionLabel, !motionLabel.isEmpty { return motionLabel }
@@ -1086,6 +1067,9 @@ extension View {
             .listRowSeparatorTint(ShellTheme.cardBorder)
             .alignmentGuide(.listRowSeparatorLeading) { _ in
                 ShellTripListLayout.separatorLeadingInset
+            }
+            .alignmentGuide(.listRowSeparatorTrailing) { dimensions in
+                dimensions.width - ShellTheme.horizontalPadding
             }
     }
 

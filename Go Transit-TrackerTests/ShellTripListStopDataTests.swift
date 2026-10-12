@@ -2,7 +2,7 @@ import XCTest
 @testable import Go_Transit_Tracker
 
 final class ShellTripListStopDataTests: XCTestCase {
-    func testKitchenerUnionToBramaleaIsNotNonstopWhenPayloadOnlyHasEndpoints() {
+    func testEndpointOnlyPayloadDoesNotClaimTheCorridorStationCount() {
         guard let from = GOStation.station(forStopCode: "UN"),
               let to = GOStation.station(forStopCode: "BE") else {
             XCTFail("Missing UN or BE in station catalog")
@@ -18,7 +18,7 @@ final class ShellTripListStopDataTests: XCTestCase {
         )
 
         XCTAssertNotEqual(summary, "Nonstop")
-        XCTAssertEqual(summary, "6 stops")
+        XCTAssertEqual(summary, "Stops")
     }
 
     func testScheduleSpineWinsOverEndpointPair() {
@@ -69,4 +69,19 @@ final class ShellTripListStopDataTests: XCTestCase {
         let to = GOStation.station(forStopCode: "BE")!
         XCTAssertEqual(ShellTripListStopData.stopsSummary(stopCodes: ["UN", "BE"], lineCode: "GT", from: from, to: to, isExpress: true), "1 stop")
     }
+    func testLoadedUnionBramaleaBramptonPatternOverridesSevenStopEstimate() {
+        let stops = ["Union", "Bramalea", "Brampton"].enumerated().map { index, name in
+            ShellStopItem(id: name, name: name, time: nil, isEndpoint: index != 1)
+        }
+        XCTAssertEqual(ShellTripListStopData.resolvedStopsSummary(loadedStops: stops, fallback: "7 stops"), "2 stops")
+        XCTAssertEqual(ShellTripListStopData.resolvedStopsSummary(loadedStops: nil, fallback: "Stops"), "Stops")
+    }
+
+    func testLoadedSpineExcludesSkippedStationsFromCount() {
+        let stops = ["Union", "Skipped", "Bramalea", "Brampton"].enumerated().map { index, name in
+            ShellStopItem(id: name, name: name, time: nil, isEndpoint: index == 0 || index == 3, isNotStopping: index == 1)
+        }
+        XCTAssertEqual(ShellTripListStopData.resolvedStopsSummary(loadedStops: stops, fallback: "7 stops"), "2 stops")
+    }
+
 }

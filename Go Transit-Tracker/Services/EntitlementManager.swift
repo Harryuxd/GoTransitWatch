@@ -75,6 +75,15 @@ final class EntitlementManager: ObservableObject {
         #endif
     }
 
+    /// Number of real departures a non-Pro rider sees before the "Subscribe to Pro"
+    /// overlay. Pro, grace-period, promo, and TestFlight users get `nil` (unlimited).
+    static let freeTripPreviewLimit = 2
+
+    /// Cap applied to schedule/departure loads. `nil` means the full board.
+    var freeTripLimit: Int? {
+        isProActive ? nil : Self.freeTripPreviewLimit
+    }
+
     #if DEBUG
     /// Developer override: treat the account as free/expired regardless of any
     /// active subscription, lifetime purchase, or grace period. Lets us preview

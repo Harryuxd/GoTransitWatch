@@ -79,6 +79,12 @@ final class BusSearchResultsTests: XCTestCase {
     }
 
     private final class BusScheduleService: GOTransitService {
+        // This fixture tests Journey parsing; live line schedules must not add
+        // unrelated departures to its fixed historical timetable.
+        override func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> ScheduleLineResponse {
+            throw APIError.noData
+        }
+
         override func getAllStops() async throws -> StopListResponse {
             try JSONDecoder().decode(StopListResponse.self, from: Data(#"{"Stops":[]}"#.utf8))
         }

@@ -17,6 +17,9 @@ struct ShellCompactServiceDatePicker<Label: View>: View {
     @Binding var selection: Date
     var allowedRange: ClosedRange<Date> = Self.defaultAllowedRange
     var tint: Color = ShellTheme.accent
+    /// When true, tapping runs `onLocked` (the Pro paywall) instead of opening the calendar.
+    var isLocked: Bool = false
+    var onLocked: (() -> Void)? = nil
     @ViewBuilder var label: () -> Label
 
     /// Bumped on each tap so the hosted picker opens its calendar once per tap.
@@ -31,23 +34,29 @@ struct ShellCompactServiceDatePicker<Label: View>: View {
 
     var body: some View {
         Button {
+            if isLocked {
+                onLocked?()
+                return
+            }
             openToken &+= 1
         } label: {
             label()
                 .contentShape(Rectangle())
                 .overlay {
-                    CompactServiceDatePickerRepresentable(
-                        date: dayBinding,
-                        minimumDate: allowedRange.lowerBound,
-                        maximumDate: allowedRange.upperBound,
-                        tint: UIColor(tint),
-                        openToken: openToken
-                    )
-                    // System calendar anchors here; keep it invisible + non-interactive
-                    // so our custom label owns the tap.
-                    .opacity(0.02)
-                    .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    if !isLocked {
+                        CompactServiceDatePickerRepresentable(
+                            date: dayBinding,
+                            minimumDate: allowedRange.lowerBound,
+                            maximumDate: allowedRange.upperBound,
+                            tint: UIColor(tint),
+                            openToken: openToken
+                        )
+                        // System calendar anchors here; keep it invisible + non-interactive
+                        // so our custom label owns the tap.
+                        .opacity(0.02)
+                        .allowsHitTesting(false)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    }
                 }
         }
         .buttonStyle(.plain)

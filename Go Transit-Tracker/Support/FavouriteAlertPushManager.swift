@@ -10,7 +10,10 @@ final class FavouriteAlertPushManager {
     private let defaults = SharedDefaults.userDefaults()
     private var observers = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
-    private var deviceToken: String?
+    private var deviceToken: String? {
+        get { defaults.string(forKey: "favouriteAlerts.deviceToken") }
+        set { defaults.set(newValue, forKey: "favouriteAlerts.deviceToken") }
+    }
     private var acceptedSnapshot: Data?
     private var started = false
     private var syncFailures = 0

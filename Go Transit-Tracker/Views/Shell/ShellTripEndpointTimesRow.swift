@@ -2,8 +2,8 @@
 //  ShellTripEndpointTimesRow.swift
 //  Go Transit-Tracker
 //
-//  From/to stop code + time on one horizontal row (PO 2:00 PM · UN 2:56 PM · 56 min
-//  or 13:51 – 15:30 · 1 h 39 min for buses).
+//  Departure and arrival clocks for schedule rows. Bus gates and ride duration
+//  are shown in trip details; rail platforms and accessibility remain glanceable.
 //
 
 import SwiftUI
@@ -22,22 +22,6 @@ struct ShellTripEndpointTimesRow: View {
     var platformText: String? = nil
     var isAccessible: Bool = false
     var showsPlatform: Bool = true
-
-    private var durationText: String {
-        if let duration, !duration.isEmpty {
-            return duration
-        }
-        let totalMinutes = max(1, Int(toTime.timeIntervalSince(fromTime) / 60))
-        let hours = totalMinutes / 60
-        let mins = totalMinutes % 60
-        if hours > 0 && mins > 0 {
-            return "\(hours) h \(mins) min"
-        } else if hours > 0 {
-            return "\(hours) h"
-        } else {
-            return "\(mins) min"
-        }
-    }
 
     private var isNumericStopCode: Bool {
         fromCode.allSatisfy({ $0.isNumber }) || toCode.allSatisfy({ $0.isNumber })
@@ -65,21 +49,17 @@ struct ShellTripEndpointTimesRow: View {
             .lineLimit(1)
             .minimumScaleFactor(0.85)
 
-            HStack(spacing: 8) {
-                // Full content width so long labels (e.g. Platform 5 | 6, Gate 43, Gate —) don’t shrink.
-                if showsPlatform {
-                    ShellPlatformChip(platformText: platformText, isBus: isBus, style: .filled, listRow: true)
-                }
-
-                Text(durationText)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(ShellTheme.secondaryText)
-
-                if isAccessible {
-                    Image(systemName: "figure.roll")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .accessibilityLabel("Accessible Trip")
+            if (!isBus && !isNumericStopCode && showsPlatform) || isAccessible {
+                HStack(spacing: 8) {
+                    if !isBus && !isNumericStopCode && showsPlatform {
+                        ShellPlatformChip(platformText: platformText, isBus: false, style: .filled, listRow: true)
+                    }
+                    if isAccessible {
+                        Image(systemName: "figure.roll")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .accessibilityLabel("Accessible Trip")
+                    }
                 }
             }
         }
