@@ -6,7 +6,7 @@
     "embed-assets": "node scripts/embed-assets.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --import tsx test/parse-trip.test.mjs"
+    "test": "node --import tsx test/parse-trip.test.mjs && node --import tsx test/trip-platform.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250610.0",

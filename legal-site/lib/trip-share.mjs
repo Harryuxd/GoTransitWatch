@@ -2,7 +2,7 @@ import stations from './stations.json' with { type: 'json' };
 
 /** Canonical public host for trip links, OG images, and Universal Links. */
 export const origin = 'https://gotrainwatch.ca';
-/** Legacy Vercel project URL — keep redirects and app decoding during migration. */
+/** Legacy Vercel project URL: keep redirects and app decoding during migration. */
 export const legacyOrigin = 'https://legal-site-azure.vercel.app';
 export const lines = {
   LW: ['Lakeshore West', '#98002E'], LE: ['Lakeshore East', '#EE3124'],

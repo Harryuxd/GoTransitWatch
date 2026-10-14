@@ -23,6 +23,7 @@ struct ShellMainTabChrome: View {
     private static let tripDetailDetents: Set<PresentationDetent> = [tripDetailMediumDetent, .large]
 
     @State private var tripDetailDetent: PresentationDetent = tripDetailMediumDetent
+    @State private var pendingGatedTab: ShellTab?
 
     var body: some View {
         Group {
@@ -73,6 +74,16 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
+        .shellSheet(item: stationDetailOverlayBinding) { station in
+            StationDetailSheet(station: station, appearance: .shellLight)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
         .fullScreenCover(item: $entitlementManager.presentedPaywallSource) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)
@@ -88,6 +99,21 @@ struct ShellMainTabChrome: View {
         }
         .onChange(of: appShellNavigation.pendingTripDeepLink) { _, _ in
             openPendingTripDeepLinkIfNeeded()
+        }
+        .onChange(of: entitlementManager.isProActive) { _, isPro in
+            guard isPro, let pending = pendingGatedTab else { return }
+            pendingGatedTab = nil
+            switch pending {
+            case .section(let section):
+                appShellNavigation.leavePlanTabs()
+                selection = section
+            case .search:
+                appShellNavigation.presentSearch()
+            case .upExpress:
+                appShellNavigation.presentUPExpress()
+            case .find:
+                appShellNavigation.presentFind()
+            }
         }
         .overlay(alignment: .bottom) {
             if let offlineNotice = appShellNavigation.offlineNotice {
@@ -124,15 +150,15 @@ struct ShellMainTabChrome: View {
                 }
             }
         }
-        .onChange(of: iconManager.seasonalChangeAnnouncement?.id) { _, newID in
-            guard let newID else { return }
-            Task {
-                try? await Task.sleep(for: .seconds(5))
-                await MainActor.run {
-                    if iconManager.seasonalChangeAnnouncement?.id == newID {
-                        iconManager.dismissSeasonalChangeAnnouncement()
-                    }
-                }
+        // `.task(id:)` (not `.onChange`) so the auto-dismiss timer also starts when
+        // the announcement is already set before this view appears (it's seeded at
+        // launch) — otherwise the toast lingered instead of clearing after 5s.
+        .task(id: iconManager.seasonalChangeAnnouncement?.id) {
+            guard let id = iconManager.seasonalChangeAnnouncement?.id else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            if iconManager.seasonalChangeAnnouncement?.id == id {
+                iconManager.dismissSeasonalChangeAnnouncement()
             }
         }
     }
@@ -311,6 +337,7 @@ struct ShellMainTabChrome: View {
                 if let gate = Self.paywalledTab(newValue),
                    !entitlementManager.hasAccess(to: gate.feature) {
                     ShellHaptics.selection()
+                    pendingGatedTab = newValue
                     entitlementManager.presentPaywall(source: gate.source, bypassSessionLimit: true)
                     return
                 }
@@ -392,6 +419,22 @@ struct ShellMainTabChrome: View {
     }
 
     // MARK: - Stacked sheets (trip detail / wrapped)
+
+    private var stationDetailOverlayBinding: Binding<MapStationPoint?> {
+        Binding(
+            get: {
+                if case .stationDetail(let station) = appShellNavigation.shellOverlays.last {
+                    return station
+                }
+                return nil
+            },
+            set: { newValue in
+                if newValue == nil, case .stationDetail = appShellNavigation.shellOverlays.last {
+                    appShellNavigation.popOverlay()
+                }
+            }
+        )
+    }
 
     private var tripDetailOverlayBinding: Binding<TripDetailSelection?> {
         Binding(

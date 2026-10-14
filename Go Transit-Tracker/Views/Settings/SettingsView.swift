@@ -20,6 +20,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.shellBottomInset) private var bottomInset
     @StateObject private var locationManager = LocationManager()
     @ObservedObject private var iconManager = AppIconManager.shared
@@ -29,7 +30,8 @@ struct SettingsView: View {
     @State private var isRestoring = false
     @State private var showRestoreAlert = false
     @State private var restoreAlertMessage = ""
-    @State private var showPromoSheet = false
+    @State private var pushNotificationAuthorization: UNAuthorizationStatus = .notDetermined
+    @State private var isRequestingPushAuthorization = false
     #if DEBUG
     @State private var showResetForTestingConfirm = false
     #endif
@@ -56,9 +58,6 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.white)
         }
-        .sheet(isPresented: $showPromoSheet) {
-            PromoCodeRedemptionSheet()
-        }
         .shellSheet(isPresented: $showAlertsSheet) {
             ShellAlertsView()
                 .presentationDragIndicator(.hidden)
@@ -71,13 +70,20 @@ struct SettingsView: View {
             Text(restoreAlertMessage)
         }
         .task { await AlertsFeed.ensureLoaded() }
+        .task { await refreshPushNotificationAuthorization() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await refreshPushNotificationAuthorization() }
+        }
     }
 
     private var content: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    featureRequestsSection
+                    if FeatureFlags.featureRequestsBoardEnabled {
+                        featureRequestsSection
+                    }
                     preferencesSection
                     transitSection
                     appAndDeviceSection
@@ -122,9 +128,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Preferences", isFirst: false)
             settingsCard {
-                navRow(icon: "bell", title: "Push notifications", value: "On") {
-                    NotificationPreferencesView()
-                }
+                pushNotificationsRow
                 cardDivider
                 navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName) {
                     AppIconSelectionView()
@@ -166,13 +170,12 @@ struct SettingsView: View {
                     }
                 }
                 cardDivider
-                actionRow(
+                navRow(
                     icon: "ticket",
                     title: "Redeem promo code",
-                    value: entitlementManager.isPromoActive ? "Redeemed" : nil,
-                    showChevron: true
+                    value: entitlementManager.isPromoActive ? "Redeemed" : nil
                 ) {
-                    showPromoSheet = true
+                    PromoCodeRedemptionSheet()
                 }
             }
         }
@@ -234,10 +237,12 @@ struct SettingsView: View {
                 actionRow(icon: "hand.raised", title: "Privacy policy") {
                     presentedLegalDocument = .privacyPolicy
                 }
+                #if DEBUG
                 cardDivider
                 navRow(icon: "stethoscope", title: "Diagnostics") {
                     DiagnosticsView()
                 }
+                #endif
             }
         }
     }
@@ -384,6 +389,85 @@ struct SettingsView: View {
         Image(systemName: "chevron.right")
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(ShellTheme.tertiaryText)
+    }
+
+    private var pushNotificationsAreEnabled: Bool {
+        switch pushNotificationAuthorization {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private var pushNotificationsStatusLabel: String {
+        pushNotificationsAreEnabled ? "On" : "Off"
+    }
+
+    @ViewBuilder
+    private var pushNotificationsRow: some View {
+        if pushNotificationsAreEnabled {
+            navRow(icon: "bell", title: "Push notifications", value: pushNotificationsStatusLabel) {
+                NotificationPreferencesView()
+            }
+        } else {
+            Menu {
+                switch pushNotificationAuthorization {
+                case .notDetermined:
+                    Button {
+                        Task { await enablePushNotificationsFromSettings() }
+                    } label: {
+                        Label("Turn on notifications", systemImage: "bell.badge.fill")
+                    }
+                    .disabled(isRequestingPushAuthorization)
+                case .denied:
+                    Button {
+                        openIOSNotificationSettings()
+                    } label: {
+                        Label("Open Settings to turn on", systemImage: "gearshape")
+                    }
+                default:
+                    Button {
+                        openIOSNotificationSettings()
+                    } label: {
+                        Label("Open Settings", systemImage: "gearshape")
+                    }
+                }
+            } label: {
+                cardRowContent(icon: "bell", title: "Push notifications") {
+                    HStack(spacing: 6) {
+                        if isRequestingPushAuthorization {
+                            ProgressView()
+                        } else {
+                            Text(pushNotificationsStatusLabel)
+                                .font(.system(size: 15))
+                                .foregroundStyle(ShellTheme.secondaryText)
+                        }
+                        chevron
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @MainActor
+    private func refreshPushNotificationAuthorization() async {
+        pushNotificationAuthorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    @MainActor
+    private func enablePushNotificationsFromSettings() async {
+        isRequestingPushAuthorization = true
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        await refreshPushNotificationAuthorization()
+        FavouriteAlertPushManager.shared.refreshRegistration()
+        isRequestingPushAuthorization = false
+    }
+
+    private func openIOSNotificationSettings() {
+        guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+        openURL(url)
     }
 
     private func navRow<Destination: View>(

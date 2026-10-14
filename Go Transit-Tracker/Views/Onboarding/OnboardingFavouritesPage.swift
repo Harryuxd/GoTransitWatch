@@ -49,7 +49,7 @@ struct OnboardingFavouritesPage: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .background(Color.black)
+        .background(Color.clear)
     }
 
     private var header: some View {
@@ -80,7 +80,7 @@ struct OnboardingFavouritesPage: View {
                     ShellSelectableLineChip(
                         line: line,
                         selected: settings.isFavoriteLine(line.code),
-                        unselectedFill: Color.white.opacity(0.12),
+                        unselectedFill: Color.paper.opacity(0.08),
                         unselectedForeground: Color.paper.opacity(0.72)
                     ) {
                         withAnimation(.snappy(duration: 0.2)) {
@@ -135,7 +135,7 @@ struct OnboardingFavouritesPage: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.07))
+                .fill(Color.paper.opacity(0.06))
         )
     }
 
@@ -167,7 +167,7 @@ struct OnboardingFavouritesPage: View {
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? Color.lime.opacity(0.12) : Color.white.opacity(0.04))
+                    .fill(selected ? Color.lime.opacity(0.22) : Color.paper.opacity(0.05))
             )
         }
         .buttonStyle(.plain)

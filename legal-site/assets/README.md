@@ -1,4 +1,4 @@
-# GO transit watch — logo assets for Figma
+# GO transit watch · logo assets for Figma
 
 Files in this folder match the app `InterwovenPathMark` used above the Trips switch control and on the legal site header.
 

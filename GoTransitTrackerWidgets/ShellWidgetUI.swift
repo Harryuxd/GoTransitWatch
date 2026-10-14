@@ -296,7 +296,7 @@ enum WidgetCompactPlatform {
     /// Medium/large widgets — `Platform 5` or `Platform 5 | 6` (gradient marks scheduled).
     static func fullLabel(_ raw: String?, scheduledDisplay: Bool = false) -> String {
         let compact = compactLabel(raw)
-        guard compact != "P–" else { return "Platform —" }
+        guard compact != "P–" else { return "Platform --" }
 
         let numbers = compact
             .split(separator: "|")
@@ -324,7 +324,7 @@ struct WidgetCompactPlatformPill: View {
 
     private var label: String {
         if usesPlaceholder {
-            return useFullPlatformLabel ? "Platform —" : "P–"
+            return useFullPlatformLabel ? "Platform --" : "P–"
         }
         if useFullPlatformLabel {
             return WidgetCompactPlatform.fullLabel(platformText, scheduledDisplay: isScheduled)

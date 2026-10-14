@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
   <title>Shared trip · GO transit watch</title>
   <meta name="description" content="A GO train or bus trip shared with you. Times in Toronto. Open in GO transit watch for live updates." />
   <link rel="canonical" href="https://gotrainwatch.ca/trip" />
@@ -23,32 +24,53 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/shared-trip.css?v=20261013" />
+  <style>
+    /* Inlined so the corridor spine always renders (even if shared-trip.css is cached). */
+    .page-trip .shell-stop-spine { position: relative; padding: 2px 0; }
+    .page-trip .shell-stop-spine__rail {
+      position: absolute; left: 1px; top: 8px; width: 14px; border-radius: 999px; z-index: 0;
+    }
+    .page-trip .shell-stop-spine__list { display: flex; flex-direction: column; margin: 0; padding: 0; position: relative; z-index: 1; }
+    .page-trip .shell-stop-spine__row { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+    .page-trip .shell-stop-spine__dot {
+      width: 16px; height: 30px; flex: 0 0 16px; display: flex; align-items: center; justify-content: center; position: relative;
+    }
+    .page-trip .shell-stop-spine__dot::before {
+      content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
+    }
+    .page-trip .shell-stop-spine__row--passed .shell-stop-spine__dot::after {
+      content: ""; position: absolute; width: 4px; height: 4px; border-radius: 50%;
+      background: var(--route-color, var(--dot-fill, #236b43));
+    }
+    .page-trip .shell-stop-spine__body { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .page-trip .shell-stop-spine__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; line-height: 1.35; }
+    .page-trip .shell-stop-spine__time { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
+  </style>
 </head>
-<body>
-  <header class="site-header">
-    <div class="container site-header__inner">
-      <a class="brand" href="/">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#B6DC79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span>GO transit watch</span>
-      </a>
-      <span class="muted" style="font-size: 14px;">A trip, shared with you</span>
-    </div>
+<body class="page-trip">
+  <a class="skip-link" href="#trip-root">Skip to trip details</a>
+  <header class="tp-nav shared-nav">
+    <a class="tp-logo shared-brand" href="/">
+      <img src="/assets/brand/app-icons/default.png" alt="" width="36" height="36" />
+      <span class="tp-logo-text">GO transit watch</span>
+    </a>
+    <nav aria-label="Main navigation"><a href="/#about">About</a><a href="/#features">Features</a></nav>
+    <a class="tp-button tp-button--dark" href="/#how">Explore the app <span aria-hidden="true">↗</span></a>
   </header>
-
-  <main class="trip">
-    <div class="container trip__inner" id="trip-root">
-      <!-- Rendered by trip.js from the URL query string -->
+  <main class="shared-main">
+    <p class="shared-eyebrow">A trip, shared with you</p>
+    <article class="detail-sheet" id="trip-root" tabindex="-1" aria-label="Shared trip details">
       <p class="muted">Loading shared trip…</p>
-    </div>
+    </article>
+    <noscript><p class="shared-note">Turn on JavaScript to view this shared trip. <a href="/">Visit GO transit watch</a>.</p></noscript>
+    <p class="shared-note">Only the trip is shared. Nobody’s location is included.</p>
   </main>
-
-  <footer class="site-footer">
-    <div class="container site-footer__fine">
-      <span>&copy; <span id="year">2026</span> GO transit watch</span>
-      <span>Independent app. Not affiliated with Metrolinx or GO Transit.</span>
-    </div>
+  <footer class="shared-footer">
+    <a class="tp-logo-text" href="/">GO transit watch</a>
+    <p>Independent app. Not affiliated with Metrolinx or GO Transit.</p>
+    <nav aria-label="Footer"><a href="/legal/privacy">Privacy</a><a href="/legal/terms">Terms</a><a href="mailto:harryux@outlook.com">Support</a></nav>
+    <img src="/assets/figma/footer/train-scene.svg" alt="" loading="lazy" />
   </footer>
 
   <script src="/trip/trip.js" defer></script>

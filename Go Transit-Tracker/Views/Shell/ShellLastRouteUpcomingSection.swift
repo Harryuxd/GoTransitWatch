@@ -63,13 +63,6 @@ struct ShellLastRouteUpcomingSection: View {
                 .padding(.top, 12)
                 .padding(.bottom, 8)
 
-                if let updated = savedScheduleUpdatedAt {
-                    Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .padding(.horizontal, ShellTheme.horizontalPadding)
-                        .padding(.bottom, 8)
-                }
                 if isLoading && trips.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(0..<2, id: \.self) { _ in
@@ -114,7 +107,7 @@ struct ShellLastRouteUpcomingSection: View {
     }
 
     private var routeTaskID: String {
-        "\(settings.lastFromStopCode ?? "")|\(settings.lastToStopCode ?? "")"
+        "\(settings.lastFromStopCode ?? "")|\(settings.lastToStopCode ?? "")|\(entitlementManager.isProActive)"
     }
 
     private var rowDivider: some View {

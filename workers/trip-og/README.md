@@ -7,6 +7,7 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Clo
 | `/trip/preview-v3.png?…` | Crawlers / OG | 1200×630 PNG (Live Activity style) |
 | `/trip?…` | Crawler UA | Minimal HTML + `og:image` → preview URL with same query |
 | `/trip?…` | Normal browser | Proxied to `PAGES_ORIGIN` (the `*.pages.dev` site) |
+| `/trip/live.json?…` | Share page JS | Boarding platform JSON (Union → NextService → Schedule/Trip) |
 
 ## Setup
 

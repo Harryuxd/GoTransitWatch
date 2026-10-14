@@ -70,6 +70,7 @@ struct GoTransitTrackerApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
+                        Task { await NotificationBadgeCoordinator.shared.clearOnOpen() }
                         FavouriteAlertPushManager.shared.refreshRegistration()
                         Task {
                             await entitlementManager.refreshEntitlements()

@@ -36,13 +36,11 @@ struct TransitV2RootView: View {
 
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var mapController = ShellMapController()
+    @State private var isHomeSheetPresented = true
     @State private var selectedDetent: PresentationDetent = .large
     /// MapKit is expensive on first init — paint the sheet chrome first.
     @State private var isMapReady = false
     /// Home chrome sheet is always presented (Find My pattern); never dismissed.
-    /// Remembers the line mode before the Union tab forced the whole network, so
-    /// it can be restored when the rider leaves Union.
-    @State private var lineModeBeforeUnion: ShellMapLineMode?
     // Tall enough to clear the pinned header + tab bar and reveal ~1 train row.
     private static let smallDetent: PresentationDetent = .height(250)
     private static let mediumDetent: PresentationDetent = .fraction(0.52)
@@ -76,12 +74,15 @@ struct TransitV2RootView: View {
         }
         .onChange(of: appShellNavigation.isPresentingSearchTab) { _, _ in
             applyPlanTabDetent()
+            if !appShellNavigation.isPresentingExpandedPlanTab { applyMapContext(for: selection) }
         }
         .onChange(of: appShellNavigation.isPresentingUPExpressTab) { _, _ in
             applyPlanTabDetent()
+            if !appShellNavigation.isPresentingExpandedPlanTab { applyMapContext(for: selection) }
         }
         .onChange(of: appShellNavigation.isPresentingFindTab) { _, _ in
             applyPlanTabDetent()
+            if !appShellNavigation.isPresentingExpandedPlanTab { applyMapContext(for: selection) }
         }
         .onChange(of: appShellNavigation.prefersLargeHomeSheet) { _, wantsLarge in
             guard wantsLarge else { return }
@@ -144,19 +145,17 @@ struct TransitV2RootView: View {
         let payloads = (tracker.activeTrackingPayload.map { [$0] } ?? []) + tracker.savedTrips
         mapController.myTrainsLineCodes = Set(payloads.compactMap { $0.lineCode })
 
+        // The visible plan tab owns its corridor; a saved trip must not overwrite it.
+        guard !appShellNavigation.isPresentingExpandedPlanTab else { return }
         if section == .union {
-            if lineModeBeforeUnion == nil { lineModeBeforeUnion = mapController.lineMode }
             mapController.lineMode = .all
             mapController.setFocusPath([], lineCode: nil)
             mapController.fitNetwork()
             return
         }
 
-        // Leaving Union — restore whatever line mode was active before.
-        if let previous = lineModeBeforeUnion {
-            mapController.lineMode = previous
-            lineModeBeforeUnion = nil
-        }
+        // My Trips owns its own line set after any plan tab or the Union network.
+        mapController.lineMode = .myTrains
 
         if let payload = focusedPayload {
             mapController.setFocusPath(
@@ -326,22 +325,8 @@ struct TransitV2RootView: View {
     }
 
     private func handleStationTap(_ station: MapStationPoint) {
-        if isPadLayout {
-            if !isPadSidePanelVisible {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    isPadSidePanelVisible = true
-                }
-            }
-            mapController.fitNetwork()
-            return
-        }
-        // Map tab is hidden for now; tapping a station collapses the sheet so the
-        // map (and its recenter/fit controls) is revealed instead of switching tab.
-        appShellNavigation.leavePlanTabs()
-        withAnimation(.easeInOut(duration: 0.3)) {
-            selectedDetent = Self.smallDetent
-            mapController.isMapForward = true
-        }
+        ShellHaptics.lightImpact()
+        appShellNavigation.presentStationDetail(station)
     }
 
     private func applyPlanTabDetent() {
@@ -377,7 +362,7 @@ struct TransitV2RootView: View {
                     .padding(mapControlsEdgeInsets(in: geo))
             }
         }
-        .sheet(isPresented: .constant(true)) {
+        .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
             ShellMainTabChrome(selection: $selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -391,6 +376,14 @@ struct TransitV2RootView: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .interactiveDismissDisabled()
                 .appPreferredColorScheme()
+        }
+    }
+
+    private func restoreHomeSheet() {
+        // Recover from an unexpected UIKit dismissal during a map/sheet gesture.
+        Task { @MainActor in
+            await Task.yield()
+            isHomeSheetPresented = true
         }
     }
 

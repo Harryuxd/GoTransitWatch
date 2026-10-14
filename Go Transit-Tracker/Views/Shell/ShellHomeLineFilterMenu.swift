@@ -13,11 +13,12 @@ import SwiftUI
 
 struct ShellHomeLineFilterMenu: View, Equatable {
     let selectedLineCode: String?
+    var allowsCompactLabel = false
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.selectedLineCode == rhs.selectedLineCode
+        lhs.selectedLineCode == rhs.selectedLineCode && lhs.allowsCompactLabel == rhs.allowsCompactLabel
     }
 
     private var selectedLine: GOLine? {
@@ -63,29 +64,38 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                if let selectedLine {
-                    GOLineBadge(
-                        lineCode: selectedLine.code,
-                        logoHeight: 13,
-                        fontSize: 13
-                    )
+            ViewThatFits(in: .horizontal) {
+                selectorLabel(showName: true)
+                if allowsCompactLabel, selectedLine != nil {
+                    selectorLabel(showName: false)
                 }
-                Text(lineLabel)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
-            .fixedSize(horizontal: true, vertical: false)
+            .fixedSize(horizontal: !allowsCompactLabel, vertical: false)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Train line")
         .accessibilityValue(lineLabel)
     }
+
+    private func selectorLabel(showName: Bool) -> some View {
+        HStack(spacing: 8) {
+            if let selectedLine {
+                GOLineBadge(lineCode: selectedLine.code, logoHeight: 13, fontSize: 13)
+            }
+            if showName {
+                Text(lineLabel)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ShellTheme.tertiaryText)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
 }

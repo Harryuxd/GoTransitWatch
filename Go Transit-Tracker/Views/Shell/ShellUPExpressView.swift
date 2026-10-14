@@ -10,6 +10,7 @@ import SwiftUI
 import Combine
 
 struct ShellUPExpressView: View {
+    @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var entitlementManager: EntitlementManager
@@ -51,6 +52,7 @@ struct ShellUPExpressView: View {
         .navigationBarHidden(true)
         .onAppear {
             viewModel.prepareInitialLoad()
+            updateMapCorridor()
             if settings.autoRefreshDepartures, viewModel.viewingToday {
                 viewModel.startLiveRefresh()
             }
@@ -74,8 +76,12 @@ struct ShellUPExpressView: View {
                 viewModel.stopLiveRefresh()
             }
         }
+        .onChange(of: viewModel.fromStation.stopID) { _, _ in updateMapCorridor() }
+        .onChange(of: viewModel.toStation.stopID) { _, _ in updateMapCorridor() }
+        .onChange(of: viewModel.stations) { _, _ in updateMapCorridor() }
         .onChange(of: navigation.isPresentingUPExpressTab) { _, presenting in
             if presenting {
+                updateMapCorridor()
                 if settings.autoRefreshDepartures, viewModel.viewingToday {
                     viewModel.startLiveRefresh()
                 }
@@ -85,6 +91,13 @@ struct ShellUPExpressView: View {
             // Unlocking Pro lifts the free 2-trip cap — reload the full board now.
             Task { await viewModel.loadBoard(forceScheduleRefresh: true) }
         }
+    }
+
+    private func updateMapCorridor() {
+        guard navigation.isPresentingUPExpressTab else { return }
+        mapController.showCorridor(from: viewModel.fromGOStation, to: viewModel.toGOStation,
+                                   lineCode: UPExpressBrand.routeID,
+                                   stations: viewModel.stations.map { $0.asGOStation() })
     }
 
     private var pinnedChrome: some View {

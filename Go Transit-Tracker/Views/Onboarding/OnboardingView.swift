@@ -7,12 +7,17 @@ import UserNotifications
 //  OnboardingView.swift
 //  Go Transit-Tracker
 //
-//  New-user onboarding flow (always dark). Paged TabView with fixed footer chrome:
+//  New-user onboarding flow (light / white surface). Paged TabView with floating
+//  chrome:
 //
-//    Welcome → Live tracking → Routes & map → Widgets & Live Activities →
-//    Favourite lines & stations → Location permission → Notifications permission → finish
+//    Welcome (GO splash animation) → Live tracking → Routes & map →
+//    Widgets & Live Activities → Favourite lines & stations → Location permission →
+//    Notifications permission → finish
 //
-//  Welcome reuses launch splash art + floating Get started; other pages on black.
+//  The three feature pages render the flattened App Store screenshot slides
+//  full-bleed (green art + baked-in headline); Welcome plays the looping GO splash
+//  Lottie; the remaining pages sit on a white surface. The notifications page keeps
+//  its cinematic dark glow. Chrome (Skip + page dots + CTAs) floats over the pages.
 //
 
 struct OnboardingView: View {
@@ -32,6 +37,23 @@ struct OnboardingView: View {
     private var locationStep: Int { Step.location.rawValue }
     private var notificationsStep: Int { Step.notifications.rawValue }
 
+    /// Pages painted on a dark surface — the full-bleed App Store slides use their own
+    /// green art and the notifications page keeps its cinematic dark glow. Chrome
+    /// (Skip, dots, CTAs) switches to light-on-dark styling over these.
+    private var isDarkChromePage: Bool {
+        switch Step(rawValue: page) ?? .welcome {
+        case .liveTracking, .routes, .widgets:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Lime splash / notification slides use the green underlay beneath the page host.
+    private var usesSplashTabUnderlay: Bool {
+        isWelcomePage || page == notificationsStep
+    }
+
     private var isLocationDenied: Bool {
         let status = locationManager.authorizationStatus
         return status == .denied || status == .restricted
@@ -46,70 +68,82 @@ struct OnboardingView: View {
         }
     }
 
+    /// Skip is only shown on the white favourites step — on green slides, welcome, location,
+    /// and notifications it was hard to read or redundant with footer actions.
+    private var showsOnboardingSkipBar: Bool {
+        page == Step.favourites.rawValue
+    }
+
+    private var hasFavouritesSelection: Bool {
+        !settings.favoriteLineCodes.isEmpty || !settings.favoriteStationCodes.isEmpty
+    }
+
     var body: some View {
-        ZStack {
-            Group {
-                if isWelcomePage {
-                    SplashBrandingLayout()
-                } else {
-                    Color.black
-                }
+        ZStack(alignment: .top) {
+            Color("SplashBackground")
+                .ignoresSafeArea()
+            if isWelcomePage {
+                // The pager's UIKit child can inherit safe-area insets. Keep the
+                // welcome art at the screen level so its canvas stays full-bleed.
+                welcomePage
+                    .allowsHitTesting(false)
             }
+            if !isWelcomePage {
+                Color(uiColor: .systemBackground)
+                    .ignoresSafeArea()
+            }
+            Color.clear
+                .background(OnboardingForceLightAppearance())
+
+            TabView(selection: $page) {
+                Color.clear
+                    .tag(Step.welcome.rawValue)
+
+                featureSlide("OnboardingSlideLive")
+                    .tag(Step.liveTracking.rawValue)
+
+                featureSlide("OnboardingSlideTrip")
+                    .tag(Step.routes.rawValue)
+
+                featureSlide("OnboardingSlideWidgets")
+                    .tag(Step.widgets.rawValue)
+
+                OnboardingFavouritesPage()
+                    .padding(.top, 48)
+                    .padding(.bottom, 164)
+                    .tag(Step.favourites.rawValue)
+
+                OnboardingLocationPage(authorizationStatus: locationManager.authorizationStatus)
+                    .tag(Step.location.rawValue)
+
+                OnboardingNotificationPermissionPage()
+                    .padding(.bottom, 188)
+                    .tag(Step.notifications.rawValue)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
-            .background(OnboardingForceDarkAppearance())
 
-            VStack(spacing: 0) {
+            if showsOnboardingSkipBar {
                 onboardingSkipBar
-
-                TabView(selection: $page) {
-                    Color.clear
-                        .tag(Step.welcome.rawValue)
-
-                    OnboardingFeatureShowcasePage(showcase: OnboardingShowcases.liveTracking)
-                        .tag(Step.liveTracking.rawValue)
-
-                    OnboardingFeatureShowcasePage(showcase: OnboardingShowcases.routesMap)
-                        .tag(Step.routes.rawValue)
-
-                    OnboardingFeatureShowcasePage(showcase: OnboardingShowcases.widgets)
-                        .tag(Step.widgets.rawValue)
-
-                    OnboardingFavouritesPage()
-                        .tag(Step.favourites.rawValue)
-
-                    OnboardingLocationPage(authorizationStatus: locationManager.authorizationStatus)
-                        .tag(Step.location.rawValue)
-
-                    OnboardingNotificationPermissionPage()
-                        .tag(Step.notifications.rawValue)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .background(Color.clear)
-                .background(OnboardingClearPageBackground())
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if !isWelcomePage {
-                    VStack(spacing: 14) {
-                        OnboardingUIPageControl(currentPage: $page, numberOfPages: pageCount)
-                            .frame(height: 24)
-                            .accessibilityLabel("Step \(page + 1) of \(pageCount)")
-
-                        onboardingFooterActions
-                    }
                     .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.black)
-                    .safeAreaPadding(.bottom, 22)
+            }
+
+            if !isWelcomePage {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    onboardingFooter
                 }
+                .ignoresSafeArea(.keyboard)
             }
 
             if isWelcomePage {
                 onboardingWelcomeFloatingCTA
             }
         }
-        .preferredColorScheme(.dark)
+        .ignoresSafeArea(edges: [.horizontal, .bottom])
+        .preferredColorScheme(.light)
         .onChange(of: locationManager.authorizationStatus) { (_: CLAuthorizationStatus, status: CLAuthorizationStatus) in
             guard didRequestLocation, page == locationStep else { return }
             switch status {
@@ -125,32 +159,31 @@ struct OnboardingView: View {
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
         }
-        .sheet(isPresented: $showPromoCodeSheet) {
-            PromoCodeRedemptionSheet()
-        }
     }
 
-    @State private var showPromoCodeSheet = false
+    // MARK: - Pages
+
+    /// Welcome plays the looping GO splash animation; the Get started CTA floats over it.
+    private var welcomePage: some View {
+        GOSplashAnimationView(wordmarkStyle: .centeredNative)
+            .ignoresSafeArea()
+    }
+
+    /// A flattened App Store screenshot slide rendered edge-to-edge.
+    private func featureSlide(_ imageName: String) -> some View {
+        Image(imageName)
+            .resizable()
+            .scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - Top chrome (Skip)
 
     private var onboardingSkipBar: some View {
         HStack {
-            Button {
-                ShellHaptics.selection()
-                showPromoCodeSheet = true
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "ticket.fill")
-                        .font(.system(size: 13))
-                    Text("Promo Code")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                }
-                .foregroundStyle(isWelcomePage ? Color.black.opacity(0.65) : Color.lime)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 8)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Redeem promo code")
-
             Spacer(minLength: 0)
 
             Button {
@@ -159,42 +192,102 @@ struct OnboardingView: View {
             } label: {
                 Text("Skip")
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isWelcomePage ? Color.black.opacity(0.45) : Color.lime)
-                    .padding(.horizontal, 4)
+                    .foregroundStyle(skipForeground)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 8)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Skip onboarding")
         }
+    }
+
+    private var skipForeground: Color {
+        if isWelcomePage || page == notificationsStep { return Color.black.opacity(0.5) }
+        return isDarkChromePage ? Color.white.opacity(0.9) : Color.paper.opacity(0.6)
+    }
+
+    // MARK: - Bottom chrome (dots + actions)
+
+    private var onboardingFooter: some View {
+        VStack(spacing: 16) {
+            OnboardingUIPageControl(
+                currentPage: $page,
+                numberOfPages: pageCount,
+                onDark: isDarkChromePage
+            )
+            .frame(height: 24)
+            .accessibilityLabel("Step \(page + 1) of \(pageCount)")
+
+            onboardingFooterActions
+        }
         .padding(.horizontal, 24)
-        .padding(.top, 2)
-        .padding(.bottom, 4)
+        .padding(.top, 28)
+        .padding(.bottom, 32)
+        .frame(maxWidth: .infinity)
+        .background(footerScrim)
+    }
+
+    private var footerScrim: some View {
+        Group {
+            if isDarkChromePage {
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0),
+                        Color.black.opacity(0.45),
+                        Color.black.opacity(0.72)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else if page == notificationsStep {
+                LinearGradient(
+                    colors: [
+                        Color("SplashBackground").opacity(0),
+                        Color("SplashBackground").opacity(0.88),
+                        Color("SplashBackground")
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemBackground).opacity(0),
+                        Color(uiColor: .systemBackground).opacity(0.92),
+                        Color(uiColor: .systemBackground)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        }
+        .ignoresSafeArea()
     }
 
     @ViewBuilder
     private var onboardingFooterActions: some View {
         switch Step(rawValue: page) ?? .welcome {
         case .welcome:
-            OnboardingFooterActions(
-                primaryTitle: "Get started",
-                primaryTrailingSystemImage: "arrow.right",
-                primaryAction: { goToPage(page + 1) }
-            )
+            EmptyView()
         case .liveTracking, .routes, .widgets:
             OnboardingFooterActions(
+                onDark: isDarkChromePage,
                 primaryTitle: "Continue",
                 primaryTrailingSystemImage: "arrow.right",
                 primaryAction: { goToPage(page + 1) }
             )
         case .favourites:
             OnboardingFooterActions(
+                onDark: isDarkChromePage,
                 primaryTitle: "Continue",
                 primaryTrailingSystemImage: "arrow.right",
-                primaryAction: { goToPage(page + 1) }
+                primaryAction: { goToPage(page + 1) },
+                primaryDisabled: !hasFavouritesSelection
             )
         case .location:
             if isLocationDenied {
                 OnboardingFooterActions(
+                    onDark: isDarkChromePage,
                     primaryTitle: "Continue without location",
                     primaryAction: {
                         applyManualStationFallback()
@@ -205,6 +298,7 @@ struct OnboardingView: View {
                 )
             } else if isLocationAuthorized {
                 OnboardingFooterActions(
+                    onDark: isDarkChromePage,
                     primaryTitle: "Continue",
                     primaryTrailingSystemImage: "arrow.right",
                     primaryAction: {
@@ -219,6 +313,7 @@ struct OnboardingView: View {
                 )
             } else {
                 OnboardingFooterActions(
+                    onDark: isDarkChromePage,
                     primaryTitle: locationPrimaryTitle,
                     primarySystemImage: "location.fill",
                     primaryAction: {
@@ -236,12 +331,14 @@ struct OnboardingView: View {
             }
         case .notifications:
             OnboardingFooterActions(
+                onDark: isDarkChromePage,
                 primaryTitle: isRequestingNotifications ? "One sec…" : "Get notified",
                 primaryAction: {
                     Task { await requestNotificationsAndFinish() }
                 },
                 primaryDisabled: isRequestingNotifications,
                 secondaryTitle: "Skip for now",
+                secondaryShowsBorder: false,
                 secondaryAction: finish
             )
         }
@@ -253,6 +350,36 @@ struct OnboardingView: View {
         }
         return "Enable location"
     }
+
+    // MARK: - Welcome CTA (floating, Liquid Glass on iOS 26+)
+
+    private var onboardingWelcomeFloatingCTA: some View {
+        VStack {
+            Spacer()
+            Button {
+                ShellHaptics.lightImpact()
+                goToPage(Step.liveTracking.rawValue)
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Get started")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 16, weight: .bold))
+                }
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .onboardingPrimaryGlass(tint: Color.paper)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 156)
+            .accessibilityLabel("Get started")
+        }
+        .allowsHitTesting(true)
+    }
+
+    // MARK: - Navigation / actions
 
     private func goToPage(_ index: Int) {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
@@ -288,58 +415,47 @@ struct OnboardingView: View {
         settings.disableLocationBasedSuggestions()
         settings.applyOnboardingFallbackRouteIfNeeded()
     }
+}
 
-    private var onboardingWelcomeFloatingCTA: some View {
-        VStack {
-            Spacer()
-            Button {
-                ShellHaptics.lightImpact()
-                goToPage(Step.liveTracking.rawValue)
-            } label: {
-                HStack(spacing: 10) {
-                    Text("Get started")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 16, weight: .bold))
-                }
-                .foregroundStyle(Color(uiColor: .systemBackground))
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(Color.paper, in: Capsule())
-                .shadow(color: Color.black.opacity(0.18), radius: 16, y: 8)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
-            .accessibilityLabel("Get started")
+// MARK: - Liquid Glass primary CTA
+
+private extension View {
+    /// Tinted Liquid Glass capsule for the onboarding primary CTA (iOS 26+),
+    /// with a solid-fill fallback on earlier systems.
+    @ViewBuilder
+    func onboardingPrimaryGlass(tint: Color) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+        } else {
+            background(tint, in: Capsule())
+                .contentShape(Capsule())
         }
-        .safeAreaPadding(.bottom, 28)
-        .allowsHitTesting(true)
+        #else
+        background(tint, in: Capsule())
+            .contentShape(Capsule())
+        #endif
     }
 }
 
-/// Walks up from a SwiftUI-hosted UIView to clear UIKit page/scroll backgrounds so
-/// the Metal field behind TabView is visible on the welcome step.
-/// SwiftUI's `.preferredColorScheme(.dark)` on `OnboardingView` doesn't reliably cascade
-/// into `TabView(.page)` content: each page is hosted in its own child view controller
-/// (backed by `UIPageViewController`), and in Light Mode those pages can resolve dynamic /
-/// named colors (e.g. `Color.paper`, which is near-black in Light Mode by design for the
-/// rest of the app) against the *actual* system appearance instead of the SwiftUI-level
-/// override — rendering near-invisible dark-on-black text. Force the real UIKit trait
-/// collection dark up the ancestor chain (stopping short of the shared `UIWindow`, so this
-/// never leaks into the rest of the app once onboarding is dismissed) to make onboarding
-/// reliably dark regardless of the device's system appearance.
-private struct OnboardingForceDarkAppearance: UIViewRepresentable {
+/// Forces the real UIKit trait collection to **light** up the ancestor chain so the
+/// onboarding's `Color.paper`-based text (near-black in Light Mode) renders correctly
+/// on the white surface even when the device is in Dark Mode. SwiftUI's
+/// `.preferredColorScheme(.light)` alone doesn't reliably cascade into `TabView(.page)`'s
+/// UIPageViewController-backed child pages, which otherwise resolve dynamic colors
+/// against the real system appearance. Stops short of the shared `UIWindow` so this
+/// never leaks into the rest of the app once onboarding is dismissed.
+private struct OnboardingForceLightAppearance: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
-        DispatchQueue.main.async { Self.applyOverride(.dark, from: view) }
+        DispatchQueue.main.async { Self.applyOverride(.light, from: view) }
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        DispatchQueue.main.async { Self.applyOverride(.dark, from: uiView) }
+        DispatchQueue.main.async { Self.applyOverride(.light, from: uiView) }
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
@@ -355,28 +471,31 @@ private struct OnboardingForceDarkAppearance: UIViewRepresentable {
     }
 }
 
-private struct OnboardingClearPageBackground: UIViewRepresentable {
+/// Clears the splash pages' UIKit paging host so the full-screen artwork beneath
+/// it reaches the display edges; other pages keep the system background.
+private struct OnboardingTabSplashUnderlay: UIViewRepresentable {
+    var isWelcomePage: Bool
+
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
-        DispatchQueue.main.async {
-            var ancestor: UIView? = view.superview
-            while let current = ancestor {
-                current.backgroundColor = .clear
-                ancestor = current.superview
-            }
-        }
+        DispatchQueue.main.async { Self.applyPageBackground(from: view, isWelcomePage: isWelcomePage) }
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        DispatchQueue.main.async {
-            var ancestor: UIView? = uiView.superview
-            while let current = ancestor {
-                current.backgroundColor = .clear
-                ancestor = current.superview
-            }
+        DispatchQueue.main.async { Self.applyPageBackground(from: uiView, isWelcomePage: isWelcomePage) }
+    }
+
+    private static func applyPageBackground(from view: UIView, isWelcomePage: Bool) {
+        // Let the full-screen welcome animation show through the page host.
+        // Notifications still supply their own green artwork inside the pager.
+        let fill = isWelcomePage ? UIColor.clear : UIColor.systemBackground
+        var ancestor: UIView? = view.superview
+        while let current = ancestor, !(current is UIWindow) {
+            current.backgroundColor = fill
+            ancestor = current.superview
         }
     }
 }
@@ -387,13 +506,12 @@ private struct OnboardingClearPageBackground: UIViewRepresentable {
 private struct OnboardingUIPageControl: UIViewRepresentable {
     @Binding var currentPage: Int
     var numberOfPages: Int
+    var onDark: Bool
 
     func makeUIView(context: Context) -> UIPageControl {
         let control = UIPageControl()
         control.numberOfPages = numberOfPages
         control.currentPage = currentPage
-        control.currentPageIndicatorTintColor = UIColor.white
-        control.pageIndicatorTintColor = UIColor.white.withAlphaComponent(0.25)
         control.backgroundStyle = .minimal
         control.hidesForSinglePage = false
         control.addTarget(
@@ -401,6 +519,7 @@ private struct OnboardingUIPageControl: UIViewRepresentable {
             action: #selector(Coordinator.valueChanged(_:)),
             for: .valueChanged
         )
+        applyTint(control)
         return control
     }
 
@@ -409,6 +528,13 @@ private struct OnboardingUIPageControl: UIViewRepresentable {
         if uiView.currentPage != currentPage {
             uiView.currentPage = currentPage
         }
+        applyTint(uiView)
+    }
+
+    private func applyTint(_ control: UIPageControl) {
+        let active: UIColor = onDark ? .white : UIColor(white: 0.12, alpha: 1)
+        control.currentPageIndicatorTintColor = active
+        control.pageIndicatorTintColor = active.withAlphaComponent(0.25)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -428,15 +554,23 @@ private struct OnboardingUIPageControl: UIViewRepresentable {
     }
 }
 
-/// Solid primary + optional outlined secondary — dark onboarding (white pill / outline).
+/// Primary (Liquid Glass pill) + optional outlined secondary. Adapts to light or dark chrome.
 private struct OnboardingFooterActions: View {
+    var onDark: Bool = false
     let primaryTitle: String
     var primarySystemImage: String? = nil
     var primaryTrailingSystemImage: String? = nil
     let primaryAction: () -> Void
     var primaryDisabled: Bool = false
     var secondaryTitle: String? = nil
+    var secondaryShowsBorder: Bool = true
     var secondaryAction: (() -> Void)? = nil
+
+    /// Pill fill: dark charcoal on light pages, white on dark pages.
+    private var primaryFill: Color { onDark ? Color.white : Color.paper }
+    /// Label on the pill: inverse of the fill.
+    private var primaryLabel: Color { onDark ? Color.paper : Color.white }
+    private var secondaryLabel: Color { onDark ? Color.white : Color.paper }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -458,11 +592,10 @@ private struct OnboardingFooterActions: View {
                             .font(.system(size: 16, weight: .bold))
                     }
                 }
-                .foregroundStyle(Color(uiColor: .systemBackground))
+                .foregroundStyle(primaryLabel)
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
-                .background(Color.paper, in: Capsule())
-                .contentShape(Capsule())
+                .onboardingPrimaryGlass(tint: primaryFill)
             }
             .buttonStyle(.plain)
             .disabled(primaryDisabled)
@@ -475,13 +608,15 @@ private struct OnboardingFooterActions: View {
                 } label: {
                     Text(secondaryTitle)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.paper)
+                        .foregroundStyle(secondaryLabel)
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
-                        .background(
-                            Capsule()
-                                .stroke(Color.paper.opacity(0.18), lineWidth: 1.5)
-                        )
+                        .background {
+                            if secondaryShowsBorder {
+                                Capsule()
+                                    .stroke(secondaryLabel.opacity(0.2), lineWidth: 1.5)
+                            }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

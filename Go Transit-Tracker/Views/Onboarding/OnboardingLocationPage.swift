@@ -49,9 +49,9 @@ struct OnboardingLocationPage: View {
 
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .padding(.bottom, 8)
-        .background(Color.black)
+        .background(Color.clear)
     }
 
     private var locationTitle: String {
@@ -62,10 +62,10 @@ struct OnboardingLocationPage: View {
 
     private var copy: String {
         if isLocationDenied {
-            return "No problem — you can pick stations manually. Schedules, maps, and alerts all work without location. Turn it on any time in Settings."
+            return "No problem, you can pick stations manually. Schedules, maps, and alerts all work without location. Turn it on any time in Settings."
         }
         if isLocationAuthorized {
-            return "Location is already on — we'll suggest nearby GO stations when you plan a trip. Tap Continue when you're ready."
+            return "Location is already on: we'll suggest nearby GO stations when you plan a trip. Tap Continue when you're ready."
         }
         return "We'll suggest the closest GO station so your next train is one tap away. Location is optional and only used for nearby suggestions."
     }

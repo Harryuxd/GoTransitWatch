@@ -145,7 +145,15 @@ export const dateKey = (epoch: number) =>
     day: '2-digit',
   }).format(epoch * 1000);
 
-export const title = (trip: Trip) => `${trip.fromName} → ${trip.toName}`;
+export function compactHeadlineName(name: string): string {
+  let trimmed = name.trim();
+  if (trimmed.startsWith('Brampton Innovation District')) return 'Brampton';
+  if (trimmed.endsWith(' GO')) trimmed = trimmed.slice(0, -3);
+  return trimmed.replace(/ Station/g, '').trim();
+}
+
+export const title = (trip: Trip) =>
+  `${compactHeadlineName(trip.fromName)} → ${compactHeadlineName(trip.toName)}`;
 
 export const description = (trip: Trip) =>
   `${trip.lineName} · ${day(trip.depart)} · Departure ${time(trip.depart)} · Arrival ${time(trip.arrive)}. Times in Toronto.`;

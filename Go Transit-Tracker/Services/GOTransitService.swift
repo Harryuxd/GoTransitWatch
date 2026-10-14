@@ -283,6 +283,16 @@ class GOTransitService: ObservableObject {
     }
 
     // MARK: - Schedule
+    /// Complete direct-train timetable, independent of the Journey endpoint's five-result cap.
+    func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
+        #if GO_WIDGET_EXTENSION
+        throw APIError.noData
+        #else
+        let trips = try await GOBusGTFSSchedule.shared.trips(on: date, rail: true)
+        return GOBusGTFSSchedule.railJourneys(trips, from: from, to: to)
+        #endif
+    }
+
     /// GET /Schedule/Line/{Date}/{LineCode}/{LineDirection}
     /// e.g. date = "20260402", lineCode = "LW", direction = "Inbound"
     func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> ScheduleLineResponse {

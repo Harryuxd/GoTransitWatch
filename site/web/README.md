@@ -1,6 +1,6 @@
-# gotrainwatch.ca — static site (Cloudflare Pages)
+# gotrainwatch.ca · static site (Cloudflare Pages)
 
-Public website for **GO transit watch**. Plain static HTML/CSS/JS — no build step.
+Public website for **GO transit watch**. Plain static HTML/CSS/JS (no build step).
 
 | Path | File |
 |------|------|

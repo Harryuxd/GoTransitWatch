@@ -34,7 +34,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
         alert = {
           title: "Can't confirm your train",
           body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
-          sound: "default",
+          sound: "announcement-chime.caf",
         };
       }
     }
@@ -45,7 +45,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   const offer = (category: keyof NotificationPreferences, title: string, body: string) => {
     if (!preferences[category]) return true;
     if (alert) return false;
-    alert = { title, body, sound: "default" };
+    alert = { title, body, sound: "announcement-chime.caf" };
     return true;
   };
   const originIndex = next.stopCodes.indexOf(payload.fromCode);

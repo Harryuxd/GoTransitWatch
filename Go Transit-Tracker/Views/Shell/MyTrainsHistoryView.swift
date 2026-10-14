@@ -35,17 +35,29 @@ struct MyTrainsHistoryView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if trips.isEmpty {
-                    emptyState
-                } else {
-                    tripList
+            VStack(alignment: .leading, spacing: 0) {
+                // Explicit title — the system large navigation title did not render
+                // reliably inside this sheet-hosted NavigationStack, so the header
+                // appeared to be missing.
+                Text("Trip History")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+
+                Group {
+                    if trips.isEmpty {
+                        emptyState
+                    } else {
+                        tripList
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.white)
-            .navigationTitle("Trip History")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.white, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
@@ -104,8 +116,11 @@ struct MyTrainsHistoryView: View {
     }
 
     private func openDetail(for trip: CompletedTrackedTrip) {
-        guard let from = GOStation.station(forStopCode: trip.fromCode),
-              let to = GOStation.station(forStopCode: trip.toCode) else { return }
+        // Use the catalog/transient-aware resolver so bus stops (numeric codes that
+        // don't map to a rail station) still open — the rail-only lookup silently
+        // failed for saved bus trips, so tapping them did nothing.
+        guard let from = ShellTripFactory.station(for: trip.fromCode, name: trip.fromName ?? trip.fromCode),
+              let to = ShellTripFactory.station(for: trip.toCode, name: trip.toName ?? trip.toCode) else { return }
 
         let minutes = max(1, Int(round(trip.rideDuration / 60)))
         // Reopen with the real last-known snapshot (platform, delay status, mode) that

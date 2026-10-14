@@ -1,4 +1,4 @@
-/* GO transit watch — product-led static site */
+/* GO transit watch · product-led static site */
 /* Colors sourced directly from the app's design system: GoTransitTrackerWidgets/Media.xcassets/Colors */
 :root {
   --ink: #111114;          /* Theme/ThemePrimaryText (light) */
@@ -18,11 +18,11 @@
   --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* The former gallery shell remains in the source temporarily, but is not part of the port. Homepage only — legal/trip pages use their own .site-header. */
+/* The former gallery shell remains in the source temporarily, but is not part of the port. Homepage only; legal/trip pages use their own .site-header. */
 body.page-home > .site-header { display: none; }
 
 /* Faithful structure port of the App Via Framer project; content and media are GO transit watch's. */
-/* Scoped to the homepage only — other pages (legal, trip) use their own <main>/<footer> and must stay visible. */
+/* Scoped to the homepage only: other pages (legal, trip) use their own <main>/<footer> and must stay visible. */
 body.page-home > main:not(#template-port), body.page-home > footer:not(#template-footer) { display: none; }
 #template-port { color:var(--ink); background:var(--surface); font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow:hidden; }
 .tp-hero { padding:89px 30px 76px; background:var(--surface); position:relative; }
@@ -63,12 +63,12 @@ body.page-home > main:not(#template-port), body.page-home > footer:not(#template
 .tp-shot-pair .tp-shot:last-child{transform:rotate(6deg) translateY(10px)}
 .tp-work-card--reverse .tp-shot-pair .tp-shot:first-child{transform:rotate(-6deg) translateY(10px)}
 .tp-work-card--reverse .tp-shot-pair .tp-shot:last-child{transform:rotate(6deg)}
-/* App features — same alternating screenshot/copy rows as "How it works". */
+/* App features: same alternating screenshot/copy rows as "How it works". */
 .tp-features{padding-top:64px;padding-bottom:72px;background:var(--surface)}
 .tp-screens{padding:132px 0;background:var(--screens-bg)}.tp-screens .tp-head{padding:0 30px}.tp-screen-marquee{display:flex;gap:26px;overflow:auto;padding:5px max(30px,calc((100vw - 1140px)/2));scroll-snap-type:x mandatory}.tp-screen-marquee img{height:395px;filter:drop-shadow(0 18px 40px rgba(17,17,20,.14));scroll-snap-align:start}
 .tp-faq{padding-top:160px;padding-bottom:80px;background:var(--green-soft);max-width:none}.tp-faq .tp-head{max-width:689px}.tp-links{max-width:884px;margin:auto;border-top:1px solid var(--line)}.tp-links a{min-height:84px;padding:23px 0;display:grid;grid-template-columns:240px 1fr 20px;align-items:center;gap:16px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}.tp-links strong{font-size:16px}.tp-links span{font-size:14px;color:var(--muted)}.tp-links i{font-style:normal;font-size:20px}
 .tp-contact{padding:80px 30px 160px;background:var(--green-soft)}.tp-contact-bottom{max-width:1140px;margin:0 auto;min-height:390px;border-radius:28px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;overflow:hidden}.tp-contact-bottom .tp-phone{width:210px;transform:translateY(60px)}
-/* Footer — Figma 276:280: lime field, CN tower overlapping into full-bleed train scene, links on a dark-green bar
+/* Footer: Figma 276:280: lime field, CN tower overlapping into full-bleed train scene, links on a dark-green bar
    (same #006847 as the scene's own base fill, so it reads as one continuous band regardless of text wrapping). */
 .tp-footer{position:relative;background:var(--lime);overflow:hidden;display:flex;flex-direction:column;align-items:stretch;padding:0;box-sizing:border-box}
 .tp-footer-top{display:flex;justify-content:center;padding:48px 24px 0}
@@ -81,7 +81,7 @@ body.page-home > main:not(#template-port), body.page-home > footer:not(#template
 .tp-footer-nav-sep,.tp-footer-nav>span:not(.tp-footer-nav-sep){color:rgba(255,255,255,.88)}
 @media(max-width:700px){.tp-hero{padding-inline:18px}.tp-nav{padding-inline:18px}.tp-nav nav{display:none}.tp-nav .tp-button{padding:11px 15px}.tp-hero-copy{margin-top:40px}.tp-hero h1{font-size:50px}.tp-hero-phones{gap:14px}.tp-hero-phones .tp-shot{height:270px}.tp-hero-phones .tp-shot--large{height:330px}.tp-brands{padding:40px 0}.tp-chip{font-size:12px;padding:7px 13px 7px 9px}.tp-chip--line{padding:7px 15px 7px 11px}.tp-chip-logo{width:13px;height:13px}.tp-chip-logo--up{width:19px;height:11px}.tp-section{padding:72px 20px}.tp-proof{grid-template-columns:1fr}.tp-proof article{min-height:0}.tp-proof h3{margin-top:0}.tp-work-card,.tp-work-card--reverse{padding:32px 24px;min-height:0;display:flex;flex-direction:column;gap:24px;margin-bottom:24px}.tp-shot-pair{gap:16px}.tp-shot{height:230px}.tp-screen-marquee{padding-inline:20px}.tp-screen-marquee img{height:330px}.tp-links a{grid-template-columns:1fr 18px}.tp-links span{grid-column:1}.tp-links i{grid-column:2;grid-row:1}.tp-contact{padding:72px 20px 105px}.tp-contact-bottom{flex-direction:column;padding:44px 0 0}.tp-contact-bottom .tp-phone{transform:translateY(45px)}.tp-footer-top{padding-top:32px}.tp-footer-mark{width:50px;margin-bottom:-3.4vw}.tp-footer-nav{gap:8px 12px;font-size:12px;padding:24px 16px 20px}}
 
-/* Raw-screenshot phone frame — only used for the single untrimmed closing shot. */
+/* Raw-screenshot phone frame: only used for the single untrimmed closing shot. */
 .tp-phone{position:relative;border:7px solid var(--ink-soft);border-radius:38px;background:var(--ink-soft);box-shadow:0 24px 50px rgba(17,17,20,.16);overflow:hidden;width:246px;line-height:0}
 .tp-phone:before{content:"";position:absolute;z-index:2;left:50%;top:8px;transform:translateX(-50%);width:35%;height:16px;border-radius:12px;background:#101113}
 .tp-phone img{width:100%;aspect-ratio:9/19.5;object-fit:cover;display:block;border-radius:30px}
@@ -193,16 +193,33 @@ h1, h2, h3 { color: var(--ink);  line-height: 1.02; }
 .site-footer__col a { color: rgb(255 255 255 / .75); display: block; font-size: 14px; margin: 8px 0; }
 .site-footer__fine { border-top: 1px solid rgb(255 255 255 / .12); display: flex; font-size: 12px; gap: 12px 28px; justify-content: space-between; margin-top: 55px; padding-top: 22px; }
 
-/* Legal/trip shared pages */
-.legal, .trip { min-height: 65svh; padding: 84px 0; }
-.legal__inner, .trip__inner { max-width: 720px; margin: auto; }
-.legal h1, .trip__title { font-size: clamp(40px, 6vw, 64px); }
-.legal__updated, .trip__date { color: var(--muted); }
-.legal__card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; display: grid; gap: 30px; padding: clamp(26px, 5vw, 46px); }
-.legal__card h2 { font-size: 22px; }
-.legal__card p, .legal__card ul { color: var(--muted); }
-.legal__card a { color: var(--green-dark); font-weight: 700; }
-.legal__back { color: var(--green-dark); font-size: 14px; font-weight: 700; }
+/* Legal pages: modern layout matching homepage design system */
+.legal { min-height: 70svh; padding: 112px 24px 84px; box-sizing: border-box; }
+.legal__inner { max-width: 780px; margin: auto; }
+.legal__back { display: inline-flex; align-items: center; gap: 6px; color: var(--green-dark); font-size: 14px; font-weight: 650; text-decoration: none; margin-bottom: 24px; transition: color .15s ease, transform .15s ease; }
+.legal__back:hover { color: #3e8314; transform: translateX(-2px); }
+.legal .tp-tag { margin-bottom: 8px; }
+.legal h1 { font-size: clamp(36px, 5.5vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 10px; color: var(--ink); }
+.legal__updated { color: var(--muted); font-size: 14px; margin: 0 0 32px; font-weight: 500; }
+.legal__card { background: var(--surface); border: 1px solid var(--line); border-radius: 28px; display: grid; gap: 32px; padding: clamp(28px, 5vw, 48px); box-shadow: 0 12px 40px rgba(17, 17, 20, 0.04); }
+.legal__card section { display: grid; gap: 12px; }
+.legal__card h2 { font-size: 20px; font-weight: 700; margin: 0; color: var(--ink); line-height: 1.3; }
+.legal__card p { margin: 0; color: #404046; font-size: 15px; line-height: 1.68; }
+.legal__card ul { margin: 0; padding-left: 20px; color: #404046; font-size: 15px; line-height: 1.68; display: grid; gap: 10px; }
+.legal__card li strong { color: var(--ink); font-weight: 650; }
+.legal__card a { color: var(--green-dark); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.legal__card a:hover { color: #3e8314; }
+.legal__disclaimer { color: var(--muted); margin: 32px auto 0; font-size: 13px; text-align: center; }
+
+@media (max-width: 700px) {
+  .legal { padding-top: 88px; padding-inline: 16px; }
+  .legal__card { border-radius: 20px; padding: 24px 18px; gap: 24px; }
+}
+
+.trip { min-height: 65svh; padding: 84px 0; }
+.trip__inner { max-width: 720px; margin: auto; }
+.trip__title { font-size: clamp(40px, 6vw, 64px); }
+.trip__date { color: var(--muted); }
 .trip__line { display: flex; gap: 10px; align-items: center; }
 .trip__swatch { width: 27px; height: 7px; border-radius: 8px; }
 .trip__linelabel { font-weight: 700; }

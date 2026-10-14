@@ -1,22 +1,22 @@
 import Foundation
 
 /// Metrolinx's official GTFS timetable fills service days missing from OpenData,
-/// including holiday schedules. Only served bus trips for the selected date are parsed.
+/// including holiday schedules. Bus and rail timetables share the official feed.
 actor GOBusGTFSSchedule {
     static let shared = GOBusGTFSSchedule()
     private static let feedURL = URL(string: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip")!
     private var byDate: [String: [BusRouteTrip]] = [:]
     private var download: Task<Data, Error>?
 
-    func trips(on date: Date) async throws -> [BusRouteTrip] {
+    func trips(on date: Date, rail: Bool = false) async throws -> [BusRouteTrip] {
         let formatter = DateFormatter()
         formatter.timeZone = TimeZone(identifier: "America/Toronto")
         formatter.dateFormat = "yyyyMMdd"
-        let key = formatter.string(from: date)
+        let key = formatter.string(from: date) + (rail ? "-rail" : "-bus")
         if let cached = byDate[key] { return cached }
         let data = try await feedData()
         let trips = try await Task.detached(priority: .userInitiated) {
-            try Self.parse(data: data, date: date)
+            try Self.parse(data: data, date: date, rail: rail)
         }.value
         if byDate.count >= 3 { byDate.removeAll() }
         byDate[key] = trips
@@ -49,7 +49,7 @@ actor GOBusGTFSSchedule {
         return try await task.value
     }
 
-    nonisolated static func parse(data: Data, date: Date) throws -> [BusRouteTrip] {
+    nonisolated static func parse(data: Data, date: Date, rail: Bool = false) throws -> [BusRouteTrip] {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -73,10 +73,10 @@ actor GOBusGTFSSchedule {
                 }
             }
         }
-        return try parseTables(date: date, csv: csv, stopTimesURL: directory.appendingPathComponent("stop_times.txt"))
+        return try parseTables(date: date, rail: rail, csv: csv, stopTimesURL: directory.appendingPathComponent("stop_times.txt"))
     }
 
-    nonisolated private static func parseTables(date: Date,
+    nonisolated private static func parseTables(date: Date, rail: Bool,
         csv: (String, ([String: String]) -> Void) throws -> Void, stopTimesURL: URL) throws -> [BusRouteTrip] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Toronto")!
@@ -100,7 +100,7 @@ actor GOBusGTFSSchedule {
         guard !active.isEmpty else { return [] }
         var routes: [String: String] = [:]
         try csv("routes.txt") { row in
-            if row["route_type"] == "3", let id = row["route_id"], let code = row["route_short_name"] { routes[id] = code }
+            if row["route_type"] == (rail ? "2" : "3"), let id = row["route_id"], let code = row["route_short_name"] { routes[id] = code }
         }
         var trips: [String: (route: String, number: String, direction: String, display: String?)] = [:]
         try csv("trips.txt") { row in
@@ -137,9 +137,30 @@ actor GOBusGTFSSchedule {
         }
         return trips.compactMap { id, trip in
             guard let pattern = stops[id], pattern.count >= 2 else { return nil }
-            return BusRouteTrip(lineCode: trip.route, direction: trip.direction, type: "B", number: trip.number,
+            return BusRouteTrip(lineCode: trip.route, direction: trip.direction, type: rail ? "T" : "B", number: trip.number,
                 display: trip.display, stops: pattern.sorted { $0.order < $1.order })
         }
+    }
+
+    nonisolated static func railJourneys(_ trips: [BusRouteTrip], from: String, to: String) -> ScheduleJourneyResponse {
+        let services = trips.compactMap { trip -> JourneyService? in
+            guard trip.type == "T",
+                  let origin = trip.stops.firstIndex(where: { $0.code == from }),
+                  let destination = trip.stops.firstIndex(where: { $0.code == to }),
+                  origin < destination else { return nil }
+            let stops = trip.stops.map { stop in
+                JourneyStop(code: stop.code, stopName: nil, publicStopName: nil, name: nil,
+                    locationName: nil, status: nil, order: stop.order, time: stop.time,
+                    sortingTime: stop.sortingTime, isMajor: stop.isMajor)
+            }
+            let train = JourneyTrip(number: trip.number, display: trip.display, line: trip.lineCode,
+                direction: trip.direction, type: "T", stops: JourneyStopsContainer(stop: stops))
+            return JourneyService(colour: nil, type: "T", direction: trip.direction, code: trip.lineCode,
+                startTime: trip.stops[origin].time, endTime: trip.stops[destination].time,
+                duration: nil, accessible: nil, trips: JourneyTripsContainer(trip: [train]))
+        }
+        return ScheduleJourneyResponse(schJourneys: [SchJourney(date: nil, time: nil, to: to,
+            from: from, services: services)])
     }
 
     nonisolated static func transitSeconds(_ raw: String) -> Int? {

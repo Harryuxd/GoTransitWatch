@@ -66,9 +66,6 @@ struct SplashBrandingLayout: View {
 
 struct SplashView: View {
     var body: some View {
-        SplashBrandingLayout()
-            .ignoresSafeArea()
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(AppBranding.displayName) loading")
+        GOSplashAnimationView()
     }
 }

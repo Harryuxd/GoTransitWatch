@@ -1,0 +1,351 @@
+//
+//  AppShellNavigation.swift
+//  Go Transit-Tracker
+//
+//  Root shell sections: My Trips, Trips, Tracking, Map, Settings.
+//  Union live board is not a tab — Trips hub opens it as a sheet via focusUnion().
+//
+
+import SwiftUI
+import Combine
+
+enum AppSection: Int, CaseIterable, Hashable, Identifiable {
+    case myTrains
+    case trips
+    case tracked
+    case map
+    case settings
+    case union
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .myTrains: return "My Trips"
+        case .trips:    return "Trips"
+        case .tracked:  return "Tracking"
+        case .map:      return "Map"
+        case .settings: return "Settings"
+        case .union:    return "Union"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .myTrains: return "location.fill.viewfinder"
+        case .trips:    return "tram.fill"
+        case .tracked:  return "star.fill"
+        case .map:      return "map"
+        case .settings: return "gearshape"
+        case .union:    return "building.columns.fill"
+        }
+    }
+
+    /// Name of a custom (asset-catalog) template image to use for the tab icon
+    /// instead of `systemImage`. Union uses the CN Tower glyph.
+    var customTabImageName: String? {
+        switch self {
+        case .union: return "UnionTower"
+        default:     return nil
+        }
+    }
+
+    /// Primary sections in the current shell.
+    static var visibleSections: [AppSection] {
+        transitV2Sections
+    }
+
+    /// Tabs shown in the Transit V2 tab bar (between Routes and UP Express / More).
+    static var transitV2Sections: [AppSection] {
+        transitV2SectionsBeforeUP + transitV2SectionsAfterUP
+    }
+
+    /// My Trips · Union (UP Express tab is inserted after Union in `ShellMainTabChrome`).
+    static var transitV2SectionsBeforeUP: [AppSection] {
+        [.myTrains, .union]
+    }
+
+    /// Settings is no longer a standalone tab — it opens from a gear button in the
+    /// rightmost Search tab (`ShellAddRouteFlow`).
+    static var transitV2SectionsAfterUP: [AppSection] {
+        []
+    }
+
+    /// Tab-bar label in the V2 shell (e.g. Settings → “More”).
+    var v2TabTitle: String {
+        switch self {
+        case .settings: return "More"
+        default: return title
+        }
+    }
+
+    var v2TabSystemImage: String {
+        switch self {
+        case .settings: return "ellipsis"
+        default: return systemImage
+        }
+    }
+}
+
+/// Full-screen surfaces the V2 shell can stack ABOVE the native tab bar.
+/// The trip-detail case reuses `TripDetailSelection` so it can drive the
+/// existing `TripDetailView` / new `FlightyTripDetailSheet` without a new model.
+/// Routes uses `ShellTab.search` (regular tab); not an overlay here.
+enum ShellOverlay: Identifiable, Hashable {
+    case tripDetail(TripDetailSelection)
+    case wrapped(year: Int)
+    case serviceAlert(ServiceAlert)
+    case transitMap(TransitMapDocument)
+    case stationDetail(MapStationPoint)
+
+    var id: String {
+        switch self {
+        case .tripDetail(let selection): return "trip-\(selection.id)"
+        case .wrapped(let year): return "wrapped-\(year)"
+        case .serviceAlert(let alert): return "alert-\(alert.id)"
+        case .transitMap(let map): return "map-\(map.id)"
+        case .stationDetail(let station): return "station-\(station.id)"
+        }
+    }
+}
+
+@MainActor
+final class AppShellNavigationModel: ObservableObject {
+    @Published var selectedSection: AppSection? = .myTrains
+    /// When set, Trips opens Trip Detail for this Live Activity / deep-link trip.
+    @Published var pendingTripDeepLink: PendingTripDeepLink?
+    /// Union board presented as a sheet (no longer a root tab).
+    @Published var isPresentingUnionBoard = false
+
+    /// V2 shell overlay stack (trip detail / wrapped). Rendered above the native
+    /// tab bar; the last element is the visible surface.
+    @Published var shellOverlays: [ShellOverlay] = []
+
+    /// True while the Routes tab (`ShellTab.search`) is the active tab.
+    @Published var isPresentingSearchTab = false
+
+    /// True while the UP Express plan tab (`ShellTab.upExpress`) is active.
+    @Published var isPresentingUPExpressTab = false
+
+    /// True while the rightmost Flighty-style Find tab (`ShellTab.find`) is active.
+    @Published var isPresentingFindTab = false
+
+    /// Routes, UP Express, or Find — all use the taller plan-sheet detents.
+    var isPresentingExpandedPlanTab: Bool {
+        isPresentingSearchTab || isPresentingUPExpressTab || isPresentingFindTab
+    }
+
+    /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
+    @Published var prefersLargeHomeSheet = false
+
+    /// One-shot: peek the home chrome at medium height (e.g. after adding to My Trips).
+    @Published var prefersMediumHomeSheet = false
+
+    /// Flighty-style confirmation after saving a trip to My Trips.
+    @Published var myTrainsAddedNotice: ShellMyTrainsAddedNotice?
+
+    /// Transient offline action blocked notice (e.g. attempting to track a train while offline).
+    @Published var offlineNotice: String?
+    @Published var expiredTripNotice = false
+
+    /// Section the shell should return to when the top overlay closes.
+    @Published var overlayReturnSection: AppSection = .myTrains
+
+    /// Selects the native search tab.
+    func presentSearch() {
+        isPresentingUPExpressTab = false
+        isPresentingFindTab = false
+        isPresentingSearchTab = true
+    }
+
+    func presentUPExpress() {
+        isPresentingSearchTab = false
+        isPresentingFindTab = false
+        isPresentingUPExpressTab = true
+        prefersLargeHomeSheet = true
+    }
+
+    /// Selects the rightmost Flighty-style Find tab (Add Route flow).
+    func presentFind() {
+        isPresentingSearchTab = false
+        isPresentingUPExpressTab = false
+        isPresentingFindTab = true
+    }
+
+    func leavePlanTabs() {
+        isPresentingSearchTab = false
+        isPresentingUPExpressTab = false
+        isPresentingFindTab = false
+    }
+
+    func presentTripDetail(_ selection: TripDetailSelection) {
+        if !ShellTripDetailPerfExperiment.blankSheet {
+            TripDetailWarmCache.prefetch(selection: selection)
+        }
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.tripDetail(selection))
+    }
+
+    func presentStationDetail(_ station: MapStationPoint) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.stationDetail(station))
+    }
+
+    func presentWrapped(year: Int) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.wrapped(year: year))
+    }
+
+    func presentServiceAlert(_ alert: ServiceAlert) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.serviceAlert(alert))
+    }
+
+    func presentTransitMap(_ map: TransitMapDocument) {
+        overlayReturnSection = selectedSection ?? .myTrains
+        pushOverlay(.transitMap(map))
+    }
+
+    func pushOverlay(_ overlay: ShellOverlay) {
+        if shellOverlays.last == overlay { return }
+        shellOverlays.append(overlay)
+    }
+
+    func popOverlay() {
+        guard !shellOverlays.isEmpty else { return }
+        shellOverlays.removeLast()
+    }
+
+    func clearOverlays() {
+        shellOverlays.removeAll()
+    }
+
+    func openRoute(fromCode: String, toCode: String, settings: AppSettings) {
+        let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
+        let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
+        selectedSection = .myTrains
+        isPresentingUPExpressTab = false
+        isPresentingFindTab = false
+        isPresentingSearchTab = true
+        settings.lastFromStopCode = from
+        settings.lastToStopCode = to
+
+        NotificationCenter.default.post(
+            name: SharedDefaults.widgetRouteRequestedNotification,
+            object: nil,
+            userInfo: [
+                "fromCode": from,
+                "toCode": to,
+            ]
+        )
+    }
+
+    func openTrip(_ pending: PendingTripDeepLink, focusSection: AppSection = .trips) {
+        let from = GOStation.canonicalStopCode(for: pending.fromCode) ?? pending.fromCode.uppercased()
+        let to = GOStation.canonicalStopCode(for: pending.toCode) ?? pending.toCode.uppercased()
+        let normalized = PendingTripDeepLink(
+            fromCode: from,
+            toCode: to,
+            tripNumber: pending.tripNumber,
+            departDate: pending.departDate,
+            arrivalDate: pending.arrivalDate,
+            lineCode: pending.lineCode,
+            lineName: pending.lineName,
+            platformText: pending.platformText,
+            serviceMode: pending.serviceMode,
+            isSharedTrip: pending.isSharedTrip,
+            focusTripServiceAlerts: pending.focusTripServiceAlerts
+        )
+        selectedSection = focusSection
+        // Trip detail resolves from/to from the pending payload — do not rewrite the Trips home route.
+        pendingTripDeepLink = normalized
+        NotificationCenter.default.post(
+            name: .tripDetailDeepLinkOpened,
+            object: nil,
+            userInfo: ["tripNumber": normalized.tripNumber ?? ""]
+        )
+    }
+
+    func consumePendingTripDeepLink() -> PendingTripDeepLink? {
+        let value = pendingTripDeepLink
+        pendingTripDeepLink = nil
+        return value
+    }
+
+    func focusSchedule() {
+        selectedSection = .myTrains
+        isPresentingSearchTab = true
+    }
+
+    func focusMyTrains() {
+        selectedSection = .myTrains
+    }
+
+    /// Saves UX: jump to My Trips tab, expand sheet, show toast (detail opens from toast / saved row).
+    func notifyAddedToMyTrains(selection: TripDetailSelection) {
+        selectedSection = .myTrains
+        leavePlanTabs()
+        prefersMediumHomeSheet = true
+        myTrainsAddedNotice = ShellMyTrainsAddedNotice(tripDetailSelection: selection)
+    }
+
+    func dismissMyTrainsAddedNotice() {
+        myTrainsAddedNotice = nil
+    }
+
+    /// Notifies the rider that an action (such as tracking a train) cannot be performed while offline.
+    func notifyOfflineActionBlocked(message: String = "Cannot track trains while offline") {
+        offlineNotice = message
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            await MainActor.run {
+                if self.offlineNotice == message {
+                    self.offlineNotice = nil
+                }
+            }
+        }
+    }
+
+    func dismissOfflineNotice() {
+        offlineNotice = nil
+    }
+
+    /// Opens the Union live board sheet (reachable from the Trips hub card).
+    func focusUnion() {
+        isPresentingUnionBoard = true
+    }
+
+    /// Switches to the Tracked tab (reachable from the Trips hub tracking card).
+    func focusTracked() {
+        selectedSection = .tracked
+    }
+}
+
+func isPadRegularLayout(_ horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+}
+
+func activeBinding(_ binding: Binding<Bool>, when isActive: Bool) -> Binding<Bool> {
+    Binding(
+        get: { isActive && binding.wrappedValue },
+        set: { newValue in
+            if isActive {
+                binding.wrappedValue = newValue
+            }
+        }
+    )
+}
+
+enum IPadPolish {
+    static let railWidth: CGFloat = 372
+    static let panelSpacing: CGFloat = 28
+    static let cardSpacing: CGFloat = 22
+    static let cardPadding: CGFloat = 22
+    static let cardCornerRadius: CGFloat = 28
+    static let quietCardCornerRadius: CGFloat = 24
+    static let sidePanelWidth: CGFloat = 360
+    static let sectionSpacing: CGFloat = 14
+    static let shadowColor = Color.black.opacity(0.18)
+    static let shadowRadius: CGFloat = 18
+    static let shadowYOffset: CGFloat = 6
+}

@@ -48,13 +48,15 @@ go transit,gotrain,commuter rail,transit departures,train schedule,trip planner,
 
 Initial App Store release with live departures, trip planning, GO map tools, Union departures, widgets, and GO transit watch Pro reminders, platform numbers, and tracking.
 
-## Subscription display name
+## Subscription display names
 
-GO transit watch Pro Yearly
+- Monthly: GO transit watch Pro Monthly
+- Yearly: GO transit watch Pro Yearly
 
-## Subscription description
+## Subscription descriptions
 
-Unlock widgets, platform numbers, trip reminders, and train tracking with a yearly auto-renewing GO transit watch Pro subscription.
+- Monthly: Unlock widgets, platform numbers, trip reminders, and train tracking with a monthly auto-renewing GO transit watch Pro subscription.
+- Yearly: Unlock widgets, platform numbers, trip reminders, and train tracking with a yearly auto-renewing GO transit watch Pro subscription.
 
 ## Lifetime purchase display name
 
@@ -66,10 +68,11 @@ One-time unlock for widgets, platform numbers, reminders, and tracking
 
 ## Product IDs
 
+- Monthly subscription: `go_transit_rider_pro_monthly` — $1.99 CAD/month
 - Yearly subscription: `go_train_watch_pro_yearly` — $19.99 CAD/year
-- Lifetime non-consumable: `go_train_watch_pro_lifetime` — $29.99 CAD
+- Lifetime non-consumable: `go_train_watch_pro_lifetime` — $59.99 CAD
 
 ## Pricing notes
 
-- No StoreKit introductory offer — first-month access is handled in-app via install date.
-- Remove or retire legacy monthly product `go_transit_rider_pro_monthly` from the subscription group before submission.
+- No StoreKit introductory offer — first-month access is handled in-app via install date (30-day grace period).
+- Three live products ship together: Monthly subscription (`go_transit_rider_pro_monthly`, $1.99 CAD/month) and Yearly subscription (`go_train_watch_pro_yearly`, $19.99 CAD/year) in the same subscription group, plus the Lifetime non-consumable (`go_train_watch_pro_lifetime`, $59.99 CAD). All must be created, priced, and Approved in App Store Connect before submission.

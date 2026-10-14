@@ -432,15 +432,23 @@ struct ShellTripListRow: View {
                                             ForEach(Array(legs.dropFirst().enumerated()), id: \.offset) { index, leg in
                                                 HStack(spacing: 6) {
                                                     if let code = leg.lineCode, !code.isEmpty {
+                                                        // 2-char codes (train lines, most bus numbers) keep the
+                                                        // round badge — a 20x20 square frame on a Capsule already
+                                                        // renders as a perfect circle. Longer codes (e.g. "40C")
+                                                        // would get clipped in a fixed circle, so let the capsule
+                                                        // widen with padding instead of truncating.
                                                         Text(code)
                                                             .font(.system(size: 10, weight: .bold, design: .rounded))
                                                             .foregroundStyle(.white)
-                                                            .frame(width: 20, height: 20)
+                                                            .lineLimit(1)
+                                                            .minimumScaleFactor(0.85)
+                                                            .frame(minWidth: 20, minHeight: 20)
+                                                            .padding(.horizontal, code.count > 2 ? 5 : 0)
                                                             .background(
                                                                 leg.mode == .train
                                                                     ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
                                                                     : GOBusRouteColor.fill(for: code),
-                                                                in: Circle()
+                                                                in: Capsule()
                                                             )
                                                     }
 
@@ -627,14 +635,6 @@ struct ShellTripScheduleRow: View {
     @State private var loadedStopItems: [ShellStopItem]?
 
     private var rowTitle: String {
-        // For direct bus trips, show the route number prominently (e.g. "Route 31K" or "31K Direct")
-        if isBusRow, let lineCode = trip.lineCode, !lineCode.isEmpty, trip.transferCount == 0 {
-            if trip.isExpress {
-                return "Route \(lineCode) Express"
-            }
-            return "Route \(lineCode)"
-        }
-
         switch titleStyle {
         case .corridor:
             return ShellRouteSearch.corridorTitle(from: from, to: to)
@@ -727,7 +727,7 @@ struct ShellTripScheduleRow: View {
             transferDetailLabel: transferDetailLabel,
             isAccessible: trip.isAccessible,
             fasterAlternativeLabel: fasterTrainLabel,
-            canExpandStops: ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
+            canExpandStops: !trip.isExpress && ((loadedStopItems?.count ?? 0) > 2 || ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to)),
             isBus: isBusRow,
             isExpanded: $isExpanded,
             stopItems: ShellTripListStopData.placeholderStopItems(
@@ -744,6 +744,14 @@ struct ShellTripScheduleRow: View {
             now: now,
             onTap: onTap
         )
+        .task(id: "\(trip.id)|\(from.stopCode)|\(to.stopCode)") {
+            loadedStopItems = nil
+            // The live board can omit the stopping pattern. Resolve visible rows
+            // immediately rather than waiting for expansion or another refresh.
+            if (trip.timelineStops?.count ?? 0) < 2 {
+                await loadDetailedStops()
+            }
+        }
     }
 
     private var delayStatusPresentation: (primary: String, secondary: String?) {
@@ -844,7 +852,7 @@ struct ShellTripScheduleRow: View {
             serviceDate: trip.departDate
         )
         await viewModel.loadTripStops()
-        guard !viewModel.stops.isEmpty else { return }
+        guard !Task.isCancelled, !viewModel.stops.isEmpty else { return }
         let last = viewModel.stops.count - 1
         loadedStopItems = viewModel.stops.enumerated().map { index, stop in
             ShellTripListStopData.item(
@@ -876,7 +884,17 @@ struct ShellTripReminderRow: View {
         let isUnavailable = payload.statusLabel.localizedCaseInsensitiveContains("unavailable")
             || DepartureStatus(fromString: payload.statusLabel) == .trackingUnavailable
         let completed = !isUnavailable && payload.statusLabel.localizedCaseInsensitiveContains("arrived")
-        let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < payload.arrivalDate
+        // Trips that end at/after midnight can be stored with an arrival that sorts
+        // before departure (e.g. a 10:00 PM → 12:00 AM bus). Reconcile the arrival so
+        // the "en route" window is correct — otherwise an in-progress trip wrongly
+        // falls through to a "N min AGO" countdown.
+        let effectiveArrival = payload.arrivalDate > payload.departureDate
+            ? payload.arrivalDate
+            : TransitDateParser.reconcileCorridorTravelDates(
+                departure: payload.departureDate,
+                arrival: payload.arrivalDate
+            ).arrival
+        let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < effectiveArrival
         let delayed = isDelayed
         let timeColor: Color = completed
             ? ShellTheme.tertiaryText

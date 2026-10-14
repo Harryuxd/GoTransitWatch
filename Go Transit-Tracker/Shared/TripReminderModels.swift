@@ -185,6 +185,7 @@ struct PendingTripReminder: Codable, Hashable, Identifiable {
     let fireDate: Date
     let leadMinutes: Int
     let createdAt: Date
+    /// Legacy storage field; reminders now use notifications only. Always saved as false.
     var ownsLiveActivity: Bool
 }
 

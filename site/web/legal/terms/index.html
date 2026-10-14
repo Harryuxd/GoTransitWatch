@@ -17,29 +17,28 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container site-header__inner">
-      <a class="brand" href="/">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#B6DC79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span>GO transit watch</span>
-      </a>
-      <a class="btn btn--ghost" href="/" style="min-height:42px;padding:0 18px;">Home</a>
+  <header class="tp-nav">
+    <div class="tp-logo">
+      <button type="button" class="tp-logo-icon" id="appIconCycle" aria-label="App icon: Default. Click for the next seasonal icon.">
+        <img src="/assets/brand/app-icons/default.png" alt="" width="36" height="36" decoding="async" id="appIconImg">
+      </button>
+      <a class="tp-logo-text" href="/">GO transit watch</a>
     </div>
+    <nav aria-label="Primary"><a href="/#about">About</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="mailto:harryux@outlook.com">Contact</a></nav>
+    <a class="tp-badge" href="/"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
   </header>
 
   <main class="legal">
     <div class="container legal__inner">
       <a class="legal__back" href="/">&larr; Back to GO transit watch</a>
-      <p class="eyebrow">Legal</p>
+      <span class="tp-tag">Legal</span>
       <h1>Terms &amp; Support</h1>
       <p class="legal__updated">Last updated: October 2026</p>
 
       <div class="legal__card">
         <section>
           <h2>Service terms</h2>
-          <p>GO transit watch is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities — available on iPhone, iPad, Apple Watch, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding.</p>
+          <p>GO transit watch is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities, available on iPhone, iPad, Apple Watch, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding.</p>
         </section>
         <section>
           <h2>GO transit watch Pro</h2>
@@ -56,7 +55,7 @@
         </section>
         <section>
           <h2>Free vs Pro</h2>
-          <p>Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes — no account required.</p>
+          <p>Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes, with no account required.</p>
           <p>GO transit watch Pro is required for:</p>
           <ul>
             <li>Home Screen and Lock Screen widgets</li>
@@ -69,7 +68,7 @@
         </section>
         <section>
           <h2>Feature Requests</h2>
-          <p>The in-app Feature Requests board lets riders suggest and upvote ideas anonymously (see our <a href="/legal/privacy">Privacy Policy</a> for how that data is handled). Submitting a request does not guarantee it ships — status labels (Under Review, Planned, In Progress, Completed) reflect our current plans, which can change.</p>
+          <p>The in-app Feature Requests board lets riders suggest and upvote ideas anonymously (see our <a href="/legal/privacy">Privacy Policy</a> for how that data is handled). Submitting a request does not guarantee it ships; status labels (Under Review, Planned, In Progress, Completed) reflect our current plans, which can change.</p>
         </section>
         <section>
           <h2>Managing billing &amp; refunds</h2>
@@ -88,16 +87,27 @@
           </ul>
         </section>
       </div>
-      <p class="muted" style="margin-top:24px;font-size:13px;">Independent app. Not affiliated with Metrolinx.</p>
+      <p class="legal__disclaimer">Independent app. Not affiliated with Metrolinx or GO Transit.</p>
     </div>
   </main>
 
-  <footer class="site-footer">
-    <div class="container site-footer__fine">
-      <span>&copy; <span id="year">2026</span> GO transit watch</span>
-      <span><a href="/legal/privacy" style="color:inherit;">Privacy Policy</a></span>
+  <footer id="template-footer" class="tp-footer">
+    <div class="tp-footer-top">
+      <img class="tp-footer-mark" src="/assets/figma/footer/go-mark.svg" alt="" width="71" height="288" aria-hidden="true">
     </div>
+    <div class="tp-footer-scene-wrap">
+      <img class="tp-footer-scene" src="/assets/figma/footer/train-scene.svg" alt="" width="912" height="250" aria-hidden="true">
+    </div>
+    <nav class="tp-footer-nav" aria-label="Footer">
+      <a href="/">GO transit watch</a>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <span>Independent app. Not affiliated with Metrolinx.</span>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <a href="/legal/privacy">Privacy</a>
+      <a href="/legal/terms">Terms</a>
+      <a href="mailto:harryux@outlook.com">Support</a>
+    </nav>
   </footer>
-  <script>document.getElementById("year").textContent=String(new Date().getFullYear());</script>
+  <script src="/main.js" defer></script>
 </body>
 </html>

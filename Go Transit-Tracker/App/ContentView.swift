@@ -7,45 +7,80 @@
 
 import SwiftUI
 
-/// Presents a single-frame splash-colored placeholder so iOS can dismiss the
-/// system LaunchScreen before MapKit + the full tab chrome initialize.
+/// Plays the branded animation once while the initial Routes board loads.
 struct RootLaunchGate: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @State private var showMainUI = false
+    @State private var routesReady = false
+    @State private var animationFinished = false
+
+    private var showsSplash: Bool {
+        settings.hasCompletedOnboarding && (!routesReady || !animationFinished)
+    }
 
     var body: some View {
         Group {
-            if showMainUI {
-                if settings.hasCompletedOnboarding {
-                    RootTabView()
-                        .environmentObject(StationCatalog.shared)
-                        .environmentObject(AlertsFeed.shared)
-                        .transition(.opacity)
-                } else {
-                    OnboardingView()
-                        .environmentObject(StationCatalog.shared)
-                        .transition(.opacity)
+            if showsSplash {
+                GOSplashAnimationView(playsOnce: true) { finished in
+                    if finished { animationFinished = true }
                 }
+            } else if settings.hasCompletedOnboarding {
+                RootTabView()
+                    .environmentObject(StationCatalog.shared)
+                    .environmentObject(AlertsFeed.shared)
             } else {
-                Color("SplashBackground")
-                    .ignoresSafeArea()
+                // The welcome page already plays this animation for new riders.
+                OnboardingView()
+                    .environmentObject(StationCatalog.shared)
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: settings.hasCompletedOnboarding)
+        .animation(.easeInOut(duration: 0.35), value: showsSplash)
         .environmentObject(settings)
         .environmentObject(entitlementManager)
         .appPreferredColorScheme()
         .fontDesign(.default)
         .attachOfflineBanner()
         .onAppear {
-            LaunchMetrics.markFirstFrame("RootLaunchGate.placeholder")
+            LaunchMetrics.markFirstFrame("RootLaunchGate.animation")
         }
         .task {
-            await Task.yield()
-            showMainUI = true
             LaunchColdStart.run(settings: settings, entitlementManager: entitlementManager)
+            guard settings.hasCompletedOnboarding, !routesReady else { return }
+            await LaunchRoutesPreparation.shared.prepare(settings: settings)
+            guard !Task.isCancelled else { return }
+            routesReady = true
         }
+        .onChange(of: settings.hasCompletedOnboarding) { _, completed in
+            if completed {
+                // Onboarding was the animated welcome; do not play a second splash.
+                animationFinished = true
+                routesReady = true
+            }
+        }
+    }
+}
+
+/// The Routes sheet adopts this model so launch loading is not repeated on reveal.
+@MainActor
+final class LaunchRoutesPreparation {
+    static let shared = LaunchRoutesPreparation()
+    let viewModel = GoViewModel()
+    private var preparedRoute: (from: String, to: String)?
+
+    func prepare(settings: AppSettings) async {
+        let saved = ShellRouteSearch.savedTrainRoute(fromCode: settings.lastFromStopCode,
+            toCode: settings.lastToStopCode, recentKeys: settings.recentRouteKeys)
+        let from = saved?.0 ?? .union
+        let to = saved?.1 ?? GOStation.station(forStopCode: "KI") ?? .union
+        await viewModel.prepareLaunchRoute(from: from, to: to)
+        guard !Task.isCancelled else { return }
+        preparedRoute = (from.stopCode, to.stopCode)
+    }
+
+    func consumePreparedRoute(from: GOStation, to: GOStation) -> Bool {
+        guard let preparedRoute else { return false }
+        self.preparedRoute = nil
+        return preparedRoute.from == from.stopCode && preparedRoute.to == to.stopCode
     }
 }
 

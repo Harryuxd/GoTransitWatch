@@ -894,6 +894,13 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips() }
     }
 
+    /// Warm the same model later adopted by the Routes sheet behind the splash.
+    func prepareLaunchRoute(from: GOStation, to: GOStation) async {
+        configureInitialServiceMode(.trains)
+        selectRoute(from: from, to: to)
+        await loadTripsTask?.value
+    }
+
     func selectRoute(from newFrom: GOStation, to newTo: GOStation, lineCode: String? = nil) {
         // Routes tab calls this on every `onAppear` (including tab-switch-back),
         // not just on an actual From/To change. Without this guard, returning to
@@ -1331,6 +1338,17 @@ class GoViewModel: ObservableObject {
         let requestID = UUID()
         loadTripsRequestID = requestID
 
+        // Safety net: whenever this load returns while it is still the current
+        // request (normal completion OR any early `guard … else { return }`), make
+        // sure the spinner is cleared. Previously several guard-returns and task
+        // cancellation left `isLoading == true`, stranding the skeleton loaders.
+        // If a newer load superseded this one, that newer load owns `isLoading`.
+        defer {
+            if loadTripsRequestID == requestID {
+                isLoading = false
+            }
+        }
+
         if forceScheduleRefresh {
             CorridorScheduledTripsCache.invalidate()
             NextAvailableTripsCache.invalidate()
@@ -1459,10 +1477,10 @@ class GoViewModel: ObservableObject {
                 isLoading = false
                 lastUpdated = offlineScheduleUpdatedAt ?? Date()
             } else {
-                trips = annotateLastTrain(
-                    on: selectedServiceDate,
-                    await loadScheduledTrips(for: selectedServiceDate, forceRefresh: forceScheduleRefresh)
-                )
+                let serviceDate = selectedServiceDate
+                let scheduled = await loadScheduledTrips(for: serviceDate, forceRefresh: forceScheduleRefresh)
+                guard loadTripsRequestID == requestID else { return }
+                trips = annotateLastTrain(on: serviceDate, scheduled)
             }
 
             let fare = await fareTask
@@ -1481,6 +1499,7 @@ class GoViewModel: ObservableObject {
                 for: selectedServiceDate,
                 forceRefresh: forceScheduleRefresh
             )
+            guard loadTripsRequestID == requestID else { return }
             if scheduledTrips.isEmpty {
                 if offlineScheduleUpdatedAt != nil {
                     trips = []
@@ -1523,7 +1542,9 @@ class GoViewModel: ObservableObject {
         }
 
         if !trips.isEmpty, !isShowingCachedData {
-            trips = await enrichPlatformsFromTripSchedule(trips)
+            let enriched = await enrichPlatformsFromTripSchedule(trips)
+            guard loadTripsRequestID == requestID else { return }
+            trips = enriched
         }
 
         isLoading = false
@@ -1829,6 +1850,7 @@ class GoViewModel: ObservableObject {
             return
         }
         loadTripsTask?.cancel()
+        loadTripsRequestID = UUID()
         selectedServiceDate = normalizedDate
         trips = []
         nextAvailableTrip = nil
@@ -2274,7 +2296,7 @@ class GoViewModel: ObservableObject {
             from: fromStation.stopCode, to: toStation.stopCode, serviceDate: serviceDate,
             mode: serviceMode,
             upcoming: serviceMode == .trains ? false : showsUpcomingDepartures
-        ) + ".schedule"
+        ) + (serviceMode.includesTrains ? ".schedule-v2" : ".schedule")
     }
 
     func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
@@ -2310,6 +2332,9 @@ class GoViewModel: ObservableObject {
             return cached
         }
 
+        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains
+            ? try? service.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+            : nil
         await StopNameDirectory.loadIfNeeded(service: service)
 
         let dateFormatter = DateFormatter()
@@ -2405,11 +2430,21 @@ class GoViewModel: ObservableObject {
             return payloads
         }
 
-        let decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
+        var decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
             windowPayloads.compactMap { data in
                 try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
             }
         }.value
+
+        let journeySweepComplete = decodedResponses.count == windowStarts.count
+        // Journey returns only five itineraries per window and can return no
+        // services for an otherwise operating corridor/date. The official full
+        // timetable fills those gaps; API candidates win matching trip keys.
+        var railTimetableLoaded = false
+        if let timetable = await railTimetableTask {
+            railTimetableLoaded = true
+            decodedResponses.append(timetable)
+        }
 
         for response in decodedResponses {
             guard let journeys = response.schJourneys else { continue }
@@ -2606,7 +2641,7 @@ class GoViewModel: ObservableObject {
 
         // A partial/failed Journey sweep must not replace a complete saved day
         // or advance its timestamp. Keep the last successful download instead.
-        let completeSchedule = decodedResponses.count == windowStarts.count && !Task.isCancelled
+        let completeSchedule = journeySweepComplete && (!serviceMode.includesTrains || railTimetableLoaded) && !Task.isCancelled
         if !completeSchedule, let savedSchedule {
             offlineScheduleUpdatedAt = savedSchedule.savedAt
             lastUpdated = savedSchedule.savedAt
@@ -3734,7 +3769,11 @@ class GoViewModel: ObservableObject {
         loadTripsTask?.cancel()
         loadTripsTask = nil
         // Drop in-flight `loadTrips` work when a sheet covers Routes (trip detail).
+        // Bump the request ID so the cancelled load's `defer` won't touch state, and
+        // clear the spinner here since nothing else will (otherwise the board could
+        // return to stranded skeleton loaders).
         loadTripsRequestID = UUID()
+        isLoading = false
     }
 
     func startPlatformBootstrap() {
@@ -4267,84 +4306,6 @@ final class GoTripTimelineLoader: ObservableObject {
     }
 }
 
-// MARK: - Stops ViewModel
-@MainActor
-class StopsViewModel: ObservableObject {
-    @Published var stops: [Stop] = []
-    @Published var filteredStops: [Stop] = []
-    @Published var searchText = ""
-    @Published var isLoading = false
-    @Published var error: String?
-
-    private let service: GOTransitService
-    private var cancellables = Set<AnyCancellable>()
-
-    init(service: GOTransitService? = nil) {
-        self.service = service ?? .shared
-        setupSearch()
-    }
-
-    private func setupSearch() {
-        $searchText
-            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { [weak self] text in self?.filterStops(query: text) }
-            .store(in: &cancellables)
-    }
-
-    private func filterStops(query: String) {
-        if query.isEmpty {
-            filteredStops = stops
-        } else {
-            filteredStops = stops.filter {
-                $0.displayName.localizedCaseInsensitiveContains(query) ||
-                ($0.serviceCode?.localizedCaseInsensitiveContains(query) ?? false) ||
-                ($0.publicStopId?.localizedCaseInsensitiveContains(query) ?? false)
-            }
-        }
-    }
-
-    func loadStops() async {
-        isLoading = true
-        do {
-            let response = try await service.getAllStops()
-            stops = response.stops ?? []
-            filteredStops = stops
-        } catch {
-            self.error = error.localizedDescription
-            stops = []
-            filteredStops = stops
-        }
-        isLoading = false
-    }
-}
-
-// MARK: - Stop Detail ViewModel
-@MainActor
-class StopDetailViewModel: ObservableObject {
-    @Published var nextService: NextServiceData?
-    @Published var isLoading = false
-    @Published var error: String?
-
-    let stop: Stop
-    private let service: GOTransitService
-
-    init(stop: Stop, service: GOTransitService? = nil) {
-        self.stop    = stop
-        self.service = service ?? .shared
-    }
-
-    func loadNextService() async {
-        guard let stopCode = stop.serviceCode else { return }
-        isLoading = true
-        do {
-            let response = try await service.getNextService(stopCode: stopCode)
-            nextService  = response.nextService
-        } catch {
-            self.error = error.localizedDescription
-        }
-        isLoading = false
-    }
-}
 
 // MARK: - Alerts ViewModel
 
@@ -5874,7 +5835,7 @@ final class UnionViewModel: ObservableObject {
 
     private static func isPlaceholderDestinationCode(_ code: String) -> Bool {
         let upper = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return upper.hasPrefix("UNION-") || upper == "—" || upper.isEmpty
+        return upper.hasPrefix("UNION-") || upper == "—" || upper == "--" || upper.isEmpty
     }
 
     func destinationStation(for trip: GoViewModel.GoTrip) -> GOStation {
@@ -6266,7 +6227,7 @@ final class UnionViewModel: ObservableObject {
 
         // Last resort: still a readable name, but never a UNION-#### code on the card.
         return GOStation(
-            stopCode: "—",
+            stopCode: "--",
             name: destinationName,
             latitude: GOStation.union.latitude,
             longitude: GOStation.union.longitude,
