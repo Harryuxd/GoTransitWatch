@@ -54,4 +54,30 @@ final class PromoCodeManagerTests: XCTestCase {
         manager.refreshState(now: activated.addingTimeInterval(180 * 86_400))
         XCTAssertFalse(manager.isPromoActive)
     }
+
+    func testInvalidAndEmptyCodesDoNotGrantAccess() {
+        let manager = PromoCodeManager(defaults: store())
+        for code in ["", "   ", "NOT-A-REAL-CODE"] {
+            guard case .invalidCode = manager.redeem(code: code) else {
+                return XCTFail("Invalid input must be rejected")
+            }
+        }
+        XCTAssertFalse(manager.isPromoActive)
+        XCTAssertNil(manager.activeCode)
+        XCTAssertNil(manager.promoExpiresAt)
+    }
+
+    func testLineCodeGrantsOneYearAndReuseDoesNotExtendExpiry() {
+        let now = Date()
+        let manager = PromoCodeManager(defaults: store())
+        guard case .success(days: 365, _) = manager.redeem(code: "lakeshore west", now: now, gracePeriodEnd: now) else {
+            return XCTFail("Line code should grant one year")
+        }
+        let expiry = Calendar.current.date(byAdding: .year, value: 1, to: now)
+        XCTAssertEqual(manager.promoExpiresAt, expiry)
+        guard case .alreadyUsed = manager.redeem(code: " LAKESHORE WEST ", now: now, gracePeriodEnd: now) else {
+            return XCTFail("Reusing a code must be rejected")
+        }
+        XCTAssertEqual(manager.promoExpiresAt, expiry)
+    }
 }

@@ -2,11 +2,13 @@ import { crawlerTripHtml } from './crawler-html';
 import { isLinkPreviewCrawler } from './crawler';
 import { ORIGIN, parseTrip } from './trip-share';
 import { tripPreviewPng } from './trip-image';
+import { loadTripLive } from './trip-live';
 
 export interface Env {
   ORIGIN?: string;
   /** Static site origin to proxy human browsers to, e.g. https://gotrainwatch-web.pages.dev */
   PAGES_ORIGIN: string;
+  METROLINX_API_KEY?: string;
 }
 
 const securityHeaders: Record<string, string> = {
@@ -61,6 +63,33 @@ export default {
         return new Response('Trip preview unavailable', {
           status: 400,
           headers: { 'Content-Type': 'text/plain; charset=utf-8', ...securityHeaders },
+        });
+      }
+    }
+
+    if (url.pathname === '/trip/live.json') {
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        return new Response('Method Not Allowed', { status: 405 });
+      }
+      try {
+        const trip = parseTrip(new URL('/trip' + url.search, siteOrigin));
+        const payload = await loadTripLive(trip, env);
+        const headers = new Headers({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=30, s-maxage=30',
+          ...securityHeaders,
+        });
+        if (request.method === 'HEAD') {
+          return new Response(null, { status: 200, headers });
+        }
+        return new Response(JSON.stringify(payload), { status: 200, headers });
+      } catch {
+        return new Response(JSON.stringify({ error: 'Invalid trip link' }), {
+          status: 400,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            ...securityHeaders,
+          },
         });
       }
     }

@@ -1,4 +1,4 @@
-// gotrainwatch.ca — small UI helpers (no framework / build step).
+// gotrainwatch.ca · small UI helpers (no framework / build step).
 (function () {
   // Current year in footer
   var y = document.getElementById("year");

@@ -114,6 +114,11 @@ final class ShellAddRouteModel: ObservableObject {
     @Published var innerStopQuery = ""
     @Published var innerStopResults: [GOStopEntry] = []
 
+    /// Trains-vs-Buses network scope for the whole Find Route flow. Keeping the
+    /// rider inside one network prevents train+bus itineraries the public
+    /// OpenData Journey API can't plan. Defaults to Buses.
+    @Published var serviceMode: RouteServiceMode = .buses
+
     @Published private(set) var result: ResultContext?
     /// Shown as an editable chip once From + To are committed (Flighty's date row).
     @Published var selectedDate = Date()
@@ -235,16 +240,47 @@ final class ShellAddRouteModel: ObservableObject {
 
     func recomputeSearch(_ text: String) {
         let routesOnly = step == .routeSearch
+        let mode = serviceMode
         Task.detached(priority: .userInitiated) { [catalog, stopCatalog] in
             let routes = catalog.search(query: text, limit: 25)
+                .filter { Self.routeMatches($0, mode: mode) }
             let stops = routesOnly
                 ? []
-                : stopCatalog.search(query: text, mode: .both, limit: 25)
+                : stopCatalog.search(query: text, mode: mode, limit: 25)
             await MainActor.run {
                 self.routeResults = routes
                 self.stopResults = stops
             }
         }
+    }
+
+    /// Whether a route/line belongs to the active network scope.
+    nonisolated static func routeMatches(_ route: ShellRouteEntry, mode: RouteServiceMode) -> Bool {
+        switch mode {
+        case .trains: return route.kind == .train
+        case .buses:  return route.kind == .bus
+        case .both:   return true
+        }
+    }
+
+    /// Switch the Trains/Buses scope. Clears any in-progress selection so a stop
+    /// from the other network can't leak into the search, then re-filters results.
+    func setServiceMode(_ mode: RouteServiceMode) {
+        guard serviceMode != mode else { return }
+        ShellHaptics.selection()
+        withAnimation(Self.chainAnimation) {
+            serviceMode = mode
+            selectedRoute = nil
+            selectedDirection = nil
+            boardingStop = nil
+            routeStops = []
+            corridorFrom = nil
+            pickedStop = nil
+            destinations = []
+            if step != .entry && step != .routeSearch { step = .entry }
+        }
+        recomputeSearch(query)
+        recomputeInnerStops(innerStopQuery)
     }
 
     // MARK: Route path
@@ -500,7 +536,7 @@ final class ShellAddRouteModel: ObservableObject {
             fromName: corridorFrom.displayName,
             toCode: station.stopCode,
             toName: station.displayName,
-            mode: .both,
+            mode: serviceMode,
             routeLabel: nil
         )
     }
@@ -677,8 +713,9 @@ final class ShellAddRouteModel: ObservableObject {
 
     func recomputeInnerStops(_ text: String) {
         let other = corridorFrom?.stopCode
+        let mode = serviceMode
         Task.detached(priority: .userInitiated) { [stopCatalog] in
-            let hits = stopCatalog.search(query: text, mode: .both, limit: 40)
+            let hits = stopCatalog.search(query: text, mode: mode, limit: 40)
                 .filter { $0.code != other }
             await MainActor.run { self.innerStopResults = hits }
         }
@@ -932,9 +969,13 @@ struct ShellAddRouteFlow: View {
                 }
                 updateMapForCurrentState()
             }
-            .onDisappear {
-                mapController.setFocusPath([], lineCode: nil)
-                mapController.lineMode = .myTrains
+            .onChange(of: navigation.isPresentingFindTab) { _, presenting in
+                if presenting { updateMapForCurrentState() }
+            }
+            .onChange(of: entitlementManager.isProActive) { _, isPro in
+                if isPro {
+                    Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
+                }
             }
             .onScheduleResume { previous, current in
                 now = current
@@ -1034,6 +1075,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private func updateMapForCurrentState() {
+        guard navigation.isPresentingFindTab else { return }
         // 1. Result state (From -> To chosen)
         if let result = model.result {
             let fromStation = model.resolveStation(forCode: result.fromCode)
@@ -1281,9 +1323,8 @@ struct ShellAddRouteFlow: View {
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
 
-                    Text(subtitle)
-                        .font(.system(size: 15))
-                        .foregroundStyle(ShellTheme.secondaryText)
+                    serviceModeToggle
+                        .padding(.top, 2)
                 }
 
                 Spacer(minLength: 0)
@@ -1560,19 +1601,44 @@ struct ShellAddRouteFlow: View {
     /// Flighty's date row. Defaults to today; picking another date carries
     /// through to the Routes board via `settings.pendingRouteServiceDate`.
 
-    private var subtitle: String {
-        switch model.step {
-        case .entry: return "Enter a bus number, stop, or line"
-        case .routeSearch: return "Enter a bus or line number"
-        case .routeDirection: return "Choose a direction"
-        case .routeBoarding: return "Where do you get on?"
-        case .routeDestination: return "Where do you get off?"
-        case .corridorFrom: return "Choose your starting stop"
-        case .corridorTo: return "Choose your destination"
-        case .stopPick: return "Choose a stop"
-        case .stopDestination: return "Where do you want to go?"
-        case .result: return "Upcoming departures"
+    // MARK: Trains / Buses scope toggle (Flighty-style glass segment)
+
+    private var serviceModeToggle: some View {
+        HStack(spacing: 2) {
+            serviceModeSegment(.buses, title: "Buses")
+            serviceModeSegment(.trains, title: "Trains")
         }
+        .animation(ShellAddRouteModel.chainAnimation, value: model.serviceMode)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Service type")
+    }
+
+    @ViewBuilder
+    private func serviceModeSegment(_ mode: RouteServiceMode, title: String) -> some View {
+        let isActive = model.serviceMode == mode
+        Button {
+            model.setServiceMode(mode)
+        } label: {
+            Group {
+                if isActive {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .padding(.horizontal, 16)
+                        .frame(height: 34)
+                        .shellGlassCapsule()
+                } else {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .padding(.horizontal, 16)
+                        .frame(height: 34)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     // MARK: Recents
@@ -1961,15 +2027,6 @@ struct ShellAddRouteFlow: View {
                 let from = model.resolveStation(forCode: result.fromCode)
                 let to = model.resolveStation(forCode: result.toCode)
 
-                if let updated = routeViewModel.offlineScheduleUpdatedAt {
-                    Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, ShellTheme.horizontalPadding)
-                        .padding(.vertical, 12)
-                        .shellScheduleListRowChrome()
-                }
                 if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
                     ForEach(0..<4, id: \.self) { _ in
                         ShellScheduleSkeletonRow()
@@ -1978,10 +2035,10 @@ struct ShellAddRouteFlow: View {
                     }
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(routeViewModel.error == nil ? "No upcoming trips on this corridor." : "Schedule unavailable")
+                        Text(routeViewModel.error == nil ? "We can't plan this trip." : "Schedule unavailable")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
-                        Text(routeViewModel.error ?? "Try another destination, change the date, or check other transit options.")
+                        Text(routeViewModel.error ?? "There's no direct GO service for this route, or no trips are scheduled for the day you picked. Try a different destination or date.")
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
@@ -2020,17 +2077,7 @@ struct ShellAddRouteFlow: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                if !routeViewModel.isLoading, displayedTrips.isEmpty, let result = model.result {
-                    ShellTransitMapsButtons(
-                        from: model.resolveStation(forCode: result.fromCode),
-                        to: model.resolveStation(forCode: result.toCode)
-                    )
-                    .padding(.horizontal, ShellTheme.horizontalPadding)
-                    .padding(.bottom, 16)
-                }
-                Color.clear.frame(height: ShellTheme.chromeInset)
-            }
+            Color.clear.frame(height: ShellTheme.chromeInset)
         }
         .refreshable {
             ShellHaptics.lightImpact()
@@ -2542,65 +2589,3 @@ private struct RouteChainMenuChip: View, Equatable {
     }
 }
 
-/// Public map links preserve both endpoints and select transit directions.
-/// Compact alternatives pinned above the tab bar when the schedule is empty.
-struct ShellTransitMapsButtons: View {
-    let from: GOStation
-    let to: GOStation
-    @Environment(\.openURL) private var openURL
-
-    private func directionsURL(google: Bool) -> URL? {
-        var components = URLComponents(string: google
-            ? "https://www.google.com/maps/dir/"
-            : "https://maps.apple.com/")
-        func location(_ station: GOStation) -> String {
-            if station.hasCoordinates { return "\(station.latitude),\(station.longitude)" }
-            return "\(station.displayName), Ontario, Canada"
-        }
-        components?.queryItems = google ? [
-            URLQueryItem(name: "api", value: "1"),
-            URLQueryItem(name: "origin", value: location(from)),
-            URLQueryItem(name: "destination", value: location(to)),
-            URLQueryItem(name: "travelmode", value: "transit")
-        ] : [
-            URLQueryItem(name: "saddr", value: location(from)),
-            URLQueryItem(name: "daddr", value: location(to)),
-            URLQueryItem(name: "dirflg", value: "r")
-        ]
-        return components?.url
-    }
-
-    private var googleButton: some View {
-        Button {
-            if let url = directionsURL(google: true) { openURL(url) }
-        } label: {
-            Label("Try Google Maps", systemImage: "arrow.up.right")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 200, height: 20)
-        }
-        .tint(.blue)
-    }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            if #available(iOS 26.0, *) {
-                googleButton.buttonStyle(.glassProminent)
-            } else {
-                googleButton.buttonStyle(.borderedProminent)
-            }
-            Button {
-                if let url = directionsURL(google: false) { openURL(url) }
-            } label: {
-                Text("Try Apple Maps")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 200, height: 20)
-            }
-            .buttonStyle(.bordered)
-            .tint(.blue)
-
-        }
-        .controlSize(.regular)
-        .frame(maxWidth: .infinity)
-    }
-}

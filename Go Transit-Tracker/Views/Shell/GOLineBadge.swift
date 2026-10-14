@@ -376,7 +376,7 @@ struct ShellPlatformChip: View {
         }
 
         return PlatformChipPresentation(
-            label: isBus ? "Gate —" : "Platform —",
+            label: isBus ? "Gate --" : "Platform --",
             isKnown: false,
             isScheduled: false,
             accessibilityLabel: isBus ? "Gate not available yet" : "Platform not available yet"
@@ -397,7 +397,7 @@ struct ShellPlatformChip: View {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed == "—" || trimmed == "--" || trimmed == "Platform --" || trimmed == "Gate --" || trimmed == "Zone --" {
+        if trimmed == "—" || trimmed == "--" || trimmed == "Platform --" || trimmed == "Platform —" || trimmed == "Gate --" || trimmed == "Gate —" || trimmed == "Zone --" {
             return nil
         }
         if trimmed.caseInsensitiveCompare(ProFeatureGate.lockedPlatformBadge) == .orderedSame {

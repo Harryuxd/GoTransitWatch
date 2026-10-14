@@ -22,7 +22,7 @@ enum ShellListDepartureCountdown {
         hasDeparted: Bool = false
     ) -> Lines {
         if isCompleted {
-            return Lines(primary: "—", secondary: "DONE")
+            return Lines(primary: "✓", secondary: "DONE")
         }
         if hasDeparted {
             return Lines(primary: "Now", secondary: "EN ROUTE")
@@ -34,7 +34,13 @@ enum ShellListDepartureCountdown {
             if ago <= 0 {
                 return Lines(primary: "Now", secondary: "DEPARTS")
             }
-            return Lines(primary: "\(ago) min", secondary: "AGO")
+            // Keep the big line to a single token so it never overflows the narrow
+            // column (previously "119 min" truncated to "119…"). Roll up to hours.
+            if ago < 60 {
+                return Lines(primary: "\(ago)", secondary: "MIN AGO")
+            }
+            let hours = ago / 60
+            return Lines(primary: "\(hours)h", secondary: "AGO", isHour: true)
         }
 
         let totalMinutes = max(1, Int(ceil(seconds / 60)))

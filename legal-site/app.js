@@ -1,5 +1,5 @@
 /**
- * GO transit watch — Interactive Web Experience Engine
+ * GO transit watch · Interactive Web Experience Engine
  * Engineered according to top-design standards.
  * Handles theme toggling, scroll reveals, interactive Apple Surfaces showcase,
  * and live Metrolinx departure board feed with smart fallback.

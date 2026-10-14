@@ -229,6 +229,10 @@ private struct LiveActivityBusJourneyCard: View {
         }
     }
 
+    /// Mirrors the in-app `ShellStopSpine` rail-dot language (white dot, small
+    /// leg-colored center once passed) laid out horizontally for the lock screen
+    /// strip, instead of the old plain colored-dot row. Same progress source —
+    /// `guidance.legIndex` / `guidance.lastPassedIndex` — just a different look.
     private func journeySpine(guidance: TripLiveActivityJourneyProgress.Guidance) -> some View {
         // Each leg owns its incoming stop dots, including the alighting stop.
         // The shared transfer is drawn once; the next leg starts in its own color.
@@ -238,20 +242,61 @@ private struct LiveActivityBusJourneyCard: View {
             }
         }
         return Canvas { context, size in
-            let spacing = size.width / CGFloat(max(1, dots.count))
+            guard !dots.isEmpty else { return }
+            let spacing = size.width / CGFloat(dots.count)
+            let midY = size.height / 2
+            let railHeight: CGFloat = 3
+
+            func isPassed(_ dot: (Int, Int, String)) -> Bool {
+                dot.0 < guidance.legIndex || (dot.0 == guidance.legIndex && dot.1 <= guidance.lastPassedIndex)
+            }
+            func isNext(_ dot: (Int, Int, String)) -> Bool {
+                dot.0 == guidance.legIndex && dot.1 == guidance.lastPassedIndex + 1
+            }
+
+            // Connecting rail — the horizontal counterpart of ShellStopSpine's
+            // vertical capsule, segmented per leg color so transfers read clearly.
             for index in dots.indices {
                 let dot = dots[index]
-                let passed = dot.0 < guidance.legIndex || (dot.0 == guidance.legIndex && dot.1 <= guidance.lastPassedIndex)
-                let next = dot.0 == guidance.legIndex && dot.1 == guidance.lastPassedIndex + 1
-                let diameter = min(next ? 8 : 5, spacing * 0.75)
-                let rect = CGRect(x: spacing * (CGFloat(index) + 0.5) - diameter / 2,
-                                  y: (size.height - diameter) / 2, width: diameter, height: diameter)
-                let dotPath = Path(ellipseIn: rect)
-                context.fill(dotPath, with: .color(Color(hex: dot.2).opacity(passed ? 0.35 : 1)))
-                if next { context.stroke(dotPath, with: .color(LiveActivityTheme.paper), lineWidth: 1.5) }
+                let segStart = spacing * CGFloat(index)
+                let railRect = CGRect(x: segStart, y: midY - railHeight / 2, width: spacing, height: railHeight)
+                context.fill(
+                    Path(roundedRect: railRect, cornerRadius: railHeight / 2),
+                    with: .color(Color(hex: dot.2).opacity(isPassed(dot) ? 0.9 : 0.28))
+                )
+            }
+
+            for index in dots.indices {
+                let dot = dots[index]
+                let passed = isPassed(dot)
+                let next = isNext(dot)
+                let center = CGPoint(x: spacing * (CGFloat(index) + 0.5), y: midY)
+                let outerDiameter = min(next ? 9 : 7, spacing * 0.8)
+                let outerRect = CGRect(
+                    x: center.x - outerDiameter / 2, y: center.y - outerDiameter / 2,
+                    width: outerDiameter, height: outerDiameter
+                )
+                let outerPath = Path(ellipseIn: outerRect)
+
+                // Outer dot is always white, like ShellStopSpine's rail dot.
+                context.fill(outerPath, with: .color(LiveActivityTheme.paper))
+
+                if passed {
+                    // Passed stop: small leg-colored center fill — the app's "filled" state.
+                    let innerDiameter = outerDiameter * 0.45
+                    let innerRect = CGRect(
+                        x: center.x - innerDiameter / 2, y: center.y - innerDiameter / 2,
+                        width: innerDiameter, height: innerDiameter
+                    )
+                    context.fill(Path(ellipseIn: innerRect), with: .color(Color(hex: dot.2)))
+                } else if next {
+                    // Current/next stop: leg-colored ring instead of a filled center —
+                    // "about to be filled," a lock-screen-only affordance for where you are.
+                    context.stroke(outerPath, with: .color(Color(hex: dot.2)), lineWidth: 1.5)
+                }
             }
         }
-        .frame(height: 8)
+        .frame(height: 10)
         .accessibilityElement(children: .ignore)
     }
 }

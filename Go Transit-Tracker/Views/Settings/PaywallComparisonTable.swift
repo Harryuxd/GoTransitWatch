@@ -43,7 +43,7 @@ struct PaywallComparisonTable: View {
         Row(title: "Trip reminders & Live Activities", free: false, pro: true),
         Row(title: "Train tracking", free: false, pro: true),
         Row(title: "Custom app icons", free: false, pro: true),
-        Row(title: "Ad-free experience (coming soon)", free: false, pro: true),
+        Row(title: "No ads", free: true, pro: true),
     ]
 
     private let markColumnWidth: CGFloat = 56

@@ -40,12 +40,6 @@ struct UnionV2View: View {
         return base.filter { $0.lineCode == lineFilter }
     }
 
-    /// Distinct GO lines present in the current board (for the filter menu).
-    private var availableLines: [GOLine] {
-        let codes = Set(viewModel.trips.compactMap { $0.lineCode })
-        return GOLine.all.filter { codes.contains($0.code) }
-    }
-
     private var serviceDateSelection: Binding<Date> {
         Binding(
             get: { viewModel.selectedServiceDate },
@@ -88,6 +82,11 @@ struct UnionV2View: View {
             .onChange(of: lineFilter) { _, _ in
                 ShellHaptics.selection()
             }
+            .onChange(of: entitlementManager.isProActive) { _, isPro in
+                if isPro {
+                    Task { await viewModel.loadBoard() }
+                }
+            }
             .onDisappear { viewModel.stopLiveRefresh() }
             .onScheduleResume { previous, current in
                 now = current
@@ -103,20 +102,17 @@ struct UnionV2View: View {
     private var unionHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                Text("Union")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                unionTitle
+                    .layoutPriority(1)
                 Spacer(minLength: 8)
-                dateButton
-                lineFilterMenu
+                headerControls
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
 
-            directionMenu
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                directionMenu
+            }
                 .padding(.horizontal, ShellTheme.horizontalPadding)
                 .padding(.top, 2)
                 .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
@@ -124,6 +120,20 @@ struct UnionV2View: View {
         .background {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private var unionTitle: some View {
+        Text("Union")
+            .font(.system(size: 32, weight: .bold))
+            .foregroundStyle(ShellTheme.primaryText)
+            .fixedSize()
+    }
+
+    private var headerControls: some View {
+        HStack(spacing: 12) {
+            lineFilterMenu
+            dateButton
         }
     }
 
@@ -141,22 +151,15 @@ struct UnionV2View: View {
         .fixedSize()
     }
 
-    /// Trailing filter control — narrows the board to one line.
+    /// Same line selector and native menu as the Routes sheet.
     private var lineFilterMenu: some View {
-        Menu {
-            Picker("Filter by line", selection: $lineFilter) {
-                Text("All Lines").tag(String?.none)
-                ForEach(availableLines, id: \.code) { line in
-                    Text(line.name).tag(Optional(line.code))
-                }
-            }
-        } label: {
-            ShellHeaderCircleButton(
-                systemName: "line.3.horizontal.decrease",
-                isActive: lineFilter != nil
-            )
-        }
-        .accessibilityLabel("Filter departures by line")
+        ShellHomeLineFilterMenu(
+            selectedLineCode: lineFilter,
+            allowsCompactLabel: true,
+            onSelectAll: { lineFilter = nil },
+            onSelectLine: { lineFilter = $0.code }
+        )
+        .equatable()
     }
 
     /// Subtitle switch under "Union" — Departures vs Arrivals.

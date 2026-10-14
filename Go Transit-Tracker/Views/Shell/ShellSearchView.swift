@@ -11,11 +11,12 @@ import Combine
 
 struct ShellSearchView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var tracker = TrainTrackingManager.shared
-    @StateObject private var routeViewModel = GoViewModel()
+    @StateObject private var routeViewModel = LaunchRoutesPreparation.shared.viewModel
     @StateObject private var location = LocationManager()
 
     @State private var fromStation: GOStation = .union
@@ -338,7 +339,13 @@ struct ShellSearchView: View {
     }
 
     private func syncRouteViewModel() {
-        routeViewModel.selectRoute(from: fromStation, to: toStation)
+        if !LaunchRoutesPreparation.shared.consumePreparedRoute(from: fromStation, to: toStation) {
+            routeViewModel.selectRoute(from: fromStation, to: toStation)
+        }
+        guard navigation.isPresentingSearchTab else { return }
+        let lineCode = selectedLineCode ?? fromStation.lines.first(where: { toStation.lines.contains($0) })
+        mapController.showCorridor(from: fromStation, to: toStation, lineCode: lineCode,
+                                   stations: lineCode.map { GOStation.stationsAlongLine($0) } ?? [])
     }
 
     /// Consumes the Add Route flow's one-shot date override, if the rider picked
@@ -585,11 +592,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ShellTheme.tertiaryText)
                     .accessibilityElement(children: .combine)
-                } else if let updated = routeViewModel.offlineScheduleUpdatedAt {
-                    Text("Saved schedule · Last updated \(updated.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                } else if let updated = routeViewModel.lastUpdated {
+                } else if routeViewModel.offlineScheduleUpdatedAt == nil, let updated = routeViewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
                 }
             }

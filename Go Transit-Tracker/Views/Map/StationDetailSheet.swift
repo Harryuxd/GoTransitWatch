@@ -735,7 +735,7 @@ struct StationDetailSheet: View {
                                         .foregroundStyle(p.primary.opacity(0.5))
                                 }
                                 Spacer()
-                                Text(fare.formattedAmount ?? fare.amountText ?? "—")
+                                Text(fare.formattedAmount ?? fare.amountText ?? "--")
                                     .font(.system(size: 18, weight: .semibold))
                                     .foregroundStyle(p.accent)
                                     .monospacedDigit()
@@ -745,7 +745,7 @@ struct StationDetailSheet: View {
                 } else if station.stopCode.uppercased() == "UN" {
                     stationSection("Fares") {
                         sectionCard {
-                            Text("You're at Union — open Trips to price a journey.")
+                            Text("You're at Union. Open Trips to price a journey.")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(p.primary.opacity(0.55))
                         }
@@ -1623,7 +1623,7 @@ final class StationDetailViewModel: ObservableObject {
         }
 
         return GOStation(
-            stopCode: "—",
+            stopCode: "--",
             name: name,
             latitude: GOStation.union.latitude,
             longitude: GOStation.union.longitude,

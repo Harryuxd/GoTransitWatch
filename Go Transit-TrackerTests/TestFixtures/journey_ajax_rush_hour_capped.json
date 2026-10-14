@@ -1,0 +1,578 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-10-13 12:05:37",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "SchJourneys": [
+    {
+      "Date": "2026-10-13",
+      "Time": "16:00",
+      "To": "AJ",
+      "From": "UN",
+      "Services": [
+        {
+          "Colour": "#ff0d00",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "09",
+          "StartTime": "2026-10-13 16:03:00",
+          "EndTime": "2026-10-13 16:52:00",
+          "Duration": "00:49:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "9024",
+                "Display": "LE - Durham College Oshawa GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "16:03",
+                      "sortingTime": "1603",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "DA",
+                      "Order": 2,
+                      "Time": "16:15",
+                      "sortingTime": "1615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "SC",
+                      "Order": 3,
+                      "Time": "16:22",
+                      "sortingTime": "1622",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "EG",
+                      "Order": 4,
+                      "Time": "16:27",
+                      "sortingTime": "1627",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:32",
+                      "sortingTime": "1632",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "RO",
+                      "Order": 6,
+                      "Time": "16:39",
+                      "sortingTime": "1639",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "PIN",
+                      "Order": 7,
+                      "Time": "16:47",
+                      "sortingTime": "1647",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "AJ",
+                      "Order": 8,
+                      "Time": "16:52",
+                      "sortingTime": "1652",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "AJ",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 406
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "1603",
+          "EndSortTime": "1652",
+          "tripHash": "9024_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#ff0d00",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "09",
+          "StartTime": "2026-10-13 16:13:00",
+          "EndTime": "2026-10-13 17:02:00",
+          "Duration": "00:49:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "9624",
+                "Display": "LE - Whitby GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "16:13",
+                      "sortingTime": "1613",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "DA",
+                      "Order": 2,
+                      "Time": "16:25",
+                      "sortingTime": "1625",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "SC",
+                      "Order": 3,
+                      "Time": "16:32",
+                      "sortingTime": "1632",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "EG",
+                      "Order": 4,
+                      "Time": "16:37",
+                      "sortingTime": "1637",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:42",
+                      "sortingTime": "1642",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "RO",
+                      "Order": 6,
+                      "Time": "16:49",
+                      "sortingTime": "1649",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "PIN",
+                      "Order": 7,
+                      "Time": "16:57",
+                      "sortingTime": "1657",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "AJ",
+                      "Order": 8,
+                      "Time": "17:02",
+                      "sortingTime": "1702",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "AJ",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 407
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "1613",
+          "EndSortTime": "1702",
+          "tripHash": "9624_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#ff0d00",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "09",
+          "StartTime": "2026-10-13 16:03:00",
+          "EndTime": "2026-10-13 17:02:00",
+          "Duration": "00:59:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "9024",
+                "Display": "LE - Durham College Oshawa GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "16:03",
+                      "sortingTime": "1603",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "DA",
+                      "Order": 2,
+                      "Time": "16:15",
+                      "sortingTime": "1615",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "SC",
+                      "Order": 3,
+                      "Time": "16:22",
+                      "sortingTime": "1622",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "EG",
+                      "Order": 4,
+                      "Time": "16:27",
+                      "sortingTime": "1627",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:32",
+                      "sortingTime": "1632",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "GU",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 406
+              },
+              {
+                "Number": "9624",
+                "Display": "LE - Whitby GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:42",
+                      "sortingTime": "1642",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "RO",
+                      "Order": 6,
+                      "Time": "16:49",
+                      "sortingTime": "1649",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "PIN",
+                      "Order": 7,
+                      "Time": "16:57",
+                      "sortingTime": "1657",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "AJ",
+                      "Order": 8,
+                      "Time": "17:02",
+                      "sortingTime": "1702",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "AJ",
+                "departFromCode": "GU",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "guildS",
+                "tripPatternId": 407
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "GU",
+                "Order": 5,
+                "Time": "16:32"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "9024",
+                "FromStopCode": "GU",
+                "ToTrip": "9624",
+                "ToStopCode": "GU",
+                "TransferDuration": "00:10:00"
+              }
+            ]
+          },
+          "StartSortTime": "1603",
+          "EndSortTime": "1702",
+          "tripHash": "9624_9024_",
+          "transferCount": 1
+        },
+        {
+          "Colour": "#ff0d00",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "09",
+          "StartTime": "2026-10-13 16:23:00",
+          "EndTime": "2026-10-13 17:12:00",
+          "Duration": "00:49:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "9124",
+                "Display": "LE - Durham College Oshawa GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "16:23",
+                      "sortingTime": "1623",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "DA",
+                      "Order": 2,
+                      "Time": "16:35",
+                      "sortingTime": "1635",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "SC",
+                      "Order": 3,
+                      "Time": "16:42",
+                      "sortingTime": "1642",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "EG",
+                      "Order": 4,
+                      "Time": "16:47",
+                      "sortingTime": "1647",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:52",
+                      "sortingTime": "1652",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "RO",
+                      "Order": 6,
+                      "Time": "16:59",
+                      "sortingTime": "1659",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "PIN",
+                      "Order": 7,
+                      "Time": "17:07",
+                      "sortingTime": "1707",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "AJ",
+                      "Order": 8,
+                      "Time": "17:12",
+                      "sortingTime": "1712",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "AJ",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 392
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": []
+          },
+          "TransferLinks": {
+            "Link": []
+          },
+          "StartSortTime": "1623",
+          "EndSortTime": "1712",
+          "tripHash": "9124_",
+          "transferCount": 0
+        },
+        {
+          "Colour": "#ff0d00",
+          "Type": "RB",
+          "Direction": "E",
+          "Code": "09",
+          "StartTime": "2026-10-13 16:13:00",
+          "EndTime": "2026-10-13 17:12:00",
+          "Duration": "00:59:00",
+          "Accessible": "",
+          "Trips": {
+            "Trip": [
+              {
+                "Number": "9624",
+                "Display": "LE - Whitby GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "UN",
+                      "Order": 1,
+                      "Time": "16:13",
+                      "sortingTime": "1613",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "DA",
+                      "Order": 2,
+                      "Time": "16:25",
+                      "sortingTime": "1625",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "SC",
+                      "Order": 3,
+                      "Time": "16:32",
+                      "sortingTime": "1632",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "EG",
+                      "Order": 4,
+                      "Time": "16:37",
+                      "sortingTime": "1637",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:42",
+                      "sortingTime": "1642",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "GU",
+                "departFromCode": "UN",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "union",
+                "tripPatternId": 407
+              },
+              {
+                "Number": "9124",
+                "Display": "LE - Durham College Oshawa GO",
+                "Line": "LE",
+                "Direction": "E",
+                "LineVariant": "LE",
+                "Type": "T",
+                "Stops": {
+                  "Stop": [
+                    {
+                      "Code": "GU",
+                      "Order": 5,
+                      "Time": "16:52",
+                      "sortingTime": "1652",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "RO",
+                      "Order": 6,
+                      "Time": "16:59",
+                      "sortingTime": "1659",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "PIN",
+                      "Order": 7,
+                      "Time": "17:07",
+                      "sortingTime": "1707",
+                      "IsMajor": true
+                    },
+                    {
+                      "Code": "AJ",
+                      "Order": 8,
+                      "Time": "17:12",
+                      "sortingTime": "1712",
+                      "IsMajor": true
+                    }
+                  ]
+                },
+                "destinationStopCode": "AJ",
+                "departFromCode": "GU",
+                "departFromAlternativeCode": null,
+                "departFromTimingPoint": "guildS",
+                "tripPatternId": 392
+              }
+            ]
+          },
+          "Transfers": {
+            "Transfer": [
+              {
+                "Code": "GU",
+                "Order": 5,
+                "Time": "16:42"
+              }
+            ]
+          },
+          "TransferLinks": {
+            "Link": [
+              {
+                "FromTrip": "9624",
+                "FromStopCode": "GU",
+                "ToTrip": "9124",
+                "ToStopCode": "GU",
+                "TransferDuration": "00:10:00"
+              }
+            ]
+          },
+          "StartSortTime": "1613",
+          "EndSortTime": "1712",
+          "tripHash": "9124_9624_",
+          "transferCount": 1
+        }
+      ]
+    }
+  ]
+}

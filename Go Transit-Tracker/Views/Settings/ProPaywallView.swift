@@ -33,7 +33,7 @@ struct ProPaywallView: View {
                 ScrollView {
                     paywallContent
                         .padding(20)
-                        .padding(.bottom, 88)
+                        .padding(.bottom, 120)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -158,8 +158,8 @@ struct ProPaywallView: View {
                 planCard(
                     title: "Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
-                    originalPrice: "$59.99",
-                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$39.99",
+                    originalPrice: "$79.99",
+                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$59.99",
                     badge: "Save $20",
                     isSelected: selectedPlan == .lifetime
                 )
@@ -261,10 +261,12 @@ struct ProPaywallView: View {
             ShellHaptics.success()
             message = "Success! Unlocked: \(description)"
             promoCodeInput = ""
-            Task { await entitlementManager.refreshEntitlements() }
-            if entitlementManager.isProActive {
-                entitlementManager.dismissPaywall()
-                dismiss()
+            Task {
+                await entitlementManager.refreshEntitlements()
+                if entitlementManager.isProActive {
+                    entitlementManager.dismissPaywall()
+                    dismiss()
+                }
             }
         case .alreadyUsed:
             ShellHaptics.error()
@@ -275,30 +277,25 @@ struct ProPaywallView: View {
         }
     }
 
-    /// Fixed bottom bar: fade + gold Continue CTA stays visible while scrolling plans.
+    /// Fixed bottom bar: long ink fade into the gold Continue CTA (no hard cut above the button).
     private var floatingPurchaseBar: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [
-                    lifetimeBackgroundTop.opacity(0),
-                    lifetimeBackgroundTop.opacity(0.92)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 28)
-            .allowsHitTesting(false)
-
-            purchaseButton
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
-        }
-        .padding(.bottom, 8)
-        .background {
-            Rectangle()
-                .fill(lifetimeBackgroundTop.opacity(0.96))
+        purchaseButton
+            .padding(.horizontal, 20)
+            .padding(.top, 64)
+            .padding(.bottom, 12)
+            .background(alignment: .bottom) {
+                LinearGradient(
+                    stops: [
+                        .init(color: lifetimeBackgroundTop.opacity(0), location: 0),
+                        .init(color: lifetimeBackgroundTop.opacity(0.35), location: 0.38),
+                        .init(color: lifetimeBackgroundTop.opacity(0.82), location: 0.72),
+                        .init(color: lifetimeBackgroundTop, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
                 .ignoresSafeArea(edges: .bottom)
-        }
+            }
     }
 
     private var purchaseButton: some View {
@@ -576,7 +573,7 @@ struct ProPaywallView: View {
     private var subscriptionDisclosureText: String {
         let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
         let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$29.99"
-        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$39.99"
+        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$59.99"
         return "GO transit watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 

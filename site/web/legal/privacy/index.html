@@ -17,42 +17,41 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container site-header__inner">
-      <a class="brand" href="/">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#B6DC79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span>GO transit watch</span>
-      </a>
-      <a class="btn btn--ghost" href="/" style="min-height:42px;padding:0 18px;">Home</a>
+  <header class="tp-nav">
+    <div class="tp-logo">
+      <button type="button" class="tp-logo-icon" id="appIconCycle" aria-label="App icon: Default. Click for the next seasonal icon.">
+        <img src="/assets/brand/app-icons/default.png" alt="" width="36" height="36" decoding="async" id="appIconImg">
+      </button>
+      <a class="tp-logo-text" href="/">GO transit watch</a>
     </div>
+    <nav aria-label="Primary"><a href="/#about">About</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="mailto:harryux@outlook.com">Contact</a></nav>
+    <a class="tp-badge" href="/"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
   </header>
 
   <main class="legal">
     <div class="container legal__inner">
       <a class="legal__back" href="/">&larr; Back to GO transit watch</a>
-      <p class="eyebrow">Legal</p>
+      <span class="tp-tag">Legal</span>
       <h1>Privacy Policy</h1>
       <p class="legal__updated">Last updated: October 2026</p>
 
       <div class="legal__card">
         <section>
           <h2>Overview</h2>
-          <p>GO transit watch helps you browse GO train and GO bus schedules, plan routes with Find Route, follow Union Station and UP Express departures, explore the GO network map, share trips, and track trains with Live Activities and widgets — on iPhone, iPad, Apple Watch, and CarPlay. We collect only the minimum information needed to provide those features, and <strong>no account is required</strong> to use the app.</p>
+          <p>GO transit watch helps you browse GO train and GO bus schedules, plan routes with Find Route, follow Union Station and UP Express departures, explore the GO network map, share trips, and track trains with Live Activities and widgets across iPhone, iPad, Apple Watch, and CarPlay. We collect only the minimum information needed to provide those features, and <strong>no account is required</strong> to use the app.</p>
         </section>
         <section>
           <h2>What the app accesses</h2>
           <ul>
-            <li><strong>Location</strong> — only when you enable nearby station sorting, automatic departure-station suggestions, or a Commute Routine.</li>
-            <li><strong>Calendar</strong> — only when you tap Add to Calendar for a trip.</li>
-            <li><strong>Notifications and Live Activities</strong> — only when you create trip reminders, track a train, or set up a Commute Routine.</li>
-            <li><strong>Subscription status</strong> — checked through Apple's StoreKit APIs to unlock GO transit watch Pro features.</li>
+            <li><strong>Location</strong>: only when you enable nearby station sorting, automatic departure-station suggestions, or a Commute Routine.</li>
+            <li><strong>Calendar</strong>: only when you tap Add to Calendar for a trip.</li>
+            <li><strong>Notifications and Live Activities</strong>: only when you create trip reminders, track a train, or set up a Commute Routine.</li>
+            <li><strong>Subscription status</strong>: checked through Apple's StoreKit APIs to unlock GO transit watch Pro features.</li>
           </ul>
         </section>
         <section>
           <h2>Live train tracking &amp; Live Activities</h2>
-          <p>When you track a train, the app registers a single-use Apple push token for that Live Activity with <strong>our own update server</strong> — not a third-party ad or analytics network. That server checks Metrolinx's live schedule for your specific trip and sends Lock Screen, Dynamic Island, and CarPlay updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to your name or Apple ID, and are discarded once the trip ends or you stop tracking.</p>
+          <p>When you track a train, the app registers a single-use Apple push token for that Live Activity with <strong>our own update server</strong> (not a third-party ad or analytics network). That server checks Metrolinx's live schedule for your specific trip and sends Lock Screen, Dynamic Island, and CarPlay updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to your name or Apple ID, and are discarded once the trip ends or you stop tracking.</p>
         </section>
         <section>
           <h2>Line and station alert notifications</h2>
@@ -60,11 +59,11 @@
         </section>
         <section>
           <h2>Feature Requests board</h2>
-          <p>Submitting or upvoting an idea on the in-app Feature Requests board stores the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) in our Firebase database, so other riders can see and vote on open ideas. New requests are also forwarded to our private team Discord so we see feedback quickly. Please don't include personal information in a request — the text is visible to other users of the app.</p>
+          <p>Submitting or upvoting an idea on the in-app Feature Requests board stores the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) in our Firebase database, so other riders can see and vote on open ideas. New requests are also forwarded to our private team Discord so we see feedback quickly. Please don't include personal information in a request, as the text is visible to other users of the app.</p>
         </section>
         <section>
           <h2>Sharing a trip</h2>
-          <p>Sharing a trip creates a link containing only public route details — stations, line, and time — never your location or identity. Link previews are rendered by our own preview service before handing off to the app or this website.</p>
+          <p>Sharing a trip creates a link containing only public route details (stations, line, and time), never your location or identity. Link previews are rendered by our own preview service before handing off to the app or this website.</p>
         </section>
         <section>
           <h2>Zero advertising &amp; zero tracking</h2>
@@ -77,10 +76,10 @@
         <section>
           <h2>Who we share data with</h2>
           <ul>
-            <li><strong>Metrolinx Open Data</strong> — public schedule, live departure, and service alert requests (no personal data attached).</li>
-            <li><strong>Apple</strong> — StoreKit purchase/subscription status and push delivery for notifications and Live Activities.</li>
-            <li><strong>Firebase (Google)</strong> — anonymous Feature Requests board storage only, as described above.</li>
-            <li><strong>Our own servers</strong> — Live Activity updates and opted-in line/station alert notifications, as described above.</li>
+            <li><strong>Metrolinx Open Data</strong>: public schedule, live departure, and service alert requests (no personal data attached).</li>
+            <li><strong>Apple</strong>: StoreKit purchase/subscription status and push delivery for notifications and Live Activities.</li>
+            <li><strong>Firebase (Google)</strong>: anonymous Feature Requests board storage only, as described above.</li>
+            <li><strong>Our own servers</strong>: Live Activity updates and opted-in line/station alert notifications, as described above.</li>
           </ul>
           <p>We do not share data with marketing, analytics, or advertising companies.</p>
         </section>
@@ -102,16 +101,27 @@
           <p>If we materially change how the app handles your data, we'll update this page and the in-app copy, along with the "Last updated" date above.</p>
         </section>
       </div>
-      <p class="muted" style="margin-top:24px;font-size:13px;">Independent app. Not affiliated with Metrolinx.</p>
+      <p class="legal__disclaimer">Independent app. Not affiliated with Metrolinx or GO Transit.</p>
     </div>
   </main>
 
-  <footer class="site-footer">
-    <div class="container site-footer__fine">
-      <span>&copy; <span id="year">2026</span> GO transit watch</span>
-      <span><a href="/legal/terms" style="color:inherit;">Terms &amp; Support</a></span>
+  <footer id="template-footer" class="tp-footer">
+    <div class="tp-footer-top">
+      <img class="tp-footer-mark" src="/assets/figma/footer/go-mark.svg" alt="" width="71" height="288" aria-hidden="true">
     </div>
+    <div class="tp-footer-scene-wrap">
+      <img class="tp-footer-scene" src="/assets/figma/footer/train-scene.svg" alt="" width="912" height="250" aria-hidden="true">
+    </div>
+    <nav class="tp-footer-nav" aria-label="Footer">
+      <a href="/">GO transit watch</a>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <span>Independent app. Not affiliated with Metrolinx.</span>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <a href="/legal/privacy">Privacy</a>
+      <a href="/legal/terms">Terms</a>
+      <a href="mailto:harryux@outlook.com">Support</a>
+    </nav>
   </footer>
-  <script>document.getElementById("year").textContent=String(new Date().getFullYear());</script>
+  <script src="/main.js" defer></script>
 </body>
 </html>

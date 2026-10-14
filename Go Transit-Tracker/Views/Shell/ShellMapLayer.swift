@@ -67,7 +67,7 @@ final class ShellMapController: ObservableObject {
     /// When true the sheet is minimized (Map tab) so the map takes focus.
     @Published var isMapForward = false
     /// Base map layer (standard / hybrid / satellite) chosen from the map-layer menu.
-    @Published var mapStyleMode: ShellMapStyleMode = .standard
+    @Published var mapStyleMode: ShellMapStyleMode = .explore
 
     /// Coordinates of the currently focused My Trips trip path (highlighted on
     /// the persistent map). Empty = show the plain network.
@@ -132,6 +132,25 @@ final class ShellMapController: ObservableObject {
         }
     }
 
+    /// A selected corridor uses the same ordered stations as the departure board.
+    static func corridorStations(from: GOStation, to: GOStation, stations: [GOStation]) -> [GOStation] {
+        guard let start = stations.firstIndex(where: { $0.stopCode == from.stopCode }),
+              let end = stations.firstIndex(where: { $0.stopCode == to.stopCode }) else { return [from, to] }
+        let segment = Array(stations[min(start, end)...max(start, end)])
+        return start <= end ? segment : Array(segment.reversed())
+    }
+
+    func showCorridor(from: GOStation, to: GOStation, lineCode: String?, stations: [GOStation]) {
+        lineMode = .custom
+        customLineCodes = lineCode.map { [$0] } ?? []
+        let corridor = Self.corridorStations(from: from, to: to, stations: stations)
+        let coordinates = corridor.filter(\.hasCoordinates).map {
+            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+        }
+        setFocusPath(coordinates, lineCode: lineCode,
+                     startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
+    }
+
     /// Sets the highlighted My Trips / corridor path; no-op if unchanged.
     func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
         let validCoords = coords.filter {
@@ -170,6 +189,7 @@ struct ShellMapLayer: View {
     private var hasFocusPath: Bool { controller.focusPath.count >= 2 }
 
     private var focusPathColor: Color {
+        if controller.focusPathLineCode == UPExpressBrand.routeID { return Color(hex: UPExpressBrand.colorHex) }
         if let code = controller.focusPathLineCode,
            let line = GOLine.find(code: code) {
             return line.displayColor

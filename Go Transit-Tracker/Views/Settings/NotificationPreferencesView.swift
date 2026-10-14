@@ -8,12 +8,12 @@ struct TripNotificationPreferences: Codable {
     var milestones: Bool
     var stopAnnouncements: Bool = true
     var serviceAlerts: Bool = true
-    var serviceAlertDelivery: ServiceAlertPushDeliveryMode = .summary
+    var serviceAlertDelivery: ServiceAlertPushDeliveryMode = .individual
 
     static var current: Self {
         let defaults = SharedDefaults.userDefaults()
         let deliveryRaw = defaults.string(forKey: "notifications.serviceAlertDelivery")
-        let delivery = deliveryRaw.flatMap(ServiceAlertPushDeliveryMode.init(rawValue:)) ?? .summary
+        let delivery = deliveryRaw.flatMap(ServiceAlertPushDeliveryMode.init(rawValue:)) ?? .individual
         return Self(
             platforms: defaults.object(forKey: "notifications.platforms") as? Bool ?? true,
             delays: defaults.object(forKey: "notifications.delays") as? Bool ?? true,
@@ -41,7 +41,7 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.milestones", store: SharedDefaults.userDefaults()) private var milestones = true
     @AppStorage("notifications.stopAnnouncements", store: SharedDefaults.userDefaults()) private var stopAnnouncements = true
     @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
-    @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.summary.rawValue
+    @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.individual.rawValue
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase

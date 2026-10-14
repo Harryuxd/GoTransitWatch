@@ -2,8 +2,8 @@
 //  FeatureRequestService.swift
 //  Go Transit-Tracker
 //
-//  Manages anonymous authentication, Firestore data sync, upvoting,
-//  and instant Discord webhook notifications for feature requests.
+//  Manages anonymous authentication, Firestore data sync, and upvoting
+//  for feature requests.
 //
 
 import Foundation
@@ -24,9 +24,6 @@ final class FeatureRequestService: ObservableObject {
 
     private var listenerRegistration: ListenerRegistration?
     private lazy var db = Firestore.firestore()
-
-    // Discord Webhook for instant notification into private #feature-requests channel
-    private let discordWebhookURL = URL(string: "https://discord.com/api/webhooks/1554968885286146208/lcsO3glvz7L2IGx55e4tWAa-wxm9XEM9qJk6ZWEvaIhtFh_V-aaRs93mVBujGNyJZKdW")!
 
     private init() {
         configureFirebaseIfNeeded()
@@ -212,13 +209,6 @@ final class FeatureRequestService: ObservableObject {
         if listenerRegistration == nil {
             attachFirestoreListener()
         }
-
-        // Dispatch instant Discord notification
-        await sendDiscordNotification(
-            title: cleanTitle,
-            details: cleanDetails,
-            requestId: docRef.documentID
-        )
     }
 
     // MARK: - Delete Request (Author Only)
@@ -231,104 +221,5 @@ final class FeatureRequestService: ObservableObject {
         requests.removeAll(where: { $0.id == docId })
 
         try await db.collection("feature_requests").document(docId).delete()
-
-        // Send Discord notification
-        await sendDiscordDeletionNotification(title: request.title, requestId: docId)
-    }
-
-    private func sendDiscordDeletionNotification(title: String, requestId: String) async {
-        let isoTimestamp = ISO8601DateFormatter().string(from: Date())
-
-        let embed: [String: Any] = [
-            "title": "🗑️ Feature Request Deleted",
-            "description": "**\(title)** was removed by its author.",
-            "color": 15158332, // Red
-            "footer": [
-                "text": "GO transit watch • Deleted by Author (ID: \(requestId.prefix(8)))"
-            ],
-            "timestamp": isoTimestamp
-        ]
-
-        let discordPayload: [String: Any] = [
-            "username": "GO transit watch",
-            "embeds": [embed]
-        ]
-
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: discordPayload) else { return }
-
-        var request = URLRequest(url: discordWebhookURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = jsonData
-
-        _ = try? await URLSession.shared.data(for: request)
-    }
-
-    // MARK: - Discord Notification
-
-    private func sendDiscordNotification(title: String, details: String, requestId: String) async {
-        let isoTimestamp = ISO8601DateFormatter().string(from: Date())
-
-        var fields: [[String: Any]] = [
-            [
-                "name": "Title",
-                "value": title,
-                "inline": false
-            ]
-        ]
-
-        if !details.isEmpty {
-            fields.append([
-                "name": "Description",
-                "value": details,
-                "inline": false
-            ])
-        }
-
-        fields.append(contentsOf: [
-            [
-                "name": "Status",
-                "value": "⏳ Under Review",
-                "inline": true
-            ],
-            [
-                "name": "Initial Upvotes",
-                "value": "🔺 1",
-                "inline": true
-            ]
-        ])
-
-        let embed: [String: Any] = [
-            "title": "💡 New Feature Request Submitted",
-            "color": 39372, // 0x00994C GO Transit Green
-            "fields": fields,
-            "footer": [
-                "text": "GO transit watch • Anonymous In-App Request (ID: \(requestId.prefix(8)))"
-            ],
-            "timestamp": isoTimestamp
-        ]
-
-        let discordPayload: [String: Any] = [
-            "username": "GO transit watch",
-            "embeds": [embed]
-        ]
-
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: discordPayload) else { return }
-
-        var request = URLRequest(url: discordWebhookURL)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = jsonData
-
-        do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) {
-                print("[FeatureRequestService] Discord notification sent successfully.")
-            } else {
-                print("[FeatureRequestService] Discord notification returned non-2xx status.")
-            }
-        } catch {
-            print("[FeatureRequestService] Failed to send Discord notification: \(error.localizedDescription)")
-        }
     }
 }

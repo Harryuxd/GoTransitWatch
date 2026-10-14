@@ -23,6 +23,7 @@ struct ShellTripDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var viewModel: TripDetailViewModel
+    @State private var isChangingMyTrips = false
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var mapPosition: MapCameraPosition = .automatic
@@ -241,12 +242,15 @@ struct ShellTripDetailView: View {
             hasLoadedLive = false
             recomputeDerivedStops()
 
-            await tracker.reconcileVisibleTrip(
-                trip: trip,
-                from: from,
-                to: to,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
-            )
+            // Opening details must never implicitly create a My Trips entry.
+            if tracker.isSaved(trip: trip, from: from, to: to) {
+                await tracker.reconcileVisibleTrip(
+                    trip: trip,
+                    from: from,
+                    to: to,
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                )
+            }
 
             async let stopsTask: Void = loadInitialStops()
             async let liveTask: Void = {
@@ -754,7 +758,7 @@ struct ShellTripDetailView: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(title: "DURATION", value: displayedDuration)
-            statCard(title: "STOPS", value: passengerStopCount == 0 ? "—" : "\(passengerStopCount)")
+            statCard(title: "STOPS", value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
             statCard(
                 title: firstServiceMode == .bus ? "GATE" : "PLATFORM",
@@ -1283,18 +1287,81 @@ struct ShellTripDetailView: View {
     }
 
     private var floatingActionBarContent: some View {
-        HStack(spacing: 12) {
-            if !entitlementManager.hasAccess(to: .tracking) {
-                secondaryActionCluster
-                Spacer(minLength: 8)
-                getProPill
+        HStack(spacing: 8) {
+            secondaryActionCluster
+                .fixedSize(horizontal: true, vertical: false)
+            if !isHistoryTrip {
+                addToMyTripsButton
             } else {
-                secondaryActionCluster
-                Spacer()
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 6)
+    }
+
+    @ViewBuilder
+    private var addToMyTripsButton: some View {
+        if #available(iOS 26.0, *) {
+            addToMyTripsControl
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(isTrackedOnMyTrains ? .red : ShellTheme.accent)
+        } else {
+            addToMyTripsControl
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(isTrackedOnMyTrains ? .red : ShellTheme.accent)
+        }
+    }
+
+    private var addToMyTripsControl: some View {
+        Button(action: toggleMyTrips) {
+            HStack(spacing: 8) {
+                if isChangingMyTrips { ProgressView().tint(.white) }
+                else {
+                    Image(systemName: isTrackedOnMyTrains ? "minus" : "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                }
+                Text(isTrackedOnMyTrains ? "Remove trip" : "Add to My Trips")
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .font(.system(size: 17, weight: .semibold, design: .rounded))
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(isChangingMyTrips || (!isTrackedOnMyTrains && !ScheduleResumePolicy.canSave(departure: trip.departDate, arrival: trip.arrivalDate)))
+        .accessibilityLabel(isTrackedOnMyTrains ? "Remove trip from My Trips" : "Add to My Trips")
+    }
+
+    private func toggleMyTrips() {
+        guard !isChangingMyTrips else { return }
+        if isTrackedOnMyTrains {
+            isChangingMyTrips = true
+            Task { @MainActor in
+                defer { isChangingMyTrips = false }
+                await tracker.untrack(trip: trip, from: from, to: to)
+                ShellHaptics.trainRemoved()
+            }
+            return
+        }
+        guard entitlementManager.hasAccess(to: .savedTrips) else {
+            entitlementManager.presentPaywall(source: .savedTrips, bypassSessionLimit: true)
+            return
+        }
+        isChangingMyTrips = true
+        Task { @MainActor in
+            defer { isChangingMyTrips = false }
+            await tracker.saveToMyTrains(reminderPayload, entitlementManager: entitlementManager)
+            if isTrackedOnMyTrains {
+                ShellHaptics.trainAdded()
+                settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
+            } else {
+                ShellHaptics.error()
+                reminderToast = ReminderToast(message: tracker.lastError ?? "Could not add this trip. Try again.", style: .error)
+            }
+        }
     }
 
     /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
@@ -1337,7 +1404,7 @@ struct ShellTripDetailView: View {
         Image(systemName: systemName)
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(ShellTheme.primaryText)
-            .frame(width: 54, height: 54)
+            .frame(width: 44, height: 54)
             .contentShape(Rectangle())
     }
 
@@ -1505,13 +1572,6 @@ struct ShellTripDetailView: View {
                 }
             }
         }
-    }
-
-    private var getProPill: some View {
-        ShellGetProButton {
-            entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
-        }
-        .frame(minHeight: 44)
     }
 
     /// Toggle the Live Activity / tracking state from the More menu.

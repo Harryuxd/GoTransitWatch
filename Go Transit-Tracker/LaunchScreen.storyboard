@@ -1,58 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23727" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="LaunchViewController">
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="25098" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="LaunchViewController">
     <device id="retina6_1" orientation="portrait" appearance="light"/>
     <dependencies>
-        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23721"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="25073"/>
         <capability name="Named colors" minToolsVersion="9.0"/>
-        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
-        <scene sceneID="LaunchScene" sceneMemberID="">
+        <!--View Controller-->
+        <scene sceneID="LaunchScene">
             <objects>
                 <viewController id="LaunchViewController" sceneMemberID="viewController">
                     <view key="view" contentMode="scaleToFill" id="LaunchView" userLabel="Launch screen">
-                        <rect key="frame" x="0.0" y="0.0" width="390" height="844"/>
+                        <rect key="frame" x="0.0" y="0.0" width="414" height="896"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="TrackBed">
-                                <rect key="frame" x="0.0" y="792.0" width="390" height="52.0"/>
-                                <color key="backgroundColor" red="0.0" green="0.40784313725490196" blue="0.27843137254901962" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                                <constraints>
-                                    <constraint firstAttribute="height" constant="52" id="TrackBedHeight"/>
-                                </constraints>
-                            </view>
-                            <imageView opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="SplashTrain" translatesAutoresizingMaskIntoConstraints="NO" id="Train">
-                                <rect key="frame" x="159.5" y="481.0" width="71" height="288.0"/>
-                                <constraints>
-                                    <constraint firstAttribute="width" constant="71" id="TrainWidth"/>
-                                    <constraint firstAttribute="height" constant="288" id="TrainHeight"/>
-                                </constraints>
-                            </imageView>
-                            <imageView opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="SplashBottomIllustration" translatesAutoresizingMaskIntoConstraints="NO" id="Bottom">
-                                <rect key="frame" x="-4.0" y="735.0" width="398" height="109.0"/>
-                                <constraints>
-                                    <constraint firstAttribute="height" constant="109" id="BottomHeight"/>
-                                    <constraint firstAttribute="width" secondItem="Bottom" secondAttribute="height" multiplier="391:107" id="BottomAspect"/>
-                                </constraints>
-                            </imageView>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="GO transit watch" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Title">
-                                <rect key="frame" x="45" y="360" width="300" height="58"/>
-                                <fontDescription key="fontDescription" type="system" weight="bold" pointSize="48"/>
-                                <color key="textColor" red="0.0" green="0.0" blue="0.0" alpha="0.22" colorSpace="custom" customColorSpace="sRGB"/>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Go Transit&#10;Watch" textAlignment="center" numberOfLines="2" lineBreakMode="wordWrap" translatesAutoresizingMaskIntoConstraints="NO" id="LaunchWordmark">
+                                <rect key="frame" x="0.0" y="138.88" width="414" height="154"/>
+                                <fontDescription key="fontDescription" name=".AppleSystemUIFontRounded-Black" family=".AppleSystemUIFontRounded" pointSize="64"/>
+                                <color key="textColor" red="0.3568627451" green="0.5843137255" blue="0.3411764706" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                             </label>
                         </subviews>
+                        <viewLayoutGuide key="safeArea" id="wDC-Nt-OrW"/>
                         <color key="backgroundColor" name="SplashBackground"/>
                         <constraints>
-                            <constraint firstItem="TrackBed" firstAttribute="leading" secondItem="LaunchView" secondAttribute="leading" id="TrackBedLeading"/>
-                            <constraint firstItem="TrackBed" firstAttribute="trailing" secondItem="LaunchView" secondAttribute="trailing" id="TrackBedTrailing"/>
-                            <constraint firstItem="TrackBed" firstAttribute="bottom" secondItem="LaunchView" secondAttribute="bottom" id="TrackBedBottom"/>
-                            <constraint firstItem="Train" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" id="TrainCenterX"/>
-                            <constraint firstItem="Train" firstAttribute="top" secondItem="LaunchView" secondAttribute="top" constant="481" id="TrainTop"/>
-                            <constraint firstItem="Bottom" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" id="BottomCenterX"/>
-                            <constraint firstItem="Bottom" firstAttribute="bottom" secondItem="LaunchView" secondAttribute="bottom" constant="2" id="BottomBottom"/>
-                            <constraint firstItem="Title" firstAttribute="centerX" secondItem="LaunchView" secondAttribute="centerX" id="TitleCenterX"/>
-                            <constraint firstItem="Title" firstAttribute="top" secondItem="LaunchView" secondAttribute="top" constant="360" id="TitleTop"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="leading" secondItem="LaunchView" secondAttribute="leading" id="WordmarkLeading"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="trailing" secondItem="LaunchView" secondAttribute="trailing" id="WordmarkTrailing"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="top" secondItem="LaunchView" secondAttribute="bottom" multiplier="0.155" priority="999" id="WordmarkTopFraction"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="top" relation="greaterThanOrEqual" secondItem="LaunchView" secondAttribute="top" constant="100" id="WordmarkTopMinimum"/>
                         </constraints>
+
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="FirstResponder" sceneMemberID="firstResponder"/>
@@ -61,8 +39,10 @@
         </scene>
     </scenes>
     <resources>
+        <image name="SplashBottomIllustration" width="391" height="107"/>
+        <image name="SplashTrain" width="71" height="288"/>
         <namedColor name="SplashBackground">
-            <color red="0.714" green="0.863" blue="0.475" alpha="1.0" colorSpace="custom" customColorSpace="sRGB"/>
+            <color red="0.71399998664855957" green="0.86299997568130493" blue="0.47499999403953552" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
     </resources>
 </document>
