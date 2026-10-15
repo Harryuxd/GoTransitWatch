@@ -657,7 +657,14 @@ final class TrackedTripNotificationManager {
                 // for the rest of the ride. Use the same long-lived staleDate as the normal
                 // tracking refresh so flashing an alert can never doom the whole session.
                 await activity.update(
-                    ActivityContent(state: state, staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)),
+                    ActivityContent(
+                        state: state,
+                        staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60),
+                        relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
+                            departureDate: state.departureDate,
+                            arrivalDate: state.arrivalDate
+                        )
+                    ),
                     alertConfiguration: AlertConfiguration(
                         title: "\(alert.title)", body: "\(alert.body)", sound: .named("announcement-chime.caf")
                     )
