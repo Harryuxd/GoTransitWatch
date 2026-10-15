@@ -10,6 +10,22 @@
 import Foundation
 
 enum LiveActivityContentStateBuilder {
+    /// Ranks concurrent Live Activities from this app by urgency so ActivityKit's
+    /// Dynamic Island / Smart Stack ordering reflects what's happening soonest for
+    /// the rider, instead of defaulting to "most recently updated" (every
+    /// `ActivityContent` here left `relevanceScore` at its 0 default before this).
+    /// Before departure, rank by time-to-boarding; once departed, the rider's
+    /// attention shifts to arrival, so rank by time-to-arrival instead. Sooner
+    /// events score higher. A 0.05 floor keeps a far-off trip from losing to
+    /// unrelated system Live Activities entirely.
+    static func relevanceScore(departureDate: Date, arrivalDate: Date, now: Date = Date()) -> Double {
+        let target = now >= departureDate ? arrivalDate : departureDate
+        let secondsAway = target.timeIntervalSince(now)
+        let horizon: TimeInterval = 2 * 60 * 60
+        let normalized = 1 - min(1, max(0, secondsAway / horizon))
+        return max(0.05, normalized)
+    }
+
     /// Copy the saved itinerary into stable ActivityAttributes; push updates cannot
     /// remove names or colors when the app is suspended.
     static func journeyLegs(payload: TripReminderPayload) -> [TripLiveActivityJourneyLeg]? {

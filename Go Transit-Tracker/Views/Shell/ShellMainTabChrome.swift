@@ -336,12 +336,12 @@ struct ShellMainTabChrome: View {
                 // keep the current tab for free riders past their grace window.
                 if let gate = Self.paywalledTab(newValue),
                    !entitlementManager.hasAccess(to: gate.feature) {
-                    ShellHaptics.selection()
+                    ShellHaptics.navBarSelection()
                     pendingGatedTab = newValue
                     entitlementManager.presentPaywall(source: gate.source, bypassSessionLimit: true)
                     return
                 }
-                ShellHaptics.selection()
+                ShellHaptics.navBarSelection()
                 switch newValue {
                 case .section(let section):
                     appShellNavigation.leavePlanTabs()

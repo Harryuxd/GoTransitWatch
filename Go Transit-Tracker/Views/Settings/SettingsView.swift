@@ -213,9 +213,18 @@ struct SettingsView: View {
                 toggleRow(
                     icon: "iphone.radiowaves.left.and.right",
                     title: "Haptic feedback",
-                    subtitle: "Tactile responses when interacting with trains, tabs, and routes",
+                    subtitle: "Tactile responses when interacting with trains and routes",
                     isOn: hapticsBinding
                 )
+                cardDivider
+                toggleRow(
+                    icon: "square.grid.2x2",
+                    title: "Tab bar haptics",
+                    subtitle: "Feel a tap when switching tabs — off by default",
+                    isOn: navBarHapticsBinding
+                )
+                .disabled(!settings.hapticsEnabled)
+                .opacity(settings.hapticsEnabled ? 1 : 0.4)
                 cardDivider
                 versionRow
             }
@@ -699,6 +708,18 @@ struct SettingsView: View {
                 settings.hapticsEnabled = newValue
                 if newValue {
                     ShellHaptics.mediumImpact()
+                }
+            }
+        )
+    }
+
+    private var navBarHapticsBinding: Binding<Bool> {
+        Binding(
+            get: { settings.navBarHapticsEnabled },
+            set: { newValue in
+                settings.navBarHapticsEnabled = newValue
+                if newValue {
+                    ShellHaptics.heavyImpact()
                 }
             }
         )

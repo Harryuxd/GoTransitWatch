@@ -103,6 +103,14 @@ final class ShellAddRouteModel: ObservableObject {
 
     // Corridor path
     @Published private(set) var corridorFrom: GOStation?
+    /// Stop codes directly reachable from `corridorFrom` (same source the "by
+    /// stop" path already trusts for its destination list) — gates which
+    /// suggestions appear for To so riders can't pick a stop with no real
+    /// connection (e.g. Brampton → Milton, different lines with no interchange
+    /// in that direction). `nil` means not loaded yet (don't filter); an empty
+    /// set means the lookup genuinely found nothing reachable today.
+    @Published private(set) var corridorReachableCodes: Set<String>?
+    @Published private(set) var isLoadingCorridorReachability = false
 
     // Single-stop path
     @Published private(set) var pickedStop: GOStation?
@@ -226,6 +234,7 @@ final class ShellAddRouteModel: ObservableObject {
         boardingStop = nil
         routeStopQuery = ""
         corridorFrom = nil
+        corridorReachableCodes = nil
         pickedStop = nil
         destinations = []
         destinationsError = false
@@ -275,6 +284,7 @@ final class ShellAddRouteModel: ObservableObject {
             boardingStop = nil
             routeStops = []
             corridorFrom = nil
+            corridorReachableCodes = nil
             pickedStop = nil
             destinations = []
             if step != .entry && step != .routeSearch { step = .entry }
@@ -291,6 +301,7 @@ final class ShellAddRouteModel: ObservableObject {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
             corridorFrom = nil
+            corridorReachableCodes = nil
             pickedStop = nil
             destinations = []
             step = .routeSearch
@@ -373,6 +384,7 @@ final class ShellAddRouteModel: ObservableObject {
                 step = .stopPick
             } else {
                 corridorFrom = nil
+                corridorReachableCodes = nil
                 step = .corridorFrom
             }
             routeStopQuery = ""
@@ -511,21 +523,25 @@ final class ShellAddRouteModel: ObservableObject {
             pickedStop = nil
             destinations = []
             corridorFrom = station
+            corridorReachableCodes = nil
             step = station == nil ? .corridorFrom : .corridorTo
         }
         innerStopQuery = ""
         innerStopResults = []
         recomputeInnerStops("")
+        if let station { loadCorridorReachability(for: station) }
     }
 
     func selectCorridorFrom(_ station: GOStation) {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
             corridorFrom = station
+            corridorReachableCodes = nil
             step = .corridorTo
         }
         innerStopQuery = ""
         recomputeInnerStops("")
+        loadCorridorReachability(for: station)
     }
 
     func selectCorridorTo(_ station: GOStation) {
@@ -539,6 +555,28 @@ final class ShellAddRouteModel: ObservableObject {
             mode: serviceMode,
             routeLabel: nil
         )
+    }
+
+    /// Reverses a committed From/To corridor result — mirrors the swap arrow on
+    /// the Routes tab's From/To row. Only meaningful for the stops-based
+    /// corridor path (a route-number or single-stop result has no symmetric
+    /// "To" to swap back into).
+    func swapCorridorResult() {
+        guard let result, selectedRoute == nil, pickedStop == nil else { return }
+        ShellHaptics.swap()
+        let newFrom = resolveStation(forCode: result.toCode)
+        withAnimation(Self.chainAnimation) {
+            corridorFrom = newFrom
+            self.result = ResultContext(
+                fromCode: result.toCode,
+                fromName: result.toName,
+                toCode: result.fromCode,
+                toName: result.fromName,
+                mode: result.mode,
+                routeLabel: result.routeLabel
+            )
+        }
+        loadCorridorReachability(for: newFrom)
     }
 
     // MARK: Recents
@@ -600,6 +638,7 @@ final class ShellAddRouteModel: ObservableObject {
             } else {
                 corridorFrom = resolveStation(forCode: recent.fromCode)
             }
+            corridorReachableCodes = nil
         }
 
         let mode: RouteServiceMode
@@ -650,6 +689,7 @@ final class ShellAddRouteModel: ObservableObject {
             routeStops = []
             boardingStop = nil
             corridorFrom = nil
+            corridorReachableCodes = nil
             pickedStop = nil
             step = .stopPick
         }
@@ -694,6 +734,43 @@ final class ShellAddRouteModel: ObservableObject {
         Task { await loadDestinations(for: pickedStop) }
     }
 
+    // MARK: Corridor reachability guardrail
+
+    /// Fetches the set of stop codes reachable from `station` so the To search
+    /// in the corridor (From → To) path only ever offers real connections.
+    ///
+    /// Trains run the full length of their line, so every station sharing a
+    /// line with the departure stop is reachable — not just the handful of
+    /// trip-pattern termini `/Stop/Destinations` happens to return (e.g. from
+    /// Brampton GO it only lists Georgetown/Kitchener/Mount Pleasant, the
+    /// stops where some trips actually end, while Union/Bramalea/Malton/
+    /// Weston — stations every Kitchener-line train also serves — were
+    /// missing). Buses have no such "same line" guarantee since routes
+    /// branch, so they still rely on that API as the real reachability source.
+    private func loadCorridorReachability(for station: GOStation) {
+        corridorReachableCodes = nil
+        isLoadingCorridorReachability = true
+        let stopCode = station.stopCode
+        let trainLines = station.lines
+        Task { [weak self] in
+            defer { Task { @MainActor in self?.isLoadingCorridorReachability = false } }
+            var codes = Set<String>()
+            for lineCode in trainLines {
+                codes.formUnion(GOStation.stations(forLine: lineCode).map { $0.stopCode.uppercased() })
+            }
+            let service = GOTransitService.shared
+            if let response = try? await service.getStopDestinations(stopCode: stopCode, from: "0000", to: "2359") {
+                codes.formUnion(response.destinationLines.map { $0.destinationStop.uppercased() })
+            }
+            codes.remove(stopCode.uppercased())
+            await MainActor.run { [weak self] in
+                guard let self, self.corridorFrom?.stopCode == stopCode else { return }
+                self.corridorReachableCodes = codes
+                self.recomputeInnerStops(self.innerStopQuery)
+            }
+        }
+    }
+
     func selectDestination(_ line: StopDestinationLine) {
         guard let pickedStop else { return }
         ShellHaptics.selection()
@@ -714,9 +791,43 @@ final class ShellAddRouteModel: ObservableObject {
     func recomputeInnerStops(_ text: String) {
         let other = corridorFrom?.stopCode
         let mode = serviceMode
+        // Only gate the To side of a From → To corridor search — From itself
+        // has no "reachable from" constraint yet, and other steps (stopPick)
+        // don't use this reachability set at all.
+        let reachable = step == .corridorTo ? corridorReachableCodes : nil
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         Task.detached(priority: .userInitiated) { [stopCatalog] in
-            let hits = stopCatalog.search(query: text, mode: mode, limit: 40)
-                .filter { $0.code != other }
+            let hits: [GOStopEntry]
+            if let reachable {
+                // Build straight from the known-reachable set instead of
+                // intersecting with the catalog's generic top-40 search cap.
+                // That cap is a network-wide ranking (tier, then code length,
+                // then name) — e.g. all 48 "Train & Bus Station" hubs outrank
+                // all 24 pure "Train Station" hubs, so Union (uniquely a pure
+                // "Train Station" in this directory) never made the top 40
+                // for an untyped/blank query even though it's on every
+                // Kitchener-line corridor. A reachable corridor is always a
+                // small, known list, so there's no need for a cap here.
+                hits = reachable
+                    .compactMap { stopCatalog.entry(forCode: $0) }
+                    .filter { $0.code != other }
+                    .filter { entry in
+                        switch mode {
+                        case .trains: entry.kind.isRail
+                        case .buses: entry.kind.servesBus
+                        case .both: true
+                        }
+                    }
+                    .filter { entry in
+                        query.isEmpty
+                            || entry.name.lowercased().contains(query)
+                            || entry.code.lowercased() == query
+                    }
+                    .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            } else {
+                hits = stopCatalog.search(query: text, mode: mode, limit: 40)
+                    .filter { $0.code != other }
+            }
             await MainActor.run { self.innerStopResults = hits }
         }
     }
@@ -881,6 +992,7 @@ final class ShellAddRouteModel: ObservableObject {
                 step = .routeBoarding
             case .corridorTo:
                 corridorFrom = nil
+                corridorReachableCodes = nil
                 step = .entry
             case .stopDestination:
                 pickedStop = nil
@@ -1407,6 +1519,9 @@ struct ShellAddRouteFlow: View {
                                 Text(fromText)
                             }
                         }
+                        if showsCorridorSwap {
+                            corridorSwapButton
+                        }
                         if let toText = toChipText {
                             chainChip(id: "to", action: model.editTo) {
                                 Text(toText)
@@ -1451,6 +1566,30 @@ struct ShellAddRouteFlow: View {
     private var toChipText: String? {
         guard model.step == .result, let result = model.result else { return nil }
         return result.toName
+    }
+
+    /// Only the stops-based corridor path (From → To) has a symmetric swap —
+    /// a route-number or single-stop result isn't a simple reversible pair.
+    private var showsCorridorSwap: Bool {
+        model.step == .result && model.result != nil
+            && model.selectedRoute == nil && model.pickedStop == nil
+    }
+
+    /// Matches the swap arrow on the Routes tab's From/To row (`ShellFromToSelectorRow`)
+    /// so reversing a just-searched trip feels consistent across the app.
+    private var corridorSwapButton: some View {
+        Button {
+            model.swapCorridorResult()
+        } label: {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 36, height: 36)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .id("corridorSwap")
+        .accessibilityLabel("Swap departure and destination")
     }
 
     /// Interactive route chip that shows a contextual menu on tap rather than restarting the flow.
@@ -1950,7 +2089,7 @@ struct ShellAddRouteFlow: View {
     private var innerStopList: some View {
         VStack(spacing: 0) {
             if model.innerStopResults.isEmpty {
-                emptyState(model.innerStopQuery.isEmpty ? "Start typing to search stops" : "No stops match your search.")
+                emptyState(innerStopEmptyMessage)
             } else {
                 List {
                     ForEach(model.innerStopResults) { entry in
@@ -1970,6 +2109,18 @@ struct ShellAddRouteFlow: View {
                 .scrollDismissesKeyboard(.immediately)
             }
         }
+    }
+
+    /// Explains *why* the To list came back empty when it's the reachability
+    /// guardrail at work, rather than looking like a broken search (e.g.
+    /// Brampton → Milton: no direct connection, so nothing to suggest).
+    private var innerStopEmptyMessage: String {
+        guard !model.innerStopQuery.isEmpty else { return "Start typing to search stops" }
+        if model.step == .corridorTo, let from = model.corridorFrom,
+           let reachable = model.corridorReachableCodes, reachable.isEmpty {
+            return "No stops connect directly from \(from.displayName)."
+        }
+        return "No stops match your search."
     }
 
     // MARK: Destination list (single-stop path)

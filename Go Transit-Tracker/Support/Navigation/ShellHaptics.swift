@@ -82,4 +82,18 @@ enum ShellHaptics {
     static func refreshCompleted() {
         heavyImpact()
     }
+
+    // MARK: - Tab bar (opt-in, off by default)
+
+    /// Every tab switch — including re-tapping the already-active tab — fired a
+    /// heavy impact, which felt excessive for routine navigation. Off by default;
+    /// the master Haptics toggle stays the final say for everything else.
+    static var isNavBarEnabled: Bool {
+        SharedDefaults.userDefaults().object(forKey: "settings.navBarHapticsEnabled") as? Bool ?? false
+    }
+
+    static func navBarSelection() {
+        guard isEnabled, isNavBarEnabled else { return }
+        heavyImpact()
+    }
 }

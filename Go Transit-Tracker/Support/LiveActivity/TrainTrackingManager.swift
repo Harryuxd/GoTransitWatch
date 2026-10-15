@@ -362,7 +362,11 @@ final class TrainTrackingManager: ObservableObject {
         let fixture = LiveActivityDebugFixture.make(phase)
         let content = ActivityContent(
             state: fixture.state,
-            staleDate: Date().addingTimeInterval(60 * 60)
+            staleDate: Date().addingTimeInterval(60 * 60),
+            relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
+                departureDate: fixture.state.departureDate,
+                arrivalDate: fixture.state.arrivalDate
+            )
         )
         // No pushType — this is a local-only mock; server updates would fight the fixture.
         let activity = try Activity.request(
@@ -912,7 +916,11 @@ final class TrainTrackingManager: ObservableObject {
 
         let content = ActivityContent(
             state: state,
-            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)
+            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60),
+            relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
+                departureDate: state.departureDate,
+                arrivalDate: state.arrivalDate
+            )
         )
         let activity = try Activity.request(
             attributes: attributes,
@@ -1198,7 +1206,11 @@ final class TrainTrackingManager: ObservableObject {
         setLastKnownLastPassedIndex(state.lastPassedIndex, sessionID: sessionID)
         let content = ActivityContent(
             state: state,
-            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60)
+            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60),
+            relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
+                departureDate: state.departureDate,
+                arrivalDate: state.arrivalDate
+            )
         )
 
         let previousDisplayState = resolvedActivity?.content.state
