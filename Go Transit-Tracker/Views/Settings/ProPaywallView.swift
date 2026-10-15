@@ -176,7 +176,7 @@ struct ProPaywallView: View {
                     title: "Pro Yearly",
                     subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
                     originalPrice: "$49.99/yr",
-                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$29.99/year",
+                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$19.99/year",
                     badge: "Best value",
                     isSelected: selectedPlan == .yearly
                 )
@@ -572,7 +572,7 @@ struct ProPaywallView: View {
 
     private var subscriptionDisclosureText: String {
         let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
-        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$29.99"
+        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$19.99"
         let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$59.99"
         return "GO transit watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }

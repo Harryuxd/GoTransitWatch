@@ -104,8 +104,8 @@
           "billingPlans" : [
             {
               "billingPlanType" : "BILLED_UPFRONT",
-              "commitmentDisplayPrice" : "29.99",
-              "displayPrice" : "29.99",
+              "commitmentDisplayPrice" : "19.99",
+              "displayPrice" : "19.99",
               "internalID" : "83301144",
               "isEnabled" : true
             }
@@ -113,7 +113,7 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "29.99",
+          "displayPrice" : "19.99",
           "familyShareable" : true,
           "groupNumber" : 1,
           "internalID" : "6762023917",
