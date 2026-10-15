@@ -166,6 +166,13 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
     }
 
+    /// Tab bar taps felt heavier/more frequent than other haptics since every
+    /// switch (including re-tapping the active tab) fires one — off by default,
+    /// opt back in from Settings.
+    @Published var navBarHapticsEnabled: Bool {
+        didSet { defaults.set(navBarHapticsEnabled, forKey: Keys.navBarHapticsEnabled) }
+    }
+
     @Published var hasCompletedOnboarding: Bool {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
@@ -261,6 +268,7 @@ final class AppSettings: ObservableObject {
         static let preferNearbyStations = "settings.preferNearbyStations"
         static let autoRefreshDepartures = "settings.autoRefreshDepartures"
         static let hapticsEnabled = "settings.hapticsEnabled"
+        static let navBarHapticsEnabled = "settings.navBarHapticsEnabled"
         static let hasCompletedOnboarding = "settings.hasCompletedOnboarding"
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
@@ -283,6 +291,7 @@ final class AppSettings: ObservableObject {
         Keys.preferNearbyStations,
         Keys.autoRefreshDepartures,
         Keys.hapticsEnabled,
+        Keys.navBarHapticsEnabled,
         Keys.hasCompletedOnboarding,
         Keys.lastFromStopCode,
         Keys.lastToStopCode,
@@ -305,6 +314,7 @@ final class AppSettings: ObservableObject {
         preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
         hapticsEnabled = self.defaults.object(forKey: Keys.hapticsEnabled) as? Bool ?? true
+        navBarHapticsEnabled = self.defaults.object(forKey: Keys.navBarHapticsEnabled) as? Bool ?? false
         hasCompletedOnboarding = self.defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false
         let storedFromStopCode = self.defaults.string(forKey: Keys.lastFromStopCode)
         let storedToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
