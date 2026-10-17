@@ -52,9 +52,10 @@ final class EntitlementManager: ObservableObject {
     @Published private(set) var hasLifetimePurchase = false
     @Published private(set) var isInGracePeriod = false
     @Published private(set) var gracePeriodEndsAt: Date?
-    @Published private(set) var isPromoActive = false
-    @Published private(set) var promoExpiresAt: Date?
     @Published private(set) var availableProducts: [Product] = []
+    @Published private(set) var isLoadingProducts = false
+    @Published private(set) var hasLoadedProducts = false
+    @Published private(set) var productLoadMessage: String?
     @Published private(set) var isPurchasing = false
     #if DEBUG
     @Published private(set) var storeKitDebugMessage: String = "StoreKit debug: not loaded yet"
@@ -63,12 +64,15 @@ final class EntitlementManager: ObservableObject {
 
     private let defaults: UserDefaults
     private var updatesTask: Task<Void, Never>?
+    private var productsTask: Task<Void, Never>?
+    private let productLoader: @Sendable ([String]) async throws -> [Product]
     private var hasPresentedPaywallThisSession = false
     private var hasDismissedUpsellThisSession = false
 
     private enum Keys {
         static let hasSeenEntitlement = "monetization.hasSeenEntitlement"
         static let firstLaunchDate = "monetization.firstLaunchDate"
+        static let freePreviewEndedAt = "monetization.freePreviewEndedAt"
         #if DEBUG
         static let debugForceFreeTier = "monetization.debug.forceFreeTier"
         static let debugGrantPro = "monetization.debug.grantPro"
@@ -76,7 +80,7 @@ final class EntitlementManager: ObservableObject {
     }
 
     /// Number of real departures a non-Pro rider sees before the "Subscribe to Pro"
-    /// overlay. Pro, grace-period, promo, and TestFlight users get `nil` (unlimited).
+    /// overlay. Pro and grace-period users get `nil` (unlimited).
     static let freeTripPreviewLimit = 2
 
     /// Cap applied to schedule/departure loads. `nil` means the full board.
@@ -108,20 +112,26 @@ final class EntitlementManager: ObservableObject {
         }
     }
 
-    /// Default **on** for fresh installs so TestFlight/dev builds don't spam the paywall
-    /// before someone finds Settings → Developer. Explicitly turning it off is persisted.
+    /// Debug purchases should use the same preview and StoreKit gates as Release.
+    /// Developers can explicitly enable the override in Settings.
     private static func initialDebugGrantProValue() -> Bool {
         let defaults = SharedDefaults.userDefaults()
+        if defaults.object(forKey: Keys.freePreviewEndedAt) != nil {
+            defaults.set(false, forKey: Keys.debugGrantPro)
+            return false
+        }
         if defaults.object(forKey: Keys.debugGrantPro) == nil {
-            defaults.set(true, forKey: Keys.debugGrantPro)
-            return true
+            defaults.set(false, forKey: Keys.debugGrantPro)
+            return false
         }
         return defaults.bool(forKey: Keys.debugGrantPro)
     }
     #endif
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard,
+         productLoader: @escaping @Sendable ([String]) async throws -> [Product] = { try await Product.products(for: $0) }) {
         self.defaults = defaults
+        self.productLoader = productLoader
         #if DEBUG
         _ = Self.initialDebugGrantProValue()
         #endif
@@ -163,7 +173,19 @@ final class EntitlementManager: ObservableObject {
     }
 
     var isGracePeriodActive: Bool {
-        Date() < gracePeriodEndDate
+        SharedDefaults.userDefaults().object(forKey: Keys.freePreviewEndedAt) == nil
+            && Date() < gracePeriodEndDate
+    }
+
+    /// Available to every rider, including App Review. Ends only the free preview;
+    /// verified StoreKit purchases continue to grant access normally.
+    func endFreePreview() async {
+        SharedDefaults.userDefaults().set(Date(), forKey: Keys.freePreviewEndedAt)
+        #if DEBUG
+        debugGrantPro = false
+        debugForceFreeTier = false
+        #endif
+        await refreshEntitlements()
     }
 
     var graceDaysRemaining: Int {
@@ -173,20 +195,34 @@ final class EntitlementManager: ObservableObject {
     }
 
     func loadProducts() async {
+        if let productsTask { await productsTask.value; return }
+        isLoadingProducts = true
+        productLoadMessage = nil
+        let task = Task { await self.fetchProducts() }
+        productsTask = task
+        await task.value
+        productsTask = nil
+    }
+
+    private func fetchProducts() async {
+        defer { isLoadingProducts = false; hasLoadedProducts = true }
         do {
-            let fetchedProducts = try await Product.products(for: MonetizationConfig.allProductIDs)
+            let fetchedProducts = try await productLoader(Array(Set(MonetizationConfig.allProductIDs)))
             let orderedIDs = MonetizationConfig.allProductIDs
             availableProducts = fetchedProducts.sorted { lhs, rhs in
                 let lhsIndex = orderedIDs.firstIndex(of: lhs.id) ?? .max
                 let rhsIndex = orderedIDs.firstIndex(of: rhs.id) ?? .max
                 return lhsIndex < rhsIndex
             }
+            if availableProducts.isEmpty {
+                productLoadMessage = "Purchases are temporarily unavailable. Please try again."
+            }
             #if DEBUG
             let fetchedIDs = availableProducts.map(\.id)
             storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: fetchedIDs, errorDescription: nil)
             #endif
         } catch {
-            availableProducts = []
+            productLoadMessage = "Couldn’t connect to the App Store. Check your connection and try again."
             #if DEBUG
             storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: [], errorDescription: error.localizedDescription)
             #endif
@@ -247,36 +283,18 @@ final class EntitlementManager: ObservableObject {
         subscriptionState == .subscribed && !isInGracePeriod
     }
 
-    /// TestFlight builds report the StoreKit `.sandbox` environment via
-    /// `AppTransaction`; production App Store builds report `.production`; Xcode /
-    /// simulator builds report `.xcode`. Used to auto-unlock Pro for beta testers
-    /// (and App Review) without affecting the paid experience for real users once
-    /// the same binary ships to the App Store.
-    static var isTestFlightBuild: Bool {
-        get async {
-            #if DEBUG
-            return false
-            #else
-            do {
-                let result = try await AppTransaction.shared
-                guard case .verified(let appTransaction) = result else { return false }
-                return appTransaction.environment == .sandbox
-            } catch {
-                return false
-            }
-            #endif
-        }
-    }
-
     func hasAccess(to feature: EntitledFeature) -> Bool {
         isProActive && snapshot.unlockedFeatures.contains(feature)
     }
 
     func presentPaywall(source: PurchaseSource, bypassSessionLimit: Bool = false) {
-        guard !isProActive else { return }
+        guard !isInGracePeriod else { return }
+        guard !isProActive || source == .managePro else { return }
         guard !isPurchasing else { return }
         guard presentedPaywallSource == nil else { return }
-        if !bypassSessionLimit {
+        // Only unsolicited launch/home prompts are capped per session. Every
+        // explicit locked-feature tap must remain actionable after dismissal.
+        if !bypassSessionLimit && (source == .launch || source == .homeUpsell) {
             guard !hasPresentedPaywallThisSession else { return }
         }
         defaults.set(source.rawValue, forKey: SharedDefaults.purchaseSourceKey)
@@ -291,7 +309,7 @@ final class EntitlementManager: ObservableObject {
     /// Auto-presents the subscribe sheet once per cold launch for free users.
     /// `hasPresentedPaywallThisSession` (an instance flag on the process-lifetime
     /// singleton) caps this to a single appearance per launch. Guards mirror
-    /// `presentPaywall`: never shown to Pro, grace-period, or TestFlight users.
+    /// `presentPaywall`: never shown to Pro or grace-period users.
     func presentLaunchPaywallIfNeeded() {
         presentPaywall(source: .launch)
     }
@@ -377,21 +395,16 @@ final class EntitlementManager: ObservableObject {
             }
         }
 
-        PromoCodeManager.shared.refreshState()
-        let promoActive = PromoCodeManager.shared.isPromoActive
-        isPromoActive = promoActive
-        promoExpiresAt = PromoCodeManager.shared.promoExpiresAt
-
-        let graceActive = isGracePeriodActive && !hasActiveSubscription && !hasLifetimeEntitlement && !promoActive
+        let graceActive = isGracePeriodActive && !hasActiveSubscription && !hasLifetimeEntitlement
         isInGracePeriod = graceActive
         gracePeriodEndsAt = graceActive ? gracePeriodEndDate : nil
 
-        if hasActiveSubscription || hasLifetimeEntitlement || promoActive {
+        if hasActiveSubscription || hasLifetimeEntitlement {
             defaults.set(true, forKey: Keys.hasSeenEntitlement)
         }
 
         hasLifetimePurchase = hasLifetimeEntitlement
-        isProActive = hasActiveSubscription || hasLifetimeEntitlement || graceActive || promoActive
+        isProActive = hasActiveSubscription || hasLifetimeEntitlement || graceActive
 
         if hasLifetimeEntitlement {
             subscriptionState = .lifetime
@@ -399,9 +412,6 @@ final class EntitlementManager: ObservableObject {
         } else if hasActiveSubscription {
             subscriptionState = .subscribed
             trialState = .inactive
-        } else if promoActive {
-            subscriptionState = .trial
-            trialState = .active
         } else if graceActive {
             subscriptionState = .trial
             trialState = .active
@@ -411,33 +421,22 @@ final class EntitlementManager: ObservableObject {
         }
 
         #if DEBUG
-        if debugForceFreeTier {
+        let isFreeTierUITest = ProcessInfo.processInfo.arguments.contains("-UITesting")
+            && ProcessInfo.processInfo.arguments.contains("-UITestFreeTier")
+        if debugForceFreeTier || isFreeTierUITest {
             isProActive = false
             hasLifetimePurchase = false
             isInGracePeriod = false
             gracePeriodEndsAt = nil
             subscriptionState = defaults.bool(forKey: Keys.hasSeenEntitlement) ? .expired : .free
             trialState = .inactive
-        } else if debugGrantPro {
+        } else if debugGrantPro,
+                  SharedDefaults.userDefaults().object(forKey: Keys.freePreviewEndedAt) == nil {
             isProActive = true
             subscriptionState = .subscribed
             trialState = .inactive
         }
         #endif
-
-        // TestFlight beta: unlock the full Pro experience for all testers (and App
-        // Review) so they can exercise every feature without fiddling with sandbox
-        // purchases — and no paywalls interrupt testing. Safe for production: once
-        // this binary is released on the App Store its receipt is `receipt`, not
-        // `sandboxReceipt`, so real users still have to subscribe.
-        if await Self.isTestFlightBuild {
-            isProActive = true
-            hasLifetimePurchase = false
-            isInGracePeriod = false
-            gracePeriodEndsAt = nil
-            subscriptionState = .subscribed
-            trialState = .inactive
-        }
 
         SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
@@ -488,7 +487,7 @@ final class EntitlementManager: ObservableObject {
     }
 }
 
-enum StoreKitPurchaseError: LocalizedError {
+enum StoreKitPurchaseError: LocalizedError, Equatable {
     case productUnavailable
     case lifetimeProductUnavailable
     case cancelled
@@ -498,9 +497,9 @@ enum StoreKitPurchaseError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .productUnavailable:
-            return "GO transit watch Pro subscription is not configured for this build yet. Add the subscription in App Store Connect or attach a StoreKit configuration for local testing."
+            return "This subscription is temporarily unavailable. Please reload the prices and try again."
         case .lifetimeProductUnavailable:
-            return "GO transit watch Pro Lifetime is not configured for this build yet. Add the non-consumable in App Store Connect or attach a StoreKit configuration for local testing."
+            return "Lifetime access is temporarily unavailable. Please reload the prices and try again."
         case .cancelled:
             return "Purchase cancelled."
         case .pending:

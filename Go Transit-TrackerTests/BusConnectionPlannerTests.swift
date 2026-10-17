@@ -3,6 +3,43 @@ import XCTest
 
 @MainActor
 final class BusConnectionPlannerTests: XCTestCase {
+    private let previewKeys = ["monetization.firstLaunchDate", "monetization.freePreviewEndedAt"]
+    private var savedPreviewValues: [String: Any] = [:]
+    private var savedForceFree = false
+    private var savedGrantPro = false
+
+    override func setUp() async throws {
+        // Search fixtures exercise full timetables, independently of the host
+        // app's saved preview state or its asynchronous entitlement startup.
+        let store = SharedDefaults.userDefaults()
+        for key in previewKeys { savedPreviewValues[key] = store.object(forKey: key) }
+        store.set(Date(), forKey: "monetization.firstLaunchDate")
+        store.removeObject(forKey: "monetization.freePreviewEndedAt")
+        let manager = EntitlementManager.shared
+        #if DEBUG
+        savedForceFree = manager.debugForceFreeTier
+        savedGrantPro = manager.debugGrantPro
+        manager.debugForceFreeTier = false
+        manager.debugGrantPro = false
+        #endif
+        await manager.refreshEntitlements()
+    }
+
+    override func tearDown() async throws {
+        let store = SharedDefaults.userDefaults()
+        for key in previewKeys {
+            if let value = savedPreviewValues[key] { store.set(value, forKey: key) }
+            else { store.removeObject(forKey: key) }
+        }
+        savedPreviewValues = [:]
+        let manager = EntitlementManager.shared
+        #if DEBUG
+        manager.debugForceFreeTier = savedForceFree
+        manager.debugGrantPro = savedGrantPro
+        #endif
+        await manager.refreshEntitlements()
+    }
+
     private func date(_ text: String) throws -> Date {
         try XCTUnwrap(TransitDateParser.parseAPIDateTime(text))
     }

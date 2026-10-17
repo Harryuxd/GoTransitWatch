@@ -3,8 +3,9 @@
 ## Tracking
 
 - Tracking across apps/websites: **No**
-- ATT prompt: **No**
+- ATT prompt: **No** (PostHog analytics are first-party product analytics, not shared with ad networks or data brokers, so ATT does not apply)
 - Advertising SDKs: **No**
+- Third-party analytics SDK: **Yes — PostHog** (screen views, feature events, masked session replay; on by default, opt-out via Settings → Share usage analytics; GeoIP disabled)
 
 ## Data categories to declare in App Store Connect
 
@@ -27,15 +28,25 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 - **Collected:** Yes (subscription / lifetime status via StoreKit)
 - **Linked to user:** Yes (Apple ID purchase record — handled by Apple)
 - **Used for tracking:** No
-- **Purpose:** App Functionality (unlock GO transit watch Pro features)
+- **Purpose:** App Functionality (unlock GO transit watch Pro features) **and Analytics** (PostHog `paywall_plan_selected` / `purchase_success` / `purchase_cancelled` events with plan name)
 
-### Product Interaction (optional — only if Apple asks about in-app analytics)
+### Product Interaction
 
-- Not collected in this build (no analytics SDK)
+- **Collected:** Yes — PostHog named screen views, feature events, and session replay touch positions
+- **Linked to user:** No (random PostHog installation ID; no account, name, email, or Apple ID)
+- **Used for tracking:** No
+- **Purpose:** Analytics
+
+### Other Usage Data
+
+- **Collected:** Yes — PostHog session replay (masked wireframe of screen layout; all text and images masked; no network or console capture)
+- **Linked to user:** No
+- **Used for tracking:** No
+- **Purpose:** Analytics
 
 ### Diagnostics / Crash Data
 
-- Not collected in this build (no crash reporter SDK)
+- Not collected (no crash reporter SDK; PostHog error autocapture and replay console/network capture are off)
 
 ### User Content
 
@@ -51,7 +62,8 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 ### Identifiers
 
-- **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board) and Apple push tokens (Live Activity tracking and opted-in line/station alerts)
+- **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board), Apple push tokens (Live Activity tracking and opted-in line/station alerts), and a random PostHog installation ID (analytics)
+- **Declare as:** Device ID — Purposes: App Functionality + Analytics — Linked: No — Tracking: No
 - Not collected for advertising; not sent to any ad network
 - **Push tokens:** sent only to our own `live-activity-server` (Fly.io/Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops. For opted-in line/station alerts, the APNs device token, random installation ID, selected line/station codes and delivery fingerprints are stored to deliver matching notifications while the app is closed; the active subscription is removed on opt-out and records expire after six months without an app refresh
 - Device identifiers otherwise not sent to developer servers
@@ -69,7 +81,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 1. Sign in at [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **GO transit watch**
 2. Open **App Privacy** in the left sidebar
-3. **Do you or your third-party partners collect data from this app?** → **Yes** (location when enabled, purchase status)
+3. **Do you or your third-party partners collect data from this app?** → **Yes** (location when enabled, purchase status, PostHog analytics, identifiers, feature-request text)
 4. For **Location** → Precise Location:
    - Used for App Functionality
    - Not used for tracking
@@ -78,8 +90,15 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
    - Used for App Functionality
    - Linked to user (Apple handles billing)
    - Not used for tracking
-6. Confirm **No** for Tracking, Advertising Data, and third-party analytics
-7. Publish privacy answers when complete
+6. **Purchases** → also tick **Analytics** as a purpose
+7. **Usage Data → Product Interaction**: Analytics, not linked, not tracking
+8. **Usage Data → Other Usage Data**: Analytics, not linked, not tracking
+9. **Identifiers → Device ID**: App Functionality + Analytics, not linked, not tracking
+10. **User Content → Other User Content**: App Functionality, not linked, not tracking
+11. Confirm **No** for Tracking and Advertising Data
+12. Publish privacy answers when complete
+
+The bundled `PrivacyInfo.xcprivacy` manifests (app + widget) declare the same data types and the UserDefaults / file-timestamp required-reason APIs.
 
 ## Privacy Policy URL
 

@@ -8,7 +8,7 @@ final class FavouriteAlertPushTests: XCTestCase {
         let alert = try XCTUnwrap(response.serviceAlerts?.first)
         let localFingerprint = alert.pushStableKey + "\u{1e}" + alert.pushContentFingerprint
         XCTAssertEqual(FavouriteAlertPushManager.digest(localFingerprint),
-                       "75e2484ad9782032f75dc414132848074f70efdc35879d9d7e4bdf4ae11dad55")
+                       "a2a4ac5adc4fc174b2f2445cdf8290159f2345fc286f3edc4b6d9c589e89691d")
     }
 
     func testOptOutCanSyncWithoutWaitingForAPNsToken() throws {

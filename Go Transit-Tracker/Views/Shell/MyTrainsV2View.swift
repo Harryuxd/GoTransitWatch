@@ -44,13 +44,18 @@ struct MyTrainsV2View: View {
                 .padding(.bottom, ShellTheme.chromeInset)
             } else {
                 List {
+                    if let error = tracker.lastError {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .shellScheduleListRowChrome()
+                    }
                     ForEach(rows, id: \.id) { payload in
                         let isActive = tracker.hasLiveActivity(forTripID: payload.id)
                         ShellTripReminderRow(
                             payload: payload,
                             now: now,
                             isActive: isActive,
-                            motionLabel: isActive ? tracker.motionLabel : nil,
                             onTap: { openDetail(for: payload) }
                         )
                         .shellScheduleListRowChrome()
@@ -87,7 +92,7 @@ struct MyTrainsV2View: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .preferredColorScheme(.light)
+                .appPreferredColorScheme()
         }
         .onAppear {
             now = Date()

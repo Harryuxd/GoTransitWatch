@@ -1,3 +1,4 @@
+import { liveActivityStaleDate } from "./live-activity-clock.js";
 /**
  * APNs Live Activity push sender (JWT auth + content-state payload).
  *
@@ -58,6 +59,7 @@ export async function sendLiveActivityUpdate(params: {
   event: "update" | "end";
   priority: 5 | 10;
   dismissalDate?: number;
+  hasLiveUpdate?: boolean;
   alert?: { title: string; body: string; sound: string };
 }): Promise<void> {
   const auth = await apnsAuthToken();
@@ -71,6 +73,9 @@ export async function sendLiveActivityUpdate(params: {
     "content-state": params.contentState,
     ...(params.alert ? { alert: params.alert } : {}),
   };
+  if (params.event === "update") {
+    aps["stale-date"] = liveActivityStaleDate(params.contentState, undefined, params.hasLiveUpdate);
+  }
   if (params.event === "end") {
     aps["dismissal-date"] = params.dismissalDate ?? Math.floor(Date.now() / 1000) + 120;
   }
@@ -184,16 +189,19 @@ export async function sendFavouriteAlertPush(params: {
   title: string;
   body: string;
   alertIDs: string[];
+  alertDetail?: string;
   collapseID: string;
 }): Promise<void> {
-  const payload = JSON.stringify({
+  const notification = {
     aps: {
       alert: { title: params.title, body: params.body }, sound: "announcement-chime.caf", badge: 1, "mutable-content": 1,
       category: "GO_TRACKED_TRIP", "interruption-level": "active", "relevance-score": 0.7,
     },
     type: "service_alert", source: "favourite_alert_remote",
     ...(params.alertIDs.length === 1 ? { alertID: params.alertIDs[0] } : { serviceAlertIDs: params.alertIDs.slice(0, 20).join(",") }),
-  });
+  };
+  const withDetail = JSON.stringify({ ...notification, alertDetail: params.alertDetail });
+  const payload = Buffer.byteLength(withDetail) <= 4096 ? withDetail : JSON.stringify(notification);
   if (Buffer.byteLength(payload) > 4096) throw new Error("Favourite alert push exceeds 4KB");
   const { status, body } = await http2PostJSON({
     authority: apnsAuthority(params.environment), path: `/3/device/${params.pushToken}`,

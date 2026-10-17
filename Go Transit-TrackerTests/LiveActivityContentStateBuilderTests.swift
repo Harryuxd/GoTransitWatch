@@ -3,6 +3,16 @@ import XCTest
 
 @MainActor
 final class LiveActivityContentStateBuilderTests: XCTestCase {
+    func testNewActivityCanBuildItsFirstFrameFromSavedDataWithoutLiveConfirmation() {
+        let payload = samplePayload()
+        LiveActivityTripUpdater.clearSessionCache(tripID: payload.id)
+        let snapshot = LiveActivityTripUpdater.initialSnapshot(payload: payload)
+        let state = LiveActivityContentStateBuilder.trackingState(snapshot: snapshot, payload: payload)
+        XCTAssertEqual(state.departureDate, payload.departureDate)
+        XCTAssertEqual(state.arrivalDate, payload.arrivalDate)
+        XCTAssertEqual(state.fromPlatformText, payload.platformText)
+        XCTAssertNil(snapshot.lastLiveUpdateAt, "A saved first frame must not claim a fresh live lookup")
+    }
     private func samplePayload(
         from: String = "UN",
         to: String = "BR",

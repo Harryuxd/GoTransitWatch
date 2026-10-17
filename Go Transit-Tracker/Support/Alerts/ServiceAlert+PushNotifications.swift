@@ -15,8 +15,17 @@ extension ServiceAlert {
         return id
     }
 
-    /// Changes when Metrolinx edits title/body/posted time.
+    /// A feed refresh can republish the same message with a new posting time.
+    /// Only passenger-visible text changes warrant another notification.
     var pushContentFingerprint: String {
+        [alertTitle, alertDescription, subjectEnglish, bodyEnglish]
+            .compactMap { $0?.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\u{1e}")
+    }
+
+    /// Recognize existing delivery/read records during the fingerprint migration.
+    var legacyPushContentFingerprint: String {
         let parts = [
             alertTitle,
             alertDescription,

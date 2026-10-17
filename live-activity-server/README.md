@@ -22,6 +22,19 @@ npm install && npm run test:fixture
 fly deploy
 ```
 
+## Early saved trips and polling costs
+
+Trips may register their Live Activity whenever they are saved. The shared poller
+keeps these sessions queued and skips their live-feed fetches, APNs pushes and
+session updates until 30 minutes before departure. The first scheduler tick at or
+after that boundary starts polling without needing the app to reopen. An earlier
+known departure opens the window earlier; a later delay does not suspend polling.
+
+Poll results report `sessions` for trips currently due and `deferred` for early
+saves. Future-only saves do not activate Vercel's aggressive follow-ups or Fly's
+15-second cadence. Registration, regular scheduler/Redis reads and independent
+favourite-alert polling still incur baseline usage.
+
 ## Deploy (Vercel — legacy / rollback)
 
 The Vercel project uses **Root Directory** `live-activity-server` (for GitHub). Run the CLI from the **repo root**, not from inside `live-activity-server/` — otherwise you get *Root Directory "live-activity-server" does not exist*.

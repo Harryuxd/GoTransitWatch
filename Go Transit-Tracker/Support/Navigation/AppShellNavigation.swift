@@ -95,6 +95,7 @@ enum ShellOverlay: Identifiable, Hashable {
     case tripDetail(TripDetailSelection)
     case wrapped(year: Int)
     case serviceAlert(ServiceAlert)
+    case serviceAlertsInbox
     case transitMap(TransitMapDocument)
     case stationDetail(MapStationPoint)
 
@@ -103,6 +104,7 @@ enum ShellOverlay: Identifiable, Hashable {
         case .tripDetail(let selection): return "trip-\(selection.id)"
         case .wrapped(let year): return "wrapped-\(year)"
         case .serviceAlert(let alert): return "alert-\(alert.id)"
+        case .serviceAlertsInbox: return "alerts-inbox"
         case .transitMap(let map): return "map-\(map.id)"
         case .stationDetail(let station): return "station-\(station.id)"
         }
@@ -129,6 +131,9 @@ final class AppShellNavigationModel: ObservableObject {
 
     /// True while the rightmost Flighty-style Find tab (`ShellTab.find`) is active.
     @Published var isPresentingFindTab = false
+
+    /// Separates Settings' paywall presenter from the covered tab chrome.
+    @Published var isPresentingSettings = false
 
     /// Routes, UP Express, or Find — all use the taller plan-sheet detents.
     var isPresentingExpandedPlanTab: Bool {
@@ -199,6 +204,10 @@ final class AppShellNavigationModel: ObservableObject {
     func presentServiceAlert(_ alert: ServiceAlert) {
         overlayReturnSection = selectedSection ?? .myTrains
         pushOverlay(.serviceAlert(alert))
+    }
+
+    func presentServiceAlertsInbox() {
+        pushOverlay(.serviceAlertsInbox)
     }
 
     func presentTransitMap(_ map: TransitMapDocument) {

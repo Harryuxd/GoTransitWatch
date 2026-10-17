@@ -36,7 +36,7 @@ struct ShellMainTabChrome: View {
         .accessibilityIdentifier("uitest.mainTabView")
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
-        .shellSheet(item: tripDetailOverlayBinding) { selection in
+        .shellSheet(item: tripDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
             FlightyTripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -46,13 +46,14 @@ struct ShellMainTabChrome: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
+                .shellPaywallHost()
         }
         .onChange(of: tripDetailOverlayBinding.wrappedValue?.id) { _, tripID in
             if tripID != nil {
                 tripDetailDetent = Self.tripDetailMediumDetent
             }
         }
-        .shellSheet(item: wrappedOverlayBinding) { item in
+        .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
             TrainWrappedView(year: item.year)
                 .fontDesign(.rounded)
                 .presentationDetents([.large])
@@ -67,14 +68,22 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
-        .shellSheet(item: transitMapOverlayBinding) { map in
+        .shellSheet(isPresented: alertsInboxBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
+            ShellAlertsView()
+                .environmentObject(AlertsFeed.shared)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
+        .shellSheet(item: transitMapOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { map in
             TransitMapPDFView(document: map)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
         }
-        .shellSheet(item: stationDetailOverlayBinding) { station in
+        .shellSheet(item: stationDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { station in
             StationDetailSheet(station: station, appearance: .shellLight)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -83,8 +92,9 @@ struct ShellMainTabChrome: View {
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
+                .shellPaywallHost()
         }
-        .fullScreenCover(item: $entitlementManager.presentedPaywallSource) { source in
+        .shellCover(item: chromePaywallBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { source in
             ProPaywallView(source: source)
                 .fontDesign(.rounded)
                 .environmentObject(entitlementManager)
@@ -101,7 +111,14 @@ struct ShellMainTabChrome: View {
             openPendingTripDeepLinkIfNeeded()
         }
         .onChange(of: entitlementManager.isProActive) { _, isPro in
-            guard isPro, let pending = pendingGatedTab else { return }
+            if !isPro {
+                pendingGatedTab = nil
+                if Self.paywalledTab(tabSelection.wrappedValue) != nil {
+                    appShellNavigation.presentFind()
+                }
+                return
+            }
+            guard let pending = pendingGatedTab else { return }
             pendingGatedTab = nil
             switch pending {
             case .section(let section):
@@ -166,15 +183,17 @@ struct ShellMainTabChrome: View {
     /// Auto-presents the subscribe sheet once per cold launch for free users.
     /// A short delay lets the home sheet settle; the deep-link guard avoids
     /// interrupting a trip/notification/widget open. `isProActive` (subscribers,
-    /// lifetime, grace period, TestFlight) is checked inside
+    /// lifetime, grace period) is checked inside
     /// `presentLaunchPaywallIfNeeded`, so this never fires for those users.
     private func scheduleLaunchPaywallIfNeeded() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
-            // StoreKit / TestFlight detection runs in `refreshEntitlements` — wait so we
-            // don't flash the paywall for beta testers before sandbox is recognized.
+            // Resolve verified purchases and preview access before showing a paywall.
             await entitlementManager.refreshEntitlements()
             guard !entitlementManager.isProActive else { return }
+            if Self.paywalledTab(tabSelection.wrappedValue) != nil {
+                appShellNavigation.presentFind()
+            }
             guard appShellNavigation.pendingTripDeepLink == nil else { return }
             guard appShellNavigation.shellOverlays.isEmpty else { return }
             entitlementManager.presentLaunchPaywallIfNeeded()
@@ -322,6 +341,17 @@ struct ShellMainTabChrome: View {
         }
     }
 
+    private var chromePaywallBinding: Binding<PurchaseSource?> {
+        Binding(
+            get: {
+                guard appShellNavigation.shellOverlays.isEmpty,
+                      !appShellNavigation.isPresentingSettings else { return nil }
+                return entitlementManager.presentedPaywallSource
+            },
+            set: { entitlementManager.presentedPaywallSource = $0 }
+        )
+    }
+
     private var tabSelection: Binding<ShellTab> {
         Binding(
             get: {
@@ -338,7 +368,12 @@ struct ShellMainTabChrome: View {
                    !entitlementManager.hasAccess(to: gate.feature) {
                     ShellHaptics.navBarSelection()
                     pendingGatedTab = newValue
-                    entitlementManager.presentPaywall(source: gate.source, bypassSessionLimit: true)
+                    // Let TabView finish rejecting the locked selection before
+                    // asking its presenter to open a full-screen modal.
+                    Task { @MainActor in
+                        await Task.yield()
+                        entitlementManager.presentPaywall(source: gate.source, bypassSessionLimit: true)
+                    }
                     return
                 }
                 ShellHaptics.navBarSelection()
@@ -348,10 +383,13 @@ struct ShellMainTabChrome: View {
                     selection = section
                 case .search:
                     appShellNavigation.presentSearch()
+                    AppAnalytics.logScreenView(.routes)
                 case .upExpress:
                     appShellNavigation.presentUPExpress()
+                    AppAnalytics.logScreenView(.upExpress)
                 case .find:
                     appShellNavigation.presentFind()
+                    AppAnalytics.logScreenView(.addRoute)
                 }
             }
         )
@@ -419,6 +457,13 @@ struct ShellMainTabChrome: View {
     }
 
     // MARK: - Stacked sheets (trip detail / wrapped)
+
+    private var alertsInboxBinding: Binding<Bool> {
+        Binding(
+            get: { appShellNavigation.shellOverlays.last == .serviceAlertsInbox },
+            set: { if !$0, appShellNavigation.shellOverlays.last == .serviceAlertsInbox { appShellNavigation.popOverlay() } }
+        )
+    }
 
     private var stationDetailOverlayBinding: Binding<MapStationPoint?> {
         Binding(

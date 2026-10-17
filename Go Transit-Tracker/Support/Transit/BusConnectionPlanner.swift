@@ -59,6 +59,8 @@ enum BusConnectionPlanner {
             let start = Calendar.current.startOfDay(for: date)
             let earliest = Calendar.current.isDate(date, inSameDayAs: now) ? max(start, now) : start
             let end = Calendar.current.date(byAdding: .hour, value: 30, to: start)!
+            await prepareDateCache(for: fallback)
+            guard !Task.isCancelled else { return [] }
             return plan(trips: fallback, from: from, to: to, earliest: earliest, latest: end)
         }
 
@@ -95,7 +97,27 @@ enum BusConnectionPlanner {
         trips += await schedules(service: service, date: dateString, requests: extra)
         let start = Calendar.current.startOfDay(for: date)
         let end = Calendar.current.date(byAdding: .hour, value: 30, to: start)!
+        await prepareDateCache(for: trips)
+        guard !Task.isCancelled else { return [] }
         return plan(trips: trips, from: from, to: to, earliest: start, latest: end)
+    }
+
+    /// Parsing the timetable was the hot path in the symbolicated build-148 hang.
+    /// Capture plain strings on the main actor, then build the shared parse cache
+    /// off-thread before the synchronous graph search reuses those dates.
+    private static func prepareDateCache(for trips: [BusRouteTrip]) async {
+        let values = Set(trips.flatMap(\.stops).flatMap { [$0.sortingTime, $0.time].compactMap { $0 } })
+        let worker = Task.detached(priority: .userInitiated) {
+            for raw in values {
+                guard !Task.isCancelled else { return }
+                _ = TransitDateParser.parseAPIDateTime(raw)
+            }
+        }
+        await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 
     /// A later direct departure that arrives earlier is preferable to an

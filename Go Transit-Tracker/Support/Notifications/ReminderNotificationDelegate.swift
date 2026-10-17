@@ -34,9 +34,10 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let content = response.notification.request.content
-        if content.categoryIdentifier == ReminderNotificationCategory.trackedTrip {
+        if content.categoryIdentifier == ReminderNotificationCategory.trackedTrip
+            || content.userInfo["type"] as? String == "service_alert" {
             Task { @MainActor in
-                handleTrackedTripNotification(content.userInfo)
+                handleTrackedTripNotification(content.userInfo, title: content.title, body: content.body)
                 completionHandler()
             }
             return
@@ -48,7 +49,7 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
     }
 
     @MainActor
-    private func handleTrackedTripNotification(_ userInfo: [AnyHashable: Any]) {
+    private func handleTrackedTripNotification(_ userInfo: [AnyHashable: Any], title: String, body: String) {
         if let type = userInfo["type"] as? String, type == "service_alert" {
             if let idsRaw = userInfo["serviceAlertIDs"] as? String, !idsRaw.isEmpty {
                 let ids = idsRaw.split(separator: ",").map { String($0) }
@@ -58,21 +59,9 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
                 ServiceAlertPushAckStore.acknowledge(alert)
             }
 
-            let focusTrip = (userInfo["focusTripServiceAlerts"] as? Bool) == true
-                || (userInfo["serviceAlertDigest"] as? Bool) == true
-            if focusTrip {
-                routeServiceAlertTripDeepLink(userInfo)
-                return
-            }
-
-            if let alertID = userInfo["alertID"] as? String, !alertID.isEmpty {
-                NotificationCenter.default.post(
-                    name: SharedDefaults.serviceAlertDeepLinkNotification,
-                    object: nil,
-                    userInfo: ["alertID": alertID]
-                )
-                return
-            }
+            ServiceAlertNotificationRouter.enqueue(userInfo: userInfo, title: title, body: body)
+            NotificationCenter.default.post(name: SharedDefaults.serviceAlertDeepLinkNotification, object: nil)
+            return
         }
 
         guard let fromCode = userInfo["fromCode"] as? String,
@@ -108,51 +97,6 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
             lineCode: lineCode,
             lineName: lineName,
             platformText: platformText
-        )
-
-        NotificationCenter.default.post(
-            name: SharedDefaults.trackedTripDeepLinkNotification,
-            object: nil,
-            userInfo: ["deepLink": pending]
-        )
-    }
-
-    @MainActor
-    private func routeServiceAlertTripDeepLink(_ userInfo: [AnyHashable: Any]) {
-        guard let fromCode = userInfo["fromCode"] as? String,
-              let toCode = userInfo["toCode"] as? String,
-              !fromCode.isEmpty, !toCode.isEmpty else {
-            return
-        }
-        let tripNumber = userInfo["tripNumber"] as? String
-        let lineCode = userInfo["lineCode"] as? String
-        let lineName = userInfo["lineName"] as? String
-        let platformText = userInfo["platformText"] as? String
-
-        let departDate: Date
-        if let depSeconds = userInfo["departDate"] as? TimeInterval {
-            departDate = Date(timeIntervalSince1970: depSeconds)
-        } else {
-            departDate = Date()
-        }
-
-        let arrivalDate: Date
-        if let arrSeconds = userInfo["arrivalDate"] as? TimeInterval {
-            arrivalDate = Date(timeIntervalSince1970: arrSeconds)
-        } else {
-            arrivalDate = departDate.addingTimeInterval(30 * 60)
-        }
-
-        let pending = PendingTripDeepLink(
-            fromCode: fromCode,
-            toCode: toCode,
-            tripNumber: tripNumber,
-            departDate: departDate,
-            arrivalDate: arrivalDate,
-            lineCode: lineCode,
-            lineName: lineName,
-            platformText: platformText,
-            focusTripServiceAlerts: true
         )
 
         NotificationCenter.default.post(

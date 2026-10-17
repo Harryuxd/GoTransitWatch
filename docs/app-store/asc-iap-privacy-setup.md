@@ -52,6 +52,11 @@ Path: **App Privacy** (left sidebar)
 | Tracking | **No** |
 | Precise Location | **Yes** — App Functionality, not linked to identity, not for tracking |
 | Purchases | **Yes** — App Functionality, linked to user (Apple ID), not for tracking |
+| Purchases (purpose) | also **Analytics** (PostHog purchase events) |
+| Product Interaction | **Yes** — Analytics, not linked, not for tracking (PostHog) |
+| Other Usage Data | **Yes** — Analytics, not linked, not for tracking (PostHog masked session replay) |
+| Device ID | **Yes** — App Functionality + Analytics, not linked, not for tracking |
+| Other User Content | **Yes** — App Functionality, not linked (Feature Requests text) |
 | Everything else (ads, contact, diagnostics, etc.) | **No** for this build |
 
 Publish when complete. Full notes: `docs/app-store/app-privacy-questionnaire.md`

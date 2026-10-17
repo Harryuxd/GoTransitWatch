@@ -4,6 +4,25 @@ import XCTest
 @MainActor
 final class UnionPlatformEnrichmentTests: XCTestCase {
 
+    func testTripDetailsDoesNotDowngradeConfirmedPlatformWhenScheduleFinishesLoading() {
+        XCTAssertEqual(ShellPlatformChip.preferredPlatform(live: nil, schedule: "13 · Scheduled", fallback: "13"), "13")
+        XCTAssertEqual(ShellPlatformChip.preferredPlatform(live: "9", schedule: "13 · Scheduled", fallback: "13"), "9")
+        XCTAssertEqual(ShellPlatformChip.preferredPlatform(live: nil, schedule: "13 · Scheduled", fallback: nil), "13 · Scheduled")
+        XCTAssertEqual(ShellPlatformChip.preferredPlatform(live: nil, schedule: "--", fallback: "9 · Scheduled"), "9 · Scheduled")
+    }
+
+    func testFailedLiveRefreshKeepsConfirmedPlatformVisible() async {
+        final class OfflineService: GOTransitService {
+            override func getActiveTrains() async throws -> ActiveTrainsResponse {
+                throw URLError(.notConnectedToInternet)
+            }
+        }
+        let model = TripDetailViewModel(tripNumber: "3775", fromStopCode: "UN", toStopCode: "MO", service: OfflineService())
+        model.liveUnionPlatform = "13"
+        await model.loadLiveTrainSnapshot()
+        XCTAssertEqual(model.liveUnionPlatform, "13")
+    }
+
     func testNextServiceDistinguishesPublishedActualFromScheduledPlatform() throws {
         let scheduled = try JSONDecoder().decode(TripService.self,
             from: Data(#"{"ScheduledPlatform":"2","ActualPlatform":null}"#.utf8))

@@ -18,6 +18,7 @@ import UserNotifications
 
 @MainActor
 enum FavouriteAlertNotifier {
+    private static var isProcessing = false
     /// Matches the active feed against favourite lines/stations and delivers one
     /// notification per newly-seen matching alert.
     static func process(
@@ -25,6 +26,9 @@ enum FavouriteAlertNotifier {
         settings: AppSettings,
         center: UNUserNotificationCenter = .current()
     ) async {
+        guard !isProcessing else { return }
+        isProcessing = true
+        defer { isProcessing = false }
         // Remote delivery owns deduplication after subscription succeeds, even offline.
         guard !FavouriteAlertPushManager.shared.usesRemoteDelivery else { return }
         let favouriteLines = Set(settings.favoriteLineCodes.map { $0.uppercased() })
@@ -52,10 +56,16 @@ enum FavouriteAlertNotifier {
                 || !favouriteStations.isDisjoint(with: alert.indexedStopCodes())
         }
 
-        let activeFingerprints = Set(matching.map(fingerprint(for:)))
+        let legacyFingerprints = Set(matching.map { $0.pushStableKey + "\u{1e}" + $0.legacyPushContentFingerprint })
+        let activeFingerprints = Set(matching.map(fingerprint(for:))).union(legacyFingerprints)
         // Drop records whose alert is no longer active so a recurrence can re-notify.
         settings.retainNotifiedFavouriteAlerts(activeFingerprints)
 
+        for alert in matching where settings.hasNotifiedFavouriteAlert(
+            fingerprint(for: alert)) || settings.hasNotifiedFavouriteAlert(
+                alert.pushStableKey + "\u{1e}" + alert.legacyPushContentFingerprint) {
+            settings.markFavouriteAlertNotified(fingerprint(for: alert))
+        }
         let newAlerts = matching.filter { !settings.hasNotifiedFavouriteAlert(fingerprint(for: $0)) }
         guard !newAlerts.isEmpty else { return }
 

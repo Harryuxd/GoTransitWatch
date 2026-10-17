@@ -37,7 +37,7 @@ private struct StationDetailPalette {
         elevated: Color.elevatedInk,
         primary: Color.paper,
         accent: Color.lime,
-        onAccent: Color.ink,
+        onAccent: Color.contrastTextOnLime,
         chipInset: Color.ink.opacity(0.45),
         divider: Color.paper.opacity(0.08),
         cardBorder: nil

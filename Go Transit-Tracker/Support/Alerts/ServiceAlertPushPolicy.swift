@@ -73,7 +73,7 @@ enum ServiceAlertPushPolicy {
             guard let baseline = session.baselines[key] else {
                 return feedChangedKeys?.contains(key) ?? true
             }
-            if baseline != fingerprint { return true }
+            if baseline != fingerprint && baseline != alert.legacyPushContentFingerprint { return true }
             return false
         }
     }

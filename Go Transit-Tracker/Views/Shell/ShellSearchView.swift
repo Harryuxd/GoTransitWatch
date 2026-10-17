@@ -165,11 +165,17 @@ struct ShellSearchView: View {
 
     private var homePinnedChrome: some View {
         VStack(spacing: 0) {
-            serviceDateMenu
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, ShellTheme.horizontalPadding)
-                .padding(.top, ShellTheme.sheetHeaderTopPadding)
-                .padding(.bottom, 4)
+            HStack(spacing: 12) {
+                serviceDateMenu
+                if UIDevice.current.userInterfaceIdiom != .pad, !entitlementManager.isProActive {
+                    ShellGetProButton {
+                        entitlementManager.presentPaywall(source: .fullSchedule)
+                    }
+                }
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            .padding(.bottom, 4)
 
             HStack(alignment: .center, spacing: 12) {
                 Text("Routes")
@@ -511,7 +517,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
             guard trip.mode == .train, !trip.isMixedMode else { return false }
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
-                return trip.departDate > now
+                return trip.departDate > now && Calendar.current.isDate(trip.departDate, inSameDayAs: routeViewModel.selectedServiceDate)
             }
             return Calendar.current.isDate(trip.departDate, inSameDayAs: routeViewModel.selectedServiceDate)
         }
@@ -538,11 +544,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
         return base
     }
 
-    /// Show the locked "Subscribe to Pro" teaser when a free rider has real rows
-    /// but the full board is withheld.
+    /// Keep the schedule upgrade visible even on a short one-departure board.
+    /// Empty boards use the header upgrade button without suggesting hidden trains.
     private var showsProTeaser: Bool {
-        guard let limit = freePreviewLimit else { return false }
-        return displayedTrips.count >= limit
+        freePreviewLimit != nil && !displayedTrips.isEmpty
     }
 
     /// Weekday name for the next-service CTA, e.g. "Monday". Falls back to
@@ -702,14 +707,14 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 }
                 .shellScheduleListRowChrome()
             }
+        }
 
-            if showsProTeaser {
-                ShellProPreviewTeaser {
-                    entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
-                }
-                .shellScheduleListRowChrome()
-                .listRowSeparator(.hidden)
+        if showsProTeaser, !routeViewModel.isLoading {
+            ShellProPreviewTeaser {
+                entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
             }
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
         }
     }
 }

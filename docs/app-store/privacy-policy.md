@@ -25,6 +25,10 @@ Submitting or upvoting an idea on the in-app Feature Requests board (`FeatureReq
 
 When you opt into line or station service alerts, the app sends an APNs device token, a random installation identifier, your selected line/station codes, and delivery fingerprints to our update server. These are used only to send matching service notifications while the app is closed and prevent duplicates. Disabling these alerts removes the active subscription when the app next connects. Subscription and delivery records expire after six months without an app refresh; no name, Apple ID, or device location is included.
 
+## Product analytics & session replay
+
+Product analytics are on by default and can be turned off with **Share usage analytics** in Settings (`AppAnalytics.swift`). When on, the app sends named screen views and a small set of feature events (paywall views, selected plans, purchase outcomes, saved trips, train tracking, reminders) to PostHog, tied to a random installation identifier. It also records anonymized session replays: a wireframe of the app layout with all text and images masked, plus touch positions. Replays do not capture typed text, readable screen text, photos, network requests, or console logs. PostHog's IP-based location lookup is disabled. Analytics are never used for advertising or cross-app tracking; PostHog retains data for up to one year. Deletion requests: `harryux@outlook.com`.
+
 ## Sharing a trip
 
 Sharing a trip creates a link containing only public route details (stations, line, time) — never location or identity. Link previews are rendered by our Cloudflare Worker (`workers/trip-og/`) before handing off to the app or web trip page.
@@ -40,9 +44,10 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
+- PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
 - Our own servers (Fly.io / Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
 - Support emails are sent only when the user chooses to contact support.
-- No data is shared with marketing, analytics, or advertising companies.
+- No data is shared with marketing, advertising, or data broker companies.
 
 ## Children's privacy
 
@@ -52,6 +57,7 @@ GO transit watch is not directed at children under 13, and we do not knowingly c
 
 - Users can deny or revoke location, calendar, and notification permissions in iOS Settings.
 - Users can stop train tracking at any time, which ends push updates for that trip immediately.
+- Users can turn off product analytics and session replay with Share usage analytics in Settings.
 - Users can manage or cancel GO transit watch Pro in App Store subscription settings.
 - Support requests can be sent to `harryux@outlook.com`.
 

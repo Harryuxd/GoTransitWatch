@@ -18,12 +18,6 @@
   --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* The former gallery shell remains in the source temporarily, but is not part of the port. Homepage only; legal/trip pages use their own .site-header. */
-body.page-home > .site-header { display: none; }
-
-/* Faithful structure port of the App Via Framer project; content and media are GO transit watch's. */
-/* Scoped to the homepage only: other pages (legal, trip) use their own <main>/<footer> and must stay visible. */
-body.page-home > main:not(#template-port), body.page-home > footer:not(#template-footer) { display: none; }
 #template-port { color:var(--ink); background:var(--surface); font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow:hidden; }
 .tp-hero { padding:89px 30px 76px; background:var(--surface); position:relative; }
 .tp-nav { position:fixed;top:0;left:0;right:0;z-index:100;height:64px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding-inline:max(30px,calc((100% - 1140px)/2))}
@@ -66,8 +60,16 @@ body.page-home > main:not(#template-port), body.page-home > footer:not(#template
 /* App features: same alternating screenshot/copy rows as "How it works". */
 .tp-features{padding-top:64px;padding-bottom:72px;background:var(--surface)}
 .tp-screens{padding:132px 0;background:var(--screens-bg)}.tp-screens .tp-head{padding:0 30px}.tp-screen-marquee{display:flex;gap:26px;overflow:auto;padding:5px max(30px,calc((100vw - 1140px)/2));scroll-snap-type:x mandatory}.tp-screen-marquee img{height:395px;filter:drop-shadow(0 18px 40px rgba(17,17,20,.14));scroll-snap-align:start}
-.tp-faq{padding-top:160px;padding-bottom:80px;background:var(--green-soft);max-width:none}.tp-faq .tp-head{max-width:689px}.tp-links{max-width:884px;margin:auto;border-top:1px solid var(--line)}.tp-links a{min-height:84px;padding:23px 0;display:grid;grid-template-columns:240px 1fr 20px;align-items:center;gap:16px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}.tp-links strong{font-size:16px}.tp-links span{font-size:14px;color:var(--muted)}.tp-links i{font-style:normal;font-size:20px}
-.tp-contact{padding:80px 30px 160px;background:var(--green-soft)}.tp-contact-bottom{max-width:1140px;margin:0 auto;min-height:390px;border-radius:28px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;overflow:hidden}.tp-contact-bottom .tp-phone{width:210px;transform:translateY(60px)}
+.tp-faq{padding:96px 30px;background:var(--surface);max-width:none}
+.tp-faq .tp-head{max-width:689px;margin-bottom:48px}
+.tp-faq-list{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.tp-faq-item{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 26px;transition:border-color .2s ease,box-shadow .2s ease}
+.tp-faq-item[open]{border-color:color-mix(in srgb,var(--green) 35%,var(--line));box-shadow:0 8px 24px rgba(17,17,20,.04)}
+.tp-faq-item summary{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:17px;font-weight:650;color:var(--ink);cursor:pointer;list-style:none;user-select:none}
+.tp-faq-item summary::-webkit-details-marker{display:none}
+.tp-faq-icon{flex-shrink:0;color:var(--muted);transition:transform .25s ease,color .2s ease}
+.tp-faq-item[open] .tp-faq-icon{transform:rotate(180deg);color:var(--green-dark)}
+.tp-faq-item p{margin:14px 0 0;color:var(--muted);font-size:15px;line-height:1.62;max-width:96%}
 /* Footer: Figma 276:280: lime field, CN tower overlapping into full-bleed train scene, links on a dark-green bar
    (same #006847 as the scene's own base fill, so it reads as one continuous band regardless of text wrapping). */
 .tp-footer{position:relative;background:var(--lime);overflow:hidden;display:flex;flex-direction:column;align-items:stretch;padding:0;box-sizing:border-box}

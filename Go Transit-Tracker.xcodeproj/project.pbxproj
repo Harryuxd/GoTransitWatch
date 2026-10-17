@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0648D3F8F9C8C41838662BF6 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4EA4992E8D43ADA1ADEBA505 /* FirebaseCore */; };
 		5CF93AFB031C39F4E4FDA8FF /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B08B34BEE30730F229A42953 /* FirebaseFirestore */; };
+		5E2311013083ACF1009A40E4 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 5E2311003083ACF1009A40E4 /* PostHog */; };
 		5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4EA32F85A884003D9C6F /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4E5C2F841A20003D9C6F /* Media.xcassets */; };
 		5E4A4F812F89A7CF003D9C6F /* GoTransitTracker.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5E4A4F802F89A7CF003D9C6F /* GoTransitTracker.storekit */; };
@@ -33,6 +34,7 @@
 		BADC00000000000000000007 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */; };
 		BADC00000000000000000008 /* GoTransitNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000002 /* GoTransitNotificationService.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C4911DF7B695DF316F0716E3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 934E989156F5A6C7B05D9550 /* FirebaseAuth */; };
+		7AC0F1A12FA0000000A1B001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -104,6 +106,7 @@
 		BADC00000000000000000002 /* GoTransitNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = GoTransitNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BADC00000000000000000004 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift"; sourceTree = SOURCE_ROOT; };
+		7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -131,6 +134,7 @@
 			files = (
 				0648D3F8F9C8C41838662BF6 /* FirebaseCore in Frameworks */,
 				C4911DF7B695DF316F0716E3 /* FirebaseAuth in Frameworks */,
+				5E2311013083ACF1009A40E4 /* PostHog in Frameworks */,
 				5CF93AFB031C39F4E4FDA8FF /* FirebaseFirestore in Frameworks */,
 				AB01F0001000000000000003 /* Lottie in Frameworks */,
 			);
@@ -209,6 +213,7 @@
 				70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */,
 				70A0000C2F80410000A1B001 /* Info.plist */,
 				70A0000D2F80410000A1B001 /* GoTransitTrackerWidgets.entitlements */,
+				7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */,
 				70A0000E2F80410000A1B001 /* Go Transit-Tracker/Shared/WidgetSupport.swift */,
 				70A0000F2F80410000A1B001 /* Go Transit-Tracker/Shared/SharedDefaults.swift */,
 				70A000102F80410000A1B002 /* Go Transit-Tracker/Models/Models.swift */,
@@ -264,6 +269,7 @@
 				934E989156F5A6C7B05D9550 /* FirebaseAuth */,
 				B08B34BEE30730F229A42953 /* FirebaseFirestore */,
 				AB01F0001000000000000002 /* Lottie */,
+				5E2311003083ACF1009A40E4 /* PostHog */,
 			);
 			productName = "GO transit watch";
 			productReference = 5E72A5802F7F477C0099BDBA /* GO transit watch.app */;
@@ -389,6 +395,7 @@
 			packageReferences = (
 				CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				AB01F0001000000000000001 /* XCRemoteSwiftPackageReference "lottie-ios" */,
+				5E2310FF3083ACF1009A40E4 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5E72A5812F7F477C0099BDBA /* Products */;
@@ -419,6 +426,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */,
+				7AC0F1A12FA0000000A1B001 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1022,6 +1030,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		5E2310FF3083ACF1009A40E4 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.92.0;
+			};
+		};
 		AB01F0001000000000000001 /* XCRemoteSwiftPackageReference "lottie-ios" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/airbnb/lottie-ios";
@@ -1045,6 +1061,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CD2BA202B8BA2AA0DD246216 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
+		};
+		5E2311003083ACF1009A40E4 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5E2310FF3083ACF1009A40E4 /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
 		};
 		934E989156F5A6C7B05D9550 /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;

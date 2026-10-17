@@ -5,7 +5,7 @@
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { attentionUpdate } from "./attention-policy.js";
 import { assertContentStateSize, sendLiveActivityUpdate } from "./apns.js";
-import { decidePush, minPollIntervalMs, sessionInCrucialWindow } from "./push-policy.js";
+import { decidePush, minPollIntervalMs, sessionInCrucialWindow, sessionPollingHasStarted } from "./push-policy.js";
 import {
   deleteSession,
   listActiveSessions,
@@ -18,7 +18,10 @@ import {
 } from "./trip-updater.js";
 
 export interface PollCycleResult {
+  /** Sessions inside the polling window, used to select active scheduler cadence. */
   sessions: number;
+  /** Registered early saves waiting for their 30-minute window. */
+  deferred: number;
   pushed: number;
   skipped: number;
   ended: number;
@@ -67,13 +70,23 @@ export function isExpiredPushTokenError(error: unknown): boolean {
   );
 }
 
-export async function runPollCycle(): Promise<PollCycleResult> {
+const pollDependencies = {
+  runFavouriteAlertPoll, listActiveSessions, refreshTripSnapshot,
+  sendLiveActivityUpdate, deleteSession, updateSessionAfterPush,
+};
+
+export async function runPollCycle(
+  overrides: Partial<typeof pollDependencies> = {},
+  nowMs = Date.now()
+): Promise<PollCycleResult> {
+  const dependencies = { ...pollDependencies, ...overrides };
   // Favourite alerts are independent of Live Activity sessions and poll while idle.
-  const favouriteAlertTask = runFavouriteAlertPoll().catch(error => {
+  const favouriteAlertTask = dependencies.runFavouriteAlertPoll().catch(error => {
     console.error("[favourite-alerts] poll failed", error instanceof Error ? error.message : "Unknown error");
     return { subscriptions: 0, pushed: 0, errors: 1 };
   });
-  const sessions = await listActiveSessions();
+  const registered = await dependencies.listActiveSessions();
+  const sessions = registered.filter(session => sessionPollingHasStarted(session, nowMs));
   let pushed = 0;
   let skipped = 0;
   let ended = 0;
@@ -82,14 +95,14 @@ export async function runPollCycle(): Promise<PollCycleResult> {
 
   for (const session of sessions) {
     try {
-      if (sessionInCrucialWindow(session)) crucial += 1;
+      if (sessionInCrucialWindow(session, nowMs)) crucial += 1;
       const waitMs = minPollIntervalMs(session.lastPushedAt);
       if (waitMs > 0) {
         skipped += 1;
         continue;
       }
 
-      const snapshot = await refreshTripSnapshot(session.payload, session.lastContentState);
+      const snapshot = await dependencies.refreshTripSnapshot(session.payload, session.lastContentState);
       const previousLastPassed = session.lastContentState?.lastPassedIndex ?? -1;
       const nextState = buildContentState(
         snapshot,
@@ -101,7 +114,7 @@ export async function runPollCycle(): Promise<PollCycleResult> {
 
       if (shouldEndSession(session.payload, snapshot, session.kind)) {
         try {
-          await sendLiveActivityUpdate({
+          await dependencies.sendLiveActivityUpdate({
             pushToken: session.pushToken,
             environment: session.environment,
             contentState: nextState,
@@ -115,7 +128,7 @@ export async function runPollCycle(): Promise<PollCycleResult> {
           );
         }
         logPollDecision("END", session.payload, nextState, session.sessionID);
-        await deleteSession(session.sessionID);
+        await dependencies.deleteSession(session.sessionID);
         ended += 1;
         continue;
       }
@@ -137,15 +150,16 @@ export async function runPollCycle(): Promise<PollCycleResult> {
         continue;
       }
 
-      await sendLiveActivityUpdate({
+      await dependencies.sendLiveActivityUpdate({
         pushToken: session.pushToken,
         environment: session.environment,
         contentState: nextState,
         event: "update",
+        hasLiveUpdate: snapshot.hasLiveUpdate !== false,
         priority: attention.alert ? 10 : decision.priority,
         alert: attention.alert,
       });
-      await updateSessionAfterPush(session.sessionID, nextState, attention.history);
+      await dependencies.updateSessionAfterPush(session.sessionID, nextState, attention.history);
       logPollDecision(
         attention.alert ? "PUSH+ALERT" : "PUSH",
         session.payload,
@@ -156,7 +170,7 @@ export async function runPollCycle(): Promise<PollCycleResult> {
       pushed += 1;
     } catch (error) {
       if (isExpiredPushTokenError(error)) {
-        await deleteSession(session.sessionID);
+        await dependencies.deleteSession(session.sessionID);
         ended += 1;
         console.log(
           `[cron/poll] ${tripTag(session.payload)} APNs token expired — removed from store session=${session.sessionID.slice(0, 12)}`
@@ -173,6 +187,7 @@ export async function runPollCycle(): Promise<PollCycleResult> {
 
   return {
     sessions: sessions.length,
+    deferred: registered.length - sessions.length,
     pushed,
     skipped,
     ended,

@@ -45,6 +45,8 @@ enum LiveActivityTripUpdater {
         /// True when Metrolinx has no record of this trip for the service day (absent from
         /// Schedule/Trip *and* the live feeds) — a "ghost train" we can't confirm is running.
         var isUnverifiedGhost: Bool = false
+        /// Retained when only cached timetable/live data is available.
+        var lastLiveUpdateAt: Date? = nil
     }
 
     /// No bus GPS feed is available here. Keep the whole saved journey and make
@@ -52,6 +54,16 @@ enum LiveActivityTripUpdater {
     static func scheduledJourneySnapshot(payload: TripReminderPayload) -> Snapshot {
         Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
             statusLabel: DepartureStatus.trackingUnavailable.label, statusDetail: "Scheduled times",
+            fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
+            isInMotion: nil, atStationCode: nil, atStationName: nil,
+            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
+    }
+
+    /// A network-free first frame lets Activity.request run during the Add action.
+    static func initialSnapshot(payload: TripReminderPayload) -> Snapshot {
+        if let cached = cachedSnapshot(for: payload.id) { return cached }
+        return Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+            statusLabel: payload.statusLabel, statusDetail: payload.statusDetail,
             fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
             isInMotion: nil, atStationCode: nil, atStationName: nil,
             prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
@@ -175,6 +187,9 @@ enum LiveActivityTripUpdater {
 
         // Trip-schedule tracks are authoritative for platforms + timetable baselines.
         // Reset clocks from Schedule/Trip so a live-seeded payload cannot compound delay.
+        // A timetable/NextService refresh cannot certify a cached train position.
+        if glance != nil { snapshot.lastLiveUpdateAt = Date() }
+
         if let tracks {
             if let from = tracks.fromPlatformText {
                 snapshot.fromPlatformText = preferredPlatformText(
@@ -541,6 +556,7 @@ enum LiveActivityTripUpdater {
         }
 
         let motion = matchUPVehicleMotion(in: vehicles, payload: payload)
+        if overlay != nil || motion != nil { snapshot.lastLiveUpdateAt = Date() }
         if let motion {
             snapshot.isInMotion = motion.isInMotion
             snapshot.atStationCode = motion.atStationCode
@@ -925,8 +941,9 @@ enum LiveActivityTripUpdater {
             guard !stops.isEmpty else { return nil }
 
             var patch = TripTrackPatch()
+            let orderedStops = (try? TripDetailScheduleStopParser.parse(from: data, referenceDate: payload.departureDate)) ?? []
             patch.corridorStopCodes = corridorStopCodes(
-                from: stops,
+                from: orderedStops.map(\.code),
                 fromCode: payload.fromCode,
                 toCode: payload.toCode
             )
@@ -1095,14 +1112,13 @@ enum LiveActivityTripUpdater {
 
     /// Ordered passenger stops between FROM and TO from a Schedule/Trip stop list.
     private static func corridorStopCodes(
-        from stops: [[String: Any]],
+        from stopCodes: [String],
         fromCode: String,
         toCode: String
     ) -> [String] {
         var codes: [String] = []
         var seen = Set<String>()
-        for stop in stops {
-            let raw = stringValue(["Code", "StopCode"], in: stop) ?? ""
+        for raw in stopCodes {
             let key = GOStationStopCodes.canonical(for: raw)?.uppercased() ?? raw.uppercased()
             guard !key.isEmpty, seen.insert(key).inserted else { continue }
             codes.append(key)

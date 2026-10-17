@@ -240,8 +240,9 @@ private func timelineStop(
     )
 }
 
-/// Preserve the API's route order. Clock-only times after midnight belong to
-/// the following day; sorting them first would swap the corridor endpoints.
+/// Schedule/Trip can be sorted by clock rather than route (00:xx before 23:xx).
+/// Rotate an overnight clock split before assigning service days, then order by
+/// scheduled timestamps so late/early computed times cannot swap passenger stops.
 private func normalizeTripScheduleDays(
     _ stops: [GoViewModel.TimelineStop]
 ) -> [GoViewModel.TimelineStop] {
@@ -249,7 +250,19 @@ private func normalizeTripScheduleDays(
     calendar.timeZone = TimeZone(identifier: "America/Toronto")!
     var previousScheduled: Date?
 
-    return stops.map { stop in
+    var ordered = stops.sorted { ($0.scheduledTime ?? $0.time) < ($1.scheduledTime ?? $1.time) }
+    if let split = ordered.indices.dropFirst().max(by: { lhs, rhs in
+        let lhsGap = (ordered[lhs].scheduledTime ?? ordered[lhs].time)
+            .timeIntervalSince(ordered[lhs - 1].scheduledTime ?? ordered[lhs - 1].time)
+        let rhsGap = (ordered[rhs].scheduledTime ?? ordered[rhs].time)
+            .timeIntervalSince(ordered[rhs - 1].scheduledTime ?? ordered[rhs - 1].time)
+        return lhsGap < rhsGap
+    }), (ordered[split].scheduledTime ?? ordered[split].time)
+        .timeIntervalSince(ordered[split - 1].scheduledTime ?? ordered[split - 1].time) > 12 * 3600 {
+        ordered = Array(ordered[split...]) + Array(ordered[..<split])
+    }
+
+    return ordered.map { stop in
         let originalScheduled = stop.scheduledTime ?? stop.time
         var scheduled = originalScheduled
         if let previousScheduled {
@@ -281,7 +294,7 @@ private func normalizeTripScheduleDays(
             isPassed: stop.isPassed,
             isNotStopping: stop.isNotStopping
         )
-    }
+    }.sorted { ($0.scheduledTime ?? $0.time) < ($1.scheduledTime ?? $1.time) }
 }
 
 /// Walks Metrolinx trip JSON and collects stop dictionaries.
@@ -378,7 +391,9 @@ private func sliceTimelineStops(
     } else {
         segment = Array(stops[endIndex...startIndex].reversed())
     }
-    return orderTimelineStopsChronologically(segment)
+    // The endpoints define travel direction. Never reverse a boarded segment
+    // simply because a clock-only arrival falls after midnight.
+    return normalizeTripScheduleDays(segment)
 }
 
 /// Metrolinx trip JSON is route-ordered, but midnight crossings can look “reversed” by clock.
@@ -1403,10 +1418,8 @@ class GoViewModel: ObservableObject {
         if trips.isEmpty {
             applyCachedRouteFare()
         }
-        nextAvailableTrip = nil
-        if !paintedFromCache, trips.isEmpty {
-            serviceDateNotice = nil
-        }
+        // Retain the known next-service CTA during refresh. Route/date changes
+        // clear it explicitly; a transient refresh must not erase the only action.
 
         var didRefreshFromNetwork = false
         var parsedLiveTrips: [GoTrip] = []
@@ -1528,12 +1541,10 @@ class GoViewModel: ObservableObject {
             routeFareDual = cachedFareDual(for: fareRouteKey)
         }
 
-        if !isShowingCachedData {
-            await handleEndOfDayServiceIfNeeded(
-                requestID: requestID,
-                parsedLiveTrips: parsedLiveTrips
-            )
-        }
+        await handleEndOfDayServiceIfNeeded(
+            requestID: requestID,
+            parsedLiveTrips: parsedLiveTrips
+        )
 
         guard loadTripsRequestID == requestID else { return }
 
@@ -1672,7 +1683,10 @@ class GoViewModel: ObservableObject {
         guard loadTripsRequestID == requestID else { return }
 
         guard let firstTrip = upcomingTrips.first else {
-            trips = []
+            // Keep a known future suggestion on failure, but clear it when a
+            // successful fresh timetable confirms it is no longer available.
+            if (error != nil || isShowingCachedData),
+               (nextAvailableTrip?.departDate ?? .distantPast) > Date() { return }
             nextAvailableTrip = nil
             serviceDateNotice = nil
             return
@@ -1906,7 +1920,8 @@ class GoViewModel: ObservableObject {
         return !trips.contains { trip in
             trip.mode == .train &&
                 trip.status != .cancelled &&
-                trip.departDate > referenceDate
+                trip.departDate > referenceDate &&
+                (showsUpcomingDepartures || Calendar.current.isDate(trip.departDate, inSameDayAs: selectedServiceDate))
         }
     }
 
@@ -3118,7 +3133,7 @@ class GoViewModel: ObservableObject {
             serviceDay: serviceDay,
             mode: serviceMode,
             upcoming: showsUpcomingDepartures
-        ) {
+        ), !cached.isEmpty {
             return Array(cached.prefix(limit))
         }
 
@@ -3142,8 +3157,9 @@ class GoViewModel: ObservableObject {
             return Array(todayUpcoming.prefix(limit))
         }
 
-        // 2. Scan upcoming days (tomorrow, day after, etc. up to 3 days ahead)
-        for dayOffset in 1...3 {
+        // Cover a full week so weekday-only corridors survive weekends/holidays.
+        // Search's rolling horizon still bounds its own scan.
+        for dayOffset in 1...7 {
             guard let nextDay = calendar.date(byAdding: .day, value: dayOffset, to: serviceDay), nextDay <= horizon else { break }
             let dayTrips = await loadScheduledTrips(for: nextDay, forceRefresh: false)
             let upcoming = dayTrips.filter { $0.departDate > now && $0.departDate <= horizon && $0.status != .cancelled }
@@ -4333,6 +4349,9 @@ class AlertsViewModel: ObservableObject {
     /// Cached sort so views (Settings badge, alert banners) don't re-sort the full
     /// list on every body pass — recomputed only when the alert arrays change.
     @Published private(set) var sortedAlerts: [ServiceAlert] = []
+    private static let readRevisionsKey = "alerts.readRevisions.v1"
+    @Published private var readRevisions: [String: String] =
+        SharedDefaults.userDefaults().dictionary(forKey: readRevisionsKey) as? [String: String] ?? [:]
 
     var allAlerts: [ServiceAlert] { serviceAlerts + infoAlerts }
 
@@ -4426,16 +4445,28 @@ class AlertsViewModel: ObservableObject {
     }
 
     func unreadCount(since lastOpened: Date? = nil) -> Int {
-        let reference = lastOpened ?? SharedDefaults.lastAlertsOpenedAt
-        return sortedAlerts.filter { $0.isUnread(since: reference) }.count
+        sortedAlerts.filter { isUnread($0, since: lastOpened) }.count
     }
 
     func isUnread(_ alert: ServiceAlert, since lastOpened: Date? = nil) -> Bool {
+        if let revision = readRevisions[alert.pushStableKey] {
+            return revision != alert.pushContentFingerprint && revision != alert.legacyPushContentFingerprint
+        }
         let reference = lastOpened ?? SharedDefaults.lastAlertsOpenedAt
         return alert.isUnread(since: reference)
     }
 
     func markAlertsOpened() {
+        // Read the loaded feed rather than timestamps alone: some bulletins have
+        // future effective dates, and sorting may still be preparing on entry.
+        var revisions = readRevisions
+        for alert in allAlerts {
+            revisions[alert.pushStableKey] = alert.pushContentFingerprint
+        }
+        if revisions != readRevisions {
+            readRevisions = revisions
+            SharedDefaults.userDefaults().set(revisions, forKey: Self.readRevisionsKey)
+        }
         SharedDefaults.lastAlertsOpenedAt = Date()
     }
 
@@ -4626,7 +4657,8 @@ final class TripDetailViewModel: ObservableObject {
 
     /// ServiceataGlance: coach consist, Early/Delayed, motion, and live GPS for the route map.
     func loadLiveTrainSnapshot() async {
-        liveUnionPlatform = nil
+        // Keep the confirmed platform while the next request is in flight.
+        // Clearing it here briefly reveals the scheduled fallback every poll.
         guard let tripNumber else { return }
         let needle = tripNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return }

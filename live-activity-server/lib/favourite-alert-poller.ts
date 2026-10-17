@@ -14,7 +14,11 @@ export async function deliverSubscriptionAlerts(
     record: typeof recordDeliveredAlerts;
   } = { delivered: deliveredAlerts, send: sendFavouriteAlertPush, record: recordDeliveredAlerts },
 ): Promise<number> {
-  const eligible = matchingNewAlerts(subscription, alerts, await dependencies.delivered(subscription.installationID));
+  const delivered = await dependencies.delivered(subscription.installationID);
+  const seen = new Set([...delivered, ...subscription.deliveredFingerprints]);
+  const migrated = alerts.filter(a => a.legacyFingerprint && seen.has(a.legacyFingerprint) && !seen.has(a.fingerprint));
+  if (migrated.length) await dependencies.record(subscription.installationID, migrated.map(a => a.fingerprint));
+  const eligible = matchingNewAlerts(subscription, alerts, delivered);
   if (!eligible.length) return 0;
   const first = eligible[0];
   const fingerprints = eligible.map(a => a.fingerprint);
@@ -23,10 +27,22 @@ export async function deliverSubscriptionAlerts(
     title: eligible.length === 1 ? first.title : `${eligible.length} service alerts`,
     body: eligible.length === 1 ? first.body : `There are ${eligible.length} alerts on your favourited lines and stations — check for delays.`,
     alertIDs: eligible.map(a => a.id),
+    alertDetail: eligible.length === 1 ? first.detail : undefined,
     collapseID: createHash("sha256").update(fingerprints.slice().sort().join(":")).digest("hex"),
   });
   await dependencies.record(subscription.installationID, fingerprints);
   return eligible.length;
+}
+
+/** Reinstalling can leave several installation records for one APNs device. */
+export function groupAlertSubscriptions(subscriptions: AlertSubscription[]): AlertSubscription[][] {
+  const groups = new Map<string, AlertSubscription[]>();
+  for (const subscription of subscriptions.filter(s => s.enabled)) {
+    const key = `${subscription.environment}:${subscription.pushToken}`;
+    groups.set(key, [...(groups.get(key) ?? []), subscription]);
+  }
+  return [...groups.values()].map(group => group.sort((a, b) =>
+    (b.updatedAt ?? b.revision) - (a.updatedAt ?? a.revision)));
 }
 
 /** Shared by Fly and external cron; polls even with zero tracked trains. */
@@ -46,19 +62,26 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
     const alerts = [...new Map(feeds.flatMap(parseFavouriteAlerts).map(a => [a.fingerprint, a])).values()];
     let pushed = 0;
     let errors = 0;
-    for (let offset = 0; offset < subscriptions.length; offset += 8) {
-      await Promise.all(subscriptions.slice(offset, offset + 8).map(async subscription => {
+    const current = (await Promise.all(subscriptions.map(s => getAlertSubscription(s.installationID))))
+      .filter((s): s is AlertSubscription => s != null);
+    const devices = groupAlertSubscriptions(current);
+    for (let offset = 0; offset < devices.length; offset += 8) {
+      await Promise.all(devices.slice(offset, offset + 8).map(async group => {
+        const subscription = group[0];
         try {
-          const current = await getAlertSubscription(subscription.installationID);
-          if (!current?.enabled) return;
-          subscription = current;
-          const count = await deliverSubscriptionAlerts(subscription, alerts);
+          const count = await deliverSubscriptionAlerts(subscription, alerts, {
+            delivered: async () => (await Promise.all(group.map(s => deliveredAlerts(s.installationID)))).flat(),
+            send: sendFavouriteAlertPush,
+            record: async (_id, fingerprints) => {
+              await Promise.all(group.map(s => recordDeliveredAlerts(s.installationID, fingerprints)));
+            },
+          });
           if (count) pushed += 1;
         } catch (error) {
           if (error instanceof APNsAlertError && error.invalidDeviceToken) {
             errors += 1;
             console.error(`[favourite-alerts] invalid device token environment=${subscription.environment} status=${error.status} reason=${error.reason}`);
-            await deleteAlertSubscription(subscription.installationID, subscription.revision);
+            await Promise.all(group.map(s => deleteAlertSubscription(s.installationID, s.revision)));
           } else {
             errors += 1;
             console.error("[favourite-alerts] delivery failed", error instanceof Error ? error.message : "Unknown error");

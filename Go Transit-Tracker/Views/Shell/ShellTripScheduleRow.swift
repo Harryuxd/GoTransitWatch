@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 // MARK: - Layout
 
@@ -748,7 +749,7 @@ struct ShellTripScheduleRow: View {
             loadedStopItems = nil
             // The live board can omit the stopping pattern. Resolve visible rows
             // immediately rather than waiting for expansion or another refresh.
-            if (trip.timelineStops?.count ?? 0) < 2 {
+            if trip.transferCount == 0, trip.mode == .train {
                 await loadDetailedStops()
             }
         }
@@ -874,7 +875,6 @@ struct ShellTripReminderRow: View {
     let payload: TripReminderPayload
     let now: Date
     let isActive: Bool
-    var motionLabel: String?
     let onTap: () -> Void
 
     @State private var isExpanded = true
@@ -913,7 +913,7 @@ struct ShellTripReminderRow: View {
             departDate: payload.departureDate,
             arriveDate: payload.arrivalDate,
             platformText: payload.platformText,
-            statusText: statusText(completed: completed, isActive: isActive, motionLabel: motionLabel),
+            statusText: statusText(completed: completed),
             statusColor: statusColor(completed: completed, isActive: isActive),
             timeColor: timeColor,
             isCompleted: completed,
@@ -966,20 +966,19 @@ struct ShellTripReminderRow: View {
         )
     }
 
-    private func statusText(completed: Bool, isActive: Bool, motionLabel: String?) -> String {
+    private func statusText(completed: Bool) -> String {
         let label = payload.statusLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if label.localizedCaseInsensitiveContains("unavailable")
             || DepartureStatus(fromString: label) == .trackingUnavailable {
             return ""
         }
         if completed { return "Arrived" }
-        if isActive, let motionLabel, !motionLabel.isEmpty { return motionLabel }
-        if isActive { return "Live Activity" }
-        if label.isEmpty { return "On Time" }
-        if label.lowercased() == "boarding", now < payload.departureDate {
-            return OriginBoardingState.departsSecondaryPhrase(until: payload.departureDate, now: now)
+        switch DepartureStatus(fromString: label) {
+        case .cancelled: return "Cancelled"
+        case .delayed: return "Delayed"
+        case .early: return "Early"
+        default: return ""
         }
-        return label
     }
 
     private func statusColor(completed: Bool, isActive: Bool) -> Color {
@@ -1060,23 +1059,7 @@ struct ShellTripReminderRow: View {
 extension View {
     @ViewBuilder
     func shellSwipeAddToMyTrains(isSaved: Bool, onAdd: @escaping () -> Void) -> some View {
-        swipeActions(edge: .trailing, allowsFullSwipe: !isSaved) {
-            if !isSaved {
-                Button(action: onAdd) {
-                    Label {
-                        Text("Add")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.contrastTextOnLime)
-                    } icon: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color.contrastTextOnLime)
-                    }
-                }
-                .tint(Color.lime)
-                .foregroundStyle(Color.contrastTextOnLime)
-            }
-        }
+        modifier(ShellSwipeAddToMyTrains(isSaved: isSaved, onAdd: onAdd))
     }
 
     func shellScheduleListRowChrome() -> some View {
@@ -1101,4 +1084,45 @@ extension View {
             self
         }
     }
+}
+
+private struct ShellSwipeAddToMyTrains: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let isSaved: Bool
+    let onAdd: () -> Void
+
+    private var plusImage: UIImage? {
+        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        let ink = UIColor(named: "ThemeOnAccent")?.resolvedColor(with: traits) ?? .label
+        // Native swipe actions can replace a template symbol's foreground with
+        // white. Original rendering preserves our accent contrast ink.
+        return UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .bold))?
+            .withTintColor(ink, renderingMode: .alwaysOriginal)
+    }
+
+    func body(content: Content) -> some View {
+        content.swipeActions(edge: .trailing, allowsFullSwipe: !isSaved) {
+            if !isSaved {
+                Button(action: onAdd) {
+                    Label {
+                        Text("Add")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.contrastTextOnLime)
+                    } icon: {
+                        if let plusImage {
+                            Image(uiImage: plusImage)
+                                .renderingMode(.original)
+                        } else {
+                            Image(systemName: "plus")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Color.contrastTextOnLime)
+                        }
+                    }
+                }
+                .tint(Color.lime)
+                .foregroundStyle(Color.contrastTextOnLime)
+            }
+        }
+    }
+
 }

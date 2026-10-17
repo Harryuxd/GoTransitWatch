@@ -23,6 +23,14 @@ enum LaunchColdStart {
         let forceOnboarding = ProcessInfo.processInfo.arguments.contains("-ForceOnboarding")
         if isUITest {
             settings.prepareForUITesting()
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-UITestServiceAlert") {
+                NetworkMonitor.shared.debugSimulateOffline = true
+                ServiceAlertNotificationRouter.enqueue(
+                    userInfo: ["alertID": "uitest-service-alert", "alertDetail": "Full Metrolinx service alert. Replacement buses run between the affected stations."],
+                    title: "Service alert notification test", body: "Short notification preview")
+            }
+            #endif
         } else if forceOnboarding {
             settings.hasCompletedOnboarding = false
         }
@@ -34,6 +42,10 @@ enum LaunchColdStart {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(350))
 
+            // PostHog setup opens local storage and initializes reachability.
+            // Keep that work out of UIApplicationDelegate launch so SwiftUI can
+            // present its first frame before analytics initialization begins.
+            AppAnalytics.configureIfNeeded()
             entitlementManager.configure()
             AlertsFeed.warmOnLaunch()
             ReminderManager.shared.cleanupExpiredReminders()

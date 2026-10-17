@@ -141,6 +141,7 @@ struct NewFeatureRequestSheet: View {
         Task {
             do {
                 try await service.submitRequest(title: title, details: details)
+                AppAnalytics.logEvent(.featureRequestSubmitted)
                 ShellHaptics.success()
                 dismiss()
             } catch {

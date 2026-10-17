@@ -131,16 +131,20 @@ private extension LegalDocument {
                     body: "If you submit or upvote an idea on the in-app Feature Requests board, the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) are stored in our Firebase database so everyone can see and vote on open ideas. A copy of new requests is also sent to our private team Discord so we see feedback quickly. Don't include personal information in a request — anything you type there is visible to other users of the app."
                 ),
                 LegalSection(
+                    heading: "Product Analytics & Session Replay",
+                    body: "Product analytics are on by default and can be turned off anytime with Share usage analytics in Settings. When on, the app sends named screen views and a small set of feature events (such as paywall views, selected plans, purchase outcomes, saved trips, train tracking, and reminders) to PostHog, tied to a random installation identifier rather than your name or Apple ID.\n\nWe also record anonymized session replays so we can find confusing screens and bugs. A replay is a wireframe of the app's layout with all text and images masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs. We do not send your name, email, precise location, route searches, or station choices, and we don't use IP addresses to estimate your location. Analytics data is never used for advertising or cross-app tracking, and PostHog keeps it for up to one year. To request deletion of analytics data for your installation, email harryux@outlook.com."
+                ),
+                LegalSection(
                     heading: "Sharing A Trip",
                     body: "When you share a trip, the app creates a link containing only public route details (stations, line, and time) — never your location or identity. Opening that link, or sharing it on social apps that generate link previews, routes through our preview service so the recipient sees a rich card before tapping through to the app."
                 ),
                 LegalSection(
-                    heading: "Zero Advertising & Zero Tracking",
+                    heading: "No Advertising Or Cross-App Tracking",
                     body: "The app contains no third-party advertising SDKs, does not display an App Tracking Transparency prompt, and never sells, rents, or shares personal data with data brokers or marketing networks."
                 ),
                 LegalSection(
                     heading: "Who We Share Data With",
-                    body: "• Metrolinx Open Data — public schedule, live departure, and service alert requests (no personal data attached).\n• Apple — StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google) — anonymous Feature Requests board storage only, as described above.\n• Our own servers (Fly.io / Vercel) — Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, analytics, or advertising companies."
+                    body: "• Metrolinx Open Data — public schedule, live departure, and service alert requests (no personal data attached).\n• Apple — StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google) — anonymous Feature Requests board storage only, as described above.\n• PostHog — product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Fly.io / Vercel) — Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
                 ),
                 LegalSection(
                     heading: "Children's Privacy",
@@ -148,7 +152,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Your Controls",
-                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can stop train tracking at any time, which ends push updates for that trip immediately. You can manage or cancel your GO transit watch Pro subscription in your Apple ID subscription settings."
+                    body: "You can revoke location, calendar, or notification permissions at any time in iOS Settings. You can stop train tracking at any time, which ends push updates for that trip immediately. You can turn off product analytics and session replay with Share usage analytics in Settings. You can manage or cancel your GO transit watch Pro subscription in your Apple ID subscription settings."
                 ),
                 LegalSection(
                     heading: "Changes To This Policy",

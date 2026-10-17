@@ -7,7 +7,7 @@ import StoreKit
 //
 
 struct ProPaywallView: View {
-    private enum SelectedPlan {
+    private enum SelectedPlan: Equatable {
         case monthly
         case yearly
         case lifetime
@@ -23,7 +23,7 @@ struct ProPaywallView: View {
     @State private var isRestoring = false
     @State private var presentedLegalDocument: LegalDocument?
     @State private var selectedPlan: SelectedPlan = .yearly
-    @State private var promoCodeInput: String = ""
+    @State private var isProcessingPurchase = false
 
     var body: some View {
         NavigationStack {
@@ -33,11 +33,13 @@ struct ProPaywallView: View {
                 ScrollView {
                     paywallContent
                         .padding(20)
-                        .padding(.bottom, 120)
+                        .padding(.bottom, 12)
                 }
             }
-            .overlay(alignment: .bottom) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 floatingPurchaseBar
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .background(
                 ZStack {
@@ -71,21 +73,22 @@ struct ProPaywallView: View {
                 selectedPlan = .lifetime
             }
         }
+        .task { await entitlementManager.loadProducts() }
+        .onChange(of: selectedPlan) { _, _ in message = nil }
     }
 
-    /// Editorial paywall: headline, comparison table, plans, restore/promo/legal.
+    /// Editorial paywall: headline, comparison table, plans, restore/legal.
     private var paywallContent: some View {
         VStack(alignment: .leading, spacing: 24) {
             editorialHero
             comparisonSection
             planSelectionSection
-            messageText
         }
     }
 
     @ViewBuilder
     private var messageText: some View {
-        if let message {
+        if let message = message ?? entitlementManager.productLoadMessage {
             Text(message)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(bodyTextColor)
@@ -100,21 +103,22 @@ struct ProPaywallView: View {
                 .font(.system(size: 44, weight: .black, design: .rounded))
                 .foregroundStyle(heroTitleColor)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(heroSubtitle)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(heroSubtitleColor)
-                .fixedSize(horizontal: false, vertical: true)
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(heroSubtitle)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(heroSubtitleColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var heroSubtitle: String {
-        if selectedPlan == .lifetime {
-            return "One-time unlock for widgets, platform numbers, trip reminders, and train tracking."
-        }
         if entitlementManager.isInGracePeriod, let end = entitlementManager.gracePeriodEndsAt {
             let endText = end.formatted(date: .abbreviated, time: .omitted)
-            return "Your first month of full access ends \(endText). Subscribe or unlock lifetime to keep Pro features."
+            let days = entitlementManager.graceDaysRemaining
+            let remaining = days == 1 ? "1 day left" : "\(days) days left"
+            return "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features."
         }
         return "Subscribe yearly or monthly, or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
     }
@@ -158,9 +162,8 @@ struct ProPaywallView: View {
                 planCard(
                     title: "Pro Lifetime",
                     subtitle: "Pay once for permanent access with no renewal.",
-                    originalPrice: "$79.99",
-                    priceLabel: entitlementManager.lifetimeProduct?.displayPrice ?? "$59.99",
-                    badge: "Save $20",
+                    priceLabel: priceLabel(for: entitlementManager.lifetimeProduct),
+                    badge: "One-time",
                     isSelected: selectedPlan == .lifetime
                 )
             }
@@ -175,8 +178,7 @@ struct ProPaywallView: View {
                 planCard(
                     title: "Pro Yearly",
                     subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
-                    originalPrice: "$49.99/yr",
-                    priceLabel: entitlementManager.yearlyProduct.map { "\($0.displayPrice)/year" } ?? "$19.99/year",
+                    priceLabel: priceLabel(for: entitlementManager.yearlyProduct, period: "/year"),
                     badge: "Best value",
                     isSelected: selectedPlan == .yearly
                 )
@@ -192,8 +194,7 @@ struct ProPaywallView: View {
                 planCard(
                     title: "Pro Monthly",
                     subtitle: "Auto-renews monthly. Cancel anytime in Settings.",
-                    originalPrice: "$4.99/mo",
-                    priceLabel: entitlementManager.monthlyProduct.map { "\($0.displayPrice)/month" } ?? "$1.99/month",
+                    priceLabel: priceLabel(for: entitlementManager.monthlyProduct, period: "/month"),
                     badge: "Flexible",
                     isSelected: selectedPlan == .monthly
                 )
@@ -202,84 +203,17 @@ struct ProPaywallView: View {
             .disabled(entitlementManager.isPurchasing)
 
             restoreButton
-            promoCodeButton
             legalAndDisclosureSection
-        }
-    }
-
-    private var promoCodeButton: some View {
-        HStack(spacing: 10) {
-            TextField("", text: $promoCodeInput, prompt: promoCodePlaceholder)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { redeemPromoCode() }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 13)
-                .background(Color.white.opacity(0.08), in: Capsule(style: .continuous))
-                .overlay {
-                    Capsule(style: .continuous)
-                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                }
-
-            Button {
-                redeemPromoCode()
-            } label: {
-                Text("Redeem")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 13)
-                    .background(
-                        promoCodeTrimmed.isEmpty ? Color.white.opacity(0.4) : Color.white,
-                        in: Capsule(style: .continuous)
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(promoCodeTrimmed.isEmpty)
-        }
-        .padding(.top, 4)
-    }
-
-    private var promoCodePlaceholder: Text {
-        Text("Enter promo code")
-            .foregroundColor(Color.white.opacity(0.5))
-    }
-
-    private var promoCodeTrimmed: String {
-        promoCodeInput.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    @MainActor
-    private func redeemPromoCode() {
-        guard !promoCodeTrimmed.isEmpty else { return }
-        ShellHaptics.selection()
-        switch PromoCodeManager.shared.redeem(code: promoCodeInput) {
-        case .success(_, let description):
-            ShellHaptics.success()
-            message = "Success! Unlocked: \(description)"
-            promoCodeInput = ""
-            Task {
-                await entitlementManager.refreshEntitlements()
-                if entitlementManager.isProActive {
-                    entitlementManager.dismissPaywall()
-                    dismiss()
-                }
-            }
-        case .alreadyUsed:
-            ShellHaptics.error()
-            message = "This promo code was already used on this device."
-        case .invalidCode:
-            ShellHaptics.error()
-            message = "Invalid code. Try your home station (e.g. UNION) or line name."
         }
     }
 
     /// Fixed bottom bar: long ink fade into the gold Continue CTA (no hard cut above the button).
     private var floatingPurchaseBar: some View {
-        purchaseButton
+        VStack(spacing: 10) {
+            messageText
+                .multilineTextAlignment(.center)
+            purchaseButton
+        }
             .padding(.horizontal, 20)
             .padding(.top, 64)
             .padding(.bottom, 12)
@@ -301,6 +235,17 @@ struct ProPaywallView: View {
     private var purchaseButton: some View {
         Button {
             Task {
+                guard !isProcessingPurchase else { return }
+                isProcessingPurchase = true
+                defer { isProcessingPurchase = false }
+                message = nil
+                if selectedProduct == nil {
+                    await entitlementManager.loadProducts()
+                    if selectedProduct == nil {
+                        message = "This plan is temporarily unavailable. Please try again shortly."
+                    }
+                    return
+                }
                 switch selectedPlan {
                 case .lifetime:
                     await purchaseLifetime()
@@ -314,7 +259,7 @@ struct ProPaywallView: View {
             HStack {
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
-                    if entitlementManager.isPurchasing {
+                    if entitlementManager.isPurchasing || entitlementManager.isLoadingProducts || isProcessingPurchase {
                         ProgressView()
                             .tint(lifetimeBackgroundStart)
                     }
@@ -338,7 +283,8 @@ struct ProPaywallView: View {
             .shadow(color: lifetimeAccent.opacity(0.25), radius: 18, y: 10)
         }
         .buttonStyle(.plain)
-        .disabled(entitlementManager.isPurchasing)
+        .disabled(entitlementManager.isPurchasing || entitlementManager.isLoadingProducts || isProcessingPurchase)
+        .accessibilityIdentifier("paywall.continue")
     }
 
     private var restoreButton: some View {
@@ -439,6 +385,7 @@ struct ProPaywallView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
+            .accessibilityIdentifier("paywall.close")
 
             Spacer(minLength: 8)
         }
@@ -508,7 +455,23 @@ struct ProPaywallView: View {
     }
 
     private var purchaseButtonTitle: String {
-        "Continue"
+        if entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts { return "Loading prices…" }
+        if isProcessingPurchase || entitlementManager.isPurchasing { return "Connecting…" }
+        return selectedProduct == nil ? "Retry loading prices" : "Continue"
+    }
+
+    private var selectedProduct: Product? {
+        switch selectedPlan {
+        case .monthly: return entitlementManager.monthlyProduct
+        case .yearly: return entitlementManager.yearlyProduct
+        case .lifetime: return entitlementManager.lifetimeProduct
+        }
+    }
+
+    private func priceLabel(for product: Product?, period: String = "") -> String {
+        if let product { return product.displayPrice + period }
+        return entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts
+            ? "Loading price…" : "Price unavailable"
     }
 
     @MainActor
@@ -520,8 +483,7 @@ struct ProPaywallView: View {
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
-            AppAnalytics.logEvent(.paywallPurchaseCancelled)
-            message = error.localizedDescription
+            handlePurchaseFailure(error)
         }
     }
 
@@ -534,8 +496,7 @@ struct ProPaywallView: View {
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
-            AppAnalytics.logEvent(.paywallPurchaseCancelled)
-            message = error.localizedDescription
+            handlePurchaseFailure(error)
         }
     }
 
@@ -548,7 +509,15 @@ struct ProPaywallView: View {
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
+            handlePurchaseFailure(error)
+        }
+    }
+
+    private func handlePurchaseFailure(_ error: Error) {
+        if let purchaseError = error as? StoreKitPurchaseError, purchaseError == .cancelled {
             AppAnalytics.logEvent(.paywallPurchaseCancelled)
+            message = nil
+        } else {
             message = error.localizedDescription
         }
     }
@@ -571,10 +540,10 @@ struct ProPaywallView: View {
     }
 
     private var subscriptionDisclosureText: String {
-        let monthlyPrice = entitlementManager.monthlyProduct?.displayPrice ?? "$1.99"
-        let yearlyPrice = entitlementManager.yearlyProduct?.displayPrice ?? "$19.99"
-        let lifetimePrice = entitlementManager.lifetimeProduct?.displayPrice ?? "$59.99"
-        return "GO transit watch Pro Monthly (\(monthlyPrice)/month) and Yearly (\(yearlyPrice)/year) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is a one-time purchase for \(lifetimePrice). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
+        let monthly = entitlementManager.monthlyProduct.map { "Monthly (\($0.displayPrice)/month)" } ?? "Monthly"
+        let yearly = entitlementManager.yearlyProduct.map { "Yearly (\($0.displayPrice)/year)" } ?? "Yearly"
+        let lifetime = entitlementManager.lifetimeProduct.map { "a one-time purchase for \($0.displayPrice)" } ?? "a one-time purchase"
+        return "GO transit watch Pro \(monthly) and \(yearly) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is \(lifetime). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
     }
 
     private var paywallBackground: some ShapeStyle {

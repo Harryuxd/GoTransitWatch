@@ -113,6 +113,10 @@
 	<string>https://go-tracker-live-activity.vercel.app</string>
 	<key>LiveActivityPushSecret</key>
 	<string>$(LIVE_ACTIVITY_PUSH_SECRET)</string>
+	<key>PostHogProjectToken</key>
+	<string>$(POSTHOG_PROJECT_TOKEN)</string>
+	<key>PostHogHost</key>
+	<string>$(POSTHOG_HOST)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

@@ -9,6 +9,24 @@
 import SwiftUI
 
 enum ScheduledPlatformGradientPalette {
+    /// Brighter amber, coral, pink and lavender keep small platform text legible
+    /// against dark cards throughout every phase of the animation.
+    static let darkColors: [Color] = [
+        Color(hex: "#FFD46B"),
+        Color(hex: "#FFAD91"),
+        Color(hex: "#FF9EB5"),
+        Color(hex: "#DBAEFA"),
+        Color(hex: "#FF9EB5"),
+        Color(hex: "#FFAD91"),
+        Color(hex: "#FFD46B"),
+    ]
+
+    static let darkStaticGradient = LinearGradient(
+        colors: Array(darkColors.prefix(4)),
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+
     static let colors: [Color] = [
         Color(hex: "#FFB300"),
         Color(hex: "#FF5E3A"),
@@ -36,6 +54,7 @@ enum ScheduledPlatformGradientPalette {
 private struct ScheduledPlatformGradientSlab: View {
     let phase: CGFloat
     let reduceMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { proxy in
@@ -46,10 +65,16 @@ private struct ScheduledPlatformGradientSlab: View {
 
             Group {
                 if reduceMotion {
-                    ScheduledPlatformGradientPalette.staticGradient
+                    if colorScheme == .dark {
+                        ScheduledPlatformGradientPalette.darkStaticGradient
+                    } else {
+                        ScheduledPlatformGradientPalette.staticGradient
+                    }
                 } else {
                     LinearGradient(
-                        colors: ScheduledPlatformGradientPalette.colors,
+                        colors: colorScheme == .dark
+                            ? ScheduledPlatformGradientPalette.darkColors
+                            : ScheduledPlatformGradientPalette.colors,
                         startPoint: .leading,
                         endPoint: .trailing
                     )

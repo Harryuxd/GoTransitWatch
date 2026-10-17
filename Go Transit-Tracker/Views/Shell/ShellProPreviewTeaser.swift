@@ -34,11 +34,7 @@ struct ShellProPreviewTeaser: View {
                 .overlay(alignment: .top) { content }
         }
         .contentShape(Rectangle())
-        .onTapGesture { onUnlock() }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityHint(subtitle)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder
@@ -69,7 +65,7 @@ struct ShellProPreviewTeaser: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             ShellGetProButton(action: onUnlock)
-            .padding(.top, 2)
+                .padding(.top, 2)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 18)

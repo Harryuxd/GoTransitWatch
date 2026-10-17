@@ -5,12 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Privacy Policy · GO transit watch</title>
   <meta name="description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta name="theme-color" content="#111114" />
   <link rel="canonical" href="https://gotrainwatch.ca/legal/privacy" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GO transit watch" />
+  <meta property="og:locale" content="en_CA" />
   <meta property="og:title" content="Privacy Policy · GO transit watch" />
   <meta property="og:description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta property="og:url" content="https://gotrainwatch.ca/legal/privacy" />
   <meta property="og:image" content="https://gotrainwatch.ca/assets/og-default.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="GO transit watch Privacy Policy" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Privacy Policy · GO transit watch" />
+  <meta name="twitter:description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta name="twitter:image" content="https://gotrainwatch.ca/assets/og-default.png" />
+  <meta name="twitter:image:alt" content="GO transit watch Privacy Policy" />
 
   <link rel="icon" type="image/png" href="/assets/app-logo.png" />
+  <link rel="apple-touch-icon" href="/assets/app-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -62,14 +78,21 @@
           <p>Submitting or upvoting an idea on the in-app Feature Requests board stores the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) in our Firebase database, so other riders can see and vote on open ideas. New requests are also forwarded to our private team Discord so we see feedback quickly. Please don't include personal information in a request, as the text is visible to other users of the app.</p>
         </section>
         <section>
+          <h2>Product analytics &amp; session replay</h2>
+          <p>Product analytics are enabled by default and can be turned off at any time using <strong>Share usage analytics</strong> in Settings. The app sends manually recorded screen views and limited feature events (such as paywall views, selected plans, completed or cancelled purchase attempts, saved trips, train tracking, and reminders) to PostHog so we can understand which features are useful and improve the app. Events use a random installation identifier and may include basic app and device information.</p>
+          <p>While analytics are on, we also record anonymized <strong>session replays</strong> to find confusing screens and bugs. A replay is a wireframe of the app's layout with all text and images masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs.</p>
+          <p>We do not send your name, email, precise location, route searches, station choices, or trip identifiers through this analytics integration, and we've turned off PostHog's IP-based location lookup. We do not use analytics for advertising or cross-app tracking, and automatic tap-event capture and automatic error capture are disabled. PostHog retains this data for up to one year on its free plan.</p>
+          <p>To request deletion of analytics data associated with your installation, contact <a href="mailto:harryux@outlook.com">harryux@outlook.com</a> and include the app version and approximate dates when you used the app.</p>
+        </section>
+        <section>
           <h2>Sharing a trip</h2>
           <p>Sharing a trip creates a link containing only public route details (stations, line, and time), never your location or identity. Link previews are rendered by our own preview service before handing off to the app or this website.</p>
         </section>
         <section>
-          <h2>Zero advertising &amp; zero tracking</h2>
+          <h2>No advertising or cross-app tracking</h2>
           <ul>
             <li>The app does not use an advertising SDK.</li>
-            <li>The app does not present an App Tracking Transparency prompt.</li>
+            <li>The app does not use data to track you across other companies’ apps or websites for advertising.</li>
             <li>The app does not intentionally track users across apps or websites for advertising.</li>
           </ul>
         </section>
@@ -79,9 +102,10 @@
             <li><strong>Metrolinx Open Data</strong>: public schedule, live departure, and service alert requests (no personal data attached).</li>
             <li><strong>Apple</strong>: StoreKit purchase/subscription status and push delivery for notifications and Live Activities.</li>
             <li><strong>Firebase (Google)</strong>: anonymous Feature Requests board storage only, as described above.</li>
+            <li><strong>PostHog</strong>: product analytics and masked session replays as described above; you can turn them off in Settings.</li>
             <li><strong>Our own servers</strong>: Live Activity updates and opted-in line/station alert notifications, as described above.</li>
           </ul>
-          <p>We do not share data with marketing, analytics, or advertising companies.</p>
+          <p>We do not share data with advertising or marketing companies. Analytics data is not used to target advertising or identify you by name.</p>
         </section>
         <section>
           <h2>Children's privacy</h2>
@@ -92,6 +116,7 @@
           <ul>
             <li>You can deny or revoke location, calendar, and notification permissions in iOS Settings.</li>
             <li>You can stop train tracking at any time, which ends push updates for that trip immediately.</li>
+            <li>You can turn off product analytics and session replay with <strong>Share usage analytics</strong> in Settings.</li>
             <li>You can manage or cancel GO transit watch Pro in App Store subscription settings.</li>
             <li>Support requests can be sent to <a href="mailto:harryux@outlook.com">harryux@outlook.com</a>.</li>
           </ul>

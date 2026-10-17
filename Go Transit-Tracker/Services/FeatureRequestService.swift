@@ -43,17 +43,21 @@ final class FeatureRequestService: ObservableObject {
         configureFirebaseIfNeeded()
 
         if let existing = Auth.auth().currentUser {
-            self.currentUserId = existing.uid
+            setCurrentUser(existing.uid)
             return
         }
 
         do {
             let result = try await Auth.auth().signInAnonymously()
-            self.currentUserId = result.user.uid
+            setCurrentUser(result.user.uid)
         } catch {
             print("[FeatureRequestService] Anonymous sign-in error: \(error.localizedDescription)")
             self.errorMessage = "Unable to connect anonymously. Please try again."
         }
+    }
+
+    private func setCurrentUser(_ userId: String) {
+        currentUserId = userId
     }
 
     // MARK: - Real-time Firestore Listener

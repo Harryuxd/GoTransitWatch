@@ -5,7 +5,7 @@
 import { runPollCycle } from "./poll-runner.js";
 
 const ACTIVE_INTERVAL_MS = 15_000;
-/** When no sessions are registered, poll less often (cheap Redis list only). */
+/** When no trips are due for live polling, use the idle cadence. */
 const IDLE_INTERVAL_MS = 60_000;
 
 export function shouldUseInternalScheduler(): boolean {

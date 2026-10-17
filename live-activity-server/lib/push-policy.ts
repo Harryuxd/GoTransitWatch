@@ -3,7 +3,7 @@
  * Priority 10 is reserved for high-signal transitions (Apple throttles Live Activity pushes).
  */
 
-import type { ContentState } from "./types.js";
+import type { ContentState, LiveActivitySession } from "./types.js";
 
 export interface PushDecision {
   shouldPush: boolean;
@@ -89,6 +89,18 @@ const SWIFT_REFERENCE_EPOCH_OFFSET = 978_307_200;
 /** Current time expressed in Swift reference seconds (matches payload date fields). */
 function swiftReferenceNow(nowMs = Date.now()): number {
   return nowMs / 1000 - SWIFT_REFERENCE_EPOCH_OFFSET;
+}
+
+/** Keep early saves registered, but do no live-trip polling until 30m before departure.
+ * An earlier known departure wins; a later delay must not suspend an active trip.
+ */
+export function sessionPollingHasStarted(
+  session: Pick<LiveActivitySession, "payload" | "lastContentState">,
+  nowMs = Date.now()
+): boolean {
+  const departure = Math.min(session.payload.departureDate,
+    session.lastContentState?.departureDate ?? session.payload.departureDate);
+  return swiftReferenceNow(nowMs) >= departure - 30 * 60;
 }
 
 /**

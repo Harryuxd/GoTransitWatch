@@ -17,6 +17,7 @@ enum ShellScheduleRowActions {
     ) {
         // Reading a trip is separate from saving it or starting tracking.
         ShellHaptics.lightImpact()
+        AppAnalytics.logEvent(.tripDetailOpened)
         navigation.presentTripDetail(TripDetailSelection(id: trip.id, trip: trip, from: from, to: to))
     }
 
@@ -58,6 +59,7 @@ enum ShellScheduleRowActions {
                 navigation.expiredTripNotice = true
                 return
             }
+            AppAnalytics.logEvent(.tripSaved(source: "schedule_swipe"))
             ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {

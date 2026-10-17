@@ -68,3 +68,46 @@ test("empty results are valid; failed or malformed snapshots cannot trigger repl
   assert.throws(() => parseFavouriteAlerts({ Metadata: { ErrorCode: "500" } }));
   assert.throws(() => parseFavouriteAlerts({}));
 });
+
+test("timestamp/status-only refreshes cannot replay the same alert, but text edits can", async () => {
+  const history: string[] = [];
+  let sends = 0;
+  const dependencies = { delivered: async () => history,
+    send: async () => { sends++; }, record: async (_: string, fingerprints: string[]) => { history.push(...fingerprints); } };
+  await deliverSubscriptionAlerts(subscription, alerts, dependencies);
+  for (let minute = 13; minute < 20; minute++) {
+    const refreshed = structuredClone(feed);
+    refreshed.Messages.Message[0].PostedDateTime = `2026-10-17 00:${minute}:00`;
+    refreshed.Messages.Message[0].Status = "UPD";
+    assert.equal(await deliverSubscriptionAlerts(subscription, parseFavouriteAlerts(refreshed), dependencies), 0);
+  }
+  assert.equal(sends, 1);
+  const updated = structuredClone(feed);
+  updated.Messages.Message[0].AlertDescription = "All trains are now cancelled.";
+  assert.equal(await deliverSubscriptionAlerts(subscription, parseFavouriteAlerts(updated), dependencies), 1);
+  assert.equal(sends, 2);
+});
+
+test("existing delivery history migrates silently to the text fingerprint", async () => {
+  const delivered = [alerts[0].legacyFingerprint!];
+  let sends = 0;
+  await deliverSubscriptionAlerts(subscription, alerts, {
+    delivered: async () => delivered, send: async () => { sends++; },
+    record: async (_id, fingerprints) => { delivered.push(...fingerprints); },
+  });
+  assert.equal(sends, 0);
+  assert.ok(delivered.includes(alerts[0].fingerprint));
+  const refreshed = structuredClone(feed);
+  refreshed.Messages.Message[0].PostedDateTime = "2026-10-17 00:59:59";
+  assert.equal(matchingNewAlerts(subscription, parseFavouriteAlerts(refreshed), delivered).length, 0);
+});
+
+test("reinstalled apps sharing an APNs token use only the latest subscription preferences", async () => {
+  const { groupAlertSubscriptions } = await import("../lib/favourite-alert-poller.js");
+  const newer = { ...subscription, installationID: "00000000-0000-0000-0000-000000000002", updatedAt: 2000, lineCodes: ["LW"] };
+  const groups = groupAlertSubscriptions([{ ...subscription, updatedAt: 1000 }, newer]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0][0].installationID, newer.installationID);
+  assert.deepEqual(groups[0][0].lineCodes, ["LW"]);
+  assert.equal(groupAlertSubscriptions([subscription, { ...newer, environment: "production" }]).length, 2);
+});

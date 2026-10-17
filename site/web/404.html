@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Page Not Found · GO transit watch</title>
+  <meta name="description" content="The page you are looking for does not exist. Return to GO transit watch for live GO Transit schedules, platforms, and train tracking." />
+  <meta name="robots" content="noindex, follow" />
+  <meta name="theme-color" content="#111114" />
+
+  <link rel="icon" type="image/png" href="/assets/app-logo.png" />
+  <link rel="apple-touch-icon" href="/assets/app-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .not-found {
+      min-height: calc(100svh - 64px - 140px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 120px 24px 80px;
+    }
+    .not-found__card {
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      padding: clamp(36px, 6vw, 56px);
+      box-shadow: 0 16px 40px rgba(17, 17, 20, 0.05);
+    }
+    .not-found__code {
+      font-size: 72px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--green-dark);
+      margin: 0 0 16px;
+      letter-spacing: -0.03em;
+    }
+    .not-found h1 {
+      font-size: clamp(26px, 4vw, 34px);
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+    .not-found p {
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.55;
+      margin: 0 0 32px;
+    }
+    .not-found__actions {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="tp-nav">
+    <div class="tp-logo">
+      <a class="tp-logo-icon" href="/" aria-label="GO transit watch home">
+        <img src="/assets/brand/app-icons/default.png" alt="GO transit watch app icon" width="36" height="36" decoding="async">
+      </a>
+      <a class="tp-logo-text" href="/">GO transit watch</a>
+    </div>
+    <nav aria-label="Primary">
+      <a href="/#about">About</a>
+      <a href="/#how">How it works</a>
+      <a href="/#features">Features</a>
+      <a href="/#faq">FAQ</a>
+      <a href="mailto:harryux@outlook.com">Contact</a>
+    </nav>
+    <a class="tp-badge" href="/"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
+  </header>
+
+  <main class="not-found">
+    <div class="not-found__card">
+      <div class="not-found__code">404</div>
+      <h1>Station Not Found</h1>
+      <p>The route, schedule, or page you were looking for doesn't exist or has moved.</p>
+      <div class="not-found__actions">
+        <a class="tp-button tp-button--dark" href="/">Return to Home</a>
+        <a class="tp-text-link" href="/legal/terms" style="align-self: center;">Need help? Contact support</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="tp-footer">
+    <nav class="tp-footer-nav" aria-label="Footer">
+      <a href="/">GO transit watch</a>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <span>Independent app. Not affiliated with Metrolinx.</span>
+      <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
+      <a href="/legal/privacy">Privacy</a>
+      <a href="/legal/terms">Terms</a>
+      <a href="mailto:harryux@outlook.com">Support</a>
+    </nav>
+  </footer>
+</body>
+</html>

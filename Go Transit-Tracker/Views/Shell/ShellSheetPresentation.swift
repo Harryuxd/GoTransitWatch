@@ -5,16 +5,47 @@ import UIKit
 /// including sheets presented by another sheet. Phone layouts have no anchor.
 struct ShellIPadSheetAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        view.accessibilityIdentifier = ShellSheetPlacementView.anchorID
-        return view
+        ShellSheetAnchorView()
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
+private struct ShellPaywallHost: ViewModifier {
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+
+    func body(content: Content) -> some View {
+        content.shellCover(item: $entitlementManager.presentedPaywallSource,
+                           onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { source in
+            ProPaywallView(source: source)
+                .environmentObject(entitlementManager)
+        }
+    }
+}
+
 extension View {
+    /// Attach inside a presented feature sheet, above its covered tab presenter.
+    func shellPaywallHost() -> some View {
+        modifier(ShellPaywallHost())
+    }
+
+    /// The Pro flow is a panel on iPad and retains its full-screen phone layout.
+    @ViewBuilder
+    func shellCover<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            shellSheet(item: item, onDismiss: onDismiss) { item in
+                content(item)
+                    .presentationDetents([.large])
+            }
+        } else {
+            fullScreenCover(item: item, onDismiss: onDismiss, content: content)
+        }
+    }
+
     func shellSheet<Item: Identifiable, Sheet: View>(
         item: Binding<Item?>,
         onDismiss: (() -> Void)? = nil,
@@ -36,6 +67,26 @@ extension View {
     }
 }
 
+/// A point at the panel's bottom center keeps short sheets bottom aligned too.
+/// A full-height source rectangle centers short floating sheets vertically.
+private final class ShellSheetAnchorView: UIView {
+    let sourcePoint = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        sourcePoint.accessibilityIdentifier = ShellSheetPlacementView.anchorID
+        addSubview(sourcePoint)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sourcePoint.frame = CGRect(x: bounds.midX, y: max(0, bounds.maxY - 1), width: 1, height: 1)
+    }
+}
+
 private struct ShellSheetPlacement: UIViewRepresentable {
     func makeUIView(context: Context) -> ShellSheetPlacementView {
         ShellSheetPlacementView()
@@ -48,28 +99,48 @@ private struct ShellSheetPlacement: UIViewRepresentable {
 
 private final class ShellSheetPlacementView: UIView {
     static let anchorID = "shell.ipadSheetAnchor"
+    private let nestedAnchor = ShellSheetAnchorView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(nestedAnchor)
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         applyPlacement()
+        // SwiftUI can attach the background before its presentation controller.
+        DispatchQueue.main.async { [weak self] in self?.applyPlacement() }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        nestedAnchor.frame = bounds
+        nestedAnchor.layoutIfNeeded()
         applyPlacement()
     }
 
     private func applyPlacement() {
-        guard let window,
-              let anchor = findAnchor(in: window),
-              !anchor.isHidden, anchor.bounds.width > 0 else { return }
+        guard let window, window.traitCollection.userInterfaceIdiom == .pad else { return }
         var responder: UIResponder? = self
         while let current = responder {
             if let controller = current as? UIViewController,
                controller.presentingViewController != nil,
                let sheet = controller.presentationController as? UISheetPresentationController {
-                // UIKit retains native detents, swipe dismissal, keyboard avoidance,
-                // and SwiftUI's dismiss action while positioning over the left panel.
+                // Nested sheets use an anchor inside their own presenter, as UIKit
+                // requires, rather than reaching through to an unrelated root view.
+                guard let presenter = controller.presentingViewController,
+                      let anchor = findAnchor(in: presenter.view) ?? findAnchor(in: window),
+                      !anchor.isHidden, anchor.bounds.width > 0 else { return }
+                let panelWidth = anchor.superview?.bounds.width ?? 420
+                if abs(controller.preferredContentSize.width - panelWidth) > 1 {
+                    controller.preferredContentSize.width = panelWidth
+                }
+                sheet.prefersPageSizing = false
+                sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = true
                 if sheet.sourceView !== anchor {
                     sheet.sourceView = anchor
                 }

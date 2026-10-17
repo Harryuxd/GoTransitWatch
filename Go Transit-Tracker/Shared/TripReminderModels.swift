@@ -1138,17 +1138,13 @@ extension TripReminderActivityAttributes.ContentState {
 
 // MARK: - Transit Date Parser
 nonisolated public enum TransitDateParser {
+    private static let formatterCache = TransitDateFormatterCache()
     /// Parses API full date-time strings like "yyyy-MM-dd HH:mm:ss" or "yyyyMMddHHmmss",
     /// gracefully handling GTFS/Metrolinx post-midnight hours >= 24 (e.g. "2026-09-24 24:20:00" -> Sep 25 00:20:00).
     nonisolated public static func parseAPIDateTime(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
 
-        // Fast path for standard "yyyy-MM-dd HH:mm:ss"
-        let fullFormatter = DateFormatter()
-        fullFormatter.locale = Locale(identifier: "en_CA_POSIX")
-        fullFormatter.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
-        fullFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let standardDate = fullFormatter.date(from: raw) {
+        if let standardDate = formatterCache.parse(raw, format: "yyyy-MM-dd HH:mm:ss") {
             return standardDate
         }
 
@@ -1165,7 +1161,7 @@ nonisolated public enum TransitDateParser {
                 let min = timeComponents[1]
                 let sec = timeComponents.count > 2 ? timeComponents[2] : "00"
                 let normalizedString = "\(datePart) \(String(format: "%02d", modHour)):\(min):\(sec)"
-                if let baseDate = fullFormatter.date(from: normalizedString) {
+                if let baseDate = formatterCache.parse(normalizedString, format: "yyyy-MM-dd HH:mm:ss") {
                     return baseDate.addingTimeInterval(TimeInterval(daysToAdd * 86400))
                 }
             }
@@ -1180,19 +1176,11 @@ nonisolated public enum TransitDateParser {
                 let modHour = hour % 24
                 var normalized = raw
                 normalized.replaceSubrange(hourStartIndex..<hourEndIndex, with: String(format: "%02d", modHour))
-                let compactFormatter = DateFormatter()
-                compactFormatter.locale = Locale(identifier: "en_CA_POSIX")
-                compactFormatter.timeZone = fullFormatter.timeZone
-                compactFormatter.dateFormat = "yyyyMMddHHmmss"
-                if let baseDate = compactFormatter.date(from: normalized) {
+                if let baseDate = formatterCache.parse(normalized, format: "yyyyMMddHHmmss") {
                     return baseDate.addingTimeInterval(TimeInterval(daysToAdd * 86400))
                 }
             } else {
-                let compactFormatter = DateFormatter()
-                compactFormatter.locale = Locale(identifier: "en_CA_POSIX")
-                compactFormatter.timeZone = fullFormatter.timeZone
-                compactFormatter.dateFormat = "yyyyMMddHHmmss"
-                if let date = compactFormatter.date(from: raw) {
+                if let date = formatterCache.parse(raw, format: "yyyyMMddHHmmss") {
                     return date
                 }
             }
@@ -1214,20 +1202,14 @@ nonisolated public enum TransitDateParser {
             let min = timeParts[1]
             let sec = timeParts.count > 2 ? timeParts[2] : nil
 
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_CA_POSIX")
-            formatter.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
-
             if let sec {
-                formatter.dateFormat = "HH:mm:ss"
                 let norm = "\(String(format: "%02d", modHour)):\(min):\(sec)"
-                if let date = formatter.date(from: norm) {
+                if let date = formatterCache.parse(norm, format: "HH:mm:ss") {
                     return daysToAdd > 0 ? date.addingTimeInterval(TimeInterval(daysToAdd * 86400)) : date
                 }
             } else {
-                formatter.dateFormat = "HH:mm"
                 let norm = "\(String(format: "%02d", modHour)):\(min)"
-                if let date = formatter.date(from: norm) {
+                if let date = formatterCache.parse(norm, format: "HH:mm") {
                     return daysToAdd > 0 ? date.addingTimeInterval(TimeInterval(daysToAdd * 86400)) : date
                 }
             }
@@ -1412,5 +1394,49 @@ nonisolated enum TripLiveActivityJourneyProgress {
                         remainingStops: known ? max(0, leg.stopCodes.count - next) : nil,
                         nextStopName: known && next < leg.stopNames.count && !leg.stopNames[next].isEmpty ? leg.stopNames[next] : nil,
                         lastPassedIndex: passed)
+    }
+}
+
+/// Immutable formatter configurations and bounded result reuse avoid rebuilding
+/// ICU formatters in large timetable loops. Locking also supports concurrent parsing.
+nonisolated private final class TransitDateFormatterCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var formatters: [String: DateFormatter] = [:]
+    private var dates: [String: Date] = [:]
+
+    func parse(_ raw: String, format: String) -> Date? {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = format + "|" + raw
+        if let cached = dates[key] { return cached }
+        let formatter: DateFormatter
+        if let existing = formatters[format] { formatter = existing }
+        else {
+            formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_CA_POSIX")
+            formatter.timeZone = TimeZone(identifier: "America/Toronto")!
+            formatter.dateFormat = format
+            formatters[format] = formatter
+        }
+        guard let date = formatter.date(from: raw) else { return nil }
+        if dates.count >= 4096 { dates.removeAll(keepingCapacity: true) }
+        dates[key] = date
+        return date
+    }
+}
+
+/// A native system timer keeps ticking when the app/extension cannot execute.
+nonisolated enum LiveActivityClockPolicy {
+    static let freshnessInterval: TimeInterval = 120
+
+    static func timerInterval(until target: Date, now: Date = Date()) -> ClosedRange<Date> {
+        min(now, target.addingTimeInterval(-1))...target
+    }
+
+    static func staleDate(departure: Date, arrival: Date, observedAt: Date?, now: Date = Date()) -> Date {
+        guard let observedAt else { return now.addingTimeInterval(-1) }
+        let expiry = observedAt.addingTimeInterval(freshnessInterval)
+        let boundary = [departure, arrival].filter { $0 > now }.min() ?? expiry
+        return min(expiry, boundary)
     }
 }

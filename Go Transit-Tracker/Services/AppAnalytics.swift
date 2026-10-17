@@ -1,20 +1,9 @@
 import Foundation
-import FirebaseCore
-#if canImport(FirebaseAnalytics)
-import FirebaseAnalytics
-#endif
+import PostHog
 
-//
-//  AppAnalytics.swift
-//  Go Transit-Tracker
-//
-//  Centralized event and screen telemetry dispatcher for GO transit watch.
-//  Dispatches to Firebase Analytics when available and prints diagnostics in DEBUG.
-//
-
+/// Configures the shared PostHog client and declares app-specific analytics events.
 enum AppAnalytics {
-
-    // MARK: - Screen Views
+    private static let consentKey = "privacy.analyticsConsent"
 
     enum Screen: String {
         case routes = "routes_screen"
@@ -27,79 +16,182 @@ enum AppAnalytics {
         case settings = "settings_screen"
         case paywall = "paywall_screen"
         case onboarding = "onboarding_screen"
+        case search = "search_screen"
+        case addRoute = "add_route_screen"
     }
 
-    static func logScreenView(_ screen: Screen, class: String? = nil) {
+    private(set) static var isConfigured = false
+    static var hasConsent: Bool {
+        // New installs share product analytics by default. A saved false value
+        // continues to respect a rider's explicit opt-out.
+        UserDefaults.standard.object(forKey: consentKey) as? Bool ?? true
+    }
+
+    /// Configures the SDK once during app launch.
+    static func configureIfNeeded() {
+        guard !isConfigured else { return }
+
+        guard let token = configuredValue(forInfoDictionaryKey: "PostHogProjectToken") else {
+            reportMissingConfiguration("POSTHOG_PROJECT_TOKEN")
+            return
+        }
+        guard let host = configuredValue(forInfoDictionaryKey: "PostHogHost") else {
+            reportMissingConfiguration("POSTHOG_HOST")
+            return
+        }
+
+        let config = PostHogConfig(projectToken: token, host: host)
+        config.errorTrackingConfig.autoCapture = false
+        config.captureApplicationLifecycleEvents = false
+        config.captureScreenViews = false
+        config.captureElementInteractions = false
+        config.captureSwiftUIElementInteractions = false
+        config.disableGeoIp = true
+        config.sessionReplay = true
+        config.sessionReplayConfig.maskAllTextInputs = true
+        config.sessionReplayConfig.maskAllImages = true
+        config.sessionReplayConfig.maskAllSandboxedViews = true
+        config.sessionReplayConfig.screenshotMode = false
+        // GOTransitService appends the Metrolinx API key as a `key=` query item on every
+        // request URL, and replay's network plugin records the full URL verbatim — so
+        // telemetry stays off to avoid leaking that key into PostHog.
+        config.sessionReplayConfig.captureNetworkTelemetry = false
+        config.logs.serviceName = "go-transit-tracker-ios"
+        PostHogSDK.shared.setup(config)
+        isConfigured = true
+
+        if !hasConsent {
+            PostHogSDK.shared.optOut()
+        } else {
+            logPostHogExport("PostHog analytics configured")
+        }
+    }
+
+    private static func configuredValue(forInfoDictionaryKey key: String) -> String? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String else {
+            return nil
+        }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed.contains("$(") ? nil : trimmed
+    }
+
+    private static func reportMissingConfiguration(_ variable: String) {
+        #if DEBUG
+        print("[Analytics] PostHog disabled: \(variable) is missing or unresolved in the app Info.plist.")
+        #endif
+    }
+
+    static func setConsent(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: consentKey)
+        guard isConfigured else { return }
+        if enabled {
+            PostHogSDK.shared.optIn()
+        } else {
+            PostHogSDK.shared.optOut()
+        }
+    }
+
+    /// Sends only purpose-written app logs through the dedicated PostHog logger.
+    private static func logPostHogExport(_ message: String) {
+        guard isConfigured, hasConsent else { return }
+        PostHogSDK.shared.captureLog(
+            message,
+            level: .info,
+            attributes: ["logger.name": "go_transit_tracker.posthog_export"]
+        )
+    }
+
+    static func logScreenView(_ screen: Screen) {
         #if DEBUG
         print("[Analytics] ScreenView: \(screen.rawValue)")
         #endif
 
-        #if canImport(FirebaseAnalytics)
-        Analytics.logEvent(AnalyticsEventScreenView, parameters: [
-            AnalyticsParameterScreenName: screen.rawValue,
-            AnalyticsParameterScreenClass: `class` ?? screen.rawValue
-        ])
-        #endif
+        guard isConfigured, hasConsent else { return }
+        PostHogSDK.shared.screen(screen.rawValue)
     }
-
-    // MARK: - Key Engagement Events
 
     enum Event {
         case paywallView(source: String)
         case paywallPlanSelected(plan: String)
         case paywallPurchaseSuccess(plan: String)
         case paywallPurchaseCancelled
-        case promoCodeRedeemed(code: String, durationDays: Int)
-        case liveActivityStarted(tripId: String)
-        case trainAddedToFavorites(line: String)
-        case trainRemovedFromFavorites(line: String)
-        case platformGateTapped(station: String)
-        case serviceAlertViewed(alertCount: Int)
+        case onboardingCompleted(method: String)
+        case featureRequestSubmitted
+        case featureRequestVoteChanged(action: String)
+        case tripDetailOpened
+        case tripSaved(source: String)
+        case tripRemoved(source: String)
+        case tripTrackingStarted
+        case tripTrackingPaused
+        case tripReminderCreated
+        case tripReminderCancelled
     }
 
     static func logEvent(_ event: Event) {
         let name: String
-        var parameters: [String: Any] = [:]
+        let logMessage: String?
+        var properties: [String: Any] = [:]
 
         switch event {
         case .paywallView(let source):
             name = "paywall_impression"
-            parameters["source"] = source
+            properties["source"] = source
+            logMessage = nil
         case .paywallPlanSelected(let plan):
             name = "paywall_plan_selected"
-            parameters["plan"] = plan
+            properties["plan"] = plan
+            logMessage = nil
         case .paywallPurchaseSuccess(let plan):
             name = "purchase_success"
-            parameters["plan"] = plan
+            properties["plan"] = plan
+            logMessage = nil
         case .paywallPurchaseCancelled:
             name = "purchase_cancelled"
-        case .promoCodeRedeemed(let code, let durationDays):
-            name = "promo_code_redeemed"
-            parameters["code"] = code
-            parameters["duration_days"] = durationDays
-        case .liveActivityStarted(let tripId):
-            name = "live_activity_started"
-            parameters["trip_id"] = tripId
-        case .trainAddedToFavorites(let line):
-            name = "favorite_train_added"
-            parameters["line"] = line
-        case .trainRemovedFromFavorites(let line):
-            name = "favorite_train_removed"
-            parameters["line"] = line
-        case .platformGateTapped(let station):
-            name = "platform_gate_tapped"
-            parameters["station"] = station
-        case .serviceAlertViewed(let count):
-            name = "service_alerts_viewed"
-            parameters["count"] = count
+            logMessage = nil
+        case .onboardingCompleted(let method):
+            name = "onboarding_completed"
+            properties["method"] = method
+            logMessage = "Onboarding completed"
+        case .featureRequestSubmitted:
+            name = "feature_request_submitted"
+            logMessage = "Feature request submitted"
+        case .featureRequestVoteChanged(let action):
+            name = "feature_request_vote_changed"
+            properties["action"] = action
+            logMessage = nil
+        case .tripDetailOpened:
+            name = "trip_detail_opened"
+            logMessage = nil
+        case .tripSaved(let source):
+            name = "trip_saved"
+            properties["source"] = source
+            logMessage = nil
+        case .tripRemoved(let source):
+            name = "trip_removed"
+            properties["source"] = source
+            logMessage = nil
+        case .tripTrackingStarted:
+            name = "trip_tracking_started"
+            logMessage = "Live trip tracking started"
+        case .tripTrackingPaused:
+            name = "trip_tracking_paused"
+            logMessage = nil
+        case .tripReminderCreated:
+            name = "trip_reminder_created"
+            logMessage = nil
+        case .tripReminderCancelled:
+            name = "trip_reminder_cancelled"
+            logMessage = nil
         }
 
         #if DEBUG
-        print("[Analytics] Event: \(name) with params: \(parameters)")
+        print("[Analytics] Event: \(name)")
         #endif
 
-        #if canImport(FirebaseAnalytics)
-        Analytics.logEvent(name, parameters: parameters)
-        #endif
+        guard isConfigured, hasConsent else { return }
+        if let logMessage {
+            logPostHogExport(logMessage)
+        }
+        PostHogSDK.shared.capture(name, properties: properties.isEmpty ? nil : properties)
     }
 }

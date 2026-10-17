@@ -413,7 +413,7 @@ struct TransitV2RootView: View {
         .overlay {
             GeometryReader { geo in
                 let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40))
-                HStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
                     if isPadSidePanelVisible {
                         VStack(spacing: 0) {
                             iPadPanelTopHeader
@@ -427,7 +427,6 @@ struct TransitV2RootView: View {
                                 .environment(\.horizontalSizeClass, .compact)
                         }
                         .frame(width: panelWidth)
-                        .background(ShellIPadSheetAnchor())
                         .background(ShellTheme.sheetBackground)
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .overlay(
@@ -464,6 +463,15 @@ struct TransitV2RootView: View {
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(alignment: .bottomLeading) {
+                    // Keep the origin available when the panel is collapsed and
+                    // a station sheet is opened directly from the map.
+                    ShellIPadSheetAnchor()
+                        .frame(width: panelWidth)
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 18))
+                        .padding(.bottom, 16)
                 }
             }
         }

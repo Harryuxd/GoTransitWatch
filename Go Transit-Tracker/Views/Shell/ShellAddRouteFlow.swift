@@ -1033,7 +1033,6 @@ struct ShellAddRouteFlow: View {
     @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true)
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @FocusState private var searchFocused: Bool
-    @State private var showSettings = false
     @State private var now = Date()
 
     @State private var displayedTripCount: Int = 5
@@ -1063,7 +1062,8 @@ struct ShellAddRouteFlow: View {
                 header
             }
             .navigationBarHidden(true)
-            .shellSheet(isPresented: $showSettings) {
+            .shellSheet(isPresented: $navigation.isPresentingSettings,
+                        onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
                 SettingsView(sheetTitle: "Settings")
                     .fontDesign(.rounded)
                     .presentationDetents([.large])
@@ -1486,7 +1486,7 @@ struct ShellAddRouteFlow: View {
     private var settingsButton: some View {
         Button {
             ShellHaptics.selection()
-            showSettings = true
+            navigation.isPresentingSettings = true
         } label: {
             Image(systemName: "gear")
                 .font(.system(size: 18, weight: .semibold))

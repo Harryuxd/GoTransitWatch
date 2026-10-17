@@ -123,7 +123,7 @@ struct DiagnosticsView: View {
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? ShellTheme.sheetBackground : ShellTheme.primaryText)
+                .foregroundStyle(isSelected ? ShellTheme.onAccent : ShellTheme.primaryText)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(isSelected ? ShellTheme.accent : ShellTheme.cardBackground, in: Capsule())

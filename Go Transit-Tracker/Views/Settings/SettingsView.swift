@@ -27,11 +27,13 @@ struct SettingsView: View {
     @ObservedObject private var networkMonitor = NetworkMonitor.shared
     @State private var presentedLegalDocument: LegalDocument?
     @State private var showAlertsSheet = false
+    @State private var showEndFreePreviewConfirmation = false
     @State private var isRestoring = false
     @State private var showRestoreAlert = false
     @State private var restoreAlertMessage = ""
     @State private var pushNotificationAuthorization: UNAuthorizationStatus = .notDetermined
     @State private var isRequestingPushAuthorization = false
+    @AppStorage("privacy.analyticsConsent") private var analyticsConsent = true
     #if DEBUG
     @State private var showResetForTestingConfirm = false
     #endif
@@ -49,7 +51,8 @@ struct SettingsView: View {
         // Settings is presented as its own sheet; it keeps a local paywall binding
         // so the paywall stacks on top of Settings. The chrome-level binding
         // (ShellMainTabChrome) handles launch + all other tabs.
-        .fullScreenCover(item: $entitlementManager.presentedPaywallSource) { source in
+        .shellCover(item: $entitlementManager.presentedPaywallSource,
+                    onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { source in
             ProPaywallView(source: source)
         }
         .shellSheet(item: $presentedLegalDocument) { document in
@@ -69,11 +72,25 @@ struct SettingsView: View {
         } message: {
             Text(restoreAlertMessage)
         }
+        .alert("End free preview?", isPresented: $showEndFreePreviewConfirmation) {
+            Button("End free preview", role: .destructive) {
+                Task {
+                    await entitlementManager.endFreePreview()
+                    entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
+                }
+            }
+            Button("Keep free preview", role: .cancel) {}
+        } message: {
+            Text("This ends your remaining free Pro access on this installation and cannot be undone. You can keep using the free features or purchase Pro through the App Store. Existing purchases are unaffected.")
+        }
         .task { await AlertsFeed.ensureLoaded() }
         .task { await refreshPushNotificationAuthorization() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await refreshPushNotificationAuthorization() }
+            Task {
+                await entitlementManager.refreshEntitlements()
+                await refreshPushNotificationAuthorization()
+            }
         }
     }
 
@@ -93,7 +110,9 @@ struct SettingsView: View {
                     developerSection
                     #endif
 
-                    subscriptionsSection
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        subscriptionsSection
+                    }
 
                     metrolinxFooter
                     versionFooter
@@ -141,19 +160,39 @@ struct SettingsView: View {
         }
     }
 
+    private var proStatusText: String {
+        if entitlementManager.isInGracePeriod {
+            let days = entitlementManager.graceDaysRemaining
+            return days == 1 ? "1 day left" : "\(days) days left"
+        }
+        if entitlementManager.hasLifetimePurchase { return "Lifetime" }
+        #if DEBUG
+        if entitlementManager.debugGrantPro && entitlementManager.isProActive { return "Debug Pro" }
+        #endif
+        return entitlementManager.isProActive ? "Subscribed" : "Get Pro"
+    }
+
     private var subscriptionsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Subscriptions & payments")
             settingsCard {
-                actionRow(
-                    icon: "sparkles",
-                    title: "GO transit watch Pro",
-                    value: entitlementManager.isProActive ? "Active" : "Get Pro"
-                ) {
-                    if entitlementManager.isProActive, let url = entitlementManager.manageSubscriptionsURL {
-                        openURL(url)
-                    } else {
-                        entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
+                if entitlementManager.isInGracePeriod {
+                    cardRowContent(icon: "sparkles", title: "GO transit watch Pro") {
+                        Text(proStatusText)
+                            .font(.system(size: 15))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                } else {
+                    actionRow(
+                        icon: "sparkles",
+                        title: "GO transit watch Pro",
+                        value: proStatusText
+                    ) {
+                        if entitlementManager.shouldShowManageSubscription, let url = entitlementManager.manageSubscriptionsURL {
+                            openURL(url)
+                        } else {
+                            entitlementManager.presentPaywall(source: .managePro, bypassSessionLimit: true)
+                        }
                     }
                 }
                 cardDivider
@@ -169,13 +208,11 @@ struct SettingsView: View {
                             .scaleEffect(0.8)
                     }
                 }
-                cardDivider
-                navRow(
-                    icon: "ticket",
-                    title: "Redeem promo code",
-                    value: entitlementManager.isPromoActive ? "Redeemed" : nil
-                ) {
-                    PromoCodeRedemptionSheet()
+                if entitlementManager.isInGracePeriod {
+                    cardDivider
+                    actionRow(icon: "clock", title: "End free preview", showChevron: false) {
+                        showEndFreePreviewConfirmation = true
+                    }
                 }
             }
         }
@@ -188,10 +225,16 @@ struct SettingsView: View {
                 actionRow(icon: "exclamationmark.triangle", title: "Service alerts") {
                     showAlertsSheet = true
                 } trailingBadge: {
-                    if alertsUnread {
-                        Circle()
-                            .fill(ShellTheme.late)
-                            .frame(width: 8, height: 8)
+                    let unreadCount = alertsViewModel.unreadCount()
+                    if unreadCount > 0 {
+                        Text(unreadCount > 99 ? "99+" : String(unreadCount))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 20, minHeight: 20)
+                            .background(ShellTheme.late, in: Capsule())
+                            .accessibilityLabel("\(unreadCount) unread service alerts")
                     }
                 }
                 cardDivider
@@ -220,11 +263,21 @@ struct SettingsView: View {
                 toggleRow(
                     icon: "square.grid.2x2",
                     title: "Tab bar haptics",
-                    subtitle: "Feel a tap when switching tabs — off by default",
+                    subtitle: "Feel a tap when switching tabs",
                     isOn: navBarHapticsBinding
                 )
                 .disabled(!settings.hapticsEnabled)
                 .opacity(settings.hapticsEnabled ? 1 : 0.4)
+                cardDivider
+                toggleRow(
+                    icon: "chart.bar.xaxis",
+                    title: "Share usage analytics",
+                    subtitle: "Share anonymous screen views, feature events, and masked session replays with PostHog. Never used for ads. Turn off anytime.",
+                    isOn: $analyticsConsent
+                )
+                .onChange(of: analyticsConsent) { _, enabled in
+                    AppAnalytics.setConsent(enabled)
+                }
                 cardDivider
                 versionRow
             }
@@ -665,11 +718,6 @@ struct SettingsView: View {
             .foregroundStyle(ShellTheme.tertiaryText)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.top, 16)
-    }
-
-    private var alertsUnread: Bool {
-        guard let top = alertsViewModel.sortedAlerts.first else { return false }
-        return alertsViewModel.isUnread(top, since: SharedDefaults.lastAlertsOpenedAt)
     }
 
     private var autoSwitchBinding: Binding<Bool> {

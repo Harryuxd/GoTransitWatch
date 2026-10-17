@@ -312,6 +312,7 @@ struct UnionV2View: View {
             .font(.system(size: 15, weight: .semibold))
             .buttonStyle(.borderedProminent)
             .tint(ShellTheme.accent)
+            .foregroundStyle(ShellTheme.onAccent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 28)

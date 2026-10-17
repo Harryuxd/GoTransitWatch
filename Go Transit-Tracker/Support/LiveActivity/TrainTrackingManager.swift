@@ -62,8 +62,8 @@ final class TrainTrackingManager: ObservableObject {
     /// `restoreIfNeeded`, the polling loop, and BGAppRefresh can overlap. Only one
     /// snapshot refresh may run at a time so they cannot multiply API requests.
     private var isRefreshingActiveTracking = false
-    /// Prevents overlapping `Activity.request` calls (duplicate lock-screen cards).
-    private var isStartingLiveActivity = false
+    /// Deduplicate the same trip without dropping a different trip added concurrently.
+    private var startingLiveActivityTripIDs: Set<String> = []
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     #if DEBUG
     /// When true, polling / push / persistence are skipped so forced phases stay put.
@@ -449,6 +449,11 @@ final class TrainTrackingManager: ObservableObject {
         let manager = entitlementManager ?? .shared
         let isFirstSavedTrip = savedTrips.isEmpty
         upsertSaved(payload)
+        // Request the card while this explicit Add action is still foreground.
+        // Permissions, alert lookups and live feeds must not delay Activity.request.
+        if NetworkMonitor.shared.isConnected, manager.hasAccess(to: .tracking) {
+            await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
+        }
         await requestNotificationAuthorizationForFirstMyTrainsSaveIfNeeded(
             isFirstSavedTrip: isFirstSavedTrip
         )
@@ -466,7 +471,6 @@ final class TrainTrackingManager: ObservableObject {
             await TrackedTripNotificationManager.shared.refreshScheduledMilestones(for: payload)
         }
         guard manager.hasAccess(to: .tracking) else { return }
-        await ensureTrackingLiveActivity(for: payload, entitlementManager: manager)
         await syncLiveActivitiesForSavedTrips()
     }
 
@@ -581,7 +585,7 @@ final class TrainTrackingManager: ObservableObject {
     /// If add-to-My-Trains succeeded but `Activity.request` failed, retry while the tab is visible.
     private func recoverLiveActivityForRecentlyAddedSavedTrip(now: Date) async {
         guard EntitlementManager.shared.hasAccess(to: .tracking) else { return }
-        guard !isStartingLiveActivity else { return }
+        guard startingLiveActivityTripIDs.isEmpty else { return }
 
         let recoveryWindow: TimeInterval = 3 * 60
         let candidates = savedTrips.filter { payload in
@@ -606,7 +610,10 @@ final class TrainTrackingManager: ObservableObject {
         let manager = entitlementManager ?? .shared
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
-        if trackingKindActivities().count >= Self.maxConcurrentTrackingLiveActivities { return }
+        if trackingKindActivities().count + startingLiveActivityTripIDs.count >= Self.maxConcurrentTrackingLiveActivities {
+            lastError = "Live Activity limit reached. End another trip’s Live Activity to start this one. Your trip is saved."
+            return
+        }
         // NOTE: deliberately no extra "past arrival" cutoff here — callers already gate
         // eligibility (`syncLiveActivitiesForSavedTrips` allows up to arrival + 20 min for
         // delayed trains still genuinely en route; `recoverLiveActivityForRecentlyAddedSavedTrip`
@@ -852,9 +859,8 @@ final class TrainTrackingManager: ObservableObject {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             throw ReminderError.activitiesUnavailable
         }
-        guard !isStartingLiveActivity else { return }
-        isStartingLiveActivity = true
-        defer { isStartingLiveActivity = false }
+        guard startingLiveActivityTripIDs.insert(payload.id).inserted else { return }
+        defer { startingLiveActivityTripIDs.remove(payload.id) }
 
         let sessionID = trackingSessionID(for: payload.id)
         TrackedTripNotificationManager.shared.allowNotifications(for: payload.id)
@@ -902,8 +908,9 @@ final class TrainTrackingManager: ObservableObject {
             journeyLegs: LiveActivityContentStateBuilder.journeyLegs(payload: payload)
         )
 
-        // Seed with a live snapshot so the first frame isn't stuck on schedule-only data.
-        let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        // Create immediately from saved/cached data. The normal refresh loop and
+        // registered server session fill live data without blocking card creation.
+        let snapshot = LiveActivityTripUpdater.initialSnapshot(payload: payload)
         guard savedTrips.contains(where: { $0.id == payload.id }) else { return }
         let state = LiveActivityContentStateBuilder.trackingState(
             snapshot: snapshot,
@@ -916,7 +923,8 @@ final class TrainTrackingManager: ObservableObject {
 
         let content = ActivityContent(
             state: state,
-            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60),
+            staleDate: LiveActivityClockPolicy.staleDate(
+                departure: state.departureDate, arrival: state.arrivalDate, observedAt: snapshot.lastLiveUpdateAt),
             relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
                 departureDate: state.departureDate,
                 arrivalDate: state.arrivalDate
@@ -962,12 +970,6 @@ final class TrainTrackingManager: ObservableObject {
             contentState: state
         )
         reconcilePollingAfterSessionChange()
-
-        await TrackedTripNotificationManager.shared.evaluate(
-            snapshot: snapshot,
-            payload: seededPayload,
-            state: state
-        )
 
         LiveActivityDebugTrace.logSessionStart(
             sessionID: sessionID,
@@ -1206,7 +1208,8 @@ final class TrainTrackingManager: ObservableObject {
         setLastKnownLastPassedIndex(state.lastPassedIndex, sessionID: sessionID)
         let content = ActivityContent(
             state: state,
-            staleDate: snapshot.arrivalDate.addingTimeInterval(15 * 60),
+            staleDate: LiveActivityClockPolicy.staleDate(
+                departure: state.departureDate, arrival: state.arrivalDate, observedAt: snapshot.lastLiveUpdateAt),
             relevanceScore: LiveActivityContentStateBuilder.relevanceScore(
                 departureDate: state.departureDate,
                 arrivalDate: state.arrivalDate

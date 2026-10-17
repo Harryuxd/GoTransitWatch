@@ -208,6 +208,7 @@ struct FeatureRequestsView: View {
         return HStack(alignment: .top, spacing: 14) {
             // Upvote Button
             Button {
+                AppAnalytics.logEvent(.featureRequestVoteChanged(action: isVoted ? "removed" : "added"))
                 service.toggleUpvote(for: request)
             } label: {
                 VStack(spacing: 4) {

@@ -102,10 +102,16 @@ struct ShellUPExpressView: View {
 
     private var pinnedChrome: some View {
         VStack(alignment: .leading, spacing: 12) {
-            serviceDateMenu
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, ShellTheme.horizontalPadding)
-                .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            HStack(spacing: 12) {
+                serviceDateMenu
+                if UIDevice.current.userInterfaceIdiom != .pad, !entitlementManager.isProActive {
+                    ShellGetProButton {
+                        entitlementManager.presentPaywall(source: .fullSchedule)
+                    }
+                }
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.top, ShellTheme.sheetHeaderTopPadding)
 
             ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,8 +249,7 @@ private struct ShellUPUpcomingTrainsSection: View {
     }
 
     private var showsProTeaser: Bool {
-        guard let limit = freePreviewLimit else { return false }
-        return displayedTrips.count >= limit
+        freePreviewLimit != nil && !displayedTrips.isEmpty
     }
 
     private var viewingToday: Bool {
@@ -356,14 +361,14 @@ private struct ShellUPUpcomingTrainsSection: View {
                 }
                 .shellScheduleListRowChrome()
             }
+        }
 
-            if showsProTeaser {
-                ShellProPreviewTeaser {
-                    entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
-                }
-                .shellScheduleListRowChrome()
-                .listRowSeparator(.hidden)
+        if showsProTeaser, !viewModel.isLoading {
+            ShellProPreviewTeaser {
+                entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
             }
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
         }
     }
 }

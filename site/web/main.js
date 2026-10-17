@@ -56,9 +56,9 @@
     });
   }
 
-  // Product-gallery entrance: content earns attention as it enters the viewport.
+  // Content entrance: cards earn attention as they enter the viewport.
   var revealables = Array.prototype.slice.call(
-    document.querySelectorAll(".feature-story, .screen-card, .capability-strip article")
+    document.querySelectorAll(".tp-proof article, .tp-work-card, .tp-faq-item")
   );
   if ("IntersectionObserver" in window) {
     revealables.forEach(function (node) { node.classList.add("reveal"); });

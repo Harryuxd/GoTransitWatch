@@ -11,11 +11,13 @@ import SwiftUI
 struct RootLaunchGate: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @State private var routesReady = false
     @State private var animationFinished = false
 
     private var showsSplash: Bool {
-        settings.hasCompletedOnboarding && (!routesReady || !animationFinished)
+        // Keep the brand animation to its own duration. The route board warms in
+        // the background and can take several seconds on a cold/slow connection;
+        // holding the launch screen for that request made startup feel stalled.
+        settings.hasCompletedOnboarding && !animationFinished
     }
 
     var body: some View {
@@ -45,16 +47,13 @@ struct RootLaunchGate: View {
         }
         .task {
             LaunchColdStart.run(settings: settings, entitlementManager: entitlementManager)
-            guard settings.hasCompletedOnboarding, !routesReady else { return }
+            guard settings.hasCompletedOnboarding else { return }
             await LaunchRoutesPreparation.shared.prepare(settings: settings)
-            guard !Task.isCancelled else { return }
-            routesReady = true
         }
         .onChange(of: settings.hasCompletedOnboarding) { _, completed in
             if completed {
                 // Onboarding was the animated welcome; do not play a second splash.
                 animationFinished = true
-                routesReady = true
             }
         }
     }
@@ -111,6 +110,7 @@ struct RootTabView: View {
                 appShellNavigation.selectedSection = .myTrains
             }
             drainPendingControlDeepLink()
+            drainPendingServiceAlert()
         }
         .onChange(of: settings.appearance) { _, _ in
             applyTabBarChrome()
@@ -123,16 +123,8 @@ struct RootTabView: View {
             let focus: AppSection = .myTrains
             appShellNavigation.openTrip(pending, focusSection: focus)
         }
-        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.serviceAlertDeepLinkNotification)) { notification in
-            guard let alertID = notification.userInfo?["alertID"] as? String, !alertID.isEmpty else { return }
-            Task { @MainActor in
-                if AlertsFeed.shared.allAlerts.isEmpty {
-                    await AlertsFeed.ensureLoaded(forceRefresh: false)
-                }
-                if let alert = AlertsFeed.shared.allAlerts.first(where: { $0.id == alertID }) {
-                    appShellNavigation.presentServiceAlert(alert)
-                }
-            }
+        .onReceive(NotificationCenter.default.publisher(for: SharedDefaults.serviceAlertDeepLinkNotification)) { _ in
+            drainPendingServiceAlert()
         }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             guard let url = activity.webpageURL else { return }
@@ -146,7 +138,11 @@ struct RootTabView: View {
             handleIncomingURL(url)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { drainPendingControlDeepLink() }
+            if phase == .active {
+                drainPendingControlDeepLink()
+                drainPendingServiceAlert()
+                Task { await entitlementManager.refreshEntitlements() }
+            }
         }
         .alert("This trip link isn’t valid", isPresented: $showsInvalidTripLink) {
             Button("OK", role: .cancel) { }
@@ -157,6 +153,43 @@ struct RootTabView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text("Refresh the schedule and choose an upcoming trip to add to My Trips.")
+        }
+    }
+
+    private func drainPendingServiceAlert() {
+        guard let pending = ServiceAlertNotificationRouter.peek() else { return }
+        // Wait for the current modal's real dismissal before presenting its alert.
+        if entitlementManager.presentedPaywallSource != nil {
+            entitlementManager.dismissPaywall()
+            return
+        }
+        if appShellNavigation.isPresentingSettings {
+            appShellNavigation.isPresentingSettings = false
+            return
+        }
+        if let overlay = appShellNavigation.shellOverlays.last,
+           case .serviceAlert = overlay {} else if !appShellNavigation.shellOverlays.isEmpty {
+            appShellNavigation.clearOverlays()
+            return
+        }
+        _ = ServiceAlertNotificationRouter.consume()
+        AlertsFeed.hydrateFromDisk()
+        if pending.alertIDs.count == 1,
+           let alert = pending.alert(in: AlertsFeed.shared.allAlerts) ?? pending.fallbackAlert {
+            appShellNavigation.presentServiceAlert(alert)
+        } else {
+            appShellNavigation.presentServiceAlertsInbox()
+        }
+        Task { @MainActor in
+            guard NetworkMonitor.shared.isConnected else { return }
+            await AlertsFeed.ensureLoaded(forceRefresh: true)
+            guard let alert = pending.alert(in: AlertsFeed.shared.allAlerts) else { return }
+            ServiceAlertPushAckStore.acknowledge(ids: pending.alertIDs, in: AlertsFeed.shared.allAlerts)
+            // Refresh the open detail without reopening it if the rider closed it.
+            if case .serviceAlert(let current) = appShellNavigation.shellOverlays.last,
+               pending.alertIDs.contains(current.id) {
+                appShellNavigation.shellOverlays[appShellNavigation.shellOverlays.count - 1] = .serviceAlert(alert)
+            }
         }
     }
 

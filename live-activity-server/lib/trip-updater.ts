@@ -85,14 +85,22 @@ function preferredStopCodes(payloadCodes: string[], scheduleCodes: string[]): st
   return payload;
 }
 
-function corridorStopCodesFromStops(
+export function corridorStopCodesFromStops(
   stops: Array<Record<string, unknown>>,
   fromCode: string,
-  toCode: string
+  toCode: string,
+  referenceSwift: number
 ): string[] {
   const codes: string[] = [];
   const seen = new Set<string>();
-  for (const stop of stops) {
+  const ordered = stops.map(stop => {
+    let time = tripOriginDepartureTimes(stop, referenceSwift).scheduled
+      ?? tripDestinationArrivalTimes(stop, referenceSwift).scheduled;
+    // Clock-only after-midnight rows can precede the origin in the API array.
+    if (time !== null && time < referenceSwift - 12 * 3600) time += 86400;
+    return { stop, time };
+  }).sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+  for (const { stop } of ordered) {
     const raw = String(
       (stop.Code as string | undefined) ?? (stop.StopCode as string | undefined) ?? ""
     );
@@ -506,7 +514,8 @@ async function refreshGO(
     snapshot.corridorStopCodes = corridorStopCodesFromStops(
       stops,
       payload.fromCode,
-      payload.toCode
+      payload.toCode,
+      payload.departureDate
     );
   }
 
@@ -679,6 +688,7 @@ async function refreshGO(
     }
   }
 
+  snapshot.hasLiveUpdate = Boolean(train);
   applyTrainDistanceToOrigin(snapshot, payload.fromCode, preDeparture);
   applyClockArrivedIfNeeded(snapshot, payload.toCode);
 
@@ -807,6 +817,7 @@ async function refreshUPExpress(payload: TripReminderPayload): Promise<TripSnaps
   }
 
   const motion = matchUPVehicleMotion(vehiclesRaw, payload);
+  snapshot.hasLiveUpdate = Boolean(overlay || motion);
   if (motion) {
     snapshot.isInMotion = motion.isInMotion;
     snapshot.atStationCode = motion.atStationCode;
@@ -920,9 +931,9 @@ function matchUPVehicleMotion(
 export function shouldEndSession(
   payload: TripReminderPayload,
   snapshot: TripSnapshot,
-  kind: ContentState["kind"]
+  kind: ContentState["kind"],
+  now = nowSwiftDate()
 ): boolean {
-  const now = nowSwiftDate();
   const postArrivalGrace = 2 * 60;
   if (kind === "tracking") {
     // End after a short “Arrived” frame — do not require glance or statusLabel sync.

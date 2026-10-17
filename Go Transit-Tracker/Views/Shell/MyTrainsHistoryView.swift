@@ -56,9 +56,9 @@ struct MyTrainsHistoryView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Color.white)
+            .background(ShellTheme.sheetBackground)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color.white, for: .navigationBar)
+            .toolbarBackground(ShellTheme.sheetBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -69,8 +69,8 @@ struct MyTrainsHistoryView: View {
             }
         }
         .fontDesign(.rounded)
-        .preferredColorScheme(.light)
-        .presentationBackground(Color.white)
+        .appPreferredColorScheme()
+        .presentationBackground(ShellTheme.sheetBackground)
     }
 
     private var emptyState: some View {

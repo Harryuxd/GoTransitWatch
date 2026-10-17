@@ -66,7 +66,8 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                 islandLink(tripURL) {
                     LiveActivityCompactLeading(
                         attributes: context.attributes,
-                        state: context.state
+                        state: context.state,
+                        isStale: context.isStale
                     )
                 }
             } compactTrailing: {
@@ -77,10 +78,17 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                         fromCode: context.attributes.fromCode,
                         toCode: context.attributes.toCode
                     )
+                    if context.isStale {
+                        liveActivityTimerText(until: context.state.arrivalDate, now: Date())
+                            .font(.system(size: 12, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(LiveActivityTheme.muted)
+                    } else {
                     LiveActivityPlatformPill(
                         platformText: display.text,
                         role: display.role, isBus: context.attributes.isBus
                     )
+                    }
                 }
             } minimal: {
                 islandLink(tripURL) {
@@ -99,7 +107,9 @@ private struct TripLiveActivityPresentationView: View {
     var isStale = false
 
     var body: some View {
-        if #available(iOS 18.0, *) {
+        if liveActivityNeedsFreshnessFallback(attributes: attributes, state: state, isStale: isStale) {
+            LiveActivityOfflineCard(attributes: attributes, state: state)
+        } else if #available(iOS 18.0, *) {
             TripLiveActivityFamilyRouter(attributes: attributes, state: state, isStale: isStale)
         } else {
             TripLiveActivityFullView(attributes: attributes, state: state, isStale: isStale)
@@ -901,7 +911,6 @@ private struct TripLiveActivitySmallFamilyView: View {
             attributes: attributes,
             mode: mode
         )
-        let countdown = liveActivityFormatCountdown(until: state.departureDate, now: now)
 
         return VStack(spacing: 0) {
             smallFamilyHeaderBar()
@@ -912,7 +921,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(countdown == "Now" ? "Now" : "in \(countdown)")
+                    (Text("in ") + liveActivityTimerText(until: state.departureDate, now: now))
                         .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureCountdownSize, weight: .medium, design: .rounded))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
                         .monospacedDigit()
@@ -949,7 +958,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .background(LiveActivityTheme.ink.opacity(0.76))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs \(countdown == "Now" ? "now" : "in \(countdown)")\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
+        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs at \(liveActivityClockTimeString(state.departureDate))\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
     }
 
     /// Keeps the platform visible without spending a whole row on a capsule.
@@ -1069,7 +1078,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                 .minimumScaleFactor(0.8)
 
             if center.showCountdown {
-                Text(liveActivityCompactCountdownLabel(until: center.targetDate, now: now))
+                liveActivityTimerText(until: center.targetDate, now: now)
                     .font(LiveActivitySmallFamilyMetrics.countdownValueFont)
                     .foregroundStyle(LiveActivityTheme.paper)
                     .monospacedDigit()
@@ -1243,13 +1252,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             fromCode: attributes.fromCode,
             toCode: attributes.toCode
         )
-        let countdown = liveActivityNextStopCountdownLabel(
-            until: nextETA,
-            now: now,
-            state: state,
-            fromCode: attributes.fromCode,
-            toCode: attributes.toCode
-        )
+
 
         return VStack(spacing: 2) {
             Text(nextLabel.map(liveActivityReadableStationName) ?? "Station")
@@ -1266,7 +1269,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             }
 
             if center.showCountdown {
-                Text(countdown)
+                liveActivityTimerText(until: nextETA, now: now)
                     .font(.system(size: LiveActivitySmallFamilyMetrics.countdownValueSize - 1, weight: .semibold))
                     .foregroundStyle(LiveActivityTheme.paper)
                     .monospacedDigit()
@@ -1278,10 +1281,6 @@ private struct TripLiveActivitySmallFamilyView: View {
         .multilineTextAlignment(.center)
         .frame(minWidth: 52, maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(onBoardCenterAccessibilityLabel(
-            nextLabel: nextLabel,
-            countdown: countdown
-        ))
     }
 
     private func onBoardCenterAccessibilityLabel(
@@ -2065,11 +2064,10 @@ private struct LiveActivityStatusStrip: View {
     private func stripPrimaryText(_ content: LiveActivityBannerContent, now: Date) -> some View {
         let primaryColor = content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink
         if let target = content.countdownTargetDate {
-            let countdown = liveActivityFormatCountdown(until: target, now: now)
             (
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
-                + Text(countdown)
+                + liveActivityTimerText(until: target, now: now)
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
             .foregroundStyle(primaryColor)
@@ -2820,6 +2818,7 @@ private struct LiveActivityInterwovenPathMark: View {
 private struct LiveActivityCompactLeading: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
 
     /// Outer box for the compact leading slot — stroke sits on an inset path so
     /// half the line width isn't clipped by the Island's tight leading bounds.
@@ -2841,7 +2840,11 @@ private struct LiveActivityCompactLeading: View {
                 now: now,
                 progress: progress
             )
-            if let legs = attributes.journeyLegs,
+            if isStale {
+                Image(systemName: "clock")
+                    .foregroundStyle(LiveActivityTheme.muted)
+                    .accessibilityLabel("Live update unavailable")
+            } else if let legs = attributes.journeyLegs,
                let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now) {
                 let leg = legs[guidance.legIndex]
                 HStack(spacing: 4) {
@@ -3745,12 +3748,18 @@ private struct LiveActivityExpandedBoard: View {
     var isStale = false
 
     var body: some View {
-        TripLiveActivityFullView(
+        Group {
+            if liveActivityNeedsFreshnessFallback(attributes: attributes, state: state, isStale: isStale) {
+                LiveActivityOfflineCard(attributes: attributes, state: state)
+            } else {
+                TripLiveActivityFullView(
             attributes: attributes,
             state: state,
             isStale: isStale,
             expandedIsland: true
-        )
+                )
+            }
+        }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
         .padding(.bottom, 4)
@@ -5367,3 +5376,66 @@ private enum BusJourneyPreviewData {
         .frame(width: 380, height: 160)
 }
 #endif
+
+
+private func liveActivityTimerText(until target: Date, now: Date) -> Text {
+    Text(timerInterval: LiveActivityClockPolicy.timerInterval(until: target, now: now),
+         countsDown: true, showsHours: true)
+}
+
+private func liveActivityNeedsFreshnessFallback(
+    attributes: TripReminderActivityAttributes,
+    state: TripReminderActivityAttributes.ContentState,
+    isStale: Bool
+) -> Bool {
+    guard isStale, !attributes.isBus, attributes.journeyLegs == nil,
+          !state.statusLabel.localizedCaseInsensitiveContains("cancel") else { return false }
+    return true
+}
+
+/// System-rendered timer fields continue without app execution or connectivity.
+/// The timetable cannot confirm an actual departure, delay, stop, or arrival.
+private struct LiveActivityOfflineCard: View {
+    let attributes: TripReminderActivityAttributes
+    let state: TripReminderActivityAttributes.ContentState
+    @Environment(\.activityFamily) private var family
+
+    private var compact: Bool { family == .small }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+            Text("Live update unavailable")
+                .font(.system(size: compact ? 12 : 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(LiveActivityTheme.paper)
+            HStack(spacing: 12) {
+                timetableColumn(code: attributes.fromCode, title: "Departure", date: state.departureDate)
+                Spacer(minLength: 0)
+                timetableColumn(code: attributes.toCode, title: "Arrival", date: state.arrivalDate)
+            }
+            Text("Timetable estimates · waiting for live confirmation")
+                .font(.system(size: compact ? 9 : 11))
+                .foregroundStyle(LiveActivityTheme.muted)
+                .lineLimit(2)
+        }
+        .padding(compact ? 10 : 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LiveActivityTheme.ink)
+    }
+
+    private func timetableColumn(code: String, title: String, date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(code) · \(title)")
+                .font(.system(size: compact ? 10 : 12, weight: .medium))
+                .foregroundStyle(LiveActivityTheme.muted)
+            Text(date, format: .dateTime.hour().minute())
+                .font(.system(size: compact ? 16 : 20, weight: .semibold, design: .rounded))
+                .foregroundStyle(LiveActivityTheme.lime)
+            liveActivityTimerText(until: date, now: Date())
+                .font(.system(size: compact ? 12 : 15, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(LiveActivityTheme.paper)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+    }
+}

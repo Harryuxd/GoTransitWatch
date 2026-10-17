@@ -8,6 +8,7 @@ xcuserdata/
 Config/LocalSecrets.xcconfig
 .vercel
 .env*
+!.env.example
 
 # macOS Finder duplicates (Xcode synchronized folders compile every *.swift on disk)
 **/* 2.swift
@@ -27,3 +28,4 @@ workers/trip-og/.wrangler/
 output/playwright/
 .agents/
 skills-lock.json
+.env

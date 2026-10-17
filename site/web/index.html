@@ -3,17 +3,30 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GO transit watch · Live GO Transit schedules, platforms & tracking</title>
-  <meta name="description" content="GO transit watch is a native iPhone companion for GO Transit: live departures, Union Station platform numbers, trip planning, Live Activities and train tracking across the GTHA." />
+  <title>GO transit watch · Live GO Transit Schedules, Platforms &amp; Train Tracker</title>
+  <meta name="description" content="Live GO Transit schedules, Union Station platform numbers, trip planning, train tracking &amp; Live Activities for iPhone &amp; Apple Watch across the GTHA." />
+  <meta name="keywords" content="GO transit, GO train tracker, Union Station platforms, GO train schedule, UP Express, Lakeshore West, Kitchener GO, Metrolinx, Live Activities, iPhone transit app, GTHA transit" />
+  <meta name="theme-color" content="#111114" />
   <link rel="canonical" href="https://gotrainwatch.ca/" />
 
+  <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GO transit watch" />
-  <meta property="og:title" content="GO transit watch · Live GO Transit schedules & tracking" />
-  <meta property="og:description" content="Live departures, Union platform numbers, trip planning, Live Activities and train tracking for GO Transit riders." />
+  <meta property="og:locale" content="en_CA" />
+  <meta property="og:title" content="GO transit watch · Live GO Transit Schedules, Platforms &amp; Train Tracker" />
+  <meta property="og:description" content="Live departures, Union Station platform numbers, trip planning, Live Activities and train tracking for GO Transit and UP Express riders." />
   <meta property="og:url" content="https://gotrainwatch.ca/" />
   <meta property="og:image" content="https://gotrainwatch.ca/assets/og-default.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="GO transit watch app preview showing routes, network map, and Union Station platform boards" />
+
+  <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GO transit watch · Live GO Transit Schedules, Platforms &amp; Train Tracker" />
+  <meta name="twitter:description" content="Live departures, Union Station platform numbers, trip planning, Live Activities and train tracking for GO Transit and UP Express riders." />
+  <meta name="twitter:image" content="https://gotrainwatch.ca/assets/og-default.png" />
+  <meta name="twitter:image:alt" content="GO transit watch app preview showing routes, network map, and Union Station platform boards" />
 
   <link rel="icon" type="image/png" href="/assets/app-logo.png" />
   <link rel="apple-touch-icon" href="/assets/app-logo.png" />
@@ -21,232 +34,132 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  [
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "GO transit watch",
+      "operatingSystem": "iOS 17.0 or later, watchOS",
+      "applicationCategory": "TravelApplication",
+      "applicationSubCategory": "Transit",
+      "inLanguage": "en-CA",
+      "description": "Native iPhone and Apple Watch companion for GO Transit: live train and bus schedules, Union Station platforms, trip planning, Live Activities and train tracking across the GTHA.",
+      "url": "https://gotrainwatch.ca/",
+      "image": "https://gotrainwatch.ca/assets/og-default.png",
+      "screenshot": [
+        "https://gotrainwatch.ca/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png",
+        "https://gotrainwatch.ca/assets/screens/figma/union-departures-light-trimmed.png",
+        "https://gotrainwatch.ca/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png",
+        "https://gotrainwatch.ca/assets/screens/figma/my-trains-live-map-light-trimmed.png"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "CAD"
+      },
+      "featureList": [
+        "Live GO train and bus departure countdowns",
+        "Union Station platform and track assignments",
+        "Interactive GO network and transit maps",
+        "Lock Screen and Dynamic Island Live Activities",
+        "UP Express Union-Pearson airport schedules",
+        "Apple Watch, iPad, and CarPlay support",
+        "Real-time service alerts and delays"
+      ],
+      "author": {
+        "@type": "Organization",
+        "name": "GO transit watch",
+        "url": "https://gotrainwatch.ca/"
+      }
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "GO transit watch",
+      "url": "https://gotrainwatch.ca/",
+      "description": "Live GO Transit schedules, platforms, maps, and train tracking.",
+      "inLanguage": "en-CA"
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does GO transit watch show live Union Station platform numbers?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. GO transit watch displays live departure and arrival boards for Union Station with track and platform assignments as soon as Metrolinx posts them, helping you head straight to your train before the concourse rush."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which GO train lines and bus routes are supported?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "All 7 GO train lines (Lakeshore West, Lakeshore East, Kitchener, Barrie, Richmond Hill, Stouffville, Milton), the UP Express (Union–Pearson), and all regional GO bus routes across the Greater Toronto and Hamilton Area (GTHA)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does live train tracking and Live Activities work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "When you track an upcoming departure, GO transit watch creates a Live Activity on your iPhone Lock Screen and Dynamic Island, as well as complications on Apple Watch. Live countdowns, upcoming stops, and delay minutes update automatically while the app is closed."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is an account or sign-in required to use the app?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No account is required. You can check schedules, view platforms, plan routes, and track trips immediately with zero sign-up, no advertising SDKs, and no cross-app tracking."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is GO transit watch affiliated with Metrolinx or GO Transit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "GO transit watch is an independent third-party transit companion built natively for iOS. Real-time train schedules, bus departures, station alerts, and platform data are sourced from Metrolinx Open Data."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I plan trips that combine GO trains and GO buses?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The Find Route feature allows you to search between any two stations or stops across the regional network, presenting rail, bus, and mixed journeys in one unified search."
+          }
+        }
+      ]
+    }
+  ]
+  </script>
 </head>
 <body class="page-home">
-  <header class="site-header">
-    <div class="container site-header__inner">
-      <a class="brand" href="/">
-        <span class="brand__mark" aria-hidden="true">
-          <svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#B6DC79" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span>GO transit watch</span>
-      </a>
-      <nav class="nav" id="nav" aria-label="Primary">
-        <a href="#routes">Routes</a>
-        <a href="#network">Network</a>
-        <a href="#union">Union &amp; UP</a>
-        <a class="nav__legal" href="#legal">Legal</a>
-      </nav>
-      <a class="btn btn--primary" href="#download">Download</a>
-      <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  <header class="tp-nav">
+    <div class="tp-logo">
+      <button type="button" class="tp-logo-icon" id="appIconCycle" aria-label="App icon: Default. Click for the next seasonal icon.">
+        <img src="/assets/brand/app-icons/default.png" alt="Seasonal app icon" width="36" height="36" decoding="async" id="appIconImg">
       </button>
+      <a class="tp-logo-text" href="#top">GO transit watch</a>
     </div>
+    <nav aria-label="Primary">
+      <a href="#about">About</a>
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
+      <a href="mailto:harryux@outlook.com">Contact</a>
+    </nav>
+    <a class="tp-badge" href="#top"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
   </header>
-
-  <main>
-    <section class="hero" id="top">
-      <div class="container hero__content">
-        <div class="hero__copy">
-          <p class="eyebrow">GO Transit, at a glance</p>
-          <h1>Your ride, already figured out.</h1>
-          <p>Live train and bus departures, platforms, maps, Union, and UP Express, built for the way you actually move through the GTHA.</p>
-          <div class="hero__actions">
-            <a class="btn btn--primary" href="#screens">See the app</a>
-            <a class="btn btn--ghost" href="#legal">Privacy &amp; terms</a>
-          </div>
-          <p class="hero__note"><b>iPhone &amp; Apple Watch</b><span>·</span><span>GO rail, GO bus, UP Express</span></p>
-        </div>
-        <div class="hero__visual" aria-label="GO transit watch route and map screens">
-          <div class="device device--hero">
-            <img src="/assets/screens/map-route-light.jpg" alt="Routes screen showing Union Station to Kitchener over the GO network map" />
-          </div>
-          <div class="device device--hero-alt">
-            <img src="/assets/screens/map-union-dark.jpg" alt="Union departures shown in dark mode over a transit map" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section--light" id="screens">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">The product</p>
-          <h2>One calm place for the whole GO network.</h2>
-          <p>Every screen is designed to answer the question in front of you: where to go, when to leave, and what platform to use.</p>
-        </div>
-
-        <article class="feature-story" id="routes">
-          <div class="feature-story__copy">
-            <p class="eyebrow">Routes · GO train &amp; bus</p>
-            <h3>Plan the fastest way through the region.</h3>
-            <p>Search a line, bus number, station, or stop. The route board combines rail and bus options, shows transfers, accessibility, and the next departure without making you decode a timetable.</p>
-            <ul class="feature-list">
-              <li>Train, bus, or mixed journeys in one search</li>
-              <li>Live countdowns, stops, duration, and service status</li>
-              <li>Platform and gate details when available</li>
-            </ul>
-          </div>
-          <div class="feature-story__screens">
-            <div class="device device--screen"><img src="/assets/screens/find-bus-light.png" alt="Find Route screen with upcoming GO bus departures" loading="lazy" /></div>
-            <div class="device device--screen"><img src="/assets/screens/bus-train-light.png" alt="Routes screen with Union to Brampton Innovation District train departures" loading="lazy" /></div>
-          </div>
-        </article>
-
-        <article class="feature-story feature-story--reverse" id="network">
-          <div class="feature-story__copy">
-            <p class="eyebrow">The network map</p>
-            <h3>See the system, then pick your trip.</h3>
-            <p>The map puts every GO rail line, interchange, station, and route into one legible view. The live route sheet stays on top, so planning never feels disconnected from the network around you.</p>
-            <ul class="feature-list">
-              <li>Full GO network with line colors and station labels</li>
-              <li>Route search stays available over the map</li>
-              <li>Adaptive light and dark appearance</li>
-            </ul>
-          </div>
-          <div class="feature-story__screens">
-            <div class="device device--screen"><img src="/assets/screens/map-route-light.jpg" alt="Light network map with Union to Kitchener route sheet" loading="lazy" /></div>
-            <div class="device device--screen"><img src="/assets/screens/map-routes-dark.jpg" alt="Dark network map with live Kitchener route departures" loading="lazy" /></div>
-          </div>
-        </article>
-
-        <article class="feature-story" id="union">
-          <div class="feature-story__copy">
-            <p class="eyebrow">Union Station</p>
-            <h3>Know where to be before the platform rush.</h3>
-            <p>The Union board is a focused list of live departures and arrivals, with route colors, countdowns, stop counts, and platform assignments when they are posted.</p>
-            <ul class="feature-list">
-              <li>Upcoming Union departures and arrivals</li>
-              <li>Platform chips surfaced right in the list</li>
-              <li>Works beautifully in light and dark mode</li>
-            </ul>
-          </div>
-          <div class="feature-story__screens">
-            <div class="device device--screen"><img src="/assets/screens/union-light.png" alt="Light Union Station departures board with platform numbers" loading="lazy" /></div>
-            <div class="device device--screen"><img src="/assets/screens/map-union-dark-2.jpg" alt="Dark Union departures board over the GO network map" loading="lazy" /></div>
-          </div>
-        </article>
-
-        <article class="feature-story feature-story--reverse">
-          <div class="feature-story__copy">
-            <p class="eyebrow">UP Express</p>
-            <h3>Your airport connection is part of the same plan.</h3>
-            <p>UP Express gets its own clear schedule view, route selector, service alerts, and platform context, without switching to a second app.</p>
-            <ul class="feature-list">
-              <li>Union–Pearson departures and stops</li>
-              <li>Live service alerts in context</li>
-              <li>Light and dark app appearances</li>
-            </ul>
-          </div>
-          <div class="feature-story__screens">
-            <div class="device device--screen"><img src="/assets/screens/up-light.png" alt="UP Express light schedule screen showing Union to Pearson trains" loading="lazy" /></div>
-            <div class="device device--screen"><img src="/assets/screens/up-dark.png" alt="UP Express dark schedule screen showing Union to Pearson trains" loading="lazy" /></div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="section section--mist">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Real screens, real detail</p>
-          <h2>Made for the moments between trains.</h2>
-          <p>Every supporting surface keeps the same information hierarchy: what matters first, what you can do next, and no wasted space.</p>
-        </div>
-
-        <div class="screen-grid">
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/lakeshore-light.png" alt="Lakeshore West route board in light mode" loading="lazy" /></div><figcaption><strong>Line-aware route boards</strong>Filter Lakeshore West and see platforms at a glance.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/kitchener-dark.png" alt="Kitchener route board in dark mode" loading="lazy" /></div><figcaption><strong>Adaptive dark mode</strong>The same live board, built for a low-light commute.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/line-picker-light.png" alt="Line picker with GO train lines and bus routes" loading="lazy" /></div><figcaption><strong>Line &amp; bus discovery</strong>Choose a train line or jump straight to a bus route.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/search-light.png" alt="Search screen listing GO train lines" loading="lazy" /></div><figcaption><strong>Quick search</strong>Start from a line, route number, stop, or station.</figcaption></figure>
-        </div>
-
-        <div class="gallery-divider"><h3>Useful beyond the departure board</h3></div>
-        <div class="screen-grid">
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/alerts-light.png" alt="Light service alerts list for GO bus delays" loading="lazy" /></div><figcaption><strong>Service alerts</strong>Recent disruptions, grouped and readable.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/alerts-dark.png" alt="Dark service alerts list for GO bus delays" loading="lazy" /></div><figcaption><strong>Alerts at night</strong>The same operational detail in dark mode.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/transit-maps-light.png" alt="Transit maps library including GO regional overview and Union concourse" loading="lazy" /></div><figcaption><strong>Transit maps</strong>Regional, rail, bus, and Union Station reference maps.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/icon-seasonal-light.png" alt="Seasonal app icon picker" loading="lazy" /></div><figcaption><strong>Seasonal icon</strong>Let the app icon follow Ontario through the year.</figcaption></figure>
-        </div>
-
-        <div class="gallery-divider"><h3>A route flow from search to map</h3></div>
-        <div class="screen-grid">
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/search-light-duplicate.png" alt="Find Route screen with iPhone keyboard open for route search" loading="lazy" /></div><figcaption><strong>Search as you type</strong>Enter a bus number, stop, or line without leaving the route flow.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-bus-light.jpg" alt="GO network map behind an upcoming bus departures sheet" loading="lazy" /></div><figcaption><strong>Bus on the map</strong>Keep the surrounding network in view while choosing a bus.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-exhibition-light.jpg" alt="GO network map with Exhibition to Union Station route board" loading="lazy" /></div><figcaption><strong>Station-to-station</strong>Change endpoints and immediately see the next route options.</figcaption></figure>
-          <figure class="screen-card"><div class="device device--screen"><img src="/assets/screens/map-overlay-light.jpg" alt="Transit maps selector displayed over a GO route board" loading="lazy" /></div><figcaption><strong>Map layers</strong>Switch between the regional, rail, bus, and Union maps in context.</figcaption></figure>
-        </div>
-
-        <div class="capability-strip">
-          <article><h3>Save what matters</h3><p>Add a departure to My Trains and keep the live route visible when you need it.</p></article>
-          <article><h3>Share a trip</h3><p>Send a clear trip link with the route and schedule. Recipients can open it in the app.</p></article>
-          <article><h3>Built natively</h3><p>Fast SwiftUI screens designed for iPhone, iPad, widgets, Apple Watch, and CarPlay.</p></article>
-        </div>
-      </div>
-    </section>
-
-    <section class="closing" id="download">
-      <div class="container closing__grid">
-        <div>
-          <p class="eyebrow" style="color: var(--lime)">GO transit watch</p>
-          <h2>Catch the train, not the chaos.</h2>
-          <p>Open the app before you leave. Know the route, the platform, and the next stop.</p>
-          <div class="hero__actions">
-            <a class="btn btn--accent" href="#top">Download on the App Store</a>
-            <a class="btn btn--ghost" href="#legal">Read our privacy policy</a>
-          </div>
-        </div>
-        <div class="closing__device device">
-          <img src="/assets/screens/my-trains-dark.jpg" alt="My Trains screen with an active tracked Kitchener train" loading="lazy" />
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer" id="legal">
-    <div class="container site-footer__inner">
-      <div>
-        <a class="brand" href="#top">
-          <span class="brand__mark" aria-hidden="true"><svg viewBox="0 0 96 40" fill="none"><path d="M0 28.8 L36.5 11.2 L96 28.8" stroke="#1f8a4c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 15.2 L59.5 31.2 L96 12.8" stroke="#16181d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span>GO transit watch</span>
-        </a>
-        <p class="site-footer__about">A native transit companion for riders across the GTHA.</p>
-      </div>
-      <div class="site-footer__col">
-        <h4>Explore</h4>
-        <a href="#screens">App screens</a>
-        <a href="#download">Download</a>
-        <a href="/trip">Shared trip</a>
-      </div>
-      <div class="site-footer__col">
-        <h4>Legal</h4>
-        <a href="/legal/privacy">Privacy policy</a>
-        <a href="/legal/terms">Terms &amp; support</a>
-        <a href="mailto:harryux@outlook.com">Contact support</a>
-      </div>
-      <div class="site-footer__col">
-        <h4>Independent</h4>
-        <p class="site-footer__about">Not affiliated with Metrolinx or GO Transit. Data comes from Metrolinx Open Data.</p>
-      </div>
-    </div>
-    <div class="container site-footer__fine">
-      <span>&copy; <span id="year">2026</span> GO transit watch</span>
-      <span>Available on iPhone, iPad, Apple Watch, and CarPlay.</span>
-    </div>
-  </footer>
 
   <main id="template-port">
     <section class="tp-hero" id="top">
-      <div class="tp-nav">
-        <div class="tp-logo">
-          <button type="button" class="tp-logo-icon" id="appIconCycle" aria-label="App icon: Default. Click for the next seasonal icon.">
-            <img src="/assets/brand/app-icons/default.png" alt="" width="36" height="36" decoding="async" id="appIconImg">
-          </button>
-          <a class="tp-logo-text" href="#top">GO transit watch</a>
-        </div>
-        <nav><a href="#about">About</a><a href="#how">How it works</a><a href="#features">Features</a><a href="mailto:harryux@outlook.com">Contact</a></nav>
-        <a class="tp-badge" href="#top"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
-      </div>
       <div class="tp-hero-copy">
         <span class="tp-tag">The GO Transit companion</span>
         <h1>Everything you need for your GO commute.</h1>
@@ -254,9 +167,9 @@
         <div><a class="tp-button tp-button--dark" href="#how">Explore the app</a></div>
       </div>
       <div class="tp-hero-phones">
-        <img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes">
-        <img class="tp-shot tp-shot--large" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map">
-        <img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets and alerts">
+        <img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes" width="551" height="1125" fetchpriority="high">
+        <img class="tp-shot tp-shot--large" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map" width="551" height="1125" fetchpriority="high">
+        <img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets and alerts" width="551" height="1125" fetchpriority="high">
       </div>
     </section>
 
@@ -271,40 +184,208 @@
     </section>
 
     <section class="tp-section" id="about">
-      <header class="tp-head"><span class="tp-tag">Why GO transit watch?</span><h2>A calmer way to get there.</h2><p>Live information should be legible in one glance, even while you are moving.</p></header>
+      <header class="tp-head">
+        <span class="tp-tag">Why GO transit watch?</span>
+        <h2>A calmer way to get there.</h2>
+        <p>Live information should be legible in one glance, even while you are moving.</p>
+      </header>
       <div class="tp-proof">
-        <article><h3>Plan every connection</h3><p>Search train lines, bus routes, stations, and stops from one route flow.</p></article>
-        <article><h3>Leave with confidence</h3><p>Live timing, platforms, stops, gates, and service status travel with the trip.</p></article>
-        <article><h3>Stay in the moment</h3><p>Light and dark modes keep every route board clear at any time of day.</p></article>
+        <article>
+          <h3>Plan every connection</h3>
+          <p>Search train lines, bus routes, stations, and stops from one unified route flow.</p>
+        </article>
+        <article>
+          <h3>Leave with confidence</h3>
+          <p>Live timing, platform tracks, stops, gates, and service status travel with your trip.</p>
+        </article>
+        <article>
+          <h3>Stay in the moment</h3>
+          <p>Adaptive light and dark modes keep every route board crystal clear at any time of day.</p>
+        </article>
       </div>
     </section>
 
     <section class="tp-section tp-work" id="how">
-      <header class="tp-head"><span class="tp-tag">How it works</span><h2>One app. Every step of the ride.</h2><p>Open the route you need, see what is happening now, and keep the next move obvious.</p></header>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>Find the route</h3><p>Start with a line, a bus number, a station, or a stop. GO transit watch keeps GO rail and GO bus in the same route search.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, light mode"><img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-dark-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, dark mode"></div></article>
-      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Read the next departure</h3><p>Upcoming trips show the information riders actually need: countdown, route, stops, duration, and platforms.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures board, light mode"><img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures board, dark mode"></div></article>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>Use the network around you</h3><p>Keep the GO network map behind the route board, so the trip makes sense in the context of the whole region.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map, light mode"><img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-dark-trimmed.png" alt="Union to Kitchener route over the GO network map, dark mode"></div></article>
+      <header class="tp-head">
+        <span class="tp-tag">How it works</span>
+        <h2>One app. Every step of the ride.</h2>
+        <p>Open the route you need, see what is happening now, and keep your next move obvious.</p>
+      </header>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>Find the route</h3>
+          <p>Start with a line, a bus number, a station, or a stop. GO transit watch keeps GO rail and GO bus in the same route search.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-light-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, light mode" width="551" height="1125" loading="lazy">
+          <img class="tp-shot" src="/assets/screens/figma/fr-line-bus-list-dark-trimmed.png" alt="Find Route screen listing GO train lines and bus routes, dark mode" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card tp-work-card--reverse">
+        <div class="tp-work-copy">
+          <h3>Read the next departure</h3>
+          <p>Upcoming trips show the information riders actually need: countdown, route, stops, duration, and platforms.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures board with live platform assignments, light mode" width="551" height="1125" loading="lazy">
+          <img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures board with live platform assignments, dark mode" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>Use the network around you</h3>
+          <p>Keep the GO network map behind the route board, so the trip makes sense in the context of the whole region.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png" alt="Union to Kitchener route over the GO network map, light mode" width="551" height="1125" loading="lazy">
+          <img class="tp-shot" src="/assets/screens/figma/routes-map-union-kitchener-dark-trimmed.png" alt="Union to Kitchener route over the GO network map, dark mode" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
     </section>
 
     <section class="tp-section tp-work tp-features" id="features">
-      <header class="tp-head"><span class="tp-tag">App features</span><h2>Designed for the details that matter.</h2><p>Native screens for your whole trip, not a web timetable in an app shell.</p></header>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>Everything about this trip, in one sheet</h3><p>Tickets, live status, service alerts, and every upcoming stop for the train you're riding, all in one card.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets, alerts, and stops"></div></article>
-      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Union board, light or dark</h3><p>See departures, route colors, countdowns, and platforms in a purpose-built Union view.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures with platforms, light mode"><img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures with platforms, dark mode"></div></article>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>Know the station before you get there</h3><p>Facilities, accessibility, ticket machines, and alerts for every GO and UP station.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/station-detail-kitchener-facilities-light-trimmed.png" alt="Station detail page for Kitchener GO showing facilities"></div></article>
-      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Watch your train move, live</h3><p>My Trains keeps a Live Activity-style card over the map, so you always know exactly where your train is.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/my-trains-live-map-light-trimmed.png" alt="My Trains screen with live map tracking"></div></article>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>UP Express, in the same app</h3><p>Union–Pearson has its own schedule, service alert, and platform context, no second app required.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/up-express-alert-light-trimmed.png" alt="UP Express departures with a service alert"></div></article>
-      <article class="tp-work-card tp-work-card--reverse"><div class="tp-work-copy"><h3>Service alerts, grouped and readable</h3><p>Recent disruptions are grouped, readable, and attached to the routes they affect, light or dark.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/service-alerts-light-trimmed.png" alt="Service alerts list, light mode"><img class="tp-shot" src="/assets/screens/figma/service-alerts-dark-trimmed.png" alt="Service alerts list, dark mode"></div></article>
-      <article class="tp-work-card"><div class="tp-work-copy"><h3>Transit maps, right where you plan</h3><p>Regional, rail, bus, and Union Station reference maps are one tap away.</p></div><div class="tp-shot-pair"><img class="tp-shot" src="/assets/screens/figma/settings-transit-maps-light-trimmed.png" alt="Transit maps library"></div></article>
+      <header class="tp-head">
+        <span class="tp-tag">App features</span>
+        <h2>Designed for the details that matter.</h2>
+        <p>Native screens for your whole trip, not a web timetable in an app shell.</p>
+      </header>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>Everything about this trip, in one sheet</h3>
+          <p>Tickets, live status, service alerts, and every upcoming stop for the train you're riding, all in one card.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/trip-detail-union-kitchener-light-trimmed.png" alt="Trip detail sheet for Union to Kitchener with tickets, alerts, and stops" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card tp-work-card--reverse">
+        <div class="tp-work-copy">
+          <h3>Union board, light or dark</h3>
+          <p>See departures, route colors, countdowns, and platforms in a purpose-built Union view.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/union-departures-light-trimmed.png" alt="Union departures with platforms, light mode" width="551" height="1125" loading="lazy">
+          <img class="tp-shot" src="/assets/screens/figma/union-departures-dark-trimmed.png" alt="Union departures with platforms, dark mode" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>Know the station before you get there</h3>
+          <p>Facilities, accessibility, ticket machines, and alerts for every GO and UP station.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/station-detail-kitchener-facilities-light-trimmed.png" alt="Station detail page for Kitchener GO showing facilities" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card tp-work-card--reverse">
+        <div class="tp-work-copy">
+          <h3>Watch your train move, live</h3>
+          <p>My Trains keeps a Live Activity-style card over the map, so you always know exactly where your train is.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/my-trains-live-map-light-trimmed.png" alt="My Trains screen with live map tracking" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>UP Express, in the same app</h3>
+          <p>Union–Pearson has its own schedule, service alert, and platform context, no second app required.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/up-express-alert-light-trimmed.png" alt="UP Express departures with a service alert" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card tp-work-card--reverse">
+        <div class="tp-work-copy">
+          <h3>Service alerts, grouped and readable</h3>
+          <p>Recent disruptions are grouped, readable, and attached to the routes they affect, light or dark.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/service-alerts-light-trimmed.png" alt="Service alerts list, light mode" width="551" height="1125" loading="lazy">
+          <img class="tp-shot" src="/assets/screens/figma/service-alerts-dark-trimmed.png" alt="Service alerts list, dark mode" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
+      <article class="tp-work-card">
+        <div class="tp-work-copy">
+          <h3>Transit maps, right where you plan</h3>
+          <p>Regional, rail, bus, and Union Station reference maps are one tap away.</p>
+        </div>
+        <div class="tp-shot-pair">
+          <img class="tp-shot" src="/assets/screens/figma/settings-transit-maps-light-trimmed.png" alt="Transit maps library" width="551" height="1125" loading="lazy">
+        </div>
+      </article>
     </section>
 
     <section class="tp-screens">
-      <header class="tp-head"><span class="tp-tag">The complete system</span><h2>Light or dark. Train or bus.</h2><p>The same clear hierarchy follows you through every mode and screen.</p></header>
+      <header class="tp-head">
+        <span class="tp-tag">The complete system</span>
+        <h2>Light or dark. Train or bus.</h2>
+        <p>The same clear hierarchy follows you through every mode and screen.</p>
+      </header>
       <div class="tp-screen-marquee" aria-label="GO transit watch app screenshots">
-        <img src="/assets/screens/figma/fr-bus36-light-trimmed.png" alt="Find Route with upcoming GO bus departures" loading="lazy"><img src="/assets/screens/figma/routes-lakeshore-exhibition-union-light-trimmed.png" alt="Lakeshore West Exhibition to Union route board" loading="lazy"><img src="/assets/screens/figma/fr-line-bus-picker-light-trimmed.png" alt="Train line and bus route picker" loading="lazy"><img src="/assets/screens/figma/routes-union-brampton-light-trimmed.png" alt="Union to Brampton Innovation District route board" loading="lazy"><img src="/assets/screens/figma/settings-seasonal-icon-light-trimmed.png" alt="Seasonal app icon settings" loading="lazy"><img src="/assets/screens/figma/my-trains-live-activity-dark-trimmed.png" alt="My Trains with a Live Activity tracked train, dark mode" loading="lazy"><img src="/assets/screens/figma/routes-map-transit-menu-light-trimmed.png" alt="Transit maps menu open over the network map" loading="lazy">
+        <img src="/assets/screens/figma/fr-bus36-light-trimmed.png" alt="Find Route with upcoming GO bus departures" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/routes-lakeshore-exhibition-union-light-trimmed.png" alt="Lakeshore West Exhibition to Union route board" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/fr-line-bus-picker-light-trimmed.png" alt="Train line and bus route picker" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/routes-union-brampton-light-trimmed.png" alt="Union to Brampton Innovation District route board" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/settings-seasonal-icon-light-trimmed.png" alt="Seasonal app icon settings" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/my-trains-live-activity-dark-trimmed.png" alt="My Trains with a Live Activity tracked train, dark mode" width="551" height="1125" loading="lazy">
+        <img src="/assets/screens/figma/routes-map-transit-menu-light-trimmed.png" alt="Transit maps menu open over the network map" width="551" height="1125" loading="lazy">
       </div>
     </section>
 
+    <section class="tp-section tp-faq" id="faq">
+      <header class="tp-head">
+        <span class="tp-tag">Frequently asked questions</span>
+        <h2>Everything you want to know.</h2>
+        <p>Direct answers about live schedules, platform numbers, tracking, and privacy.</p>
+      </header>
+      <div class="tp-faq-list">
+        <details class="tp-faq-item" open>
+          <summary>
+            <span>Does GO transit watch show live Union Station platform numbers?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>Yes. The dedicated Union Station departure board shows live train departures and arrivals alongside track and platform numbers as soon as Metrolinx assigns them, letting you head to the platform without waiting around the departure screens.</p>
+        </details>
+        <details class="tp-faq-item">
+          <summary>
+            <span>Which GO Transit lines and services are supported?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>All 7 GO rail corridors (Lakeshore West, Lakeshore East, Kitchener, Barrie, Richmond Hill, Stouffville, Milton), the UP Express airport link between Union and Pearson, and all regional GO bus lines and express routes across the GTHA.</p>
+        </details>
+        <details class="tp-faq-item">
+          <summary>
+            <span>How does live train tracking and Live Activities work?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>When you track a departure, GO transit watch creates a Live Activity on your iPhone Lock Screen and Dynamic Island, as well as complications on Apple Watch. Live departure countdowns, delay minutes, and upcoming stops update automatically while the app is closed.</p>
+        </details>
+        <details class="tp-faq-item">
+          <summary>
+            <span>Is an account or sign-in required to use the app?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>No account is ever required. You can search routes, look up platform assignments, view transit maps, and track departures immediately upon downloading. There are no advertising SDKs, no trackers, and no personal data collection.</p>
+        </details>
+        <details class="tp-faq-item">
+          <summary>
+            <span>Is GO transit watch affiliated with Metrolinx or GO Transit?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>GO transit watch is an independent third-party transit companion built natively for iOS. Real-time train schedules, bus departures, station alerts, and platform data are sourced directly from Metrolinx Open Data.</p>
+        </details>
+        <details class="tp-faq-item">
+          <summary>
+            <span>Can I plan trips that combine GO trains and GO buses?</span>
+            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </summary>
+          <p>Yes. The Find Route feature allows you to search between any two stations or stops across the regional network, presenting rail, bus, and mixed journeys in one unified search.</p>
+        </details>
+      </div>
+    </section>
   </main>
+
   <footer id="template-footer" class="tp-footer">
     <div class="tp-footer-top">
       <img class="tp-footer-mark" src="/assets/figma/footer/go-mark.svg" alt="" width="71" height="288" aria-hidden="true">
@@ -313,13 +394,14 @@
       <img class="tp-footer-scene" src="/assets/figma/footer/train-scene.svg" alt="" width="912" height="250" aria-hidden="true">
     </div>
     <nav class="tp-footer-nav" aria-label="Footer">
-      <a href="#top">GO transit watch</a>
+      <a href="#top">&copy; <span id="year">2026</span> GO transit watch</a>
       <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
       <span>Independent app. Not affiliated with Metrolinx.</span>
       <span class="tp-footer-nav-sep" aria-hidden="true">·</span>
       <a href="/legal/privacy">Privacy</a>
-      <a href="/legal/terms">Terms</a>
-      <a href="mailto:harryux@outlook.com">Support</a>
+      <a href="/legal/terms">Terms &amp; Support</a>
+      <a href="#faq">FAQ</a>
+      <a href="mailto:harryux@outlook.com">Contact</a>
     </nav>
   </footer>
   <script src="/main.js" defer></script>

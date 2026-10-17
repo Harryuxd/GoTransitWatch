@@ -25,9 +25,17 @@ struct ShellAlertsView: View {
                 ShellSubpageHeader(title: "Service alerts")
             }
         .fontDesign(.rounded)
-        .task { await AlertsFeed.ensureLoaded() }
-        .refreshable { await AlertsFeed.ensureLoaded(forceRefresh: true) }
+        .task {
+            await AlertsFeed.ensureLoaded()
+            viewModel.markAlertsOpened()
+        }
+        .refreshable {
+            await AlertsFeed.ensureLoaded(forceRefresh: true)
+            viewModel.markAlertsOpened()
+        }
         .onAppear { viewModel.markAlertsOpened() }
+        .onChange(of: viewModel.sortedAlerts) { _, _ in viewModel.markAlertsOpened() }
+        .onDisappear { viewModel.markAlertsOpened() }
         .shellSheet(item: $selectedAlert) { alert in
             ShellAlertDetailSheet(alert: alert)
                 .fontDesign(.rounded)

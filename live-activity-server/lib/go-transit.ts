@@ -226,9 +226,17 @@ export function tripDestinationArrivalTimes(
     stringValue(["Computed"], arrivalContainer) ??
     stringValue(["Computed"], departureContainer) ??
     stringValue(["ComputedTime", "EstimatedTime", "ActualTime"], stop);
+  const arrival = (raw: string | null): number | null => {
+    const parsed = dateFromTransitTime(raw, referenceSwift);
+    if (parsed !== null && parsed <= referenceSwift) {
+      const followingDay = parsed + 86400;
+      if (followingDay > referenceSwift && followingDay - referenceSwift <= 6 * 3600) return followingDay;
+    }
+    return parsed;
+  };
   return {
-    scheduled: dateFromTransitTime(scheduledRaw, referenceSwift),
-    computed: dateFromTransitTime(computedRaw, referenceSwift),
+    scheduled: arrival(scheduledRaw),
+    computed: arrival(computedRaw),
   };
 }
 

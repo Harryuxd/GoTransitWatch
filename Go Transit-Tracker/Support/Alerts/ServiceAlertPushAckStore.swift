@@ -37,6 +37,7 @@ enum ServiceAlertPushAckStore {
         let fingerprint = alert.pushContentFingerprint
         guard let record = loadRecords()[key] else { return false }
         return record.acknowledgedFingerprint == fingerprint
+            || record.acknowledgedFingerprint == alert.legacyPushContentFingerprint
     }
 
     static func recordNotifications(for alerts: [ServiceAlert], at date: Date = Date()) {

@@ -14,6 +14,8 @@ export interface AlertSubscription {
 export interface FavouriteAlert {
   id: string;
   fingerprint: string;
+  legacyFingerprint?: string;
+  detail?: string;
   title: string;
   body: string;
   lineCodes: string[];
@@ -42,15 +44,18 @@ export function parseFavouriteAlerts(feed: unknown): FavouriteAlert[] {
     const start = text(a.StartDate) ?? text(a.PostedDateTime);
     const id = text(a.Code) ?? [title, description, start].filter(v => v !== undefined).join("|");
     const stableKey = text(a.Code)?.trim() || id;
-    const content = [title, description, text(a.SubjectEnglish), text(a.BodyEnglish), text(a.PostedDateTime), start, text(a.EndDate), text(a.Status)]
+    const legacyContent = [title, description, text(a.SubjectEnglish), text(a.BodyEnglish), text(a.PostedDateTime), start, text(a.EndDate), text(a.Status)]
       .map(v => v?.trim()).filter(Boolean).join("\u001e");
     const body = description ?? "Service alert affecting your line.";
+    const content = [title, description, text(a.SubjectEnglish), text(a.BodyEnglish)]
+      .map(v => v?.trim().replace(/\s+/gu, " ")).filter(Boolean).join("\u001e");
     const fingerprint = createHash("sha256").update(stableKey + "\u001e" + content).digest("hex");
+    const legacyFingerprint = createHash("sha256").update(stableKey + "\u001e" + legacyContent).digest("hex");
     const corpus = [title, description, text(a.SubjectEnglish), text(a.BodyEnglish), text(a.AffectedLines)].filter(Boolean).join(" ").toLowerCase();
     const lineCodes = new Set(list(a.Lines).map(v => normalizeLine(text(object(v).Code) ?? "")).filter(code => code in lines));
     for (const [code, name] of Object.entries(lines)) if (corpus.includes(name)) lineCodes.add(code);
     return {
-      id, fingerprint, title: title ?? "Service alert",
+      id, fingerprint, legacyFingerprint, detail: body, title: title ?? "Service alert",
       body: Array.from(body).length > 180 ? Array.from(body).slice(0, 177).join("") + "…" : body,
       lineCodes: [...lineCodes],
       stationCodes: list(a.Stops).map(v => (text(object(v).Code) ?? "").trim().toUpperCase()).filter(Boolean),
@@ -63,7 +68,7 @@ export function matchingNewAlerts(subscription: AlertSubscription, alerts: Favou
   const seen = new Set([...delivered, ...subscription.deliveredFingerprints]);
   const lineCodes = new Set(subscription.lineCodes.map(normalizeLine));
   const stations = new Set(subscription.stationCodes.map(c => c.trim().toUpperCase()));
-  return alerts.filter(a => !seen.has(a.fingerprint) &&
+  return alerts.filter(a => !seen.has(a.fingerprint) && !(a.legacyFingerprint && seen.has(a.legacyFingerprint)) &&
     (a.lineCodes.some(c => lineCodes.has(c)) || a.stationCodes.some(c => stations.has(c))));
 }
 

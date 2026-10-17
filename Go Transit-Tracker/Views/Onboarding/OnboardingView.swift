@@ -74,6 +74,23 @@ struct OnboardingView: View {
         page == Step.favourites.rawValue
     }
 
+    private var permissionAwarePage: Binding<Int> {
+        Binding(get: { page }, set: { next in
+            if page == locationStep, next != page,
+               locationManager.authorizationStatus == .notDetermined {
+                requestLocationPermission()
+                return
+            }
+            page = next
+        })
+    }
+
+    private func requestLocationPermission() {
+        guard !didRequestLocation else { return }
+        didRequestLocation = true
+        locationManager.requestLocationIfNeeded()
+    }
+
     private var hasFavouritesSelection: Bool {
         !settings.favoriteLineCodes.isEmpty || !settings.favoriteStationCodes.isEmpty
     }
@@ -95,7 +112,7 @@ struct OnboardingView: View {
             Color.clear
                 .background(OnboardingForceLightAppearance())
 
-            TabView(selection: $page) {
+            TabView(selection: permissionAwarePage) {
                 Color.clear
                     .tag(Step.welcome.rawValue)
 
@@ -211,7 +228,7 @@ struct OnboardingView: View {
     private var onboardingFooter: some View {
         VStack(spacing: 16) {
             OnboardingUIPageControl(
-                currentPage: $page,
+                currentPage: permissionAwarePage,
                 numberOfPages: pageCount,
                 onDark: isDarkChromePage
             )
@@ -304,29 +321,15 @@ struct OnboardingView: View {
                     primaryAction: {
                         settings.enableLocationBasedSuggestions()
                         goToPage(notificationsStep)
-                    },
-                    secondaryTitle: "Not now",
-                    secondaryAction: {
-                        applyManualStationFallback()
-                        goToPage(notificationsStep)
                     }
                 )
             } else {
                 OnboardingFooterActions(
                     onDark: isDarkChromePage,
                     primaryTitle: locationPrimaryTitle,
-                    primarySystemImage: "location.fill",
-                    primaryAction: {
-                        didRequestLocation = true
-                        locationManager.requestLocationIfNeeded()
-                    },
+                    primaryAction: requestLocationPermission,
                     primaryDisabled: didRequestLocation
-                        && locationManager.authorizationStatus == .notDetermined,
-                    secondaryTitle: "Not now",
-                    secondaryAction: {
-                        applyManualStationFallback()
-                        goToPage(notificationsStep)
-                    }
+                        && locationManager.authorizationStatus == .notDetermined
                 )
             }
         case .notifications:
@@ -339,7 +342,7 @@ struct OnboardingView: View {
                 primaryDisabled: isRequestingNotifications,
                 secondaryTitle: "Skip for now",
                 secondaryShowsBorder: false,
-                secondaryAction: finish
+                secondaryAction: { finish() }
             )
         }
     }
@@ -348,7 +351,7 @@ struct OnboardingView: View {
         if didRequestLocation, locationManager.authorizationStatus == .notDetermined {
             return "Waiting for permission…"
         }
-        return "Enable location"
+        return "Continue"
     }
 
     // MARK: - Welcome CTA (floating, Liquid Glass on iOS 26+)
@@ -398,17 +401,18 @@ struct OnboardingView: View {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingNotifications = false
-        finish()
+        finish(method: "notification_prompt")
     }
 
-    private func finish() {
+    private func finish(method: String = "notification_skipped") {
+        AppAnalytics.logEvent(.onboardingCompleted(method: method))
         settings.completeOnboarding()
     }
 
     /// Skip exits onboarding immediately (same end state as finishing without optional steps).
     private func skipOnboarding() {
         applyManualStationFallback()
-        finish()
+        finish(method: "skipped")
     }
 
     private func applyManualStationFallback() {

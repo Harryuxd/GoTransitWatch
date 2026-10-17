@@ -4,7 +4,9 @@ import FirebaseCore
 /// querying Firebase's getters, which log errors before the first configuration.
 @MainActor
 enum FirebaseBootstrap {
-    private static let configuration: Void = FirebaseApp.configure()
+    private static let configuration: Void = {
+        FirebaseApp.configure()
+    }()
 
     static func configureIfNeeded() {
         _ = configuration

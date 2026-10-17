@@ -95,6 +95,8 @@ export interface LiveActivitySession extends RegisterSessionBody {
 }
 
 export interface TripSnapshot {
+  /** False when no matching live trip was retrieved; cached data must not become fresh. */
+  hasLiveUpdate?: boolean;
   departureDate: number;
   arrivalDate: number;
   statusLabel: string;

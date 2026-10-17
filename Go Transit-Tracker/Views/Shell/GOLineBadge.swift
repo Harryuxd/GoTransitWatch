@@ -392,6 +392,15 @@ struct ShellPlatformChip: View {
         return lower.contains("scheduled") || lower.contains("predicted")
     }
 
+    /// A late schedule lookup must not replace an already-confirmed platform.
+    static func preferredPlatform(live: String?, schedule: String?, fallback: String?) -> String? {
+        let candidates = [live, schedule, fallback].compactMap { raw -> String? in
+            guard let raw, displayLabel(raw) != nil else { return nil }
+            return raw
+        }
+        return candidates.first(where: { !isScheduledPlatform($0) }) ?? candidates.first
+    }
+
     /// e.g. `5` → `Platform 5` (train) or `Gate 5` (bus), `5 & 6` → `Platform 5 | 6`, `Zone A` → `Zone A`.
     static func displayLabel(_ raw: String?, isBus: Bool = false) -> String? {
         guard let raw else { return nil }

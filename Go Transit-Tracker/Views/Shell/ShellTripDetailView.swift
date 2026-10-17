@@ -22,6 +22,7 @@ struct ShellTripDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel: TripDetailViewModel
     @State private var isChangingMyTrips = false
     @State private var now = Date()
@@ -464,7 +465,8 @@ struct ShellTripDetailView: View {
     }
 
     private var resolvedPlatform: String? {
-        viewModel.liveUnionPlatform ?? boardingPlatform ?? trip.platform
+        ShellPlatformChip.preferredPlatform(live: viewModel.liveUnionPlatform,
+                                            schedule: boardingPlatform, fallback: trip.platform)
     }
 
     private var resolvedLikelyPlatform: String? {
@@ -824,8 +826,8 @@ struct ShellTripDetailView: View {
 
     // MARK: - Train motion graphic
     //
-    // Holds perfectly still (matches the old static artwork) when the train
-    // isn't moving. While it's actually in motion, the illustration drifts
+    // Shows larger, undistorted artwork that can be scrolled when stopped.
+    // While it's actually in motion, the illustration drifts
     // rightward and fades out at the trailing edge, looping seamlessly —
     // the loop point is invisible because the handoff frame between the two
     // copies looks identical to the resting frame.
@@ -836,23 +838,16 @@ struct ShellTripDetailView: View {
         @State private var isAtRest = true
 
         var body: some View {
-            ZStack(alignment: .leading) {
-                Image(assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity)
-                    .opacity(isMoving ? 0 : 1)
-
+            GeometryReader { geo in
+                let width = geo.size.width * 2
+                let height = geo.size.height
                 if isMoving {
-                    GeometryReader { geo in
-                        let width = geo.size.width
-                        let height = geo.size.height
-                        HStack(spacing: 0) {
-                            trainImage(width: width, height: height)
-                            trainImage(width: width, height: height)
-                        }
-                        .offset(x: isAtRest ? -width : 0)
+                    HStack(spacing: 0) {
+                        trainImage(width: width, height: height)
+                        trainImage(width: width, height: height)
                     }
+                    .offset(x: isAtRest ? -width : 0)
+                    .frame(width: geo.size.width, height: height, alignment: .leading)
                     .mask(
                         LinearGradient(
                             stops: [
@@ -865,10 +860,16 @@ struct ShellTripDetailView: View {
                         )
                     )
                     .clipped()
+                } else {
+                    ScrollView(.horizontal) {
+                        trainImage(width: width, height: height)
+                    }
+                    .scrollIndicators(.hidden)
                 }
             }
-            .aspectRatio(TrainConsistArt.artworkAspectRatio, contentMode: .fit)
+            .aspectRatio(TrainConsistArt.artworkAspectRatio / 2, contentMode: .fit)
             .frame(maxWidth: .infinity)
+            .clipped()
             .accessibilityHidden(true)
             .onAppear { updateAnimation() }
             .onChange(of: isMoving) { _, _ in updateAnimation() }
@@ -1070,24 +1071,23 @@ struct ShellTripDetailView: View {
     }
 
     private var wheresMyTrainLocationText: String? {
-        if let atCode = viewModel.liveAtStationCode?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !atCode.isEmpty {
-            let atName = GOStation.station(forStopCode: atCode)?.routeHeadlineName
-                ?? GOStation.displayName(forStopCode: atCode)
-            if GOStation.glanceStopCodesMatch(atCode, from.stopCode) {
-                if viewModel.liveIsInMotion == false || isBoardingAtOrigin {
-                    return "At \(from.routeHeadlineName)"
-                }
-                return "Leaving \(from.routeHeadlineName)"
-            }
-            if GOStation.glanceStopCodesMatch(atCode, trainDestinationCode) {
-                return "At \(trainDestinationName)"
-            }
-            return "At \(atName)"
+        if let atCode = viewModel.liveAtStationCode,
+           GOStation.glanceStopCodesMatch(atCode, from.stopCode), isBoardingAtOrigin {
+            return "At \(from.routeHeadlineName)"
+        }
+        let train = viewModel.liveActiveTrain
+        if let location = LiveTrainLocationText.description(
+            atStationCode: viewModel.liveAtStationCode,
+            previousStopCode: train?.prevStopCode,
+            nextStopCode: train?.nextStopCode,
+            nextStop: train?.nextStop,
+            isInMotion: viewModel.liveIsInMotion
+        ) {
+            return location
         }
         if let gpsDetail = liveTrainMapDetail { return gpsDetail }
-        if hasLoadedLive, now < displayedDepartDate, viewModel.liveActiveTrain == nil {
-            return "Train not at \(from.routeHeadlineName) yet · updates as it approaches"
+        if hasLoadedLive {
+            return "Live location unavailable · awaiting a train update"
         }
         return nil
     }
@@ -1315,10 +1315,14 @@ struct ShellTripDetailView: View {
         }
     }
 
+    private var addToMyTripsForeground: Color {
+        isTrackedOnMyTrains ? .white : ShellTheme.onAccent
+    }
+
     private var addToMyTripsControl: some View {
         Button(action: toggleMyTrips) {
             HStack(spacing: 8) {
-                if isChangingMyTrips { ProgressView().tint(.white) }
+                if isChangingMyTrips { ProgressView().tint(addToMyTripsForeground) }
                 else {
                     Image(systemName: isTrackedOnMyTrains ? "minus" : "plus")
                         .font(.system(size: 20, weight: .semibold))
@@ -1328,6 +1332,7 @@ struct ShellTripDetailView: View {
                     .multilineTextAlignment(.center)
             }
             .font(.system(size: 17, weight: .semibold, design: .rounded))
+            .foregroundStyle(addToMyTripsForeground)
             .frame(maxWidth: .infinity, minHeight: 44)
         }
         .frame(maxWidth: .infinity)
@@ -1342,6 +1347,7 @@ struct ShellTripDetailView: View {
             Task { @MainActor in
                 defer { isChangingMyTrips = false }
                 await tracker.untrack(trip: trip, from: from, to: to)
+                AppAnalytics.logEvent(.tripRemoved(source: "primary_action"))
                 ShellHaptics.trainRemoved()
             }
             return
@@ -1355,6 +1361,7 @@ struct ShellTripDetailView: View {
             defer { isChangingMyTrips = false }
             await tracker.saveToMyTrains(reminderPayload, entitlementManager: entitlementManager)
             if isTrackedOnMyTrains {
+                AppAnalytics.logEvent(.tripSaved(source: "trip_detail"))
                 ShellHaptics.trainAdded()
                 settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             } else {
@@ -1449,6 +1456,7 @@ struct ShellTripDetailView: View {
     @MainActor
     private func cancelActiveReminder(_ reminder: PendingTripReminder) async {
         await reminderManager.cancelReminder(id: reminder.id)
+        AppAnalytics.logEvent(.tripReminderCancelled)
         ShellHaptics.lightImpact()
         reminderToast = ReminderToast(message: "Reminder cancelled", style: .success)
     }
@@ -1592,9 +1600,13 @@ struct ShellTripDetailView: View {
                 }
                 ShellHaptics.liveActivityStarted()
                 await tracker.track(reminderPayload)
+                if tracker.hasLiveActivity(trip: trip, from: from, to: to) {
+                    AppAnalytics.logEvent(.tripTrackingStarted)
+                }
             } else if tracker.hasLiveActivity(trip: trip, from: from, to: to) {
                 ShellHaptics.liveActivityStopped()
                 await tracker.pauseLiveActivity(trip: trip, from: from, to: to)
+                AppAnalytics.logEvent(.tripTrackingPaused)
             }
         }
     }
@@ -1604,6 +1616,7 @@ struct ShellTripDetailView: View {
         Task {
             ShellHaptics.trainRemoved()
             await tracker.untrack(trip: trip, from: from, to: to)
+            AppAnalytics.logEvent(.tripRemoved(source: "menu"))
             dismiss()
         }
     }
@@ -2027,6 +2040,7 @@ struct ShellTripDetailView: View {
     private func scheduleReminder(_ leadTime: ReminderLeadTime) async {
         do {
             let message = try await ReminderManager.shared.scheduleReminder(for: reminderPayload, leadTime: leadTime)
+            AppAnalytics.logEvent(.tripReminderCreated)
             ShellHaptics.success()
             reminderToast = ReminderToast(message: message, style: .success)
         } catch {
