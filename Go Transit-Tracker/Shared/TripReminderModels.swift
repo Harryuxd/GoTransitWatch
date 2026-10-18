@@ -240,12 +240,15 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         let trainLongitude: Double?
         /// Precomputed haversine distance (km) from train GPS to the boarding station.
         let trainDistanceToOriginKm: Double?
+        /// When the live data behind this state was fetched (app or server clock).
+        /// Lets the app avoid replacing a newer server push with an older local fetch.
+        var observedAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
             case statusLabel, statusDetail, fromPlatformText, toPlatformText, stopPlatforms
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
-            case trainLatitude, trainLongitude, trainDistanceToOriginKm
+            case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
         }
 
         init(
@@ -269,7 +272,8 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             lastPassedIndex: Int = -1,
             trainLatitude: Double? = nil,
             trainLongitude: Double? = nil,
-            trainDistanceToOriginKm: Double? = nil
+            trainDistanceToOriginKm: Double? = nil,
+            observedAt: Date? = nil
         ) {
             self.kind = kind
             self.routeLabel = routeLabel
@@ -292,6 +296,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             self.trainLatitude = trainLatitude
             self.trainLongitude = trainLongitude
             self.trainDistanceToOriginKm = trainDistanceToOriginKm
+            self.observedAt = observedAt
         }
 
         init(from decoder: Decoder) throws {
@@ -318,6 +323,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             trainLatitude = try container.decodeIfPresent(Double.self, forKey: .trainLatitude)
             trainLongitude = try container.decodeIfPresent(Double.self, forKey: .trainLongitude)
             trainDistanceToOriginKm = try container.decodeIfPresent(Double.self, forKey: .trainDistanceToOriginKm)
+            observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt)
         }
 
         static func reminder(
@@ -1433,7 +1439,16 @@ nonisolated enum LiveActivityClockPolicy {
         min(now, target.addingTimeInterval(-1))...target
     }
 
+    /// Matches the server's `sessionPollingHasStarted` (departure - 30m).
+    static let serverPollingLead: TimeInterval = 30 * 60
+    /// Time for the server's first poll to land after it starts polling.
+    static let serverHandoffGrace: TimeInterval = 5 * 60
+
     static func staleDate(departure: Date, arrival: Date, observedAt: Date?, now: Date = Date()) -> Date {
+        // Until the server starts polling, nothing can refresh a backgrounded card, and the
+        // timetable is the right answer that far out — don't flag it as stale.
+        let serverHandoff = departure.addingTimeInterval(-serverPollingLead + serverHandoffGrace)
+        if now < serverHandoff { return serverHandoff }
         guard let observedAt else { return now.addingTimeInterval(-1) }
         let expiry = observedAt.addingTimeInterval(freshnessInterval)
         let boundary = [departure, arrival].filter { $0 > now }.min() ?? expiry

@@ -61,6 +61,8 @@ export interface ContentState {
   trainLatitude: number | null;
   trainLongitude: number | null;
   trainDistanceToOriginKm: number | null;
+  /** Swift reference seconds when this state's live data was fetched; lets the app skip older local refreshes. */
+  observedAt?: number | null;
 }
 
 export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean }

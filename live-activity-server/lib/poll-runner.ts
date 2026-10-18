@@ -5,7 +5,7 @@
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { attentionUpdate } from "./attention-policy.js";
 import { assertContentStateSize, sendLiveActivityUpdate } from "./apns.js";
-import { decidePush, minPollIntervalMs, sessionInCrucialWindow, sessionPollingHasStarted } from "./push-policy.js";
+import { decidePush, minPollIntervalMs, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
 import {
   deleteSession,
   listActiveSessions,
@@ -102,14 +102,13 @@ export async function runPollCycle(
         continue;
       }
 
+      const fetchStartedAt = swiftReferenceNow();
       const snapshot = await dependencies.refreshTripSnapshot(session.payload, session.lastContentState);
       const previousLastPassed = session.lastContentState?.lastPassedIndex ?? -1;
-      const nextState = buildContentState(
-        snapshot,
-        session.payload,
-        session.kind,
-        previousLastPassed
-      );
+      const nextState = {
+        ...buildContentState(snapshot, session.payload, session.kind, previousLastPassed),
+        observedAt: fetchStartedAt,
+      };
       assertContentStateSize(nextState);
 
       if (shouldEndSession(session.payload, snapshot, session.kind)) {
@@ -142,9 +141,10 @@ export async function runPollCycle(
         session.notificationPreferences,
         snapshot.isUnverifiedGhost ?? false
       );
-      const decision = decidePush(session.lastContentState, nextState);
+      const decision = decidePush(session.lastContentState, nextState, nowMs);
+      // Low-priority keep-alives can land late; 60s gives two tries inside the 120s stale window.
       const needsFreshnessRefresh =
-        session.lastPushedAt == null || Date.now() - session.lastPushedAt >= 90_000;
+        session.lastPushedAt == null || Date.now() - session.lastPushedAt >= 60_000;
       if (!decision.shouldPush && !attention.alert && !needsFreshnessRefresh) {
         skipped += 1;
         continue;

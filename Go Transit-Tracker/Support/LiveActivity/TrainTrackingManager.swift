@@ -1179,6 +1179,7 @@ final class TrainTrackingManager: ObservableObject {
             return
         }
 
+        let fetchStartedAt = Date()
         let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
         guard savedTrips.contains(where: { $0.id == payload.id }) else { return }
         if activeSessionID == sessionID {
@@ -1200,11 +1201,12 @@ final class TrainTrackingManager: ObservableObject {
             lastKnownLastPassedIndex(for: sessionID),
             resolvedActivity?.content.state.lastPassedIndex ?? -1
         )
-        let state = LiveActivityContentStateBuilder.trackingState(
+        var state = LiveActivityContentStateBuilder.trackingState(
             snapshot: snapshot,
             payload: refreshedPayload,
             previousLastPassedIndex: previousLastPassed
         )
+        state.observedAt = snapshot.lastLiveUpdateAt.map { min($0, fetchStartedAt) } ?? fetchStartedAt
         setLastKnownLastPassedIndex(state.lastPassedIndex, sessionID: sessionID)
         let content = ActivityContent(
             state: state,
@@ -1217,8 +1219,22 @@ final class TrainTrackingManager: ObservableObject {
         )
 
         let previousDisplayState = resolvedActivity?.content.state
+        let supersededByServer = LiveActivityContentStatePushPolicy.isSupersededByDisplayed(
+            fetchStartedAt: fetchStartedAt,
+            displayed: previousDisplayState
+        )
 
-        if LiveActivityContentStatePushPolicy.hasMeaningfulChange(previous: previousDisplayState, next: state) {
+        // A successful refresh with nothing new must still push the stale date out,
+        // otherwise a healthy, unchanged trip flips to stale after two minutes.
+        let extendsFreshness: Bool = {
+            guard let current = resolvedActivity?.content.staleDate else { return true }
+            guard let next = content.staleDate else { return false }
+            return next.timeIntervalSince(current) >= 30
+        }()
+
+        if !supersededByServer,
+           extendsFreshness
+            || LiveActivityContentStatePushPolicy.hasMeaningfulChange(previous: previousDisplayState, next: state) {
             if let resolvedActivity {
                 await resolvedActivity.update(content)
                 if activeSessionID == sessionID {

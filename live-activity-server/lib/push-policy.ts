@@ -45,7 +45,27 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function decidePush(previous: ContentState | null, next: ContentState): PushDecision {
+/** Signed delay in minutes from a "+5m" / "−2m" detail; null when the detail isn't a delay. */
+function delayMinutes(detail: string | null): number | null {
+  const match = detail?.trim().match(/^([+\-−])(\d+)m$/);
+  if (!match) return null;
+  return (match[1] === "+" ? 1 : -1) * Number(match[2]);
+}
+
+/** A one-minute delay drift is not worth spending the priority-10 budget on. */
+function isMeaningfulDetailChange(previous: string | null, next: string | null): boolean {
+  if (previous === next) return false;
+  const before = delayMinutes(previous);
+  const after = delayMinutes(next);
+  if (before === null || after === null) return true;
+  return Math.abs(after - before) >= 2;
+}
+
+export function decidePush(
+  previous: ContentState | null,
+  next: ContentState,
+  nowMs = Date.now()
+): PushDecision {
   if (!previous) {
     return { shouldPush: true, priority: 10, reason: "initial" };
   }
@@ -54,18 +74,18 @@ export function decidePush(previous: ContentState | null, next: ContentState): P
     return { shouldPush: false, priority: 5, reason: "no-op" };
   }
 
+  // Close to boarding, every minute of departure shift matters; earlier, only 2+.
+  const minutesToDeparture = (next.departureDate - swiftReferenceNow(nowMs)) / 60;
+  const timeShiftThreshold = minutesToDeparture <= 10 ? 60 : 120;
+
   const highSignal =
     previous.statusLabel !== next.statusLabel ||
-    previous.statusDetail !== next.statusDetail ||
+    isMeaningfulDetailChange(previous.statusDetail, next.statusDetail) ||
     previous.fromPlatformText !== next.fromPlatformText ||
     previous.toPlatformText !== next.toPlatformText ||
     previous.lastPassedIndex !== next.lastPassedIndex ||
-    Math.abs(previous.arrivalDate - next.arrivalDate) >= 60 ||
-    Math.abs(previous.departureDate - next.departureDate) >= 60 ||
-    next.statusLabel.toLowerCase().includes("arrived") ||
-    next.statusLabel.toLowerCase().includes("delayed") ||
-    next.statusLabel.toLowerCase().includes("cancelled") ||
-    next.statusLabel.toLowerCase().includes("unavailable") ||
+    Math.abs(previous.arrivalDate - next.arrivalDate) >= timeShiftThreshold ||
+    Math.abs(previous.departureDate - next.departureDate) >= timeShiftThreshold ||
     (previous.atStationCode !== next.atStationCode && next.atStationCode !== null);
 
   return {
@@ -87,7 +107,7 @@ export function minPollIntervalMs(lastPushedAt: number | null): number {
 const SWIFT_REFERENCE_EPOCH_OFFSET = 978_307_200;
 
 /** Current time expressed in Swift reference seconds (matches payload date fields). */
-function swiftReferenceNow(nowMs = Date.now()): number {
+export function swiftReferenceNow(nowMs = Date.now()): number {
   return nowMs / 1000 - SWIFT_REFERENCE_EPOCH_OFFSET;
 }
 

@@ -78,17 +78,10 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                         fromCode: context.attributes.fromCode,
                         toCode: context.attributes.toCode
                     )
-                    if context.isStale {
-                        liveActivityTimerText(until: context.state.arrivalDate, now: Date())
-                            .font(.system(size: 12, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(LiveActivityTheme.muted)
-                    } else {
                     LiveActivityPlatformPill(
                         platformText: display.text,
                         role: display.role, isBus: context.attributes.isBus
                     )
-                    }
                 }
             } minimal: {
                 islandLink(tripURL) {
@@ -107,9 +100,7 @@ private struct TripLiveActivityPresentationView: View {
     var isStale = false
 
     var body: some View {
-        if liveActivityNeedsFreshnessFallback(attributes: attributes, state: state, isStale: isStale) {
-            LiveActivityOfflineCard(attributes: attributes, state: state)
-        } else if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, *) {
             TripLiveActivityFamilyRouter(attributes: attributes, state: state, isStale: isStale)
         } else {
             TripLiveActivityFullView(attributes: attributes, state: state, isStale: isStale)
@@ -2067,7 +2058,7 @@ private struct LiveActivityStatusStrip: View {
             (
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
-                + liveActivityTimerText(until: target, now: now)
+                + Text(target, style: .relative)
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
             .foregroundStyle(primaryColor)
@@ -2840,10 +2831,18 @@ private struct LiveActivityCompactLeading: View {
                 now: now,
                 progress: progress
             )
-            if isStale {
-                Image(systemName: "clock")
-                    .foregroundStyle(LiveActivityTheme.muted)
-                    .accessibilityLabel("Live update unavailable")
+            if attributes.journeyLegs == nil,
+               now < state.departureDate,
+               !liveActivityHasLeftOrigin(
+                   state: state,
+                   fromCode: attributes.fromCode,
+                   toCode: attributes.toCode,
+                   now: now
+               ) {
+                LiveActivityCompactDepartureCountdown(
+                    departure: state.departureDate,
+                    isStale: isStale
+                )
             } else if let legs = attributes.journeyLegs,
                let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now) {
                 let leg = legs[guidance.legIndex]
@@ -2874,10 +2873,43 @@ private struct LiveActivityCompactLeading: View {
             .frame(width: ringOuterSize, height: ringOuterSize)
             // Leading region clips aggressively; give the ring a hair of air on the inside edge.
             .padding(.trailing, 2)
+            .opacity(isStale ? 0.55 : 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(a11y)
+            .accessibilityLabel(isStale ? "\(a11y), live update unavailable" : a11y)
             }
         }
+    }
+}
+
+/// Live Activities never run `TimelineView`, so time left must be a system-rendered
+/// text to keep ticking between pushes ("54 mins", "1 hr, 15 mins"). A stale card may
+/// not be redrawn at departure, so it uses relative text that reads "… ago" afterwards
+/// instead of counting up.
+private struct LiveActivityCompactDepartureCountdown: View {
+    let departure: Date
+    var isStale = false
+
+    private var roundedUpDeparture: Date { departure.addingTimeInterval(59) }
+
+    private var timeLeft: Text {
+        if isStale {
+            return Text(.currentDate, format: .reference(
+                to: roundedUpDeparture, allowedFields: [.day, .hour, .minute], maxFieldCount: 2))
+        }
+        return Text(departure, style: .relative)
+    }
+
+    var body: some View {
+        timeLeft
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.leading, 2)
+            .accessibilityLabel(isStale
+                ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
+                : "Departs at \(departure.formatted(date: .omitted, time: .shortened))")
     }
 }
 
@@ -3749,16 +3781,12 @@ private struct LiveActivityExpandedBoard: View {
 
     var body: some View {
         Group {
-            if liveActivityNeedsFreshnessFallback(attributes: attributes, state: state, isStale: isStale) {
-                LiveActivityOfflineCard(attributes: attributes, state: state)
-            } else {
                 TripLiveActivityFullView(
             attributes: attributes,
             state: state,
             isStale: isStale,
             expandedIsland: true
                 )
-            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
@@ -5381,61 +5409,4 @@ private enum BusJourneyPreviewData {
 private func liveActivityTimerText(until target: Date, now: Date) -> Text {
     Text(timerInterval: LiveActivityClockPolicy.timerInterval(until: target, now: now),
          countsDown: true, showsHours: true)
-}
-
-private func liveActivityNeedsFreshnessFallback(
-    attributes: TripReminderActivityAttributes,
-    state: TripReminderActivityAttributes.ContentState,
-    isStale: Bool
-) -> Bool {
-    guard isStale, !attributes.isBus, attributes.journeyLegs == nil,
-          !state.statusLabel.localizedCaseInsensitiveContains("cancel") else { return false }
-    return true
-}
-
-/// System-rendered timer fields continue without app execution or connectivity.
-/// The timetable cannot confirm an actual departure, delay, stop, or arrival.
-private struct LiveActivityOfflineCard: View {
-    let attributes: TripReminderActivityAttributes
-    let state: TripReminderActivityAttributes.ContentState
-    @Environment(\.activityFamily) private var family
-
-    private var compact: Bool { family == .small }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
-            Text("Live update unavailable")
-                .font(.system(size: compact ? 12 : 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(LiveActivityTheme.paper)
-            HStack(spacing: 12) {
-                timetableColumn(code: attributes.fromCode, title: "Departure", date: state.departureDate)
-                Spacer(minLength: 0)
-                timetableColumn(code: attributes.toCode, title: "Arrival", date: state.arrivalDate)
-            }
-            Text("Timetable estimates · waiting for live confirmation")
-                .font(.system(size: compact ? 9 : 11))
-                .foregroundStyle(LiveActivityTheme.muted)
-                .lineLimit(2)
-        }
-        .padding(compact ? 10 : 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LiveActivityTheme.ink)
-    }
-
-    private func timetableColumn(code: String, title: String, date: Date) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(code) · \(title)")
-                .font(.system(size: compact ? 10 : 12, weight: .medium))
-                .foregroundStyle(LiveActivityTheme.muted)
-            Text(date, format: .dateTime.hour().minute())
-                .font(.system(size: compact ? 16 : 20, weight: .semibold, design: .rounded))
-                .foregroundStyle(LiveActivityTheme.lime)
-            liveActivityTimerText(until: date, now: Date())
-                .font(.system(size: compact ? 12 : 15, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(LiveActivityTheme.paper)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-    }
 }

@@ -16,6 +16,16 @@ final class LiveActivityClockPolicyTests: XCTestCase {
             arrival: now.addingTimeInterval(3600), observedAt: observed, now: now), now)
     }
 
+    func testTripTrackedEarlyStaysFreshUntilTheServerTakesOver() {
+        let now = Date()
+        let departure = now.addingTimeInterval(84 * 60)
+        let handoff = departure.addingTimeInterval(-25 * 60)
+        XCTAssertEqual(LiveActivityClockPolicy.staleDate(departure: departure,
+            arrival: departure.addingTimeInterval(2400), observedAt: nil, now: now), handoff)
+        XCTAssertEqual(LiveActivityClockPolicy.staleDate(departure: departure,
+            arrival: departure.addingTimeInterval(2400), observedAt: now, now: now), handoff)
+    }
+
     func testMissingLiveDataIsImmediatelyMarkedStale() {
         let now = Date()
         XCTAssertLessThan(LiveActivityClockPolicy.staleDate(departure: now.addingTimeInterval(600),

@@ -159,13 +159,14 @@ enum LiveActivityTripUpdater {
                 || (cachedForGate?.atStationCode?.isEmpty == false))
         let shouldFetchNextService = nearOrigin || !hasLeftOrigin
 
-        async let nextPatch: NextServicePatch? = {
-            guard shouldFetchNextService else { return nil }
+        async let nextResult: (patch: NextServicePatch?, responded: Bool) = {
+            guard shouldFetchNextService else { return (nil, false) }
             return await fetchNextServicePatch(for: payload)
         }()
         async let trackLookup = fetchTripTrackLookup(for: payload)
         async let glancePatch = fetchActiveTrainPatch(for: payload)
-        let (next, trackResult, glance) = await (nextPatch, trackLookup, glancePatch)
+        let (nextServiceResult, trackResult, glance) = await (nextResult, trackLookup, glancePatch)
+        let next = nextServiceResult.patch
         let tracks = trackResult.patch
 
         // Reuse last successful board so a missed glance / tracks fetch doesn't blank the Island.
@@ -188,7 +189,10 @@ enum LiveActivityTripUpdater {
         // Trip-schedule tracks are authoritative for platforms + timetable baselines.
         // Reset clocks from Schedule/Trip so a live-seeded payload cannot compound delay.
         // A timetable/NextService refresh cannot certify a cached train position.
-        if glance != nil { snapshot.lastLiveUpdateAt = Date() }
+        // Before departure the origin board is the live source; a train that hasn't started
+        // its run yet has no glance position, which is not a feed failure.
+        let originBoardIsLive = nextServiceResult.responded && !hasLeftOrigin && gateNow < payload.departureDate
+        if glance != nil || originBoardIsLive { snapshot.lastLiveUpdateAt = Date() }
 
         if let tracks {
             if let from = tracks.fromPlatformText {
@@ -822,11 +826,14 @@ enum LiveActivityTripUpdater {
         var trainLongitude: Double?
     }
 
-    private static func fetchNextServicePatch(for payload: TripReminderPayload) async -> NextServicePatch? {
+    /// `responded` is true whenever Metrolinx answered, even if this trip isn't listed yet.
+    private static func fetchNextServicePatch(
+        for payload: TripReminderPayload
+    ) async -> (patch: NextServicePatch?, responded: Bool) {
         do {
             let response = try await GOTransitService.shared.getNextService(stopCode: payload.fromCode)
             let matchResult = findNextServiceTrip(in: response, matching: payload)
-            guard let match = matchResult.trip else { return nil }
+            guard let match = matchResult.trip else { return (nil, true) }
 
             let now = Date()
             let scheduledDate = dateFromTransitTime(
@@ -881,12 +888,12 @@ enum LiveActivityTripUpdater {
                 patch.fromPlatformText = platformLabel(platform)
             }
 
-            return patch
+            return (patch, true)
         } catch {
             #if DEBUG
             print("[LiveActivityTripUpdater] NextService failed: \(error.localizedDescription)")
             #endif
-            return nil
+            return (nil, false)
         }
     }
 

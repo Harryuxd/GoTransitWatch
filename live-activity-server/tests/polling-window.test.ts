@@ -93,3 +93,18 @@ test("an earlier known departure opens the polling window earlier", () => {
   session.lastContentState.departureDate -= 20 * 60;
   assert.equal(sessionPollingHasStarted(session, now), true);
 });
+
+test("server pushes are stamped with when their live data was fetched", async () => {
+  const now = Date.now();
+  const session = savedTrip(5, now);
+  const { dependencies } = pollHarness([session]);
+  let pushedObservedAt: number | null | undefined;
+  dependencies.sendLiveActivityUpdate = async (params: { contentState: { observedAt?: number | null } }) => {
+    pushedObservedAt = params.contentState.observedAt;
+  };
+  const before = Date.now() / 1000 - swiftEpochOffset;
+  await runPollCycle(dependencies, now);
+  const after = Date.now() / 1000 - swiftEpochOffset;
+  assert.ok(typeof pushedObservedAt === "number", "push should include observedAt");
+  assert.ok(pushedObservedAt >= before - 1 && pushedObservedAt <= after + 1);
+});

@@ -688,7 +688,9 @@ async function refreshGO(
     }
   }
 
-  snapshot.hasLiveUpdate = Boolean(train);
+  // Before departure the origin board is the live source; a train that hasn't started
+  // its run yet has no glance position, which is not a feed failure.
+  snapshot.hasLiveUpdate = Boolean(train) || (preDeparture && nextRaw !== null);
   applyTrainDistanceToOrigin(snapshot, payload.fromCode, preDeparture);
   applyClockArrivedIfNeeded(snapshot, payload.toCode);
 
