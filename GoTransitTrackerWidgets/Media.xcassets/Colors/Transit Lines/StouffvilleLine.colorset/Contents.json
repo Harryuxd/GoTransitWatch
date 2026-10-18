@@ -11,6 +11,24 @@
           "alpha": "1.00000000"
         }
       }
+    },
+    {
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "color": {
+        "color-space": "srgb",
+        "components": {
+          "red": "0.82745098",
+          "green": "0.60784314",
+          "blue": "0.39607843",
+          "alpha": "1.00000000"
+        }
+      }
     }
   ],
   "info": {

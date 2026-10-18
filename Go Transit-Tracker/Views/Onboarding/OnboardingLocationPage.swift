@@ -12,6 +12,9 @@ import SwiftUI
 
 struct OnboardingLocationPage: View {
     let authorizationStatus: CLAuthorizationStatus
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
 
     private var isLocationDenied: Bool {
         authorizationStatus == .denied || authorizationStatus == .restricted
@@ -31,20 +34,21 @@ struct OnboardingLocationPage: View {
             Spacer(minLength: 0)
 
             radar
-                .frame(width: 160, height: 160)
+                .frame(width: isPad ? 200 : 160, height: isPad ? 200 : 160)
 
             VStack(spacing: 12) {
                 Text(locationTitle)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: isPad ? 38 : 30, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.paper)
                     .multilineTextAlignment(.center)
 
                 Text(copy)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: isPad ? 19 : 15, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.paper.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 36)
+                    .frame(maxWidth: isPad ? 560 : .infinity)
             }
 
             Spacer(minLength: 0)

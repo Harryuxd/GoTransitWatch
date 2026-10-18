@@ -8,104 +8,138 @@ import SwiftUI
 //  persist to AppSettings (favoriteLineCodes / favoriteStationCodes) and drive
 //  favourite-based service-alert notifications (see FavouriteAlertNotifier).
 //
+//  Stations are grouped under the line(s) that serve them, A to Z, so riders who
+//  don't know their line name can still find it from their station.
+//
 
 struct OnboardingFavouritesPage: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var stationCatalog: StationCatalog
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
 
-    private let lines: [GOLine] = GOLine.all + [
-        GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
-    ]
+    private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
 
-    private var filteredStations: [GOStation] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let all = stationCatalog.stations
-        guard !trimmed.isEmpty else {
-            let favs = all.filter { settings.isFavoriteStation($0.stopCode) }
-            let others = all.filter { !settings.isFavoriteStation($0.stopCode) }
-            return favs + others
-        }
-        return all.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmed)
-                || $0.stopCode.localizedCaseInsensitiveContains(trimmed)
+    private static let upExpressLine = GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
+    /// The rail catalog tags UP Express stops with their GO line only; Pearson isn't a GO stop.
+    private static let upExpressStopCodes: Set<String> = ["UN", "BL", "WE"]
+
+    private let lines: [GOLine] = GOLine.all + [upExpressLine]
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Every station served by `line`, ignoring the search query.
+    private func allStations(on line: GOLine) -> [GOStation] {
+        stationCatalog.stations.filter { station in
+            line.code == Self.upExpressLine.code
+                ? Self.upExpressStopCodes.contains(station.stopCode)
+                : station.lines.contains(line.code)
         }
     }
 
+    /// Following a line follows all of its stations; unfollowing it drops the stations no
+    /// other followed line still serves (so shared stops like Union stay selected).
+    private func toggleLine(_ line: GOLine) {
+        let wasSelected = settings.isFavoriteLine(line.code)
+        settings.toggleFavoriteLine(line.code)
+        let lineStations = allStations(on: line)
+        if wasSelected {
+            let otherLines = lines.filter { $0.code != line.code && settings.isFavoriteLine($0.code) }
+            let stillServed = Set(otherLines.flatMap { allStations(on: $0).map(\.stopCode) })
+            for station in lineStations
+            where settings.isFavoriteStation(station.stopCode) && !stillServed.contains(station.stopCode) {
+                settings.toggleFavoriteStation(station.stopCode)
+            }
+        } else {
+            for station in lineStations where !settings.isFavoriteStation(station.stopCode) {
+                settings.toggleFavoriteStation(station.stopCode)
+            }
+        }
+    }
+
+    private func stations(on line: GOLine) -> [GOStation] {
+        allStations(on: line)
+            .filter { station in
+                trimmedQuery.isEmpty
+                    || station.name.localizedCaseInsensitiveContains(trimmedQuery)
+                    || station.stopCode.localizedCaseInsensitiveContains(trimmedQuery)
+            }
+            .sorted { $0.contextMenuName.localizedStandardCompare($1.contextMenuName) == .orderedAscending }
+    }
+
+    private func lineMatchesQuery(_ line: GOLine) -> Bool {
+        trimmedQuery.isEmpty || line.name.localizedCaseInsensitiveContains(trimmedQuery)
+    }
+
     var body: some View {
+        let sections = lines.compactMap { line -> (line: GOLine, stations: [GOStation])? in
+            let matches = stations(on: line)
+            guard lineMatchesQuery(line) || !matches.isEmpty else { return nil }
+            return (line, matches)
+        }
+
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 28) {
                 header
 
-                linesSection
+                searchField
 
-                stationsSection
+                if sections.isEmpty {
+                    Text("No stations match \u{201C}\(trimmedQuery)\u{201D}")
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.paper.opacity(0.55))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                } else {
+                    ForEach(sections, id: \.line.code) { section in
+                        lineSection(section.line, stations: section.stations)
+                    }
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 4)
             .padding(.bottom, 16)
+            .frame(maxWidth: isPad ? 720 : .infinity)
+            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 56)
+            }
+        }
         .background(Color.clear)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("What should we watch?")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.paper)
+        VStack(spacing: 10) {
+            Image("GO_Transit_white")
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(height: 34)
+                .foregroundStyle(Color("TransitGreen"))
+                .accessibilityHidden(true)
+                .padding(.bottom, 4)
 
-            Text("We'll alert you about delays on the lines and stations you pick.")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
+            Text("Your lines & stations")
+                .font(.system(size: isPad ? 36 : 28, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.paper)
+                .multilineTextAlignment(.center)
+
+            Text("Get delay alerts for what you ride. Each station sits under the lines that stop there.")
+                .font(.system(size: isPad ? 18 : 15, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.paper.opacity(0.7))
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    // MARK: - Lines
-
-    private var linesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Lines")
-
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 128), spacing: 8)],
-                alignment: .leading,
-                spacing: 8
-            ) {
-                ForEach(lines, id: \.code) { line in
-                    ShellSelectableLineChip(
-                        line: line,
-                        selected: settings.isFavoriteLine(line.code),
-                        unselectedFill: Color.paper.opacity(0.08),
-                        unselectedForeground: Color.paper.opacity(0.72)
-                    ) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            settings.toggleFavoriteLine(line.code)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Stations
-
-    private var stationsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Stations")
-
-            searchField
-
-            VStack(spacing: 8) {
-                ForEach(filteredStations.prefix(40), id: \.stopCode) { station in
-                    stationRow(station)
-                }
-            }
-        }
+        .frame(maxWidth: .infinity)
     }
 
     private var searchField: some View {
@@ -114,7 +148,7 @@ struct OnboardingFavouritesPage: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.paper.opacity(0.5))
 
-            TextField("", text: $query, prompt: Text("Search stations").foregroundColor(Color.paper.opacity(0.45)))
+            TextField("", text: $query, prompt: Text("Find your station").foregroundColor(Color.paper.opacity(0.45)))
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.paper)
                 .autocorrectionDisabled()
@@ -129,6 +163,7 @@ struct OnboardingFavouritesPage: View {
                         .foregroundStyle(Color.paper.opacity(0.4))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 14)
@@ -139,44 +174,111 @@ struct OnboardingFavouritesPage: View {
         )
     }
 
-    private func stationRow(_ station: GOStation) -> some View {
-        let selected = settings.isFavoriteStation(station.stopCode)
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                settings.toggleFavoriteStation(station.stopCode)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.paper.opacity(0.55))
-                    .frame(width: 24)
+    // MARK: - Line sections
 
-                Text(station.name)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.paper)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(selected ? Color.lime : Color.paper.opacity(0.3))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? Color.lime.opacity(0.22) : Color.paper.opacity(0.05))
-            )
+    private func lineSection(_ line: GOLine, stations: [GOStation]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            lineHeader(line)
+            chipRows(for: line, stations: stations)
         }
-        .buttonStyle(.plain)
     }
 
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 13, weight: .bold, design: .rounded))
-            .tracking(1.2)
-            .foregroundStyle(Color.paper.opacity(0.5))
+    /// Tapping the header (checkbox, badge or name) follows the whole line.
+    private func lineHeader(_ line: GOLine) -> some View {
+        let selected = settings.isFavoriteLine(line.code)
+        // The UP Express badge is already the wordmark, so it stands alone at title size.
+        let isUPExpress = line.code == Self.upExpressLine.code
+        return Button {
+            ShellHaptics.selection()
+            withAnimation(.snappy(duration: 0.2)) {
+                toggleLine(line)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(selected ? line.displayColor : Color.paper.opacity(0.3))
+                    .contentTransition(.symbolEffect(.replace))
+                GOLineBadge(lineCode: line.code, logoHeight: isUPExpress ? 24 : 16, fontSize: 15)
+                if !isUPExpress {
+                    Text(line.name)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.paper)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Whole \(line.name) line")
+        .accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
+    }
+
+    /// Sideways-scrolling rows. Each row is a consecutive A to Z run (top row first),
+    /// so every row reads left to right in order.
+    private func chipRows(for line: GOLine, stations: [GOStation]) -> some View {
+        let rowCount = min(stations.count, stations.count > 10 ? 3 : 2)
+        let perRow = rowCount > 0 ? Int((Double(stations.count) / Double(rowCount)).rounded(.up)) : 0
+        let rows = stride(from: 0, to: stations.count, by: max(perRow, 1)).map {
+            Array(stations[$0..<min($0 + perRow, stations.count)])
+        }
+
+        return ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows.indices, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(rows[row], id: \.stopCode) { station in
+                            OnboardingFavouriteChip(
+                                title: station.contextMenuName,
+                                color: line.displayColor,
+                                selected: settings.isFavoriteStation(station.stopCode)
+                            ) {
+                                settings.toggleFavoriteStation(station.stopCode)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+        }
+        .scrollIndicators(.hidden)
+        // Bleed to the screen edges like the rest of the page's 24pt gutter.
+        .padding(.horizontal, -24)
+    }
+}
+
+/// Favourite pick chip: bordered when off, filled with the line colour when on.
+private struct OnboardingFavouriteChip: View {
+    let title: String
+    let color: Color
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            ShellHaptics.selection()
+            withAnimation(.snappy(duration: 0.2)) {
+                action()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                }
+            }
+            .foregroundStyle(selected ? Color.white : Color.paper)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(selected ? color : Color.clear))
+            .overlay(Capsule().strokeBorder(selected ? color : Color.paper.opacity(0.18), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

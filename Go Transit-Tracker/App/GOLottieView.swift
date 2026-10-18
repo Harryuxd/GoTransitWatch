@@ -162,7 +162,57 @@ struct GOSplashAnimationView: View {
         case centeredNative
     }
 
+    private static let canvasSize = CGSize(width: 390, height: 844)
+
     var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            padBody
+        } else {
+            phoneBody
+        }
+    }
+
+    /// iPad: the animation is authored on a 390x844 phone canvas. Scale it to the full
+    /// screen width (so the platform, train and track run edge to edge) and pin it to the
+    /// bottom; the sky above is plain splash colour, so cropping the top is seamless. The
+    /// wordmark is drawn separately near the top at a tablet-appropriate size.
+    private var padBody: some View {
+        GeometryReader { geo in
+            let canvas = Self.canvasSize
+            let scale = geo.size.width / canvas.width
+            let canvasHeight = canvas.height * scale
+
+            Color("SplashBackground")
+                .frame(width: geo.size.width, height: geo.size.height)
+                // Overlays don't change the parent's size, so the taller-than-screen
+                // animation canvas stays pinned to the bottom and overflows upward.
+                .overlay(alignment: .bottom) {
+                    GOLottieView(
+                        name: GOLottieView.splashAnimationName,
+                        loopMode: playsOnce ? .playOnce : .loop,
+                        contentMode: .scaleAspectFit,
+                        onCompletion: onCompletion,
+                        textProvider: BlankSplashWordmarkTextProvider()
+                    )
+                    .frame(width: geo.size.width, height: canvasHeight)
+                }
+                .overlay(alignment: .top) {
+                    Text("Go Transit\nWatch")
+                        .font(GOSplashWordmarkTypography.swiftUIFont(size: geo.size.width > geo.size.height ? 84 : 96))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(GOSplashWordmarkTypography.color)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, geo.size.height * (geo.size.width > geo.size.height ? 0.1 : 0.14))
+                        .allowsHitTesting(false)
+                }
+                .clipped()
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(AppBranding.displayName) loading")
+    }
+
+    private var phoneBody: some View {
         ZStack {
             Color("SplashBackground")
             GOLottieView(

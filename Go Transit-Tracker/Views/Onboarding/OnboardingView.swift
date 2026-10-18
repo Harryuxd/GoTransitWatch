@@ -10,11 +10,11 @@ import UserNotifications
 //  New-user onboarding flow (light / white surface). Paged TabView with floating
 //  chrome:
 //
-//    Welcome (GO splash animation) → Live tracking → Routes & map →
-//    Widgets & Live Activities → Favourite lines & stations → Location permission →
-//    Notifications permission → finish
+//    Welcome (GO splash animation) → Favourite lines & stations →
+//    Notifications permission → Location permission → finish
 //
-//  The three feature pages render the flattened App Store screenshot slides
+//  Favourites lead straight into notifications so riders connect the lines they pick
+//  with the delay alerts they're opting into. The three feature pages render the flattened App Store screenshot slides
 //  full-bleed (green art + baked-in headline); Welcome plays the looping GO splash
 //  Lottie; the remaining pages sit on a white surface. The notifications page keeps
 //  its cinematic dark glow. Chrome (Skip + page dots + CTAs) floats over the pages.
@@ -23,31 +23,31 @@ import UserNotifications
 struct OnboardingView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var locationManager = LocationManager()
     @State private var page = 0
     @State private var isRequestingNotifications = false
     @State private var didRequestLocation = false
+    @State private var completionMethod = "notification_skipped"
 
     private enum Step: Int, CaseIterable {
-        case welcome, liveTracking, routes, widgets, favourites, location, notifications
+        case welcome, favourites, notifications, location
     }
 
-    private var pageCount: Int { Step.allCases.count }
+    private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
+    /// Keeps buttons and copy at a comfortable reading width on iPad.
+    private var chromeMaxWidth: CGFloat { isPad ? 560 : .infinity }
+
+    private var steps: [Step] { Step.allCases }
+    private var pageCount: Int { steps.count }
+    private var pageIndex: Int { steps.firstIndex(of: Step(rawValue: page) ?? .welcome) ?? 0 }
+    private func nextPage() {
+        let next = min(pageIndex + 1, steps.count - 1)
+        goToPage(steps[next].rawValue)
+    }
     private var isWelcomePage: Bool { page == Step.welcome.rawValue }
     private var locationStep: Int { Step.location.rawValue }
     private var notificationsStep: Int { Step.notifications.rawValue }
-
-    /// Pages painted on a dark surface — the full-bleed App Store slides use their own
-    /// green art and the notifications page keeps its cinematic dark glow. Chrome
-    /// (Skip, dots, CTAs) switches to light-on-dark styling over these.
-    private var isDarkChromePage: Bool {
-        switch Step(rawValue: page) ?? .welcome {
-        case .liveTracking, .routes, .widgets:
-            return true
-        default:
-            return false
-        }
-    }
 
     /// Lime splash / notification slides use the green underlay beneath the page host.
     private var usesSplashTabUnderlay: Bool {
@@ -116,26 +116,18 @@ struct OnboardingView: View {
                 Color.clear
                     .tag(Step.welcome.rawValue)
 
-                featureSlide("OnboardingSlideLive")
-                    .tag(Step.liveTracking.rawValue)
-
-                featureSlide("OnboardingSlideTrip")
-                    .tag(Step.routes.rawValue)
-
-                featureSlide("OnboardingSlideWidgets")
-                    .tag(Step.widgets.rawValue)
-
                 OnboardingFavouritesPage()
                     .padding(.top, 48)
                     .padding(.bottom, 164)
                     .tag(Step.favourites.rawValue)
 
+                OnboardingNotificationPermissionPage(isPad: isPad)
+                    // iPad paints its own full-height background under the footer.
+                    .padding(.bottom, isPad ? 0 : 188)
+                    .tag(Step.notifications.rawValue)
+
                 OnboardingLocationPage(authorizationStatus: locationManager.authorizationStatus)
                     .tag(Step.location.rawValue)
-
-                OnboardingNotificationPermissionPage()
-                    .padding(.bottom, 188)
-                    .tag(Step.notifications.rawValue)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
@@ -145,6 +137,7 @@ struct OnboardingView: View {
             if showsOnboardingSkipBar {
                 onboardingSkipBar
                     .padding(.horizontal, 24)
+                    .frame(maxWidth: isPad ? 760 : .infinity)
             }
 
             if !isWelcomePage {
@@ -166,7 +159,7 @@ struct OnboardingView: View {
             switch status {
             case .authorizedWhenInUse, .authorizedAlways:
                 settings.enableLocationBasedSuggestions()
-                goToPage(notificationsStep)
+                finish(method: completionMethod)
             case .denied, .restricted:
                 applyManualStationFallback()
             default:
@@ -184,17 +177,6 @@ struct OnboardingView: View {
     private var welcomePage: some View {
         GOSplashAnimationView(wordmarkStyle: .centeredNative)
             .ignoresSafeArea()
-    }
-
-    /// A flattened App Store screenshot slide rendered edge-to-edge.
-    private func featureSlide(_ imageName: String) -> some View {
-        Image(imageName)
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
     }
 
     // MARK: - Top chrome (Skip)
@@ -220,7 +202,7 @@ struct OnboardingView: View {
 
     private var skipForeground: Color {
         if isWelcomePage || page == notificationsStep { return Color.black.opacity(0.5) }
-        return isDarkChromePage ? Color.white.opacity(0.9) : Color.paper.opacity(0.6)
+        return Color.paper.opacity(0.6)
     }
 
     // MARK: - Bottom chrome (dots + actions)
@@ -228,34 +210,32 @@ struct OnboardingView: View {
     private var onboardingFooter: some View {
         VStack(spacing: 16) {
             OnboardingUIPageControl(
-                currentPage: permissionAwarePage,
+                currentPage: Binding(
+                    get: { pageIndex },
+                    set: { permissionAwarePage.wrappedValue = steps[min(max($0, 0), steps.count - 1)].rawValue }
+                ),
                 numberOfPages: pageCount,
-                onDark: isDarkChromePage
+                onDark: false
             )
             .frame(height: 24)
-            .accessibilityLabel("Step \(page + 1) of \(pageCount)")
+            .accessibilityLabel("Step \(pageIndex + 1) of \(pageCount)")
 
             onboardingFooterActions
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)
         .padding(.bottom, 32)
+        .frame(maxWidth: chromeMaxWidth)
         .frame(maxWidth: .infinity)
         .background(footerScrim)
     }
 
     private var footerScrim: some View {
         Group {
-            if isDarkChromePage {
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0),
-                        Color.black.opacity(0.45),
-                        Color.black.opacity(0.72)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+            if page == notificationsStep && isPad {
+                // The iPad notifications page is a solid splash-colour canvas, so a scrim
+                // only shows up as a pale band behind the buttons.
+                Color.clear
             } else if page == notificationsStep {
                 LinearGradient(
                     colors: [
@@ -286,47 +266,36 @@ struct OnboardingView: View {
         switch Step(rawValue: page) ?? .welcome {
         case .welcome:
             EmptyView()
-        case .liveTracking, .routes, .widgets:
-            OnboardingFooterActions(
-                onDark: isDarkChromePage,
-                primaryTitle: "Continue",
-                primaryTrailingSystemImage: "arrow.right",
-                primaryAction: { goToPage(page + 1) }
-            )
         case .favourites:
             OnboardingFooterActions(
-                onDark: isDarkChromePage,
                 primaryTitle: "Continue",
                 primaryTrailingSystemImage: "arrow.right",
-                primaryAction: { goToPage(page + 1) },
+                primaryAction: { nextPage() },
                 primaryDisabled: !hasFavouritesSelection
             )
         case .location:
             if isLocationDenied {
                 OnboardingFooterActions(
-                    onDark: isDarkChromePage,
-                    primaryTitle: "Continue without location",
+                        primaryTitle: "Continue without location",
                     primaryAction: {
                         applyManualStationFallback()
-                        goToPage(notificationsStep)
+                        finish(method: completionMethod)
                     },
                     secondaryTitle: "Open Settings",
                     secondaryAction: openSystemSettings
                 )
             } else if isLocationAuthorized {
                 OnboardingFooterActions(
-                    onDark: isDarkChromePage,
-                    primaryTitle: "Continue",
+                        primaryTitle: "Start tracking",
                     primaryTrailingSystemImage: "arrow.right",
                     primaryAction: {
                         settings.enableLocationBasedSuggestions()
-                        goToPage(notificationsStep)
+                        finish(method: completionMethod)
                     }
                 )
             } else {
                 OnboardingFooterActions(
-                    onDark: isDarkChromePage,
-                    primaryTitle: locationPrimaryTitle,
+                        primaryTitle: locationPrimaryTitle,
                     primaryAction: requestLocationPermission,
                     primaryDisabled: didRequestLocation
                         && locationManager.authorizationStatus == .notDetermined
@@ -334,15 +303,17 @@ struct OnboardingView: View {
             }
         case .notifications:
             OnboardingFooterActions(
-                onDark: isDarkChromePage,
                 primaryTitle: isRequestingNotifications ? "One sec…" : "Get notified",
                 primaryAction: {
-                    Task { await requestNotificationsAndFinish() }
+                    Task { await requestNotificationsAndContinue() }
                 },
                 primaryDisabled: isRequestingNotifications,
                 secondaryTitle: "Skip for now",
                 secondaryShowsBorder: false,
-                secondaryAction: { finish() }
+                secondaryAction: {
+                    completionMethod = "notification_skipped"
+                    nextPage()
+                }
             )
         }
     }
@@ -361,7 +332,7 @@ struct OnboardingView: View {
             Spacer()
             Button {
                 ShellHaptics.lightImpact()
-                goToPage(Step.liveTracking.rawValue)
+                goToPage(Step.favourites.rawValue)
             } label: {
                 HStack(spacing: 10) {
                     Text("Get started")
@@ -375,6 +346,7 @@ struct OnboardingView: View {
                 .onboardingPrimaryGlass(tint: Color.paper)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: chromeMaxWidth)
             .padding(.horizontal, 24)
             .padding(.bottom, 156)
             .accessibilityLabel("Get started")
@@ -396,15 +368,16 @@ struct OnboardingView: View {
         }
     }
 
-    private func requestNotificationsAndFinish() async {
+    private func requestNotificationsAndContinue() async {
         isRequestingNotifications = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingNotifications = false
-        finish(method: "notification_prompt")
+        completionMethod = "notification_prompt"
+        nextPage()
     }
 
-    private func finish(method: String = "notification_skipped") {
+    private func finish(method: String) {
         AppAnalytics.logEvent(.onboardingCompleted(method: method))
         settings.completeOnboarding()
     }
