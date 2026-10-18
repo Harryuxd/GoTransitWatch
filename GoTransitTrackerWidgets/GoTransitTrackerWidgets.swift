@@ -526,7 +526,7 @@ struct MyTrainsWidget: Widget {
             MyTrainsWidgetView(entry: entry)
         }
         .configurationDisplayName("My Trips")
-        .description("Your saved trips or a route — simple times, platform, and status. Requires Pro.")
+        .description("Your saved trips or a route, with simple times, platform, and status. Requires Pro.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

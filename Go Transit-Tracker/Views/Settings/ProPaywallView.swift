@@ -337,7 +337,7 @@ struct ProPaywallView: View {
             }
 
             if entitlementManager.isInGracePeriod {
-                Text("New installs get full Pro access for the first 30 days automatically — no signup required. After that, subscribe or buy lifetime to keep Pro features.")
+                Text("New installs get full Pro access for the first 30 days automatically, with no signup required. After that, subscribe or buy lifetime to keep Pro features.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(bodyTextColor)
                     .fixedSize(horizontal: false, vertical: true)

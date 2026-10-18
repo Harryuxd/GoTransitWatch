@@ -92,7 +92,7 @@ struct NotificationPreferencesView: View {
                     Text("Lines you follow")
                 } footer: {
                     Text(settings.favoriteLineCodes.isEmpty
-                        ? "Pick lines to also get alerts for them anytime — not just on trips you've saved."
+                        ? "Pick lines to also get alerts for them anytime, not just on trips you've saved."
                         : "You'll get alerts for these lines anytime, even without a saved trip. Tap a line to remove it.")
                 }
 
@@ -139,7 +139,7 @@ struct NotificationPreferencesView: View {
             Button {
                 openSystemNotificationSettings()
             } label: {
-                Label("Notifications are off — Open Settings", systemImage: "bell.slash.fill")
+                Label("Notifications are off. Open Settings", systemImage: "bell.slash.fill")
             }
 
         case .authorized, .provisional, .ephemeral:

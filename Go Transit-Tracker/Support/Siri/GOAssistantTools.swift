@@ -241,7 +241,7 @@ enum GOAssistantTools {
         }
         let names = station.lines.compactMap { GOLine.find(code: $0)?.name ?? $0 }
         if names.isEmpty {
-            return "\(station.name) — line list unavailable."
+            return "Line list unavailable for \(station.name)."
         }
         return "\(station.name) is on: " + names.joined(separator: ", ")
     }

@@ -43,13 +43,13 @@ enum TransitMapCatalog {
         ),
         TransitMapDocument(
             id: "union-concourse",
-            title: "Union Station — concourse",
+            title: "Union Station concourse",
             subtitle: "Concourse and street level",
             resourceName: "Union-Concourse"
         ),
         TransitMapDocument(
             id: "union-lower",
-            title: "Union Station — lower level",
+            title: "Union Station lower level",
             subtitle: "Lower level layout",
             resourceName: "Union-Lower-Level"
         ),

@@ -875,7 +875,7 @@ enum TrackedTripDebugNotification: String, CaseIterable, Identifiable {
         case .unverifiedTrip:
             return (
                 "Can't confirm your train",
-                "GO isn't reporting the \(payload.lineName) 5:12 PM from \(payload.fromName) to \(payload.toName) right now. It may be cancelled or running off-schedule — check GO Transit before you head out."
+                "GO isn't reporting the \(payload.lineName) 5:12 PM from \(payload.fromName) to \(payload.toName) right now. It may be cancelled or running off-schedule. Check GO Transit before you head out."
             )
         }
     }

@@ -122,7 +122,7 @@ enum FavouriteAlertNotifier {
         let content = UNMutableNotificationContent()
         content.badge = 1
         content.title = "\(alerts.count) service alerts"
-        content.body = "There are \(alerts.count) alerts on your favourited lines and stations — check for delays."
+        content.body = "There are \(alerts.count) alerts on your favourited lines and stations. Check for delays."
         content.sound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
         content.interruptionLevel = .active
         content.relevanceScore = 0.7

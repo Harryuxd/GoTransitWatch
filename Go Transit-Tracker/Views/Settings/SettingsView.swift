@@ -361,7 +361,7 @@ struct SettingsView: View {
             Button("Reset", role: .destructive) { resetAppForTesting() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Restarts onboarding and clears favourites, the saved route, and cached catalogs/alerts.\n\niOS won't let the app re-ask for Location or Notifications once you've answered — reset those under Settings → \(AppBranding.displayName), or on Simulator run: xcrun simctl privacy <device> reset all <bundle-id>.")
+            Text("Restarts onboarding and clears favourites, the saved route, and cached catalogs/alerts.\n\niOS won't let the app re-ask for Location or Notifications once you've answered. Reset those under Settings → \(AppBranding.displayName), or on Simulator run: xcrun simctl privacy <device> reset all <bundle-id>.")
         }
     }
 

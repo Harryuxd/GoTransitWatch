@@ -267,7 +267,7 @@ final class TrackedTripNotificationManager {
                     tripID: payload.id,
                     type: "unverified",
                     title: "Can't confirm your \(payload.mode == "bus" ? "bus" : "train")",
-                    body: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule — check GO Transit before you head out.",
+                    body: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule. Check GO Transit before you head out.",
                     payload: payload
                 )
             }
