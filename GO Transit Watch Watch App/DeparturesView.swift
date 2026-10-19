@@ -42,6 +42,15 @@ struct DeparturesView: View {
                         DepartureRow(item: item, timeFormat: model.timeFormat)
                     }
                 }
+                if let updated = model.lastUpdated {
+                    Label(
+                        (model.isStale ? "Offline · " : "Updated ") + updated.formattedTransitTime(using: model.timeFormat),
+                        systemImage: model.isStale ? "wifi.slash" : "arrow.clockwise"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(model.isStale ? Color.orange : Color.secondary)
+                    .listRowBackground(Color.clear)
+                }
                 if model.isLimitedToFree {
                     Label("More trains with GO Pro on iPhone", systemImage: "lock.fill")
                         .font(.caption2)
@@ -53,7 +62,7 @@ struct DeparturesView: View {
         .navigationTitle(model.route.shortTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refresh() }
-        .refreshable { await model.refresh() }
+        .refreshable { await model.refresh(userInitiated: true) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refresh() } }
         }
@@ -64,6 +73,8 @@ struct DeparturesView: View {
 private struct NextDepartureCard: View {
     let item: WidgetDepartureItem
     let timeFormat: AppSettings.TimeFormat
+    /// Always On Display: drop secondary detail so the dimmed screen stays calm and cheap.
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -84,17 +95,19 @@ private struct NextDepartureCard: View {
                     .font(.headline)
                     .foregroundStyle(WatchTheme.accent)
             }
-            HStack(spacing: 6) {
-                Text(WatchTheme.statusText(item.status, detail: item.statusDetail))
-                    .foregroundStyle(WatchTheme.statusColor(item.status))
-                if let platform = item.watchPlatformText {
-                    Text("·").foregroundStyle(.secondary)
-                    Text(platform).italic(item.isPlatformPredicted)
+            if !isLuminanceReduced {
+                HStack(spacing: 6) {
+                    Text(WatchTheme.statusText(item.status, detail: item.statusDetail))
+                        .foregroundStyle(WatchTheme.statusColor(item.status))
+                    if let platform = item.watchPlatformText {
+                        Text("·").foregroundStyle(.secondary)
+                        Text(platform).italic(item.isPlatformPredicted)
+                    }
                 }
+                .font(.footnote)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
-            .font(.footnote)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenSummary)
