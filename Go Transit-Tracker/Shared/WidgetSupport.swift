@@ -260,10 +260,17 @@ struct GOTransitWidgetDataLoader {
     private let service: GOTransitService
     private let defaults: UserDefaults
     private let maxRows = 5
+    /// Widgets are a Pro feature. The watch app applies its own free/Pro row limit, so it opts out of this gate.
+    private let requiresWidgetAccess: Bool
 
-    init(service: GOTransitService? = nil, defaults: UserDefaults = SharedDefaults.userDefaults()) {
+    init(
+        service: GOTransitService? = nil,
+        defaults: UserDefaults = SharedDefaults.userDefaults(),
+        requiresWidgetAccess: Bool = true
+    ) {
         self.service = service ?? .shared
         self.defaults = defaults
+        self.requiresWidgetAccess = requiresWidgetAccess
     }
 
     func defaultSelection(serviceScope: WidgetServiceScopeValue = .trainsOnly) -> WidgetRouteSelection {
@@ -334,7 +341,7 @@ struct GOTransitWidgetDataLoader {
 
     func loadSnapshot(selection: WidgetRouteSelection) async -> WidgetRouteSnapshot {
         let entitlementSnapshot = SharedDefaults.widgetEntitlementSnapshot()
-        guard entitlementSnapshot.hasAccess(to: .widgets) else {
+        guard !requiresWidgetAccess || entitlementSnapshot.hasAccess(to: .widgets) else {
             return WidgetRouteSnapshot(
                 selection: selection,
                 departures: [],

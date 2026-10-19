@@ -1,5 +1,12 @@
 import Foundation
+#if canImport(ActivityKit)
 import ActivityKit
+#else
+/// watchOS has no ActivityKit; this stand-in lets the shared payload types compile there.
+protocol ActivityAttributes {
+    associatedtype ContentState: Codable & Hashable
+}
+#endif
 import CoreGraphics
 
 //
