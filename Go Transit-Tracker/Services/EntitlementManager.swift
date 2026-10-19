@@ -49,6 +49,9 @@ final class EntitlementManager: ObservableObject {
     @Published private(set) var subscriptionState: SubscriptionState = .free
     @Published private(set) var trialState: TrialState = .inactive
     @Published private(set) var isProActive = false
+    /// False until the first StoreKit entitlement check finishes; launch work that
+    /// depends on Pro (the Routes board size) waits for it.
+    @Published private(set) var hasResolvedEntitlements = false
     @Published private(set) var hasLifetimePurchase = false
     @Published private(set) var isInGracePeriod = false
     @Published private(set) var gracePeriodEndsAt: Date?
@@ -148,9 +151,12 @@ final class EntitlementManager: ObservableObject {
 
         updatesTask = Task { [weak self] in
             guard let self else { return }
-            await self.anchorFreePreviewToOriginalDownload()
-            await self.loadProducts()
+            // Entitlements are local and fast; resolve them before network calls so
+            // launch never sees a paid rider as free.
             await self.refreshEntitlements()
+            await self.anchorFreePreviewToOriginalDownload()
+            await self.refreshEntitlements()
+            await self.loadProducts()
 
             for await _ in Transaction.updates {
                 await self.refreshEntitlements()
@@ -451,8 +457,18 @@ final class EntitlementManager: ObservableObject {
         }
         #endif
 
+        hasResolvedEntitlements = true
         SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Waits for the first entitlement check, giving up after `timeout` so a slow
+    /// StoreKit never blocks launch.
+    func waitForResolvedEntitlements(timeout: Duration = .seconds(3)) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !hasResolvedEntitlements, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     private var snapshot: WidgetEntitlementSnapshot {

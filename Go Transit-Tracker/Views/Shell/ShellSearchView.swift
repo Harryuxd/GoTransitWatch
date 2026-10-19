@@ -708,6 +708,16 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 }
                 .shellScheduleListRowChrome()
             }
+
+            // The first trains can arrive before the full day's schedule; placeholder
+            // rows show more is coming rather than looking like the whole board.
+            if routeViewModel.isLoading, freePreviewLimit == nil {
+                ForEach(0..<3, id: \.self) { _ in
+                    ShellScheduleSkeletonRow()
+                        .shellScheduleListRowChrome()
+                        .listRowSeparator(.hidden)
+                }
+            }
         }
 
         if showsProTeaser, !routeViewModel.isLoading {
