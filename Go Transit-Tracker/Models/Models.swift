@@ -2206,6 +2206,7 @@ extension Color {
     }
 }
 
+#if canImport(UIKit)
 extension UIColor {
     convenience init(hex: String) {
         let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
@@ -2221,6 +2222,7 @@ extension UIColor {
         self.init(red: CGFloat(r)/255.0, green: CGFloat(g)/255.0, blue: CGFloat(b)/255.0, alpha: CGFloat(a)/255.0)
     }
 }
+#endif
 
 // MARK: - Time Formatting
 extension String {
