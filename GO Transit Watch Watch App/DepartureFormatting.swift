@@ -28,3 +28,24 @@ extension WidgetDepartureItem {
         return "\(minutes / 60) h \(minutes % 60) min"
     }
 }
+
+extension TripReminderPayload {
+    /// Lets a saved trip reuse the departure UI (`TripDetailView`).
+    var asDepartureItem: WidgetDepartureItem {
+        WidgetDepartureItem(
+            id: id,
+            tripNumber: tripNumber,
+            lineCode: lineCode,
+            lineName: lineName,
+            departDate: departureDate,
+            status: DepartureStatus(fromString: statusLabel),
+            statusDetail: statusDetail,
+            mode: mode == "bus" ? .bus : .train,
+            platform: platformText,
+            predictedPlatform: nil,
+            fareSummary: nil,
+            isExpress: isExpress,
+            arrivalDate: arrivalDate
+        )
+    }
+}

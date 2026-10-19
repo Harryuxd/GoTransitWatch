@@ -88,6 +88,8 @@ struct GoTransitTrackerApp: App {
                             )
                         }
                         ReminderManager.shared.handleSceneBecameActive()
+                        WatchSyncManager.shared.start()
+                        WatchSyncManager.shared.scheduleSync()
                         TrainTrackingManager.shared.handleSceneBecameActive()
                         AppIconManager.shared.refreshCurrentIcon()
                         AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
