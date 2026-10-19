@@ -1,0 +1,152 @@
+{
+    "Metadata": {
+        "TimeStamp": "2026-10-19 01:18:51",
+        "ErrorCode": "200",
+        "ErrorMessage": "OK"
+    },
+    "Trips": [
+        {
+            "Number": "1041",
+            "Destination": "OA",
+            "Longitude": 0.0,
+            "Latitude": 0.0,
+            "Status": "",
+            "TimeStamp": "2026-10-19 01:18:51",
+            "Stops": [
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:17",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "UN",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:27",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "EX",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:35",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "MI",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:41",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "LO",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:48",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "PO",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "24:56",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "CL",
+                    "Status": "",
+                    "Remark": null
+                },
+                {
+                    "ArrivalTime": {
+                        "Scheduled": "",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "DepartureTime": {
+                        "Scheduled": "25:06",
+                        "Computed": "",
+                        "Status": ""
+                    },
+                    "Track": {
+                        "Scheduled": "",
+                        "Actual": ""
+                    },
+                    "Code": "OA",
+                    "Status": "",
+                    "Remark": null
+                }
+            ]
+        }
+    ]
+}

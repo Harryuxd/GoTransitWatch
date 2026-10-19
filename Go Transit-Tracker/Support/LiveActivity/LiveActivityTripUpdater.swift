@@ -1044,7 +1044,7 @@ enum LiveActivityTripUpdater {
     }
 
     /// Origin row — departure clock only (never an arrival field on the FROM stop).
-    private static func tripOriginDepartureTimes(
+    static func tripOriginDepartureTimes(
         from stop: [String: Any],
         reference: Date
     ) -> (scheduled: Date?, computed: Date?) {
@@ -1060,7 +1060,7 @@ enum LiveActivityTripUpdater {
     }
 
     /// Destination row — arrival clock first; terminal stops may only publish DepartureTime.
-    private static func tripDestinationArrivalTimes(
+    static func tripDestinationArrivalTimes(
         from stop: [String: Any],
         reference: Date
     ) -> (scheduled: Date?, computed: Date?) {
@@ -1258,8 +1258,12 @@ enum LiveActivityTripUpdater {
         return "+\(minutes)m"
     }
 
+    /// Every caller passes the trip's departure as `reference`, so the parsed clock is snapped
+    /// onto that trip's day. Without it, an after-midnight "24:17" from the previous service
+    /// day reads as tomorrow night and gets saved back into the trip.
     private static func dateFromTransitTime(_ raw: String?, reference: Date, isArrival: Bool = false) -> Date? {
         TransitDateParser.parseTransitDateWithReference(raw, reference: reference, isArrival: isArrival)
+            .map { TransitDateParser.snapToTripDay($0, anchor: reference, isArrival: isArrival) }
     }
 
     /// Precompute train → boarding-station distance for commute-phase CarPlay UI.

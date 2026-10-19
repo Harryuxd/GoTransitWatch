@@ -1281,6 +1281,19 @@ nonisolated public enum TransitDateParser {
         return date
     }
 
+    /// Shifts `date` by whole days so it lands near the trip it describes: departures within
+    /// [anchor − 12h, anchor + 12h), arrivals within [anchor − 6h, anchor + 18h). Use it only
+    /// when `anchor` is the trip's own departure, never a start-of-day reference.
+    nonisolated public static func snapToTripDay(_ date: Date, anchor: Date, isArrival: Bool = false) -> Date {
+        let lower = anchor.addingTimeInterval(-Double(isArrival ? 6 : 12) * 3600)
+        let days = floor(date.timeIntervalSince(lower) / 86400)
+        guard days != 0 else { return date }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+        return calendar.date(byAdding: .day, value: -Int(days), to: date)
+            ?? date.addingTimeInterval(-days * 86400)
+    }
+
     /// Enforces that arrivalDate is strictly after departureDate.
     /// If arrival <= departure, attempts a +1 day shift (midnight crossing) or falls back to minimum travel time.
     nonisolated public static func sanitizeArrivalDate(departureDate: Date, arrivalDate: Date, fallbackMinutes: Int = 30) -> Date {
