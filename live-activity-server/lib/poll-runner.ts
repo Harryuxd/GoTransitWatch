@@ -1,5 +1,5 @@
 /**
- * Shared Live Activity poll cycle — used by Vercel cron handlers and Fly scheduler.
+ * Shared Live Activity poll cycle — used by the Vercel cron handlers.
  */
 
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";

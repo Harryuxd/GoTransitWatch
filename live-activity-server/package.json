@@ -6,7 +6,7 @@
   "description": "ActivityKit push updater for GO transit watch Live Activities",
   "scripts": {
     "start": "tsx server.ts",
-    "dev": "FLY_LIVE_ACTIVITY_SCHEDULER=1 tsx server.ts",
+    "dev": "tsx server.ts",
     "typecheck": "tsc --noEmit",
     "test:fixture": "node scripts/validate-fixture.mjs",
     "test:notifications": "node --import tsx --test tests/attention-policy.test.ts tests/favourite-alerts.test.ts tests/auth.test.ts tests/live-activity-clock.test.ts tests/polling-window.test.ts tests/schedule-ordering.test.ts tests/push-policy.test.ts tests/service-day.test.ts"

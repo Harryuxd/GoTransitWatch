@@ -15,7 +15,7 @@ Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app 
 
 ## Live train tracking & Live Activities
 
-When a user tracks a train, the app registers a single-use Apple push token for that Live Activity with our own update server (`live-activity-server/`, deployed on Fly.io/Vercel — not a third-party ad or analytics network). The server polls Metrolinx's live schedule for that specific trip and sends Lock Screen / Dynamic Island / CarPlay push updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to the user's name or Apple ID, and are discarded once the trip ends or tracking stops.
+When a user tracks a train, the app registers a single-use Apple push token for that Live Activity with our own update server (`live-activity-server/`, deployed on Vercel — not a third-party ad or analytics network). The server polls Metrolinx's live schedule for that specific trip and sends Lock Screen / Dynamic Island / CarPlay push updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to the user's name or Apple ID, and are discarded once the trip ends or tracking stops.
 
 ## Feature Requests board
 
@@ -45,7 +45,7 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
 - PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
-- Our own servers (Fly.io / Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
+- Our own servers (Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
 - Support emails are sent only when the user chooses to contact support.
 - No data is shared with marketing, advertising, or data broker companies.
 
