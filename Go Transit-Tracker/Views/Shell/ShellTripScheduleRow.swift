@@ -748,8 +748,10 @@ struct ShellTripScheduleRow: View {
         .task(id: "\(trip.id)|\(from.stopCode)|\(to.stopCode)") {
             loadedStopItems = nil
             // The live board can omit the stopping pattern. Resolve visible rows
-            // immediately rather than waiting for expansion or another refresh.
-            if trip.transferCount == 0, trip.mode == .train {
+            // immediately only when `timelineStops` does not already carry the intermediate stops.
+            if trip.transferCount == 0,
+               trip.mode == .train,
+               (trip.timelineStops?.count ?? 0) <= 2 {
                 await loadDetailedStops()
             }
         }

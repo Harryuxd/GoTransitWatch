@@ -1035,7 +1035,10 @@ struct ShellAddRouteFlow: View {
     @FocusState private var searchFocused: Bool
     @State private var now = Date()
 
-    @State private var displayedTripCount: Int = 5
+    private static let initialPageSize = 6
+    private static let pageStepSize = 6
+
+    @State private var displayedTripCount: Int = 6
 
     /// Whether the rider may use the trip planner (free during grace, then Pro).
     private var hasTripPlanner: Bool {
@@ -1130,9 +1133,11 @@ struct ShellAddRouteFlow: View {
                 updateMapForCurrentState()
             }
             .onChange(of: model.result) { _, _ in
+                displayedTripCount = Self.initialPageSize
                 updateMapForCurrentState()
             }
             .onChange(of: model.selectedDate) { _, newDate in
+                displayedTripCount = Self.initialPageSize
                 if model.step == .result {
                     if !Calendar.current.isDate(routeViewModel.selectedServiceDate, inSameDayAs: newDate) {
                         routeViewModel.setSelectedServiceDate(newDate)
@@ -1159,16 +1164,10 @@ struct ShellAddRouteFlow: View {
                 }
             }
             .onChange(of: displayedTrips.count) { oldCount, newCount in
-                if newCount > 0 {
-                    displayedTripCount = min(5, newCount)
-                    if newCount > 5 {
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(50))
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                displayedTripCount = newCount
-                            }
-                        }
-                    }
+                if oldCount == 0 && newCount > 0 {
+                    displayedTripCount = max(Self.initialPageSize, min(displayedTripCount, newCount))
+                } else if newCount > displayedTripCount && displayedTripCount < Self.initialPageSize {
+                    displayedTripCount = min(Self.initialPageSize, newCount)
                 }
             }
     }
@@ -1915,7 +1914,7 @@ struct ShellAddRouteFlow: View {
                                 } label: {
                                     Text("Clear History")
                                         .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Color(hex: "#00853E"))
+                                        .foregroundStyle(ShellTheme.accent)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -2217,10 +2216,19 @@ struct ShellAddRouteFlow: View {
                             now: now,
                             onTap: { handleTripRowTap(trip, from: from, to: to) }
                         )
+                        .onAppear { handleResultRowAppear(for: trip) }
                         .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
                             addTrain(trip, from: from, to: to)
                         }
                         .shellScheduleListRowChrome()
+                    }
+
+                    if routeViewModel.isLoading || routeViewModel.isLoadingMore {
+                        ForEach(0..<2, id: \.self) { _ in
+                            ShellScheduleSkeletonRow()
+                                .shellScheduleListRowChrome()
+                                .listRowSeparator(.hidden)
+                        }
                     }
                 }
             }
@@ -2261,6 +2269,21 @@ struct ShellAddRouteFlow: View {
 
     private var visibleTrips: [GoViewModel.GoTrip] {
         Array(displayedTrips.prefix(displayedTripCount))
+    }
+
+    private func handleResultRowAppear(for trip: GoViewModel.GoTrip) {
+        guard let index = visibleTrips.firstIndex(where: { $0.id == trip.id }) else { return }
+        let thresholdIndex = max(0, visibleTrips.count - 2)
+        guard index >= thresholdIndex else { return }
+
+        if displayedTripCount < displayedTrips.count {
+            let nextCount = min(displayedTrips.count, displayedTripCount + Self.pageStepSize)
+            withAnimation(.easeOut(duration: 0.2)) {
+                displayedTripCount = nextCount
+            }
+        } else if routeViewModel.hasMoreScheduledTrips {
+            routeViewModel.loadMoreTripsIfNeeded()
+        }
     }
 
     private func handleTripRowTap(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
@@ -2496,7 +2519,7 @@ private struct ShellSearchListSkeletonRow: View {
 struct HighlightedText: View {
     let text: String
     let query: String
-    var highlightColor: Color = Color(hex: "#00853E")
+    var highlightColor: Color = ShellTheme.accent
     var baseFont: Font = .system(size: 16, weight: .medium)
     var baseColor: Color = ShellTheme.primaryText
 

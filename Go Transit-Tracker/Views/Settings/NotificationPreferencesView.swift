@@ -92,10 +92,7 @@ struct NotificationPreferencesView: View {
                         Button {
                             showLinesAndStations = true
                         } label: {
-                            LabeledContent("Lines & stations", value: LinesAndStationsSheet.summary(
-                                lines: settings.favoriteLineCodes.count,
-                                stations: settings.favoriteStationCodes.count
-                            ))
+                            Text("Lines & stations")
                         }
                         .foregroundStyle(.primary)
                     } header: {

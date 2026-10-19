@@ -13,10 +13,15 @@ import SwiftUI
 struct ShellProPreviewTeaser: View {
     var title: String = "Subscribe to Pro to see all trips"
     var subtitle: String = "Unlock the full day's schedule, trip planning, and more."
-    var rowCount: Int = 2
+    /// Enough placeholder rows to reach the bottom of the screen on iPhone and iPad.
+    var rowCount: Int = 6
     let onUnlock: () -> Void
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var ink: Color { isDark ? .white : .black }
 
     var body: some View {
         ZStack {
@@ -40,10 +45,10 @@ struct ShellProPreviewTeaser: View {
     @ViewBuilder
     private var scrim: some View {
         if reduceTransparency {
-            Color.white.opacity(0.92)
+            (isDark ? Color.black : Color.white).opacity(0.92)
         } else {
             Rectangle().fill(.ultraThinMaterial)
-                .background(Color.white.opacity(0.55))
+                .background((isDark ? Color.black : Color.white).opacity(isDark ? 0.7 : 0.55))
         }
     }
 
@@ -51,16 +56,16 @@ struct ShellProPreviewTeaser: View {
         VStack(spacing: 10) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(Color.black.opacity(0.8))
+                .foregroundStyle(ink.opacity(0.85))
 
             Text(title)
                 .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.black.opacity(0.9))
+                .foregroundStyle(ink.opacity(0.95))
                 .multilineTextAlignment(.center)
 
             Text(subtitle)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.black.opacity(0.6))
+                .foregroundStyle(ink.opacity(isDark ? 0.75 : 0.6))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 

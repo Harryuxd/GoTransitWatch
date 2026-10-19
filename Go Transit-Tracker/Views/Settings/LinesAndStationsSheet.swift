@@ -24,12 +24,4 @@ struct LinesAndStationsSheet: View {
             if count > 0 { serviceAlerts = true }
         }
     }
-
-    /// "2 lines · 3 stations", or "None".
-    static func summary(lines: Int, stations: Int) -> String {
-        var parts: [String] = []
-        if lines > 0 { parts.append(lines == 1 ? "1 line" : "\(lines) lines") }
-        if stations > 0 { parts.append(stations == 1 ? "1 station" : "\(stations) stations") }
-        return parts.isEmpty ? "None" : parts.joined(separator: " · ")
-    }
 }
