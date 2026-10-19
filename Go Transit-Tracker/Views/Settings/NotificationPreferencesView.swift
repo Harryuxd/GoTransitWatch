@@ -8,6 +8,7 @@ struct TripNotificationPreferences: Codable {
     var milestones: Bool
     var stopAnnouncements: Bool = true
     var serviceAlerts: Bool = true
+    var leaveSoon: Bool = true
     var serviceAlertDelivery: ServiceAlertPushDeliveryMode = .individual
 
     static var current: Self {
@@ -20,6 +21,7 @@ struct TripNotificationPreferences: Codable {
             milestones: defaults.object(forKey: "notifications.milestones") as? Bool ?? true,
             stopAnnouncements: defaults.object(forKey: "notifications.stopAnnouncements") as? Bool ?? true,
             serviceAlerts: defaults.object(forKey: "notifications.serviceAlerts") as? Bool ?? true,
+            leaveSoon: defaults.object(forKey: "notifications.leaveSoon") as? Bool ?? true,
             serviceAlertDelivery: delivery
         )
     }
@@ -30,6 +32,7 @@ struct TripNotificationPreferences: Codable {
         case "delay_update": return delays
         case "approaching_stop", "reached_stop": return stopAnnouncements
         case "service_alert", "stop_skip": return serviceAlerts
+        case "leave_soon": return leaveSoon
         default: return milestones
         }
     }
@@ -41,6 +44,7 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.milestones", store: SharedDefaults.userDefaults()) private var milestones = true
     @AppStorage("notifications.stopAnnouncements", store: SharedDefaults.userDefaults()) private var stopAnnouncements = true
     @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
+    @AppStorage("notifications.leaveSoon", store: SharedDefaults.userDefaults()) private var leaveSoon = true
     @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.individual.rawValue
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
@@ -48,11 +52,7 @@ struct NotificationPreferencesView: View {
     @State private var syncFailed = false
     @State private var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @State private var isRequestingAuthorization = false
-
-    /// GO lines + UP Express, in service order (same list `OnboardingFavouritesPage` offers).
-    private let lines: [GOLine] = GOLine.all + [
-        GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
-    ]
+    @State private var showLinesAndStations = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +68,7 @@ struct NotificationPreferencesView: View {
                 }
 
                 Section {
+                    Toggle("15 minutes before departure", isOn: $leaveSoon)
                     Toggle("Platform assignments and changes", isOn: $platforms)
                     Toggle("Delay updates", isOn: $delays)
                     Toggle("Boarding, departure and arrival", isOn: $milestones)
@@ -86,14 +87,22 @@ struct NotificationPreferencesView: View {
                     Text("Alerts when Metrolinx posts an update on a trip you've saved or are tracking.")
                 }
 
-                Section {
-                    linesPicker
-                } header: {
-                    Text("Lines you follow")
-                } footer: {
-                    Text(settings.favoriteLineCodes.isEmpty
-                        ? "Pick lines to also get alerts for them anytime, not just on trips you've saved."
-                        : "You'll get alerts for these lines anytime, even without a saved trip. Tap a line to remove it.")
+                if serviceAlerts {
+                    Section {
+                        Button {
+                            showLinesAndStations = true
+                        } label: {
+                            LabeledContent("Lines & stations", value: LinesAndStationsSheet.summary(
+                                lines: settings.favoriteLineCodes.count,
+                                stations: settings.favoriteStationCodes.count
+                            ))
+                        }
+                        .foregroundStyle(.primary)
+                    } header: {
+                        Text("Lines & stations you follow")
+                    } footer: {
+                        Text("You'll get service alerts for these anytime, even without a saved trip.")
+                    }
                 }
 
                 if syncFailed {
@@ -109,6 +118,17 @@ struct NotificationPreferencesView: View {
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
         .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
+        .onChange(of: serviceAlerts) { _, enabled in
+            // Turning these alerts off unfollows every line and station, which also
+            // removes the server-side alert subscription.
+            guard !enabled else { return }
+            settings.favoriteLineCodes = []
+            settings.favoriteStationCodes = []
+        }
+        .sheet(isPresented: $showLinesAndStations) {
+            LinesAndStationsSheet()
+                .presentationDragIndicator(.visible)
+        }
         .task { await refreshNotificationAuthorizationStatus() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -167,26 +187,6 @@ struct NotificationPreferencesView: View {
         @unknown default:
             return "Manage notification permission and delivery in iOS Settings."
         }
-    }
-
-    private var linesPicker: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
-            alignment: .leading,
-            spacing: 8
-        ) {
-            ForEach(lines, id: \.code) { line in
-                ShellSelectableLineChip(
-                    line: line,
-                    selected: settings.isFavoriteLine(line.code)
-                ) {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        settings.toggleFavoriteLine(line.code)
-                    }
-                }
-            }
-        }
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
     }
 
     @MainActor

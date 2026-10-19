@@ -34,6 +34,8 @@ struct SettingsView: View {
     @State private var pushNotificationAuthorization: UNAuthorizationStatus = .notDetermined
     @State private var isRequestingPushAuthorization = false
     @AppStorage("privacy.analyticsConsent") private var analyticsConsent = true
+    @State private var supportMail: SupportMail?
+    @State private var showLinesAndStations = false
     #if DEBUG
     @State private var showResetForTestingConfirm = false
     #endif
@@ -61,6 +63,10 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Color.white)
         }
+        .shellSheet(isPresented: $showLinesAndStations) {
+            LinesAndStationsSheet()
+                .presentationDragIndicator(.visible)
+        }
         .shellSheet(isPresented: $showAlertsSheet) {
             ShellAlertsView()
                 .presentationDragIndicator(.hidden)
@@ -83,6 +89,7 @@ struct SettingsView: View {
         } message: {
             Text("This ends your remaining free Pro access on this installation and cannot be undone. You can keep using the free features or purchase Pro through the App Store. Existing purchases are unaffected.")
         }
+        .supportMailComposer(item: $supportMail)
         .task { await AlertsFeed.ensureLoaded() }
         .task { await refreshPushNotificationAuthorization() }
         .onChange(of: scenePhase) { _, phase in
@@ -115,7 +122,7 @@ struct SettingsView: View {
                     }
 
                     metrolinxFooter
-                    versionFooter
+                    analyticsSection
                 }
                 .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
@@ -148,6 +155,17 @@ struct SettingsView: View {
             sectionTitle("Preferences", isFirst: false)
             settingsCard {
                 pushNotificationsRow
+                cardDivider
+                actionRow(
+                    icon: "tram",
+                    title: "Lines & stations",
+                    value: LinesAndStationsSheet.summary(
+                        lines: settings.favoriteLineCodes.count,
+                        stations: settings.favoriteStationCodes.count
+                    )
+                ) {
+                    showLinesAndStations = true
+                }
                 cardDivider
                 navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName) {
                     AppIconSelectionView()
@@ -269,16 +287,6 @@ struct SettingsView: View {
                 .disabled(!settings.hapticsEnabled)
                 .opacity(settings.hapticsEnabled ? 1 : 0.4)
                 cardDivider
-                toggleRow(
-                    icon: "chart.bar.xaxis",
-                    title: "Share usage analytics",
-                    subtitle: "Share anonymous screen views, feature events, and masked session replays with PostHog. Never used for ads. Turn off anytime.",
-                    isOn: $analyticsConsent
-                )
-                .onChange(of: analyticsConsent) { _, enabled in
-                    AppAnalytics.setConsent(enabled)
-                }
-                cardDivider
                 versionRow
             }
         }
@@ -293,7 +301,10 @@ struct SettingsView: View {
                 }
                 cardDivider
                 actionRow(icon: "megaphone", title: "Send us feedback") {
-                    openContactEmail()
+                    supportMail = SupportMail(
+                        subject: "\(AppBranding.displayName) feedback",
+                        prompt: "Hi Harry, here's my feedback or the issue I ran into:"
+                    )
                 }
                 cardDivider
                 actionRow(icon: "hand.raised", title: "Privacy policy") {
@@ -712,12 +723,21 @@ struct SettingsView: View {
         .padding(.top, 24)
     }
 
-    private var versionFooter: some View {
-        Text("\(AppBranding.displayName) \(AppBranding.versionAndBuild)")
-            .font(.footnote)
-            .foregroundStyle(ShellTheme.tertiaryText)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.top, 16)
+    private var analyticsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("Privacy")
+            settingsCard {
+                toggleRow(
+                    icon: "chart.bar.xaxis",
+                    title: "Share usage analytics",
+                    subtitle: "Share anonymous screen views, feature events, and masked session replays to help improve the app. Never used for ads. Turn off anytime.",
+                    isOn: $analyticsConsent
+                )
+                .onChange(of: analyticsConsent) { _, enabled in
+                    AppAnalytics.setConsent(enabled)
+                }
+            }
+        }
     }
 
     private var autoSwitchBinding: Binding<Bool> {
@@ -788,55 +808,6 @@ struct SettingsView: View {
             showRestoreAlert = true
         }
     }
-
-    private func openContactEmail() {
-        let info = supportEmailContext()
-        let subject = "\(AppBranding.displayName) Support"
-        let body = """
-        Hi Harry,
-
-        I need help with:
-
-
-        ---
-        App Version: \(info.appVersion)
-        Build: \(info.buildNumber)
-        Bundle ID: \(info.bundleIdentifier)
-        Device: \(info.deviceModel)
-        iOS: \(info.systemVersion)
-        """
-
-        let subjectEncoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject
-        let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
-
-        guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else {
-            return
-        }
-
-        openURL(url)
-    }
-
-    private func supportEmailContext() -> SupportEmailContext {
-        let bundle = Bundle.main
-        let bundleID = bundle.bundleIdentifier ?? "Unknown"
-        let device = UIDevice.current
-
-        return SupportEmailContext(
-            appVersion: AppBranding.appVersion,
-            buildNumber: AppBranding.buildNumber,
-            bundleIdentifier: bundleID,
-            deviceModel: device.model,
-            systemVersion: device.systemVersion
-        )
-    }
-}
-
-private struct SupportEmailContext {
-    let appVersion: String
-    let buildNumber: String
-    let bundleIdentifier: String
-    let deviceModel: String
-    let systemVersion: String
 }
 
 private struct AlertsBanner: View {

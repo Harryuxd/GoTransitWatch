@@ -113,6 +113,12 @@ enum WidgetSimpleFormatting {
         "\(from.widgetShortName) → \(to.widgetShortName)"
     }
 
+    static func corridorStops(fromCode: String, toCode: String) -> (from: String, to: String)? {
+        guard let from = GOStation.station(forStopCode: fromCode),
+              let to = GOStation.station(forStopCode: toCode) else { return nil }
+        return (from.widgetShortName, to.widgetShortName)
+    }
+
     static func corridorLabel(fromCode: String, toCode: String, fallback: String) -> String {
         if let from = GOStation.station(forStopCode: fromCode),
            let to = GOStation.station(forStopCode: toCode) {
@@ -158,17 +164,41 @@ enum WidgetSimpleFormatting {
 
 struct WidgetSimpleCorridorHeader: View {
     let title: String
+    /// When set, a route too long for one line stacks as "↓ From / To" instead of truncating.
+    var stops: (from: String, to: String)? = nil
     var updated: Date? = nil
     var timeFormat: AppSettings.TimeFormat? = nil
 
+    private let titleFont = Font.system(size: 15, weight: .medium)
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(WidgetShellTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let stops {
+                    ViewThatFits(in: .horizontal) {
+                        Text(title)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        HStack(alignment: .center, spacing: 5) {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 12, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(stops.from)
+                                Text(stops.to)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        }
+                    }
+                } else {
+                    Text(title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+            }
+            .font(titleFont)
+            .foregroundStyle(WidgetShellTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let updated, let timeFormat {
                 Text("Updated \(updated.formattedTransitTime(using: timeFormat))")
@@ -519,6 +549,7 @@ struct WidgetFlightyRouteBoard: View {
             VStack(alignment: .leading, spacing: 0) {
                 WidgetSimpleCorridorHeader(
                     title: corridorTitle,
+                    stops: (selection.fromStation.widgetShortName, selection.toStation.widgetShortName),
                     updated: showsUpdatedInHeader ? updated : nil,
                     timeFormat: showsUpdatedInHeader ? timeFormat : nil
                 )
@@ -632,6 +663,9 @@ struct WidgetFlightyMyTrainsBoard: View {
             VStack(alignment: .leading, spacing: 0) {
                 WidgetSimpleCorridorHeader(
                     title: headerTitle,
+                    stops: trains.first.flatMap {
+                        WidgetSimpleFormatting.corridorStops(fromCode: $0.fromCode, toCode: $0.toCode)
+                    },
                     updated: showsUpdatedInHeader ? updated : nil,
                     timeFormat: showsUpdatedInHeader ? timeFormat : nil
                 )

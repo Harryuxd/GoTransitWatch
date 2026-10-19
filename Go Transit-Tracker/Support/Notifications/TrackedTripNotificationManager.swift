@@ -188,6 +188,7 @@ final class TrackedTripNotificationManager {
         NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [
             "track-\(tripID)-arrival_welcome",
             "track-\(tripID)-arrived_dest",
+            "track-\(tripID)-sched-leave_soon",
             "track-\(tripID)-sched-departed",
             "track-\(tripID)-sched-approaching_dest",
             "track-\(tripID)-sched-arrived_dest"
@@ -1080,6 +1081,30 @@ final class TrackedTripNotificationManager {
         timeFormatter.dateFormat = AppSettings.shared.timeFormat.dateFormat
 
         let toCode = payload.toCode.uppercased()
+
+        // Leave soon — 15 minutes before the (live-adjusted) departure. Skipped when the
+        // rider set their own reminder for this trip so they don't get two.
+        let leaveSoonID = "track-\(payload.id)-sched-leave_soon"
+        let leaveSoonFireDate = snapshot.departureDate.addingTimeInterval(-15 * 60)
+        let hasOwnReminder = ReminderManager.shared.pendingReminders.contains { $0.payload.id == payload.id }
+        if TripNotificationPreferences.current.allows("leave_soon"),
+           !hasOwnReminder,
+           leaveSoonFireDate.timeIntervalSince(now) > 30 {
+            let platform = snapshot.fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = platform.isEmpty || platform == "--"
+                ? "Leaves in 15 minutes"
+                : "Leaves in 15 minutes from Platform \(platform)"
+            scheduleMilestone(
+                identifier: leaveSoonID,
+                type: "leave_soon",
+                title: title,
+                body: "\(payload.fromName) → \(payload.toName) at \(timeFormatter.string(from: snapshot.departureDate)).",
+                fireDate: leaveSoonFireDate,
+                payload: payload
+            )
+        } else {
+            NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [leaveSoonID])
+        }
 
         // Departed — fires at the (live-adjusted) departure time.
         let departedID = "track-\(payload.id)-sched-departed"

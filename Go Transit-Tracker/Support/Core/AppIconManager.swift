@@ -15,6 +15,9 @@ final class AppIconManager: ObservableObject {
 
     private static let autoSeasonalKey = "AppIcon_IsAutoSeasonalEnabled"
     private static let lastSelectedIconKey = "AppIcon_LastUserSelectedIcon"
+    private static let seasonalOfferCountKeyPrefix = "AppIcon_SeasonalOfferCount."
+    /// The seasonal-icon banner is shown at most this many times per season.
+    static let maxSeasonalOffersPerSeason = 2
 
     enum AppIconOption: String, CaseIterable, Identifiable {
         case primary = "Default"
@@ -191,8 +194,20 @@ final class AppIconManager: ObservableObject {
         guard UIApplication.shared.supportsAlternateIcons else { return }
         let target = Self.seasonalIcon()
         guard currentIcon != target, pendingSeasonalIcon != target else { return }
+        let countKey = Self.seasonalOfferCountKeyPrefix + Self.seasonID(for: target)
+        let shownCount = UserDefaults.standard.integer(forKey: countKey)
+        guard shownCount < Self.maxSeasonalOffersPerSeason else { return }
+        UserDefaults.standard.set(shownCount + 1, forKey: countKey)
         pendingSeasonalIcon = target
         seasonalChangeAnnouncement = SeasonalIconAnnouncement(message: Self.warmSeasonalChangeMessage(for: target))
+    }
+
+    /// "fall-2026"; winter (Dec–Mar) counts as one season that spans the new year.
+    static func seasonID(for icon: AppIconOption, date: Date = Date(), calendar: Calendar = .current) -> String {
+        let year = calendar.component(.year, from: date)
+        let month = calendar.component(.month, from: date)
+        let seasonYear = icon == .winter && month <= 3 ? year - 1 : year
+        return "\(icon.rawValue)-\(seasonYear)"
     }
 
     /// Rider tapped the seasonal-icon banner — apply the offered icon now.
@@ -203,8 +218,8 @@ final class AppIconManager: ObservableObject {
         selectIcon(target, disableAutoSeasonal: false)
     }
 
-    /// Rider dismissed (or ignored) the banner — leave the icon as-is. We'll
-    /// offer it again next time the app opens while this season is still current.
+    /// Rider dismissed (or ignored) the banner — leave the icon as-is. We'll offer it
+    /// again on a later launch this season, up to `maxSeasonalOffersPerSeason` times.
     func dismissSeasonalChangeAnnouncement() {
         pendingSeasonalIcon = nil
         seasonalChangeAnnouncement = nil

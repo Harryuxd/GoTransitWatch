@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -11,7 +10,10 @@ import UserNotifications
 //  chrome:
 //
 //    Welcome (GO splash animation) → Favourite lines & stations →
-//    Notifications permission → Location permission → finish
+//    Notifications permission → finish
+//
+//  Location is not requested here: App Review (5.1.1(iv)) rejected a custom pre-prompt.
+//  Routes asks with the system prompt alone when it first appears.
 //
 //  Favourites lead straight into notifications so riders connect the lines they pick
 //  with the delay alerts they're opting into. The three feature pages render the flattened App Store screenshot slides
@@ -22,16 +24,12 @@ import UserNotifications
 
 struct OnboardingView: View {
     @EnvironmentObject private var settings: AppSettings
-    @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @StateObject private var locationManager = LocationManager()
     @State private var page = 0
     @State private var isRequestingNotifications = false
-    @State private var didRequestLocation = false
-    @State private var completionMethod = "notification_skipped"
 
     private enum Step: Int, CaseIterable {
-        case welcome, favourites, notifications, location
+        case welcome, favourites, notifications
     }
 
     private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
@@ -46,7 +44,6 @@ struct OnboardingView: View {
         goToPage(steps[next].rawValue)
     }
     private var isWelcomePage: Bool { page == Step.welcome.rawValue }
-    private var locationStep: Int { Step.location.rawValue }
     private var notificationsStep: Int { Step.notifications.rawValue }
 
     /// Lime splash / notification slides use the green underlay beneath the page host.
@@ -54,41 +51,10 @@ struct OnboardingView: View {
         isWelcomePage || page == notificationsStep
     }
 
-    private var isLocationDenied: Bool {
-        let status = locationManager.authorizationStatus
-        return status == .denied || status == .restricted
-    }
-
-    private var isLocationAuthorized: Bool {
-        switch locationManager.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways:
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// Skip is only shown on the white favourites step — on green slides, welcome, location,
+    /// Skip is only shown on the white favourites step — on green slides, welcome,
     /// and notifications it was hard to read or redundant with footer actions.
     private var showsOnboardingSkipBar: Bool {
         page == Step.favourites.rawValue
-    }
-
-    private var permissionAwarePage: Binding<Int> {
-        Binding(get: { page }, set: { next in
-            if page == locationStep, next != page,
-               locationManager.authorizationStatus == .notDetermined {
-                requestLocationPermission()
-                return
-            }
-            page = next
-        })
-    }
-
-    private func requestLocationPermission() {
-        guard !didRequestLocation else { return }
-        didRequestLocation = true
-        locationManager.requestLocationIfNeeded()
     }
 
     private var hasFavouritesSelection: Bool {
@@ -112,7 +78,7 @@ struct OnboardingView: View {
             Color.clear
                 .background(OnboardingForceLightAppearance())
 
-            TabView(selection: permissionAwarePage) {
+            TabView(selection: $page) {
                 Color.clear
                     .tag(Step.welcome.rawValue)
 
@@ -125,9 +91,6 @@ struct OnboardingView: View {
                     // iPad paints its own full-height background under the footer.
                     .padding(.bottom, isPad ? 0 : 188)
                     .tag(Step.notifications.rawValue)
-
-                OnboardingLocationPage(authorizationStatus: locationManager.authorizationStatus)
-                    .tag(Step.location.rawValue)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
@@ -154,18 +117,6 @@ struct OnboardingView: View {
         }
         .ignoresSafeArea(edges: [.horizontal, .bottom])
         .preferredColorScheme(.light)
-        .onChange(of: locationManager.authorizationStatus) { (_: CLAuthorizationStatus, status: CLAuthorizationStatus) in
-            guard didRequestLocation, page == locationStep else { return }
-            switch status {
-            case .authorizedWhenInUse, .authorizedAlways:
-                settings.enableLocationBasedSuggestions()
-                finish(method: completionMethod)
-            case .denied, .restricted:
-                applyManualStationFallback()
-            default:
-                break
-            }
-        }
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
         }
@@ -212,7 +163,7 @@ struct OnboardingView: View {
             OnboardingUIPageControl(
                 currentPage: Binding(
                     get: { pageIndex },
-                    set: { permissionAwarePage.wrappedValue = steps[min(max($0, 0), steps.count - 1)].rawValue }
+                    set: { page = steps[min(max($0, 0), steps.count - 1)].rawValue }
                 ),
                 numberOfPages: pageCount,
                 onDark: false
@@ -273,56 +224,18 @@ struct OnboardingView: View {
                 primaryAction: { nextPage() },
                 primaryDisabled: !hasFavouritesSelection
             )
-        case .location:
-            if isLocationDenied {
-                OnboardingFooterActions(
-                        primaryTitle: "Continue without location",
-                    primaryAction: {
-                        applyManualStationFallback()
-                        finish(method: completionMethod)
-                    },
-                    secondaryTitle: "Open Settings",
-                    secondaryAction: openSystemSettings
-                )
-            } else if isLocationAuthorized {
-                OnboardingFooterActions(
-                        primaryTitle: "Start tracking",
-                    primaryTrailingSystemImage: "arrow.right",
-                    primaryAction: {
-                        settings.enableLocationBasedSuggestions()
-                        finish(method: completionMethod)
-                    }
-                )
-            } else {
-                OnboardingFooterActions(
-                        primaryTitle: locationPrimaryTitle,
-                    primaryAction: requestLocationPermission,
-                    primaryDisabled: didRequestLocation
-                        && locationManager.authorizationStatus == .notDetermined
-                )
-            }
         case .notifications:
             OnboardingFooterActions(
                 primaryTitle: isRequestingNotifications ? "One sec…" : "Get notified",
                 primaryAction: {
-                    Task { await requestNotificationsAndContinue() }
+                    Task { await requestNotificationsAndFinish() }
                 },
                 primaryDisabled: isRequestingNotifications,
                 secondaryTitle: "Skip for now",
                 secondaryShowsBorder: false,
-                secondaryAction: {
-                    completionMethod = "notification_skipped"
-                    nextPage()
-                }
+                secondaryAction: { finish(method: "notification_skipped") }
             )
         }
-    }
-
-    private var locationPrimaryTitle: String {
-        if didRequestLocation, locationManager.authorizationStatus == .notDetermined {
-            return "Waiting for permission…"
-        }
-        return "Continue"
     }
 
     // MARK: - Welcome CTA (floating, Liquid Glass on iOS 26+)
@@ -362,19 +275,12 @@ struct OnboardingView: View {
         }
     }
 
-    private func openSystemSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        }
-    }
-
-    private func requestNotificationsAndContinue() async {
+    private func requestNotificationsAndFinish() async {
         isRequestingNotifications = true
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         FavouriteAlertPushManager.shared.refreshRegistration()
         isRequestingNotifications = false
-        completionMethod = "notification_prompt"
-        nextPage()
+        finish(method: "notification_prompt")
     }
 
     private func finish(method: String) {
