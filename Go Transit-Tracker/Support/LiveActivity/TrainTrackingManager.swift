@@ -1207,6 +1207,8 @@ final class TrainTrackingManager: ObservableObject {
             previousLastPassedIndex: previousLastPassed
         )
         state.observedAt = snapshot.lastLiveUpdateAt.map { min($0, fetchStartedAt) } ?? fetchStartedAt
+        // Keep a confirmed (yellow) platform confirmed, including one a server push set.
+        if resolvedActivity?.content.state.fromPlatformConfirmed == true { state.fromPlatformConfirmed = true }
         setLastKnownLastPassedIndex(state.lastPassedIndex, sessionID: sessionID)
         let content = ActivityContent(
             state: state,

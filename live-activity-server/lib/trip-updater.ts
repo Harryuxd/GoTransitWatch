@@ -21,6 +21,8 @@ import {
   preferredPlatformText,
   resolvedPlatformFromTrip,
   snapToTripDay,
+  trackPlatformIsActual,
+  tripPlatformIsActual,
   stopCodesMatch,
   trackPlatformLabel,
   tripNumbersMatch,
@@ -406,6 +408,7 @@ export function buildContentState(
     trainLongitude: kind === "tracking" ? snapshot.trainLongitude ?? null : null,
     trainDistanceToOriginKm:
       kind === "tracking" ? snapshot.trainDistanceToOriginKm ?? null : null,
+    fromPlatformConfirmed: snapshot.fromPlatformConfirmed ?? null,
   };
 }
 
@@ -454,6 +457,7 @@ async function refreshGO(
     prevStopCode: previous?.prevStopCode ?? null,
     nextStopCode: previous?.nextStopCode ?? null,
     corridorStopCodes: previous?.stopCodes ?? [],
+    fromPlatformConfirmed: previous?.fromPlatformConfirmed === true,
   };
 
   let scheduledDeparture = payload.departureDate;
@@ -485,6 +489,7 @@ async function refreshGO(
         if (label) {
           snapshot.fromPlatformText = preferredPlatformText(snapshot.fromPlatformText, label);
         }
+        if (trackPlatformIsActual(stop)) snapshot.fromPlatformConfirmed = true;
         if (times.scheduled !== null) {
           scheduledDeparture = times.scheduled;
           snapshot.departureDate = times.scheduled;
@@ -584,6 +589,7 @@ async function refreshGO(
             snapshot.fromPlatformText,
             platformLabel(platform)
           );
+          if (tripPlatformIsActual(match)) snapshot.fromPlatformConfirmed = true;
         }
       }
     } else if (snapshot.statusLabel === DEPARTURE.delayed && nextMatch.trip) {

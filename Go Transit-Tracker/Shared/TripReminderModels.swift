@@ -243,12 +243,17 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         /// When the live data behind this state was fetched (app or server clock).
         /// Lets the app avoid replacing a newer server push with an older local fetch.
         var observedAt: Date?
+        /// True once GO has assigned the boarding platform (Track.Actual / ActualPlatform),
+        /// false or nil while it is only the scheduled one. Sticky: never goes back to false
+        /// once a confirmed platform has been shown.
+        var fromPlatformConfirmed: Bool?
 
         enum CodingKeys: String, CodingKey {
             case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
             case statusLabel, statusDetail, fromPlatformText, toPlatformText, stopPlatforms
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
             case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
+            case fromPlatformConfirmed
         }
 
         init(
@@ -324,6 +329,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             trainLongitude = try container.decodeIfPresent(Double.self, forKey: .trainLongitude)
             trainDistanceToOriginKm = try container.decodeIfPresent(Double.self, forKey: .trainDistanceToOriginKm)
             observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt)
+            fromPlatformConfirmed = try container.decodeIfPresent(Bool.self, forKey: .fromPlatformConfirmed)
         }
 
         static func reminder(
