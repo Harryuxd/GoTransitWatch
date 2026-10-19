@@ -477,6 +477,8 @@ class GoViewModel: ObservableObject {
 
     @Published var trips: [GoTrip] = []
     @Published var isLoading = false
+    @Published var isLoadingMore = false
+    @Published var hasMoreScheduledTrips = false
     @Published var error: String?
     @Published var isShowingCachedData = false
     @Published private(set) var offlineScheduleUpdatedAt: Date?
@@ -499,6 +501,8 @@ class GoViewModel: ObservableObject {
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsTask: Task<Void, Never>?
+    private var loadMoreTask: Task<Void, Never>?
+    private var lastQueriedCursorTime: Date?
     private var loadTripsRequestID = UUID()
     private var platformPatterns: [String: PlatformPattern] = [:]
     private var fareCache: [String: FareCacheEntry] = [:]
@@ -1453,16 +1457,13 @@ class GoViewModel: ObservableObject {
                 if !stationPlatforms.isEmpty {
                     parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
                 }
-                // Only replace the blank board when NextService can provide the
-                // intended first four rows. Some corridors return just one direct
-                // match here; painting that lone row made the board look complete
-                // before the Journey sweep added the rest.
+                // Only replace the blank board when NextService can provide at least
+                // four direct matches. Some corridors return just one direct match
+                // here; painting that lone row made the board look complete before
+                // the full schedule added the rest.
                 if parsedLiveTrips.count >= 4 {
-                    trips = Array(
-                        parsedLiveTrips
-                            .sorted { $0.departDate < $1.departDate }
-                            .prefix(4)
-                    )
+                    trips = parsedLiveTrips
+                        .sorted { $0.departDate < $1.departDate }
                 }
 
                 var scheduledTrips = await scheduledTripsTask
@@ -1753,7 +1754,7 @@ class GoViewModel: ObservableObject {
         let combined = Array(merged.values)
         return dedupeMergedTripsByTripNumber(combined)
             .sorted { $0.departDate < $1.departDate }
-            .prefix(40)
+            .prefix(120)
             .map { $0 }
     }
 
@@ -2681,7 +2682,209 @@ class GoViewModel: ObservableObject {
                 trips: finalized
             )
         }
+        hasMoreScheduledTrips = finalized.count >= 5
+        lastQueriedCursorTime = nil
         return finalized
+    }
+
+    /// Cursor-based progressive pagination for `/Schedule/Journey`.
+    /// When the user scrolls near the bottom of the trip list, this fetches the next
+    /// Journey window starting 1 minute after the last known departure time.
+    func loadMoreTripsIfNeeded() {
+        guard !isLoading, !isLoadingMore, hasMoreScheduledTrips,
+              EntitlementManager.shared.freeTripLimit == nil else { return }
+        guard let lastTrip = trips.max(by: { $0.departDate < $1.departDate }) else { return }
+
+        let calendar = Calendar.current
+        let serviceDay = calendar.startOfDay(for: selectedServiceDate)
+        let endOfDay = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: serviceDay) ?? selectedServiceDate
+        let nextStart = lastTrip.departDate.addingTimeInterval(60)
+        guard nextStart < endOfDay else {
+            hasMoreScheduledTrips = false
+            return
+        }
+        if let lastCursor = lastQueriedCursorTime, abs(nextStart.timeIntervalSince(lastCursor)) < 60 {
+            hasMoreScheduledTrips = false
+            return
+        }
+
+        lastQueriedCursorTime = nextStart
+        isLoadingMore = true
+        let requestID = loadTripsRequestID
+        let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
+        let toCode = normalizedScheduleStopCode(toStation.stopCode)
+        let serviceDate = selectedServiceDate
+
+        loadMoreTask?.cancel()
+        loadMoreTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.loadTripsRequestID == requestID {
+                    self.isLoadingMore = false
+                }
+            }
+
+            let dateFormatter = DateFormatter()
+            dateFormatter.locale = Locale(identifier: "en_CA_POSIX")
+            dateFormatter.dateFormat = "yyyyMMdd"
+            let timeFormatter = DateFormatter()
+            timeFormatter.locale = Locale(identifier: "en_CA_POSIX")
+            timeFormatter.dateFormat = "HHmm"
+
+            let dateString = dateFormatter.string(from: nextStart)
+            let timeString = timeFormatter.string(from: nextStart)
+
+            guard let data = try? await self.service.getJourney(
+                date: dateString,
+                fromStop: fromCode,
+                toStop: toCode,
+                startTime: timeString,
+                maxJourney: 5
+            ),
+            let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data),
+            self.loadTripsRequestID == requestID else {
+                self.hasMoreScheduledTrips = false
+                return
+            }
+
+            let now = Date()
+            var newCandidates: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
+            var rawServiceCount = 0
+
+            for journey in response.schJourneys ?? [] {
+                for service in journey.services ?? [] {
+                    rawServiceCount += 1
+                    guard let departDate = self.dateFromAPIDateTime(service.startTime),
+                          let arriveDate = self.dateFromAPIDateTime(service.endTime),
+                          departDate >= serviceDay,
+                          departDate <= endOfDay else {
+                        continue
+                    }
+
+                    let serviceTrips = service.trips?.trip ?? []
+                    let endpoints = self.journeyBoardingEndpoints(
+                        journey: journey,
+                        trips: serviceTrips,
+                        fromCode: fromCode,
+                        toCode: toCode,
+                        serviceCode: service.code,
+                        serviceType: service.type
+                    )
+                    let boardingCode = endpoints.from
+                    let alightingCode = endpoints.to
+
+                    guard let resolved = self.resolveJourneyService(
+                        serviceTrips: serviceTrips,
+                        fromCode: boardingCode,
+                        toCode: alightingCode,
+                        allowBus: self.serviceMode.includesBuses,
+                        serviceCode: service.code,
+                        serviceType: service.type
+                    ) else { continue }
+
+                    guard self.journeyMatchesServiceMode(resolved.chain, serviceCode: service.code, serviceType: service.type) else { continue }
+
+                    let preferredTrip = resolved.boardingTrip
+                    let rawLineCode = self.normalizedLineCode(preferredTrip.line ?? service.code)
+                    let lineCode = self.resolveBusLineCode(baseLine: rawLineCode, lineVariant: preferredTrip.lineVariant, display: preferredTrip.display)
+                    let mode = self.primaryMode(for: resolved.chain, serviceCode: service.code, serviceType: service.type)
+                    let express = !resolved.isMultiLeg && self.inferExpress(
+                        for: preferredTrip.stops?.stop,
+                        lineCode: rawLineCode,
+                        fromCode: boardingCode,
+                        toCode: alightingCode
+                    )
+                    let boardDepartDate = self.boardDate(
+                        on: preferredTrip,
+                        stopCode: boardingCode,
+                        reference: departDate
+                    ) ?? departDate
+                    let boardArriveDate = self.boardDate(
+                        on: resolved.alightingTrip,
+                        stopCode: alightingCode,
+                        reference: arriveDate,
+                        preferArrival: true
+                    ) ?? arriveDate
+                    let travelMinutes = max(1, Int(boardArriveDate.timeIntervalSince(boardDepartDate) / 60))
+                    let defaultPlatform = StationDefaultPlatforms.defaultPlatform(
+                        fromStop: boardingCode,
+                        toStop: alightingCode,
+                        lineCode: rawLineCode,
+                        destination: alightingCode
+                    )
+                    let legs = self.buildJourneyLegs(
+                        chain: resolved.chain,
+                        referenceDate: boardDepartDate,
+                        fromCode: boardingCode,
+                        toCode: alightingCode,
+                        serviceCode: service.code,
+                        serviceType: service.type
+                    )
+                    newCandidates.append((
+                        GoTrip(
+                            tripNumber: preferredTrip.number,
+                            lineCode: lineCode,
+                            lineName: GOLine.find(code: rawLineCode)?.name ?? preferredTrip.display?.nonEmpty ?? lineCode,
+                            departDate: boardDepartDate,
+                            arrivalDate: boardArriveDate,
+                            duration: self.formattedDuration(minutes: travelMinutes),
+                            platform: defaultPlatform,
+                            likelyPlatform: nil,
+                            likelyPlatformConfidence: nil,
+                            likelyPlatformSampleSize: nil,
+                            status: boardDepartDate < now ? .departed : .scheduled,
+                            statusDetail: nil,
+                            mode: mode,
+                            timelineStops: self.buildTimelineStops(
+                                for: resolved,
+                                referenceDate: boardDepartDate,
+                                fromCode: boardingCode,
+                                toCode: alightingCode
+                            ),
+                            isExpress: express,
+                            terminusStopCode: TripCorridorTerminus.terminusStopCode(
+                                fromJourneyTrip: preferredTrip,
+                                lineCode: lineCode
+                            ),
+                            journeyLegs: legs,
+                            isAccessible: self.journeyAccessible(service.accessible)
+                        ),
+                        resolved
+                    ))
+                }
+            }
+
+            if rawServiceCount == 0 {
+                self.hasMoreScheduledTrips = false
+                return
+            }
+
+            let newTrips = self.dropTransferItinerariesWhenDirectTrainExists(
+                self.deduplicateScheduledTrips(newCandidates)
+            )
+            var merged = self.trips
+            var addedAny = false
+            for candidate in newTrips {
+                let exists = merged.contains { existing in
+                    if let a = existing.tripNumber, let b = candidate.tripNumber, !a.isEmpty, !b.isEmpty, a == b {
+                        return true
+                    }
+                    return abs(existing.departDate.timeIntervalSince(candidate.departDate)) < 60
+                        && existing.lineCode == candidate.lineCode
+                }
+                if !exists {
+                    merged.append(candidate)
+                    addedAny = true
+                }
+            }
+
+            if addedAny {
+                merged.sort { $0.departDate < $1.departDate }
+                self.trips = self.annotateLastTrain(on: serviceDate, merged)
+            } else {
+                self.hasMoreScheduledTrips = false
+            }
+        }
     }
 
     private func loadDirectBusTrips(

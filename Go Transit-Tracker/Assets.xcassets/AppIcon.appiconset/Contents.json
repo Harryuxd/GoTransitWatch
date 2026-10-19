@@ -60,7 +60,7 @@
       "size" : "128x128"
     },
     {
-      "filename" : "Go tracker-iOS-Default-256x256@1x 1.png",
+      "filename" : "Go tracker-iOS-Default-256x256@1x.png",
       "idiom" : "mac",
       "scale" : "2x",
       "size" : "128x128"
@@ -78,7 +78,7 @@
       "size" : "256x256"
     },
     {
-      "filename" : "Go tracker-iOS-Default-512x512@1x 1.png",
+      "filename" : "Go tracker-iOS-Default-512x512@1x.png",
       "idiom" : "mac",
       "scale" : "1x",
       "size" : "512x512"

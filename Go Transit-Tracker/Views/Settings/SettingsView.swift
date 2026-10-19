@@ -156,14 +156,7 @@ struct SettingsView: View {
             settingsCard {
                 pushNotificationsRow
                 cardDivider
-                actionRow(
-                    icon: "tram",
-                    title: "Lines & stations",
-                    value: LinesAndStationsSheet.summary(
-                        lines: settings.favoriteLineCodes.count,
-                        stations: settings.favoriteStationCodes.count
-                    )
-                ) {
+                actionRow(icon: "tram", title: "Lines & stations") {
                     showLinesAndStations = true
                 }
                 cardDivider

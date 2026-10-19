@@ -502,8 +502,11 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let onRowTap: (GoViewModel.GoTrip) -> Void
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
+    private static let initialPageSize = 6
+    private static let pageStepSize = 6
+
     @State private var now = Date()
-    @State private var displayedTripCount: Int = 4
+    @State private var displayedTripCount: Int = 6
 
     private var sectionHeaderTitle: String {
         "UPCOMING TRAINS"
@@ -612,18 +615,32 @@ private struct ShellHomeUpcomingTrainsSection: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
             now = tick
         }
+        .onChange(of: "\(fromStation.stopCode)|\(toStation.stopCode)|\(routeViewModel.selectedServiceDate.timeIntervalSince1970)") { _, _ in
+            displayedTripCount = Self.initialPageSize
+        }
         .onChange(of: displayedTrips.count) { oldCount, newCount in
-            if newCount > 0 {
-                displayedTripCount = min(4, newCount)
-                if newCount > 4 {
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(50))
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            displayedTripCount = newCount
-                        }
-                    }
-                }
+            if oldCount == 0 && newCount > 0 {
+                displayedTripCount = max(Self.initialPageSize, min(displayedTripCount, newCount))
+            } else if newCount > displayedTripCount && displayedTripCount < Self.initialPageSize {
+                displayedTripCount = min(Self.initialPageSize, newCount)
             }
+        }
+    }
+
+    private func handleRowAppear(for trip: GoViewModel.GoTrip) {
+        LaunchMetrics.markDeparturesVisible()
+        guard freePreviewLimit == nil else { return }
+        guard let index = visibleTrips.firstIndex(where: { $0.id == trip.id }) else { return }
+        let thresholdIndex = max(0, visibleTrips.count - 2)
+        guard index >= thresholdIndex else { return }
+
+        if displayedTripCount < displayedTrips.count {
+            let nextCount = min(displayedTrips.count, displayedTripCount + Self.pageStepSize)
+            withAnimation(.easeOut(duration: 0.2)) {
+                displayedTripCount = nextCount
+            }
+        } else if routeViewModel.hasMoreScheduledTrips {
+            routeViewModel.loadMoreTripsIfNeeded()
         }
     }
 
@@ -702,17 +719,17 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
-                .onAppear { LaunchMetrics.markDeparturesVisible() }
+                .onAppear { handleRowAppear(for: trip) }
                 .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()
             }
 
-            // The first trains can arrive before the full day's schedule; placeholder
-            // rows show more is coming rather than looking like the whole board.
-            if routeViewModel.isLoading, freePreviewLimit == nil {
-                ForEach(0..<3, id: \.self) { _ in
+            // The first trains can arrive before the full day's schedule, or more batches
+            // may be streaming in on scroll; placeholder rows show more is coming.
+            if (routeViewModel.isLoading || routeViewModel.isLoadingMore), freePreviewLimit == nil {
+                ForEach(0..<2, id: \.self) { _ in
                     ShellScheduleSkeletonRow()
                         .shellScheduleListRowChrome()
                         .listRowSeparator(.hidden)

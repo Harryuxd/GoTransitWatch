@@ -284,14 +284,88 @@ class GOTransitService: ObservableObject {
 
     // MARK: - Schedule
     /// Complete direct-train timetable, independent of the Journey endpoint's five-result cap.
+    /// First queries `/Schedule/Line/{Date}/{LineCode}/{Direction}` (~80 KB, <300ms) for any shared
+    /// rail lines between `from` and `to`, falling back to the full GTFS zip only when no shared line matches.
     func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
         #if GO_WIDGET_EXTENSION
         throw APIError.noData
         #else
+        if let fastLineJourneys = await fetchRailLineJourneys(for: date, from: from, to: to),
+           let services = fastLineJourneys.schJourneys?.first?.services,
+           !services.isEmpty {
+            return fastLineJourneys
+        }
         let trips = try await GOBusGTFSSchedule.shared.trips(on: date, rail: true)
         return GOBusGTFSSchedule.railJourneys(trips, from: from, to: to)
         #endif
     }
+
+    #if !GO_WIDGET_EXTENSION
+    /// Queries `/Schedule/Line/{Date}/{LineCode}/{Direction}` for shared rail corridor lines
+    /// and converts matching direct trains into `ScheduleJourneyResponse` (with full stop patterns).
+    private func fetchRailLineJourneys(for date: Date, from: String, to: String) async -> ScheduleJourneyResponse? {
+        let canonicalFrom = GOStation.scheduleStopCode(for: from)
+        let canonicalTo = GOStation.scheduleStopCode(for: to)
+        guard canonicalFrom != canonicalTo else { return nil }
+
+        let fromLines = Set(GOStation.station(forStopCode: canonicalFrom)?.lines ?? [])
+        let toLines = Set(GOStation.station(forStopCode: canonicalTo)?.lines ?? [])
+        let sharedLines = fromLines.intersection(toLines)
+        guard !sharedLines.isEmpty else { return nil }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyyMMdd"
+        let dateString = formatter.string(from: date)
+
+        var requests: [(apiLineCode: String, appLineCode: String, direction: String)] = []
+        for appLine in sharedLines.sorted() {
+            let apiLine = (appLine.uppercased() == "KI") ? "GT" : appLine.uppercased()
+            let directions: [String]
+            switch appLine.uppercased() {
+            case "BR", "RH", "ST":
+                directions = ["N", "S"]
+            default:
+                directions = ["E", "W"]
+            }
+            for dir in directions {
+                requests.append((apiLine, appLine.uppercased(), dir))
+            }
+        }
+
+        let collectedTrips: [BusRouteTrip] = await withTaskGroup(of: [BusRouteTrip].self, returning: [BusRouteTrip].self) { group in
+            for req in requests {
+                group.addTask { @MainActor in
+                    guard let response = try? await self.getScheduleByLine(
+                        date: dateString,
+                        lineCode: req.apiLineCode,
+                        direction: req.direction
+                    ) else {
+                        return []
+                    }
+                    return response.busTrips.map { trip in
+                        BusRouteTrip(
+                            lineCode: req.appLineCode,
+                            direction: trip.direction.isEmpty ? req.direction : trip.direction,
+                            type: "T",
+                            number: trip.number,
+                            display: trip.display,
+                            stops: trip.stops
+                        )
+                    }
+                }
+            }
+            var all: [BusRouteTrip] = []
+            for await batch in group {
+                all.append(contentsOf: batch)
+            }
+            return all
+        }
+
+        guard !collectedTrips.isEmpty else { return nil }
+        return GOBusGTFSSchedule.railJourneys(collectedTrips, from: canonicalFrom, to: canonicalTo)
+    }
+    #endif
 
     /// GET /Schedule/Line/{Date}/{LineCode}/{LineDirection}
     /// e.g. date = "20260402", lineCode = "LW", direction = "Inbound"
