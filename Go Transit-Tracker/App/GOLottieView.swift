@@ -18,31 +18,22 @@ struct GOLottieView: UIViewRepresentable {
     var contentMode: UIView.ContentMode = .scaleAspectFill
     var speed: CGFloat = 1
     var onCompletion: ((Bool) -> Void)? = nil
-    /// Optional font provider so baked text layers (e.g. the "Go Transit Watch"
-    /// wordmark set in SF Compact Rounded-Black) render in the intended rounded
-    /// black weight instead of Lottie's thin fallback.
-    var fontProvider: AnimationFontProvider? = nil
-    /// When set, replaces Lottie text-layer copy (e.g. hide baked wordmark for a SwiftUI overlay).
-    var textProvider: AnimationKeypathTextProvider? = nil
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.backgroundColor = UIColor(named: "SplashBackground")
         container.clipsToBounds = true
 
-        let animationView = LottieAnimationView(name: name)
+        let animationView = LottieAnimationView(
+            name: name,
+            configuration: LottieConfiguration(renderingEngine: .coreAnimation)
+        )
         animationView.backgroundColor = .clear
         animationView.translatesAutoresizingMaskIntoConstraints = false
         animationView.contentMode = contentMode
         animationView.loopMode = loopMode
         animationView.animationSpeed = speed
         animationView.backgroundBehavior = .pauseAndRestore
-        if let fontProvider {
-            animationView.fontProvider = fontProvider
-        }
-        if let textProvider {
-            animationView.textProvider = textProvider
-        }
         context.coordinator.onCompletion = onCompletion
         context.coordinator.play(animationView)
 
@@ -127,36 +118,15 @@ enum GOSplashWordmarkTypography {
     }
 }
 
-/// Renders Lottie text layers using the system **rounded, black-weight** font so the
-/// GO wordmark matches its SF Compact Rounded-Black design (Lottie can't resolve that
-/// family name on iOS and otherwise falls back to a thin, wider font that also clips).
-/// Hides the baked Lottie wordmark so SwiftUI can draw a centered title instead.
-final class BlankSplashWordmarkTextProvider: AnimationKeypathTextProvider {
-    func text(for keypath: AnimationKeypath, sourceText: String) -> String? {
-        let path = keypath.keys.joined(separator: ".")
-        if sourceText.contains("Go Transit") || path.contains("Go Transit") {
-            return ""
-        }
-        return nil
-    }
-}
-
-final class RoundedBlackFontProvider: AnimationFontProvider {
-    func fontFor(family: String, size: CGFloat) -> CTFont? {
-        let font = GOSplashWordmarkTypography.uiFont(size: size)
-        return CTFontCreateWithFontDescriptor(font.fontDescriptor, size, nil)
-    }
-}
-
 /// Full-screen branded splash animation shown on launch and while the app warms up.
 struct GOSplashAnimationView: View {
-    /// Native SF Compact Rounded wordmark over the animation (Lottie text hidden).
+    /// Native SF Compact Rounded wordmark over the animation.
     var wordmarkStyle: SplashWordmarkStyle = .centeredNative
     var playsOnce = false
     var onCompletion: ((Bool) -> Void)? = nil
 
     enum SplashWordmarkStyle {
-        /// Lottie-drawn text (uses `RoundedBlackFontProvider`).
+        /// Animation only (no SwiftUI wordmark overlay).
         case lottieBaked
         /// Centered SwiftUI title in SF Compact Rounded Black.
         case centeredNative
@@ -191,8 +161,7 @@ struct GOSplashAnimationView: View {
                         name: GOLottieView.splashAnimationName,
                         loopMode: playsOnce ? .playOnce : .loop,
                         contentMode: .scaleAspectFit,
-                        onCompletion: onCompletion,
-                        textProvider: BlankSplashWordmarkTextProvider()
+                        onCompletion: onCompletion
                     )
                     .frame(width: geo.size.width, height: canvasHeight)
                 }
@@ -219,9 +188,7 @@ struct GOSplashAnimationView: View {
                 name: GOLottieView.splashAnimationName,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
-                onCompletion: onCompletion,
-                fontProvider: wordmarkStyle == .lottieBaked ? RoundedBlackFontProvider() : nil,
-                textProvider: wordmarkStyle == .centeredNative ? BlankSplashWordmarkTextProvider() : nil
+                onCompletion: onCompletion
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wordmarkStyle == .centeredNative ? .bottom : .center)
 
