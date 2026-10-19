@@ -27,6 +27,7 @@ struct ShellTripDetailView: View {
     @State private var isChangingMyTrips = false
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
+    @State private var supportMail: SupportMail?
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var isTripMapMounted = false
     @State private var mapMountTask: Task<Void, Never>?
@@ -111,7 +112,10 @@ struct ShellTripDetailView: View {
         return GOLine.find(code: code)?.displayColor ?? Color("TransitGreen")
     }
 
-    var body: some View { trainTripDetailBody }
+    var body: some View {
+        trainTripDetailBody
+            .supportMailComposer(item: $supportMail)
+    }
 
     private var trainTripDetailBody: some View {
         ZStack(alignment: .top) {
@@ -1692,23 +1696,18 @@ struct ShellTripDetailView: View {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// Prefilled support email describing the current trip for data corrections.
+    /// Support email describing the current trip for data corrections, with diagnostics attached.
     private func reportDataIssue() {
-        let subject = "\(AppBranding.displayName) data issue"
         let tripLine = trip.displayTripNumber.map { "Trip \($0)" } ?? "Trip"
-        let body = """
-        I noticed a data issue on this trip:
-
-
-        ---
-        \(tripLine) · \(from.displayName) → \(to.displayName)
-        Scheduled: \(trip.departDate.formatted(.dateTime.weekday().day().month().hour().minute()))
-        Line: \(trip.lineName ?? trip.lineCode ?? "GO")
-        """
-        let subjectEncoded = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? subject
-        let bodyEncoded = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? body
-        guard let url = URL(string: "mailto:harryux@outlook.com?subject=\(subjectEncoded)&body=\(bodyEncoded)") else { return }
-        openURL(url)
+        supportMail = SupportMail(
+            subject: "\(AppBranding.displayName) data issue",
+            prompt: "Hi Harry, here's what looks wrong on this trip:",
+            context: [
+                "\(tripLine) · \(from.displayName) → \(to.displayName)",
+                "Scheduled: \(trip.departDate.formatted(.dateTime.weekday().day().month().hour().minute()))",
+                "Line: \(trip.lineName ?? trip.lineCode ?? "GO")",
+            ]
+        )
     }
 
     private func openAlternateTrip(_ alternate: GoViewModel.GoTrip) {

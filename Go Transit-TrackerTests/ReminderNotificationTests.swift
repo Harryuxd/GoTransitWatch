@@ -57,3 +57,13 @@ final class ReminderNotificationTests: XCTestCase {
             fireDate.timeIntervalSince1970, accuracy: 1)
     }
 }
+
+final class LeaveSoonPreferenceTests: XCTestCase {
+    func testLeaveSoonFollowsItsOwnToggle() {
+        var prefs = TripNotificationPreferences(platforms: true, delays: true, milestones: true)
+        XCTAssertTrue(prefs.allows("leave_soon"))
+        prefs.leaveSoon = false
+        XCTAssertFalse(prefs.allows("leave_soon"))
+        XCTAssertTrue(prefs.allows("departed"), "other milestones are unaffected")
+    }
+}

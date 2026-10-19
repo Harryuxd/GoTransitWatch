@@ -31,9 +31,9 @@ final class TripShareLinkTests: XCTestCase {
         XCTAssertFalse(shared.absoluteString.contains("platform="))
     }
 
-    func testLegacyVercelHostStillDecodes() {
+    func testRetiredVercelHostIsRejected() {
         let legacy = link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca", with: "https://legal-site-azure.vercel.app")
-        XCTAssertNotNil(TripShareLink.pendingTrip(from: URL(string: legacy)!))
+        XCTAssertNil(TripShareLink.pendingTrip(from: URL(string: legacy)!))
     }
 
     func testRejectsDuplicateFieldsAndUntrustedHosts() {

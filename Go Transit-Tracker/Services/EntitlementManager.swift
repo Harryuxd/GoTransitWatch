@@ -148,6 +148,7 @@ final class EntitlementManager: ObservableObject {
 
         updatesTask = Task { [weak self] in
             guard let self else { return }
+            await self.anchorFreePreviewToOriginalDownload()
             await self.loadProducts()
             await self.refreshEntitlements()
 
@@ -162,6 +163,18 @@ final class EntitlementManager: ObservableObject {
         let store = SharedDefaults.userDefaults()
         guard store.object(forKey: Keys.firstLaunchDate) == nil else { return }
         store.set(Date(), forKey: Keys.firstLaunchDate)
+    }
+
+    /// The local anchor is wiped when the app is deleted, which would restart the free
+    /// preview on every reinstall. Apple's AppTransaction keeps the Apple Account's first
+    /// download date across reinstalls and devices, so the earlier of the two wins.
+    private func anchorFreePreviewToOriginalDownload() async {
+        guard case .verified(let transaction)? = try? await AppTransaction.shared else { return }
+        let store = SharedDefaults.userDefaults()
+        let local = store.object(forKey: Keys.firstLaunchDate) as? Date ?? Date()
+        if transaction.originalPurchaseDate < local {
+            store.set(transaction.originalPurchaseDate, forKey: Keys.firstLaunchDate)
+        }
     }
 
     var firstLaunchDate: Date {

@@ -103,9 +103,11 @@ final class AppSettings: ObservableObject {
 
         /// Always `.light` or `.dark` — use with `preferredColorScheme` so sheets and
         /// dynamic `ShellTheme` colors update when switching System ↔ Light/Dark.
-        func resolvedColorScheme(system: ColorScheme) -> ColorScheme {
+        /// `nil` follows the device. Echoing the current scheme back instead would pin
+        /// it, so switching iOS appearance wouldn't update the app until relaunch.
+        var preferredColorScheme: ColorScheme? {
             switch self {
-            case .system: return system
+            case .system: return nil
             case .light: return .light
             case .dark: return .dark
             }
@@ -539,10 +541,9 @@ private struct AppPreferredColorSchemeModifier: ViewModifier {
     /// Shared instance — nested sheets / presentation modifiers often omit
     /// `environmentObject`, which crashes `@EnvironmentObject` here.
     @ObservedObject private var settings = AppSettings.shared
-    @Environment(\.colorScheme) private var systemColorScheme
 
     func body(content: Content) -> some View {
-        content.preferredColorScheme(settings.appearance.resolvedColorScheme(system: systemColorScheme))
+        content.preferredColorScheme(settings.appearance.preferredColorScheme)
     }
 }
 

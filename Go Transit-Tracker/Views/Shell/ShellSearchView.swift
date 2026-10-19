@@ -100,6 +100,12 @@ struct ShellSearchView: View {
             location.stopUpdating()
             routeViewModel.stopAutoRefresh()
         }
+        .onChange(of: location.authorizationStatus) { previous, status in
+            // First grant from the system prompt (no longer asked in onboarding).
+            guard previous == .notDetermined,
+                  status == .authorizedWhenInUse || status == .authorizedAlways else { return }
+            settings.enableLocationBasedSuggestions()
+        }
         .onChange(of: location.nearestStation) { _, nearest in
             guard let nearest,
                   autoSwitchFromStationEnabled,
@@ -167,11 +173,6 @@ struct ShellSearchView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 serviceDateMenu
-                if UIDevice.current.userInterfaceIdiom != .pad, !entitlementManager.isProActive {
-                    ShellGetProButton {
-                        entitlementManager.presentPaywall(source: .fullSchedule)
-                    }
-                }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
