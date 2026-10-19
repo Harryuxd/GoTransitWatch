@@ -65,8 +65,12 @@ final class LaunchRoutesPreparation {
     static let shared = LaunchRoutesPreparation()
     let viewModel = GoViewModel()
     private var preparedRoute: (from: String, to: String)?
+    /// Free riders get a capped board; if Pro resolves differently after launch prep,
+    /// the prepared board is stale and Routes must reload.
+    private var preparedFreeTripLimit: Int?
 
     func prepare(settings: AppSettings) async {
+        await EntitlementManager.shared.waitForResolvedEntitlements()
         let saved = ShellRouteSearch.savedTrainRoute(fromCode: settings.lastFromStopCode,
             toCode: settings.lastToStopCode, recentKeys: settings.recentRouteKeys)
         let from = saved?.0 ?? .union
@@ -74,12 +78,14 @@ final class LaunchRoutesPreparation {
         await viewModel.prepareLaunchRoute(from: from, to: to)
         guard !Task.isCancelled else { return }
         preparedRoute = (from.stopCode, to.stopCode)
+        preparedFreeTripLimit = EntitlementManager.shared.freeTripLimit
     }
 
     func consumePreparedRoute(from: GOStation, to: GOStation) -> Bool {
         guard let preparedRoute else { return false }
         self.preparedRoute = nil
         return preparedRoute.from == from.stopCode && preparedRoute.to == to.stopCode
+            && preparedFreeTripLimit == EntitlementManager.shared.freeTripLimit
     }
 }
 
