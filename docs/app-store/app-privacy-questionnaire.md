@@ -65,7 +65,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 - **Collected:** Yes — anonymous Firebase device identifier (Feature Requests board), Apple push tokens (Live Activity tracking and opted-in line/station alerts), and a random PostHog installation ID (analytics)
 - **Declare as:** Device ID — Purposes: App Functionality + Analytics — Linked: No — Tracking: No
 - Not collected for advertising; not sent to any ad network
-- **Push tokens:** sent only to our own `live-activity-server` (Fly.io/Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops. For opted-in line/station alerts, the APNs device token, random installation ID, selected line/station codes and delivery fingerprints are stored to deliver matching notifications while the app is closed; the active subscription is removed on opt-out and records expire after six months without an app refresh
+- **Push tokens:** sent only to our own `live-activity-server` (Vercel) to deliver Live Activity updates for the specific trip being tracked; discarded when tracking stops. For opted-in line/station alerts, the APNs device token, random installation ID, selected line/station codes and delivery fingerprints are stored to deliver matching notifications while the app is closed; the active subscription is removed on opt-out and records expire after six months without an app refresh
 - Device identifiers otherwise not sent to developer servers
 
 ## Permission matrix (Info.plist)

@@ -10,18 +10,6 @@ ActivityKit push updater for closed-app Live Activity freshness. The iOS app reg
 
 Local in-app polling remains the primary path while the app is awake. **BGAppRefresh is best-effort only** (opportunistic, often minutes apart). Closed-app freshness requires this server.
 
-## Deploy (Fly.io — recommended for ~15s closed-app cadence)
-
-Always-on Node + internal poll loop (**15s** when sessions exist, **60s** when idle). Same API paths as Vercel.
-
-See **[docs/FLY-DEPLOY.md](docs/FLY-DEPLOY.md)**.
-
-```bash
-cd live-activity-server
-npm install && npm run test:fixture
-fly deploy
-```
-
 ## Early saved trips and polling costs
 
 Trips may register their Live Activity whenever they are saved. The shared poller
@@ -31,11 +19,10 @@ after that boundary starts polling without needing the app to reopen. An earlier
 known departure opens the window earlier; a later delay does not suspend polling.
 
 Poll results report `sessions` for trips currently due and `deferred` for early
-saves. Future-only saves do not activate Vercel's aggressive follow-ups or Fly's
-15-second cadence. Registration, regular scheduler/Redis reads and independent
+saves. Future-only saves do not activate Vercel's aggressive follow-ups. Registration, regular scheduler/Redis reads and independent
 favourite-alert polling still incur baseline usage.
 
-## Deploy (Vercel — legacy / rollback)
+## Deploy (Vercel)
 
 The Vercel project uses **Root Directory** `live-activity-server` (for GitHub). Run the CLI from the **repo root**, not from inside `live-activity-server/` — otherwise you get *Root Directory "live-activity-server" does not exist*.
 
@@ -125,8 +112,8 @@ an empty string with `enabled: false`. Older in-flight registrations cannot
 undo a newer preference change.
 
 The shared poll runner fetches both Metrolinx alert feeds approximately once per
-minute, including when there are no Live Activities. Fly's idle loop and the
-existing authenticated Vercel minute cron both run this path. Devices receive
+minute, including when there are no Live Activities. The authenticated Vercel
+minute cron runs this path. Devices receive
 ordinary `alert` pushes using the app bundle topic. APNs acceptance is recorded
 in Redis to prevent repeats; failed pushes remain eligible for retry. Invalid
 APNs tokens are removed, and subscription/delivery records expire after six

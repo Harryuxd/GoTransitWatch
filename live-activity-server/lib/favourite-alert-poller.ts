@@ -45,7 +45,7 @@ export function groupAlertSubscriptions(subscriptions: AlertSubscription[]): Ale
     (b.updatedAt ?? b.revision) - (a.updatedAt ?? a.revision)));
 }
 
-/** Shared by Fly and external cron; polls even with zero tracked trains. */
+/** Run by the external cron; polls even with zero tracked trains. */
 export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; pushed: number; errors: number }> {
   const redis = alertRedis();
   const owner = randomUUID();

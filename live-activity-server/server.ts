@@ -1,6 +1,6 @@
 /**
- * Long-running HTTP entry for Fly.io (and local dev).
- * Vercel continues to use api/* serverless handlers.
+ * Local dev HTTP entry. Production runs the api/* handlers on Vercel, with an
+ * external cron hitting /api/cron/poll. Locally, hit that path yourself to poll.
  */
 
 import http from "node:http";
@@ -9,7 +9,6 @@ import alertSubscriptionsHandler from "./api/alert-subscriptions/index.js";
 import sessionsHandler from "./api/sessions/index.js";
 import pollHandler from "./api/cron/poll.js";
 import { sendJson } from "./lib/auth.js";
-import { startFlyPollScheduler } from "./lib/fly-scheduler.js";
 
 const port = Number(process.env.PORT ?? "8080");
 
@@ -22,7 +21,7 @@ function route(
     sendJson(res, 200, {
       ok: true,
       service: "go-tracker-live-activity",
-      scheduler: process.env.FLY_APP_NAME ? "fly-internal" : "external-cron",
+      scheduler: "external-cron",
     });
     return;
   }
@@ -50,5 +49,4 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, () => {
   console.log(`[server] listening on :${port}`);
-  startFlyPollScheduler();
 });

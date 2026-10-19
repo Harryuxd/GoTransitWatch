@@ -144,7 +144,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Who We Share Data With",
-                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Fly.io / Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
+                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
                 ),
                 LegalSection(
                     heading: "Children's Privacy",
