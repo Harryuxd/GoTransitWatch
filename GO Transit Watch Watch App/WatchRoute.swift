@@ -38,6 +38,11 @@ final class WatchRoutesStore: ObservableObject {
         }
     }
 
+    /// Adopts the iPhone's last route, favourites, recents and saved-trip corridors, in that order.
+    func apply(_ payload: WatchSyncPayload) {
+        replace(with: payload.routeCodePairs.map { WatchRoute(fromCode: $0.from, toCode: $0.to) })
+    }
+
     func replace(with newRoutes: [WatchRoute]) {
         guard !newRoutes.isEmpty else { return }
         routes = newRoutes

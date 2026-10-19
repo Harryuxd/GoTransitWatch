@@ -460,6 +460,7 @@ final class EntitlementManager: ObservableObject {
         hasResolvedEntitlements = true
         SharedDefaults.saveWidgetEntitlementSnapshot(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
+        WatchSyncManager.shared.scheduleSync()
     }
 
     /// Waits for the first entitlement check, giving up after `timeout` so a slow
