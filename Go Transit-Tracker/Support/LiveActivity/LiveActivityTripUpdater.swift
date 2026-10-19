@@ -47,6 +47,8 @@ enum LiveActivityTripUpdater {
         var isUnverifiedGhost: Bool = false
         /// Retained when only cached timetable/live data is available.
         var lastLiveUpdateAt: Date? = nil
+        /// GO has assigned the origin platform (not just scheduled). Sticky once true.
+        var fromPlatformConfirmed: Bool = false
     }
 
     /// No bus GPS feed is available here. Keep the whole saved journey and make
@@ -201,6 +203,7 @@ enum LiveActivityTripUpdater {
                     incoming: from
                 )
             }
+            if tracks.fromPlatformIsActual { snapshot.fromPlatformConfirmed = true }
             if let to = tracks.toPlatformText {
                 snapshot.toPlatformText = preferredPlatformText(
                     existing: snapshot.toPlatformText,
@@ -263,6 +266,7 @@ enum LiveActivityTripUpdater {
                     existing: snapshot.fromPlatformText,
                     incoming: platform
                 )
+                if next.platformIsActual { snapshot.fromPlatformConfirmed = true }
             }
         }
 
@@ -797,12 +801,16 @@ enum LiveActivityTripUpdater {
         var statusDetail: String?
         var fromPlatformText: String?
         var platformFromExactTripMatch: Bool = false
+        /// NextService reported an ActualPlatform, not just ScheduledPlatform.
+        var platformIsActual: Bool = false
     }
 
     /// Platforms + Scheduled/Computed corridor times from Schedule/Trip.
     /// Also carries the from→to stop list so Live Activities aren't stuck on `[UN, AL]`.
     private struct TripTrackPatch {
         var fromPlatformText: String?
+        /// Origin stop has Track.Actual, not just Track.Scheduled.
+        var fromPlatformIsActual = false
         var toPlatformText: String?
         var stopPlatforms: [String: String] = [:]
         var corridorStopCodes: [String] = []
@@ -886,6 +894,7 @@ enum LiveActivityTripUpdater {
                let platform = match.resolvedPlatform,
                !platform.isEmpty {
                 patch.fromPlatformText = platformLabel(platform)
+                patch.platformIsActual = TripService.normalizedPlatform(match.actualPlatform) != nil
             }
 
             return (patch, true)
@@ -965,6 +974,8 @@ enum LiveActivityTripUpdater {
                     if let label = trackPlatformLabel(from: stop) {
                         patch.fromPlatformText = label
                     }
+                    let track = stop["Track"] as? [String: Any] ?? [:]
+                    patch.fromPlatformIsActual = normalizedPlatform(stringValue(["Actual"], in: track)) != nil
                     let times = tripOriginDepartureTimes(from: stop, reference: payload.departureDate)
                     patch.scheduledDeparture = times.scheduled ?? patch.scheduledDeparture
                     // Distinct computed only when it meaningfully differs from schedule.

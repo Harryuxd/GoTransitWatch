@@ -1979,6 +1979,9 @@ private struct LiveActivityStatusStrip: View {
                         LiveActivityStatusStripPlatformChip(
                             platformText: platformText,
                             isOnDelayedBar: content.usesDelayedBarColor,
+                            isConfirmed: !scheduledJourney
+                                && !liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: timeline.date)
+                                && liveActivityOriginPlatformConfirmed(state),
                             compact: compact,
                             expandedIsland: expandedIsland
                         )
@@ -2042,7 +2045,9 @@ private struct LiveActivityStatusStrip: View {
                 if let secondary = content.secondary, !secondary.isEmpty {
                     Text(secondary)
                         .font(.system(size: stripSecondarySize, weight: .semibold))
-                        .foregroundStyle(isDelayedBar ? LiveActivityTheme.paper.opacity(0.88) : LiveActivityTheme.ink.opacity(0.92))
+                        .foregroundStyle(content.lightTextOnDarkBar
+                            ? LiveActivityTheme.muted
+                            : (isDelayedBar ? LiveActivityTheme.paper.opacity(0.88) : LiveActivityTheme.ink.opacity(0.92)))
                         .lineLimit(1)
                 }
             }
@@ -2053,12 +2058,17 @@ private struct LiveActivityStatusStrip: View {
     /// “Next stop ” + bold station name when `emphasizedStation` is set.
     @ViewBuilder
     private func stripPrimaryText(_ content: LiveActivityBannerContent, now: Date) -> some View {
-        let primaryColor = content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink
+        let primaryColor = content.lightTextOnDarkBar
+            ? LiveActivityTheme.paper
+            : (content.usesDelayedBarColor ? LiveActivityTheme.delayed : LiveActivityTheme.ink)
         if let target = content.countdownTargetDate {
             (
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
-                + Text(target, style: .relative)
+                // Minutes only ("18 minutes", "1 hour, 5 minutes"): `.relative` appends
+                // seconds and truncates on the strip. Rounded up so it never reads 0 early.
+                + Text(.currentDate, format: .reference(
+                    to: target.addingTimeInterval(59), allowedFields: [.day, .hour, .minute], maxFieldCount: 2))
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
             .foregroundStyle(primaryColor)
@@ -2084,8 +2094,10 @@ private struct LiveActivityStatusStrip: View {
 /// Walk + P# in a rounded square — colors adapt to lime vs delay-orange bars.
 private struct LiveActivityStatusStripPlatformChip: View {
     let platformText: String?
-    /// Delay-orange bar → black chip + white type; lime bar → ink chip (same as strip label) + white type.
+    /// Only affects the unknown `--` chip; a known platform is yellow or white on every bar.
     let isOnDelayedBar: Bool
+    /// GO-assigned boarding platform → yellow. Scheduled (or a later stop's) platform → white.
+    var isConfirmed: Bool = false
     var compact: Bool = false
     var expandedIsland: Bool = false
 
@@ -2097,19 +2109,15 @@ private struct LiveActivityStatusStripPlatformChip: View {
         hasKnown ? liveActivityCompactPlatformLabel(platformText) : "--"
     }
 
-    /// Lime strip: match “Platform departure…” label color (ink). Orange/Delayed: Flighty yellow badge.
     private var fill: Color {
-        if isOnDelayedBar {
-            return hasKnown ? Color(hex: "#F9C514") : Color.black.opacity(0.55)
+        guard hasKnown else {
+            return isOnDelayedBar ? Color.black.opacity(0.55) : LiveActivityTheme.ink.opacity(0.55)
         }
-        return LiveActivityTheme.ink.opacity(hasKnown ? 1 : 0.55)
+        return isConfirmed ? LiveActivityTheme.platformBadge : LiveActivityTheme.paper
     }
 
     private var contentColor: Color {
-        if isOnDelayedBar {
-            return hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
-        }
-        return LiveActivityTheme.paper.opacity(hasKnown ? 1 : 0.75)
+        hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
     }
 
     private var isDual: Bool {
@@ -2149,7 +2157,7 @@ private struct LiveActivityStatusStripPlatformChip: View {
         .padding(.horizontal, paddingH)
         .padding(.vertical, paddingV)
         .background(fill, in: RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous))
-        .accessibilityLabel(hasKnown ? "Platform \(label)" : "Platform unknown")
+        .accessibilityLabel(hasKnown ? (isConfirmed ? "Platform \(label)" : "Scheduled platform \(label)") : "Platform unknown")
     }
 }
 
@@ -3007,6 +3015,13 @@ private func liveActivityDisplayedPlatform(
     return (text, .departure)
 }
 
+/// Boarding platform is GO-assigned. Older states without the flag fall back to the
+/// "· Scheduled" marker in the platform text.
+private func liveActivityOriginPlatformConfirmed(_ state: TripReminderActivityAttributes.ContentState) -> Bool {
+    if let confirmed = state.fromPlatformConfirmed { return confirmed }
+    return !(state.fromPlatformText ?? "").localizedCaseInsensitiveContains("scheduled")
+}
+
 private func liveActivityHeadingChip(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
@@ -3304,6 +3319,8 @@ private struct LiveActivityBannerContent {
     /// Arrived: center station name with “Arrived” underneath.
     let centersArrivedLayout: Bool
     var countdownTargetDate: Date? = nil
+    /// Dark (ink) bar that isn't the delayed state: draw copy in white so it stays visible.
+    var lightTextOnDarkBar = false
 }
 
 private enum LiveActivityStripLeadingIcon {
@@ -3458,16 +3475,24 @@ private func liveActivityBannerContent(
 
     switch phase {
     case .trackingUnavailable(let scheduledArrival):
-        let timeStr = scheduledArrival.formatted(date: .omitted, time: .shortened)
+        // No live data: count down against the timetable, before and after departure.
+        let beforeDeparture = now < state.departureDate
+        let target = beforeDeparture ? state.departureDate : scheduledArrival
+        let hasTime = target.timeIntervalSince(now) > 60
+        let primary = beforeDeparture
+            ? (hasTime ? "Platform departure in " : "Platform departure shortly")
+            : (hasTime ? "Scheduled arrival in " : "Arriving shortly")
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.ink,
-            primary: "Live tracking unavailable",
+            primary: primary,
             emphasizedStation: nil,
-            secondary: "Scheduled arrival: \(timeStr)",
+            secondary: "Scheduled times, no live data from GO",
             usesDelayedBarColor: false,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
-            centersArrivedLayout: false
+            centersArrivedLayout: false,
+            countdownTargetDate: hasTime ? target : nil,
+            lightTextOnDarkBar: true
         )
 
     case .trainApproachingOrigin(let distanceLabel, let fallbackLabel):

@@ -179,7 +179,7 @@ enum LiveActivityContentStateBuilder {
 
         let arrivedStatus = normalizedTrackingStatusLabel(snapshot: snapshot)
 
-        let state = TripReminderActivityAttributes.ContentState.tracking(
+        var state = TripReminderActivityAttributes.ContentState.tracking(
             routeLabel: payload.routeLabel,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
@@ -201,6 +201,7 @@ enum LiveActivityContentStateBuilder {
             trainLongitude: snapshot.trainLongitude,
             trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm
         )
+        state.fromPlatformConfirmed = snapshot.fromPlatformConfirmed
 
         // App-logic decision trail: the exact inputs → resolved next stop. This is
         // the smoking-gun line for wrong-next-stop bugs (e.g. trip 3818 surfacing a

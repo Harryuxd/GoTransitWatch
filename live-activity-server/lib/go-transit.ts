@@ -187,6 +187,17 @@ export function trackPlatformLabel(stop: Record<string, unknown>): string | null
   return platformLabel(actual ?? scheduled);
 }
 
+/** True when the stop's track is GO-assigned (Track.Actual), not only scheduled. */
+export function trackPlatformIsActual(stop: Record<string, unknown>): boolean {
+  const track = (stop.Track as Record<string, unknown> | undefined) ?? {};
+  return normalizedPlatform(stringValue(["Actual"], track)) !== null;
+}
+
+/** True when a NextService trip reports an ActualPlatform, not only ScheduledPlatform. */
+export function tripPlatformIsActual(trip: Record<string, unknown>): boolean {
+  return normalizedPlatform(stringValue(["ActualPlatform"], trip)) !== null;
+}
+
 export function normalizeTripNumber(value: string): string {
   const trimmed = value.trim();
   const stripped = trimmed.replace(/^0+/, "");

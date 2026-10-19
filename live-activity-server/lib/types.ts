@@ -63,6 +63,8 @@ export interface ContentState {
   trainDistanceToOriginKm: number | null;
   /** Swift reference seconds when this state's live data was fetched; lets the app skip older local refreshes. */
   observedAt?: number | null;
+  /** GO assigned the boarding platform (Track.Actual / ActualPlatform), not just scheduled. Sticky once true. */
+  fromPlatformConfirmed?: boolean | null;
 }
 
 export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean }
@@ -120,4 +122,6 @@ export interface TripSnapshot {
    * and every live feed) — a "ghost train" we can't confirm is running. Internal only;
    * never serialized into the pushed ContentState. */
   isUnverifiedGhost?: boolean;
+  /** See ContentState.fromPlatformConfirmed. */
+  fromPlatformConfirmed?: boolean;
 }
