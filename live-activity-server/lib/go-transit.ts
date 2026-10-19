@@ -68,6 +68,49 @@ export async function fetchTripScheduleCached(date: string, tripNumber: string):
   return fresh;
 }
 
+/**
+ * Schedule/Trip for the trip's GO service day. Metrolinx files after-midnight runs under
+ * the previous day (trip 1041 leaves Union "24:17" on 20261018, and 20261019 has no such
+ * trip), so an early-morning departure that comes back empty is retried a day earlier.
+ * Returns null when no stops were found and any attempt failed (transient, not absent).
+ */
+export async function fetchTripScheduleForServiceDay(
+  departureSwift: number,
+  tripNumber: string,
+  fetcher: (date: string, tripNumber: string) => Promise<unknown> = fetchTripScheduleCached
+): Promise<unknown | null> {
+  const days = [formatScheduleDay(departureSwift)];
+  if (torontoParts(decodeSwiftDate(departureSwift)).hour < 4) {
+    days.push(formatScheduleDay(departureSwift - 86400));
+  }
+
+  let empty: unknown = null;
+  let failed = false;
+  for (const day of days) {
+    try {
+      const data = await fetcher(day, tripNumber);
+      if (findTripStopDictionaries(data).length > 0) return data;
+      empty = data;
+    } catch {
+      failed = true;
+    }
+  }
+  return failed ? null : empty;
+}
+
+/**
+ * Shifts a parsed clock by whole days so it lands near the trip it describes. A "24:17"
+ * read against an after-midnight reference, or a service-day date stamped on an
+ * after-midnight time, would otherwise sit a full day off. Departures land within
+ * [anchor − 12h, anchor + 12h); arrivals within [anchor − 6h, anchor + 18h).
+ */
+export function snapToTripDay(value: number | null, anchorSwift: number, isArrival = false): number | null {
+  if (value === null) return null;
+  const lower = anchorSwift - (isArrival ? 6 : 12) * 3600;
+  const days = Math.floor((value - lower) / 86400);
+  return value - days * 86400;
+}
+
 export async function fetchActiveTrains(): Promise<unknown> {
   return metrolinxFetch("/ServiceataGlance/Trains/All");
 }

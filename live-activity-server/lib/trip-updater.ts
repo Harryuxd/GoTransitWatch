@@ -12,15 +12,15 @@ import {
   extractNextServiceTrips,
   fetchActiveTrains,
   fetchNextService,
-  fetchTripScheduleCached,
+  fetchTripScheduleForServiceDay,
   fetchUPTripUpdates,
   fetchUPVehiclePositions,
   findTripStopDictionaries,
-  formatScheduleDay,
   matchActiveTrain,
   platformLabel,
   preferredPlatformText,
   resolvedPlatformFromTrip,
+  snapToTripDay,
   stopCodesMatch,
   trackPlatformLabel,
   tripNumbersMatch,
@@ -435,9 +435,7 @@ async function refreshGO(
   const [nextRaw, trackRaw, glanceRaw] = await Promise.all([
     fetchNextService(payload.fromCode).catch(() => null),
     payload.tripNumber
-      ? fetchTripScheduleCached(formatScheduleDay(payload.departureDate), payload.tripNumber).catch(
-          () => null
-        )
+      ? fetchTripScheduleForServiceDay(payload.departureDate, payload.tripNumber).catch(() => null)
       : Promise.resolve(null),
     fetchActiveTrains().catch(() => null),
   ]);
@@ -479,7 +477,11 @@ async function refreshGO(
       }
 
       if (stopCodesMatch(code, payload.fromCode)) {
-        const times = tripOriginDepartureTimes(stop, payload.departureDate);
+        const raw = tripOriginDepartureTimes(stop, payload.departureDate);
+        const times = {
+          scheduled: snapToTripDay(raw.scheduled, payload.departureDate),
+          computed: snapToTripDay(raw.computed, payload.departureDate),
+        };
         if (label) {
           snapshot.fromPlatformText = preferredPlatformText(snapshot.fromPlatformText, label);
         }
@@ -494,7 +496,11 @@ async function refreshGO(
           computedDeparture = times.computed;
         }
       } else if (stopCodesMatch(code, payload.toCode)) {
-        const times = tripDestinationArrivalTimes(stop, payload.departureDate);
+        const raw = tripDestinationArrivalTimes(stop, payload.departureDate);
+        const times = {
+          scheduled: snapToTripDay(raw.scheduled, payload.departureDate, true),
+          computed: snapToTripDay(raw.computed, payload.departureDate, true),
+        };
         if (label) {
           snapshot.toPlatformText = preferredPlatformText(snapshot.toPlatformText, label);
         }
@@ -525,14 +531,20 @@ async function refreshGO(
   const nextMatch = findNextServiceTrip(nextRaw, payload);
   if (nextMatch.trip) {
     const match = nextMatch.trip;
-    const computedDate = dateFromTransitTime(
-      (match.ComputedDepartureTime as string | undefined) ??
-        (match.EstimatedTime as string | undefined),
+    const computedDate = snapToTripDay(
+      dateFromTransitTime(
+        (match.ComputedDepartureTime as string | undefined) ??
+          (match.EstimatedTime as string | undefined),
+        payload.departureDate
+      ),
       payload.departureDate
     );
-    const scheduledDate = dateFromTransitTime(
-      (match.ScheduledDepartureTime as string | undefined) ??
-        (match.ScheduledTime as string | undefined),
+    const scheduledDate = snapToTripDay(
+      dateFromTransitTime(
+        (match.ScheduledDepartureTime as string | undefined) ??
+          (match.ScheduledTime as string | undefined),
+        payload.departureDate
+      ),
       payload.departureDate
     );
 
