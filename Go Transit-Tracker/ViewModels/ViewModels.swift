@@ -5056,8 +5056,15 @@ final class UnionViewModel: ObservableObject {
             .filter { $0.mode == .train }
     }
 
-    func loadDepartures(requestID: UUID? = nil, forceRefresh: Bool = false) async {
+    /// `holdsLoadingWhenQuiet`: `loadBoard` falls back to the full-day schedule when nothing
+    /// leaves soon, so keep the skeleton up instead of flashing "No Union departures".
+    func loadDepartures(requestID: UUID? = nil, forceRefresh: Bool = false, holdsLoadingWhenQuiet: Bool = false) async {
         let currentRequestID = requestID ?? boardRequestID
+        func finishLoading() {
+            if !holdsLoadingWhenQuiet || error != nil || hasSoonUnionDeparture(now: Date()) {
+                isLoading = false
+            }
+        }
         let cachedPayload = forceRefresh ? nil : TransitDataCache.loadUnion()
         var paintedFromCache = false
         // First paint only — avoid resetting lastUpdated on every live poll.
@@ -5094,7 +5101,7 @@ final class UnionViewModel: ObservableObject {
             // Paint the live board immediately; schedule enrichment can finish in the background.
             // Keep already-resolved termini so cards don't flash UNION-#### placeholders.
             applyUnionEntries(mapped, preserveResolvedDestinations: true)
-            isLoading = false
+            finishLoading()
             isShowingCachedData = false
             error = nil
 
@@ -5151,7 +5158,7 @@ final class UnionViewModel: ObservableObject {
         }
 
         guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
-        isLoading = false
+        finishLoading()
     }
 
     private func fetchNextServicePlatforms() async -> [String: String] {
@@ -5318,7 +5325,7 @@ final class UnionViewModel: ObservableObject {
         boardRequestID = requestID
 
         if isLiveDeparturesPath {
-            await loadDepartures(requestID: requestID, forceRefresh: forceRefresh)
+            await loadDepartures(requestID: requestID, forceRefresh: forceRefresh, holdsLoadingWhenQuiet: true)
             guard boardRequestID == requestID, isLiveDeparturesPath else { return }
 
             let now = Date()
