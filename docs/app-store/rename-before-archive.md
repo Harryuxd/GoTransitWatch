@@ -3,6 +3,7 @@
 Display name: **GO transit watch**
 App bundle ID: `com.harryuxd.gotransittracker`
 Widget bundle ID: `com.harryuxd.gotransittracker.GoTransitTrackerWidgets`
+Watch app bundle ID: `com.harryuxd.gotransittracker.watchkitapp` (complications: `.watchkitapp.widgets`), see `watch-app.md`
 Signing team: `JCYY9VGSY4`
 App Store Connect Apple ID: **6761866826**
 

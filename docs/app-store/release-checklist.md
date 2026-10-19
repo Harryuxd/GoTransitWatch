@@ -10,3 +10,4 @@
 - Paste the review notes from `docs/app-store/review-notes.md` into App Review Information.
 - Paste the store copy from `docs/app-store/app-store-connect-copy.md` into App Store Connect.
 - Complete App Privacy answers using `docs/app-store/app-privacy-questionnaire.md`.
+- Apple Watch: follow `docs/app-store/watch-app.md` (register watch bundle IDs + App Group, test sync and the complication on a real watch, add watch screenshots).
