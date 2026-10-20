@@ -1,0 +1,203 @@
+//
+//  DataIssueReport.swift
+//  Go Transit-Tracker
+//
+//  Rider "Report data issue" payload + upload. Reports go to live-activity-server
+//  (`POST /api/data-issues`), which forwards them to the team's private Discord.
+//
+
+import Foundation
+
+nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable {
+    case missingDelay, missingCancellation, wronglyCancelled, wrongTimes
+    case platform, departureStatus, arrivalStatus
+    case vehicleLocation, stops
+    case other
+
+    var id: String { rawValue }
+
+    func label(isBus: Bool) -> String {
+        switch self {
+        case .missingDelay: return "Not showing a delay"
+        case .missingCancellation: return "Not showing a cancellation"
+        case .wronglyCancelled: return "Incorrectly showing as cancelled"
+        case .wrongTimes: return "Departure or arrival time is wrong"
+        case .platform: return isBus ? "Gate or bay is wrong or missing" : "Platform is wrong or missing"
+        case .departureStatus: return "Departure status is wrong or missing"
+        case .arrivalStatus: return "Arrival status is wrong or missing"
+        case .vehicleLocation: return isBus ? "Bus location is wrong" : "Train location is wrong"
+        case .stops: return "Stops are wrong or missing"
+        case .other: return "Other issue"
+        }
+    }
+
+    struct Section: Identifiable, Sendable {
+        let title: String
+        let categories: [DataIssueCategory]
+        var id: String { title }
+    }
+
+    static func sections(isBus: Bool) -> [Section] {
+        [
+            Section(title: "Delay or cancellation",
+                    categories: [.missingDelay, .missingCancellation, .wronglyCancelled, .wrongTimes]),
+            Section(title: isBus ? "Gate & status" : "Platform & status",
+                    categories: [.platform, .departureStatus, .arrivalStatus]),
+            Section(title: "Live tracking & stops", categories: [.vehicleLocation, .stops]),
+        ]
+    }
+
+    func sectionTitle(isBus: Bool) -> String {
+        Self.sections(isBus: isBus).first { $0.categories.contains(self) }?.title ?? "Other"
+    }
+}
+
+/// Everything the trip detail screen knew when the rider tapped Report — attached as trip.json.
+struct DataIssueTripSnapshot: Encodable {
+    struct Stop: Encodable {
+        let code: String
+        let name: String
+        let time: String
+        let scheduledTime: String?
+        let actualTime: String?
+        let date: Date
+        let passed: Bool
+        let isNotStopping: Bool
+    }
+
+    struct Coordinate: Encodable {
+        let latitude: Double
+        let longitude: Double
+    }
+
+    let capturedAt: Date
+    let mode: String
+    let tripNumber: String?
+    let lineCode: String?
+    let lineName: String?
+    let fromCode: String
+    let fromName: String
+    let toCode: String
+    let toName: String
+    let listDeparture: Date
+    let listArrival: Date
+    let scheduledDeparture: Date
+    let scheduledArrival: Date
+    let shownDeparture: Date
+    let shownArrival: Date
+    let shownDuration: String
+    let shownStatus: String
+    let shownStatusDetail: String?
+    let listStatus: String
+    let listStatusDetail: String?
+    let shownPlatform: String?
+    let livePlatform: String?
+    let schedulePlatform: String?
+    let listPlatform: String?
+    let likelyPlatform: String?
+    let likelyPlatformConfidence: Double?
+    let likelyPlatformSampleSize: Int?
+    let isLiveReady: Bool
+    let liveStatus: String?
+    let liveStatusDetail: String?
+    let liveDelaySeconds: Int?
+    let liveAtStationCode: String?
+    let liveIsInMotion: Bool?
+    let liveVehicleCoordinate: Coordinate?
+    let liveVehicleCourse: Double?
+    let liveMapLastUpdated: Date?
+    let liveVehicle: ActiveTrain?
+    let coachCount: Int?
+    let isExpress: Bool
+    let loadError: String?
+    let stops: [Stop]
+    let journeyLegs: [GoViewModel.JourneyLeg]?
+    let tripPayload: TripReminderPayload
+}
+
+/// What the sheet needs to describe and submit the current trip.
+struct DataIssueReportContext: Identifiable {
+    let id = UUID()
+    let title: String
+    let heading: String
+    let isBus: Bool
+    /// Short label/value pairs shown as fields on the Discord card.
+    let summary: [(name: String, value: String)]
+    let snapshot: DataIssueTripSnapshot
+    /// Email fallback when the report server is unavailable.
+    let fallbackMail: SupportMail
+}
+
+enum DataIssueReportClient {
+    enum Failure: LocalizedError {
+        case notConfigured, rateLimited, server
+
+        var errorDescription: String? {
+            switch self {
+            case .notConfigured: return "Reporting isn't available in this build."
+            case .rateLimited: return "You've sent a lot of reports. Try again in a little while."
+            case .server: return "Couldn't send your report. Check your connection and try again."
+            }
+        }
+    }
+
+    private struct Body: Encodable {
+        struct Category: Encodable { let section: String; let label: String }
+        struct Field: Encodable { let name: String; let value: String }
+        struct App: Encodable { let version: String; let build: String; let os: String; let device: String }
+
+        let reportID: String
+        let title: String
+        let categories: [Category]
+        let details: String
+        let summary: [Field]
+        let trip: DataIssueTripSnapshot
+        let diagnostics: String
+        let app: App
+    }
+
+    /// Server rejects anything larger; keep the newest part of the log.
+    private static let maxDiagnosticsBytes = 480 * 1024
+
+    static func send(context: DataIssueReportContext,
+                     categories: [DataIssueCategory],
+                     details: String) async throws {
+        guard let base = LiveActivityPushConfig.baseURL, let secret = LiveActivityPushConfig.sharedSecret else {
+            throw Failure.notConfigured
+        }
+        let environment = DiagnosticsContext.current()
+        var diagnostics = DiagnosticsStore.shared.exportText(context: environment)
+        if diagnostics.utf8.count > maxDiagnosticsBytes {
+            diagnostics = String(decoding: diagnostics.utf8.suffix(maxDiagnosticsBytes), as: UTF8.self)
+        }
+        let body = Body(
+            reportID: UUID().uuidString,
+            title: context.title,
+            categories: categories.map {
+                .init(section: $0.sectionTitle(isBus: context.isBus), label: $0.label(isBus: context.isBus))
+            },
+            details: String(details.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000)),
+            summary: context.summary.map { .init(name: $0.name, value: $0.value) },
+            trip: context.snapshot,
+            diagnostics: diagnostics,
+            app: .init(version: environment.appVersion, build: environment.build,
+                       os: environment.osVersion, device: environment.deviceModel)
+        )
+
+        var request = URLRequest(url: base.appendingPathComponent("api/data-issues"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        request.httpBody = try encoder.encode(body)
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200..<300: return
+        case 429: throw Failure.rateLimited
+        default: throw Failure.server
+        }
+    }
+}

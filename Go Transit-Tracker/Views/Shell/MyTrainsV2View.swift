@@ -135,7 +135,7 @@ struct MyTrainsV2View: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
 
-                Text("Add any train or bus trip from Search to see it here.")
+                Text("Add any train or bus trip to track it here.")
                     .font(.system(size: 14))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .multilineTextAlignment(.center)

@@ -26,6 +26,28 @@ test("1977: moving with empty Next approaches West Harbour, never arrives at sta
   assert.equal(attentionUpdate(next, next, payload, result.history, now).alert, undefined);
 });
 
+test("boarding and arrival alerts are quiet so they don't expand the Island; stop alerts aren't", () => {
+  const boarding = state({ statusLabel: "Boarding", lastPassedIndex: -1, isInMotion: false, atStationCode: "UN", prevStopCode: null });
+  const boarded = attentionUpdate(boarding, boarding, payload, {}, now).alert;
+  assert.equal(boarded?.title, "Train Arrived at Union Station");
+  assert.equal(boarded?.quiet, true);
+
+  const arrived = state({ statusLabel: "Arrived", lastPassedIndex: 10 });
+  const welcome = attentionUpdate(arrived, arrived, payload, {}, now).alert;
+  assert.equal(welcome?.title, "Welcome to Niagara Falls!");
+  assert.equal(welcome?.quiet, true);
+
+  const moving = state();
+  assert.equal(attentionUpdate(moving, moving, payload, {}, now).alert?.quiet, undefined);
+});
+
+test("an unconfirmed train warning is quiet", () => {
+  const next = state();
+  const alert = attentionUpdate(next, next, payload, {}, now, undefined, true).alert;
+  assert.equal(alert?.title, "Can't confirm your train");
+  assert.equal(alert?.quiet, true);
+});
+
 test("1977: Prev=CF advances past stale At=AL", () => {
   assert.deepEqual(intermediateStopNotificationCodes(state({ prevStopCode: "CF" }), payload, now), {
     approaching: "SCTH", reached: null,

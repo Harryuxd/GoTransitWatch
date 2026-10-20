@@ -255,7 +255,7 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
     nonisolated func search(query rawQuery: String, mode: RouteServiceMode, limit: Int = 40) -> [GOStopEntry] {
         let all = entries
         let pool = all.filter { modeAllows($0, mode: mode) }
-        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = SearchText.normalized(rawQuery)
 
         guard !query.isEmpty else {
             // Empty query: hubs first (highest tier), shorter codes (rail codes e.g. "UN", "BE") first, alphabetical.
@@ -278,7 +278,7 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
 
         struct Scored { let entry: GOStopEntry; let score: Int }
         let scored: [Scored] = pool.compactMap { entry in
-            let name = entry.name.lowercased()
+            let name = SearchText.normalized(entry.name)
             guard let score = Self.matchScore(name: name, query: query, isHub: entry.isHub) else {
                 return nil
             }
@@ -321,8 +321,7 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
         if name == query { return 1000 + hubBoost }
         if name.hasPrefix(query) { return 500 + hubBoost }
         // Word-boundary prefix (e.g. "square" matches "… Square One").
-        if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .contains(where: { $0.hasPrefix(query) }) {
+        if name.contains(" " + query) {
             return 300 + hubBoost
         }
         if name.contains(query) { return 100 + hubBoost }

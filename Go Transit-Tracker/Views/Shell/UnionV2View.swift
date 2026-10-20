@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  V2 Union board that matches the My Trips shell style: a fixed
-//  header, white background, and Flighty-style rows. Riders can switch the day
+//  header, white background, and rows. Riders can switch the day
 //  (service-date picker), toggle Departures vs Arrivals, and the board is
 //  always populated — when today's live service is done it previews the next
 //  service day with a short explanatory banner. Reuses `UnionViewModel`; tapping
@@ -232,7 +232,7 @@ struct UnionV2View: View {
                         )
                     }
                 )
-                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                .shellSwipeAddToMyTrains(trip: trip, from: endpoints.from, to: endpoints.to, isSaved: tracker.isSaved(tripID: trip.id)) {
                     ShellScheduleRowActions.addFromSwipe(
                         trip: trip,
                         from: endpoints.from,

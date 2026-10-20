@@ -64,14 +64,14 @@ struct OnboardingFavouritesPage: View {
         allStations(on: line)
             .filter { station in
                 trimmedQuery.isEmpty
-                    || station.name.localizedCaseInsensitiveContains(trimmedQuery)
+                    || SearchText.matches(station.name, query: trimmedQuery)
                     || station.stopCode.localizedCaseInsensitiveContains(trimmedQuery)
             }
             .sorted { $0.contextMenuName.localizedStandardCompare($1.contextMenuName) == .orderedAscending }
     }
 
     private func lineMatchesQuery(_ line: GOLine) -> Bool {
-        trimmedQuery.isEmpty || line.name.localizedCaseInsensitiveContains(trimmedQuery)
+        trimmedQuery.isEmpty || SearchText.matches(line.name, query: trimmedQuery)
     }
 
     var body: some View {

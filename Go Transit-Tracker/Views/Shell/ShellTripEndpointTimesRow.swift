@@ -36,7 +36,7 @@ struct ShellTripEndpointTimesRow: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(timeColor)
                         Text("\(timeString(fromTime)) – \(timeString(toTime))")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(timeColor)
                     }
                 } else {

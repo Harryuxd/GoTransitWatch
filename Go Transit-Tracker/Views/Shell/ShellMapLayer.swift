@@ -194,6 +194,9 @@ struct ShellMapLayer: View {
            let line = GOLine.find(code: code) {
             return line.displayColor
         }
+        if let code = controller.focusPathLineCode, code.first?.isNumber == true {
+            return GOBusRouteColor.fill(for: code)
+        }
         return (GOLine.find(code: "LW")?.displayColor ?? Color("TransitGreen"))
     }
 
@@ -235,6 +238,35 @@ struct ShellMapLayer: View {
     }
 
     private var visibleLineCodes: Set<String> { controller.visibleLineCodes }
+
+    /// Spots that already carry a labelled endpoint pin; station pins there are skipped
+    /// so the full-name label and the station-code chip don't stack on top of each other.
+    private var labelledFocusCoordinates: [CLLocationCoordinate2D] {
+        if hasFocusPath {
+            return [controller.focusPath.first, controller.focusPath.last].compactMap { $0 }
+        }
+        return controller.targetCoordinate.map { [$0] } ?? []
+    }
+
+    private static func isNear(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Bool {
+        // ~50 m — a station pin and an endpoint resolved from the same stop.
+        abs(a.latitude - b.latitude) < 0.0005 && abs(a.longitude - b.longitude) < 0.0005
+    }
+
+    private func station(near coordinate: CLLocationCoordinate2D) -> MapStationPoint? {
+        stationPoints.first { Self.isNear($0.coordinate, coordinate) }
+    }
+
+    /// Endpoint pin that still opens the station it replaced.
+    @ViewBuilder
+    private func tappableFocusEndpoint(at coordinate: CLLocationCoordinate2D, fill: Color, label: String?) -> some View {
+        if let station = station(near: coordinate) {
+            Button { onSelectStation(station) } label: { focusEndpoint(fill: fill, label: label) }
+                .buttonStyle(.plain)
+        } else {
+            focusEndpoint(fill: fill, label: label)
+        }
+    }
 
     private var stationPoints: [MapStationPoint] {
         let visible = visibleLineCodes
@@ -294,21 +326,25 @@ struct ShellMapLayer: View {
 
                 if let start = controller.focusPath.first, start.latitude.isFinite, start.longitude.isFinite, CLLocationCoordinate2DIsValid(start) {
                     Annotation(controller.focusStartLabel ?? "Origin", coordinate: start) {
-                        focusEndpoint(fill: Self.userLocationFill, label: controller.focusStartLabel)
+                        tappableFocusEndpoint(at: start, fill: Self.userLocationFill, label: controller.focusStartLabel)
                     }
+                    .annotationTitles(.hidden)
                 }
                 if let end = controller.focusPath.last, end.latitude.isFinite, end.longitude.isFinite, CLLocationCoordinate2DIsValid(end) {
                     Annotation(controller.focusEndLabel ?? "Destination", coordinate: end) {
-                        focusEndpoint(fill: focusPathColor, label: controller.focusEndLabel)
+                        tappableFocusEndpoint(at: end, fill: focusPathColor, label: controller.focusEndLabel)
                     }
+                    .annotationTitles(.hidden)
                 }
             } else if let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
                 Annotation(controller.targetCoordinateLabel ?? "Selected", coordinate: target) {
-                    focusEndpoint(fill: focusPathColor, label: controller.targetCoordinateLabel)
+                    tappableFocusEndpoint(at: target, fill: focusPathColor, label: controller.targetCoordinateLabel)
                 }
+                .annotationTitles(.hidden)
             }
 
-            ForEach(stationPoints) { station in
+            let focused = labelledFocusCoordinates
+            ForEach(stationPoints.filter { point in !focused.contains { Self.isNear($0, point.coordinate) } }) { station in
                 Annotation(station.title, coordinate: station.coordinate) {
                     Button {
                         onSelectStation(station)
@@ -330,17 +366,10 @@ struct ShellMapLayer: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .annotationTitles(.hidden)
             }
 
-            UserAnnotation {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(Self.userLocationFill, in: Circle())
-                    .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
-                    .accessibilityLabel("Your location")
-            }
+            UserAnnotation()
         }
         .mapStyle(mapStyle)
         // The map fills under the status bar (parent ignores safe area), so the

@@ -12,6 +12,9 @@ enum LiveActivityPushSessionClient {
     struct RegisterBody: Encodable {
         let sessionID: String
         let pushToken: String
+        /// Ordinary APNs token so boarding / arrival / unconfirmed-train alerts can be
+        /// sent as banners without expanding the Dynamic Island.
+        let alertPushToken: String?
         let kind: TripLiveActivityKind
         let payload: TripReminderPayload
         let attributes: ActivityAttributesPayload
@@ -66,6 +69,7 @@ enum LiveActivityPushSessionClient {
         let body = RegisterBody(
             sessionID: sessionID,
             pushToken: pushToken,
+            alertPushToken: FavouriteAlertPushManager.storedDeviceToken,
             kind: kind,
             payload: payload,
             attributes: ActivityAttributesPayload(

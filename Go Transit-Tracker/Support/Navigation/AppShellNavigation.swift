@@ -89,7 +89,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
 /// Full-screen surfaces the V2 shell can stack ABOVE the native tab bar.
 /// The trip-detail case reuses `TripDetailSelection` so it can drive the
-/// existing `TripDetailView` / new `FlightyTripDetailSheet` without a new model.
+/// existing `TripDetailView` / new `TripDetailSheet` without a new model.
 /// Routes uses `ShellTab.search` (regular tab); not an overlay here.
 enum ShellOverlay: Identifiable, Hashable {
     case tripDetail(TripDetailSelection)
@@ -129,7 +129,7 @@ final class AppShellNavigationModel: ObservableObject {
     /// True while the UP Express plan tab (`ShellTab.upExpress`) is active.
     @Published var isPresentingUPExpressTab = false
 
-    /// True while the rightmost Flighty-style Find tab (`ShellTab.find`) is active.
+    /// True while the rightmost Find tab (`ShellTab.find`) is active.
     @Published var isPresentingFindTab = false
 
     /// Separates Settings' paywall presenter from the covered tab chrome.
@@ -146,7 +146,7 @@ final class AppShellNavigationModel: ObservableObject {
     /// One-shot: peek the home chrome at medium height (e.g. after adding to My Trips).
     @Published var prefersMediumHomeSheet = false
 
-    /// Flighty-style confirmation after saving a trip to My Trips.
+    /// Confirmation after saving a trip to My Trips.
     @Published var myTrainsAddedNotice: ShellMyTrainsAddedNotice?
 
     /// Transient offline action blocked notice (e.g. attempting to track a train while offline).
@@ -170,7 +170,7 @@ final class AppShellNavigationModel: ObservableObject {
         prefersLargeHomeSheet = true
     }
 
-    /// Selects the rightmost Flighty-style Find tab (Add Route flow).
+    /// Selects the rightmost Find tab (Add Route flow).
     func presentFind() {
         isPresentingSearchTab = false
         isPresentingUPExpressTab = false

@@ -102,16 +102,9 @@ struct ShellUPExpressView: View {
 
     private var pinnedChrome: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                serviceDateMenu
-                if UIDevice.current.userInterfaceIdiom != .pad, !entitlementManager.isProActive {
-                    ShellGetProButton {
-                        entitlementManager.presentPaywall(source: .fullSchedule)
-                    }
-                }
-            }
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            serviceDateMenu
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.top, ShellTheme.sheetHeaderTopPadding)
 
             ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -356,7 +349,7 @@ private struct ShellUPUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
-                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: trip.id)) {
+                .shellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: tracker.isSaved(tripID: trip.id)) {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()

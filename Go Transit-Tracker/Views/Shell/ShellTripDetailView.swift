@@ -4,7 +4,7 @@
 //
 //  Light (V2 shell) trip-detail screen. Reuses the existing `TripDetailViewModel`
 //  data engine (live glance times, GPS, stops, fare, coach consist) but renders
-//  it in the white Flighty look: `ShellTheme` tokens, SF Pro Rounded, GO line
+//  it in the white look: `ShellTheme` tokens, SF Pro Rounded, GO line
 //  badge, yellow platform chip, and `ShellStopSpine` (same as expanded list rows). Primary actions live in
 //  a floating Liquid Glass bar; a floating glass close sits top-right — matching
 //  the map controls + main sheet chrome.
@@ -28,6 +28,7 @@ struct ShellTripDetailView: View {
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var supportMail: SupportMail?
+    @State private var dataIssueReport: DataIssueReportContext?
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var isTripMapMounted = false
     @State private var mapMountTask: Task<Void, Never>?
@@ -356,6 +357,21 @@ struct ShellTripDetailView: View {
             .onAppear { mountExpandedMapIfReady() }
             .onDisappear { teardownExpandedMap() }
         }
+        .shellSheet(item: $dataIssueReport) { report in
+            ReportDataIssueSheet(
+                context: report,
+                onSent: { reminderToast = ReminderToast(message: "Thanks — report sent", style: .success) },
+                onEmailInstead: { mail in
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        supportMail = mail
+                    }
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+        }
         .shellSheet(item: $stationDetailPoint) { point in
             StationDetailSheet(station: point, appearance: .shellLight)
                 .environmentObject(settings)
@@ -406,7 +422,7 @@ struct ShellTripDetailView: View {
         recomputeDerivedStops()
     }
 
-    // MARK: - Fixed header (Flighty-style)
+    // MARK: - Fixed header
 
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
@@ -1375,7 +1391,7 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
+    /// Glass cluster: Share · Remind · More (floating controls).
     private var secondaryActionCluster: some View {
         HStack(spacing: 2) {
             TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
@@ -1470,6 +1486,8 @@ struct ShellTripDetailView: View {
         Button("5 minutes before") { Task { await scheduleReminder(.fiveMinutes) } }
         Button("15 minutes before") { Task { await scheduleReminder(.fifteenMinutes) } }
         Button("30 minutes before") { Task { await scheduleReminder(.thirtyMinutes) } }
+        Button("45 minutes before") { Task { await scheduleReminder(.fortyFiveMinutes) } }
+        Button("1 hour before") { Task { await scheduleReminder(.oneHour) } }
     }
 
     @ViewBuilder
@@ -1696,17 +1714,92 @@ struct ShellTripDetailView: View {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// Support email describing the current trip for data corrections, with diagnostics attached.
     private func reportDataIssue() {
-        let tripLine = trip.displayTripNumber.map { "Trip \($0)" } ?? "Trip"
-        supportMail = SupportMail(
+        let isBus = firstServiceMode == .bus
+        let tripLine = trip.displayTripNumber.map { "Trip \($0)" }
+        let lineCode = busJourneyLegs?.first?.lineCode ?? trip.lineCode
+        let lineName = busJourneyLegs?.first?.lineName ?? trip.lineName ?? GOLine.find(code: lineCode)?.name
+        let routeLabel = "\(from.displayName) → \(to.displayName)"
+        let modeLabel = isBus ? "Bus \(lineCode ?? "")".trimmingCharacters(in: .whitespaces) : (lineName ?? "GO train")
+        let title = [tripLine ?? modeLabel, routeLabel].joined(separator: " · ")
+        let heading = tripLine.map { "Noticed an issue with \($0)?" } ?? "Noticed an issue with this trip?"
+
+        let when = Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: TimeZone(identifier: "America/Toronto") ?? .current)
+        let statusText = [displayedStatus.label, displayedStatusDetail].compactMap { $0 }.joined(separator: " · ")
+        var summary: [(name: String, value: String)] = [
+            ("Mode", isBus ? "Bus" : "Train"),
+            ("Line", [lineCode, lineName].compactMap { $0 }.joined(separator: " · ")),
+            ("Trip", trip.tripNumber ?? "—"),
+            ("Scheduled", "\(scheduledDepartDate.formatted(when)) → \(scheduledArriveDate.formatted(.dateTime.hour().minute()))"),
+            ("Shown", "\(displayedDepartDate.formatted(when)) → \(displayedArriveDate.formatted(.dateTime.hour().minute()))"),
+            ("Status", statusText),
+            ("Platform", resolvedPlatform ?? resolvedLikelyPlatform.map { "Likely \($0)" } ?? "—"),
+            ("Live data", isCorridorLiveReady ? "Loaded" : "Not loaded"),
+        ]
+        if let delay = viewModel.liveDelaySeconds { summary.append(("Live delay", "\(delay / 60) min")) }
+        if let station = viewModel.liveAtStationCode { summary.append(("Vehicle at", station)) }
+        if let coordinate = viewModel.liveTrainCoordinate {
+            summary.append(("Vehicle position", String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)))
+        }
+
+        let snapshot = DataIssueTripSnapshot(
+            capturedAt: Date(),
+            mode: isBus ? "bus" : "train",
+            tripNumber: trip.tripNumber,
+            lineCode: lineCode,
+            lineName: lineName,
+            fromCode: from.stopCode,
+            fromName: from.displayName,
+            toCode: to.stopCode,
+            toName: to.displayName,
+            listDeparture: trip.departDate,
+            listArrival: trip.arrivalDate,
+            scheduledDeparture: scheduledDepartDate,
+            scheduledArrival: scheduledArriveDate,
+            shownDeparture: displayedDepartDate,
+            shownArrival: displayedArriveDate,
+            shownDuration: displayedDuration,
+            shownStatus: String(describing: displayedStatus),
+            shownStatusDetail: displayedStatusDetail,
+            listStatus: String(describing: trip.status),
+            listStatusDetail: trip.statusDetail,
+            shownPlatform: resolvedPlatform,
+            livePlatform: viewModel.liveUnionPlatform,
+            schedulePlatform: boardingPlatform,
+            listPlatform: trip.platform,
+            likelyPlatform: trip.likelyPlatform,
+            likelyPlatformConfidence: trip.likelyPlatformConfidence,
+            likelyPlatformSampleSize: trip.likelyPlatformSampleSize,
+            isLiveReady: isCorridorLiveReady,
+            liveStatus: viewModel.liveStatus.map { String(describing: $0) },
+            liveStatusDetail: viewModel.liveStatusDetail,
+            liveDelaySeconds: viewModel.liveDelaySeconds,
+            liveAtStationCode: viewModel.liveAtStationCode,
+            liveIsInMotion: viewModel.liveIsInMotion,
+            liveVehicleCoordinate: viewModel.liveTrainCoordinate.map { .init(latitude: $0.latitude, longitude: $0.longitude) },
+            liveVehicleCourse: viewModel.liveTrainCourse,
+            liveMapLastUpdated: liveMapLastUpdated,
+            liveVehicle: viewModel.liveActiveTrain,
+            coachCount: viewModel.coachCount,
+            isExpress: trip.isExpress,
+            loadError: viewModel.error,
+            stops: derivedStops.map {
+                .init(code: $0.code, name: $0.name, time: $0.time, scheduledTime: $0.scheduledTime,
+                      actualTime: $0.actualTime, date: $0.date, passed: $0.passed, isNotStopping: $0.isNotStopping)
+            },
+            journeyLegs: busJourneyLegs,
+            tripPayload: reminderPayload
+        )
+
+        let fallbackMail = SupportMail(
             subject: "\(AppBranding.displayName) data issue",
             prompt: "Hi Harry, here's what looks wrong on this trip:",
-            context: [
-                "\(tripLine) · \(from.displayName) → \(to.displayName)",
-                "Scheduled: \(trip.departDate.formatted(.dateTime.weekday().day().month().hour().minute()))",
-                "Line: \(trip.lineName ?? trip.lineCode ?? "GO")",
-            ]
+            context: [title] + summary.map { "\($0.name): \($0.value)" }
+        )
+        dataIssueReport = DataIssueReportContext(
+            title: title, heading: heading, isBus: isBus,
+            summary: summary.filter { !$0.value.isEmpty },
+            snapshot: snapshot, fallbackMail: fallbackMail
         )
     }
 

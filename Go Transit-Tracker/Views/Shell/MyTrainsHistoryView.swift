@@ -134,7 +134,7 @@ struct MyTrainsHistoryView: View {
             lineName: trip.lineName,
             departDate: trip.departureDate,
             arrivalDate: trip.arrivalDate,
-            duration: FlightyTheme.durationLabel(minutes: minutes),
+            duration: AppTheme.durationLabel(minutes: minutes),
             platform: trip.platformText,
             likelyPlatform: nil,
             likelyPlatformConfidence: nil,
@@ -179,7 +179,7 @@ private struct HistoryTripRow: View {
 
     private var durationText: String {
         let minutes = max(1, Int(round(trip.rideDuration / 60)))
-        return FlightyTheme.durationLabel(minutes: minutes)
+        return AppTheme.durationLabel(minutes: minutes)
     }
 
     private var routeTitle: String {

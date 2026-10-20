@@ -2,10 +2,9 @@
 //  ShellAddRouteFlow.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style "Add Route" flow hosted in the rightmost Search tab. The rider
+//  "Add Route" flow hosted in the rightmost Search tab. The rider
 //  enters a bus/line number first (like entering an airline), which reveals the
-//  route's stops for From then To (like Flighty's chained token fields). Three
-//  find modes mirror Flighty's route / flight-number / airport:
+//  route's stops for From then To as chained token fields. Three find modes:
 //    • By route/line number  → route → (direction) → boarding stop → get-off stop
 //    • By stops (From → To)  → corridor picker
 //    • By stop               → single stop → reachable destination
@@ -128,7 +127,7 @@ final class ShellAddRouteModel: ObservableObject {
     @Published var serviceMode: RouteServiceMode = .buses
 
     @Published private(set) var result: ResultContext?
-    /// Shown as an editable chip once From + To are committed (Flighty's date row).
+    /// Shown as an editable chip once From + To are committed.
     @Published var selectedDate = Date()
 
     func commitRoute(
@@ -482,9 +481,9 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     private func filterRouteStops(_ stops: [RouteStop], query: String) -> [RouteStop] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = SearchText.normalized(query)
         guard !q.isEmpty else { return stops }
-        return stops.filter { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }
+        return stops.filter { SearchText.normalized($0.name).contains(q) || $0.code.lowercased().contains(q) }
     }
 
     func selectBoarding(_ stop: RouteStop) {
@@ -795,7 +794,7 @@ final class ShellAddRouteModel: ObservableObject {
         // has no "reachable from" constraint yet, and other steps (stopPick)
         // don't use this reachability set at all.
         let reachable = step == .corridorTo ? corridorReachableCodes : nil
-        let query = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = SearchText.normalized(text)
         Task.detached(priority: .userInitiated) { [stopCatalog] in
             let hits: [GOStopEntry]
             if let reachable {
@@ -820,7 +819,7 @@ final class ShellAddRouteModel: ObservableObject {
                     }
                     .filter { entry in
                         query.isEmpty
-                            || entry.name.lowercased().contains(query)
+                            || SearchText.normalized(entry.name).contains(query)
                             || entry.code.lowercased() == query
                     }
                     .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -835,8 +834,9 @@ final class ShellAddRouteModel: ObservableObject {
     // MARK: - Keyboard submission (Enter key)
 
     func submitEntry() {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = SearchText.normalized(query)
         guard !q.isEmpty else { return }
+        let norm = SearchText.normalized
 
         // 1. Exact route code match (e.g. "41", "lw", "12")
         if let exactRoute = routeResults.first(where: { $0.code.lowercased() == q }) {
@@ -845,7 +845,7 @@ final class ShellAddRouteModel: ObservableObject {
         }
 
         // 2. Exact stop code or name match
-        if let exactStop = stopResults.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+        if let exactStop = stopResults.first(where: { $0.code.lowercased() == q || norm($0.name) == q }) {
             beginCorridor(from: resolveStation(exactStop))
             return
         }
@@ -858,13 +858,13 @@ final class ShellAddRouteModel: ObservableObject {
         }
 
         // 4. Prefix match on route code or name
-        if let prefixRoute = routeResults.first(where: { $0.code.lowercased().hasPrefix(q) || $0.name.lowercased().hasPrefix(q) }) {
+        if let prefixRoute = routeResults.first(where: { $0.code.lowercased().hasPrefix(q) || norm($0.name).hasPrefix(q) }) {
             selectRoute(prefixRoute)
             return
         }
 
         // 5. Prefix match on stop name or code
-        if let prefixStop = stopResults.first(where: { $0.code.lowercased().hasPrefix(q) || $0.name.lowercased().hasPrefix(q) }) {
+        if let prefixStop = stopResults.first(where: { $0.code.lowercased().hasPrefix(q) || norm($0.name).hasPrefix(q) }) {
             beginCorridor(from: resolveStation(prefixStop))
             return
         }
@@ -878,7 +878,7 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func submitRouteSearch() {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = SearchText.normalized(query)
         guard !q.isEmpty else { return }
         if let exact = routeResults.first(where: { $0.code.lowercased() == q }) {
             selectRoute(exact)
@@ -888,12 +888,13 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func submitRouteBoarding() {
-        let q = routeStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = SearchText.normalized(routeStopQuery)
         guard !q.isEmpty else { return }
+        let norm = SearchText.normalized
         let candidates = boardingCandidates
-        if let exact = candidates.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+        if let exact = candidates.first(where: { $0.code.lowercased() == q || norm($0.name) == q }) {
             selectBoarding(exact)
-        } else if let match = candidates.first(where: { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }) {
+        } else if let match = candidates.first(where: { norm($0.name).contains(q) || $0.code.lowercased().contains(q) }) {
             selectBoarding(match)
         } else if let first = candidates.first {
             selectBoarding(first)
@@ -901,12 +902,13 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func submitRouteDestination() {
-        let q = routeStopQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = SearchText.normalized(routeStopQuery)
         guard !q.isEmpty else { return }
+        let norm = SearchText.normalized
         let candidates = destinationCandidates
-        if let exact = candidates.first(where: { $0.code.lowercased() == q || $0.name.lowercased() == q }) {
+        if let exact = candidates.first(where: { $0.code.lowercased() == q || norm($0.name) == q }) {
             selectRouteDestination(exact)
-        } else if let match = candidates.first(where: { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }) {
+        } else if let match = candidates.first(where: { norm($0.name).contains(q) || $0.code.lowercased().contains(q) }) {
             selectRouteDestination(match)
         } else if let first = candidates.first {
             selectRouteDestination(first)
@@ -970,44 +972,6 @@ final class ShellAddRouteModel: ObservableObject {
         }
         let name = RouteStopsProvider.name(forStopCode: code)
         return .transient(code: code, name: name, locationType: "4")
-    }
-
-    // MARK: Back navigation
-
-    func goBack() {
-        ShellHaptics.selection()
-        withAnimation(Self.chainAnimation) {
-            switch step {
-            case .entry:
-                break
-            case .routeSearch, .corridorFrom, .stopPick:
-                step = .entry
-            case .routeDirection:
-                selectedRoute = nil
-                step = .entry
-            case .routeBoarding:
-                selectedRoute = nil
-                step = .entry
-            case .routeDestination:
-                step = .routeBoarding
-            case .corridorTo:
-                corridorFrom = nil
-                corridorReachableCodes = nil
-                step = .entry
-            case .stopDestination:
-                pickedStop = nil
-                step = .stopPick
-            case .result:
-                // Return to the last picking step for the active path.
-                if selectedRoute != nil {
-                    step = .routeDestination
-                } else if pickedStop != nil {
-                    step = .stopDestination
-                } else {
-                    step = .corridorTo
-                }
-            }
-        }
     }
 
     // MARK: Finish
@@ -1234,17 +1198,16 @@ struct ShellAddRouteFlow: View {
             var coords: [CLLocationCoordinate2D] = []
 
             // If we have route stops loaded for this corridor, use the sequenced stops
-            if !model.routeStops.isEmpty,
-               let fromIdx = model.routeStops.firstIndex(where: { $0.code == fromStation.stopCode }),
-               let toIdx = model.routeStops.firstIndex(where: { $0.code == toStation.stopCode }) {
+            let runs = Self.directionRuns(model.routeStops)
+            let run = runs.first { run in
+                run.contains { $0.code == fromStation.stopCode } && run.contains { $0.code == toStation.stopCode }
+            } ?? model.routeStops
+            if !run.isEmpty,
+               let fromIdx = run.firstIndex(where: { $0.code == fromStation.stopCode }),
+               let toIdx = run.firstIndex(where: { $0.code == toStation.stopCode }) {
                 let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
-                let ordered = fromIdx <= toIdx ? Array(model.routeStops[range]) : Array(model.routeStops[range].reversed())
-                let intermediate = ordered.compactMap { stop -> CLLocationCoordinate2D? in
-                    guard let stn = GOStopSearchCatalog.shared.resolveStation(forCode: stop.code),
-                          stn.hasCoordinates else { return nil }
-                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
-                    return CLLocationCoordinate2DIsValid(c) ? c : nil
-                }
+                let ordered = fromIdx <= toIdx ? Array(run[range]) : Array(run[range].reversed())
+                let intermediate = Self.coordinates(for: ordered)
                 if intermediate.count >= 2 {
                     coords = intermediate
                 }
@@ -1297,12 +1260,8 @@ struct ShellAddRouteFlow: View {
             } else {
                 mapController.lineMode = .custom
                 mapController.customLineCodes = [] // Hide train lines for bus route!
-                let coords = model.routeStops.compactMap { stop -> CLLocationCoordinate2D? in
-                    guard let stn = GOStopSearchCatalog.shared.resolveStation(forCode: stop.code),
-                          stn.hasCoordinates else { return nil }
-                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
-                    return CLLocationCoordinate2DIsValid(c) ? c : nil
-                }
+                let run = Self.directionRuns(model.routeStops).max { $0.count < $1.count } ?? []
+                let coords = Self.coordinates(for: run)
                 if coords.count >= 2 {
                     mapController.setFocusPath(coords, lineCode: route.code)
                     return
@@ -1342,7 +1301,7 @@ struct ShellAddRouteFlow: View {
             // Check if query matches a train line
             if let matchedLine = GOLine.all.first(where: {
                 $0.code.caseInsensitiveCompare(query) == .orderedSame ||
-                $0.name.localizedCaseInsensitiveContains(query)
+                SearchText.matches($0.name, query: query)
             }) {
                 mapController.lineMode = .custom
                 mapController.customLineCodes = [matchedLine.code]
@@ -1360,7 +1319,7 @@ struct ShellAddRouteFlow: View {
 
             // Check if query matches a station
             if let station = GOStation.all.first(where: {
-                $0.displayName.localizedCaseInsensitiveContains(query) ||
+                SearchText.matches($0.displayName, query: query) ||
                 $0.stopCode.caseInsensitiveCompare(query) == .orderedSame
             }), station.hasCoordinates {
                 mapController.lineMode = .custom
@@ -1390,6 +1349,29 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    /// `RouteStopsProvider.allBusStops` concatenates each direction's pattern; a drop
+    /// in `order` marks where the next direction starts.
+    private static func directionRuns(_ stops: [RouteStop]) -> [[RouteStop]] {
+        var runs: [[RouteStop]] = []
+        for stop in stops {
+            if let last = runs.last?.last, stop.order > last.order {
+                runs[runs.count - 1].append(stop)
+            } else {
+                runs.append([stop])
+            }
+        }
+        return runs
+    }
+
+    private static func coordinates(for stops: [RouteStop]) -> [CLLocationCoordinate2D] {
+        stops.compactMap { stop in
+            guard let stn = GOStopSearchCatalog.shared.resolveStation(forCode: stop.code),
+                  stn.hasCoordinates else { return nil }
+            let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+            return CLLocationCoordinate2DIsValid(c) ? c : nil
+        }
+    }
+
     private func syncResultsSchedule() {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
@@ -1408,13 +1390,13 @@ struct ShellAddRouteFlow: View {
         routeViewModel.selectRoute(from: from, to: to, lineCode: lineCode)
     }
 
-    // MARK: Header — chained fields (Flighty "Add Flight" pattern)
+    // MARK: Header — chained fields
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 10) {
                 if model.step != .entry {
-                    backButton
+                    resetButton
                         .transition(.asymmetric(
                             insertion: .move(edge: .leading).combined(with: .opacity),
                             removal: .move(edge: .leading).combined(with: .opacity)
@@ -1453,18 +1435,6 @@ struct ShellAddRouteFlow: View {
         }
     }
 
-    private var backButton: some View {
-        Button(action: model.goBack) {
-            Image(systemName: "chevron.left")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .shellGlassCircle()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back")
-    }
-
     private var resetButton: some View {
         Button {
             ShellHaptics.selection()
@@ -1474,12 +1444,12 @@ struct ShellAddRouteFlow: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(ShellTheme.secondaryText)
+                .foregroundStyle(ShellTheme.primaryText)
                 .frame(width: 44, height: 44)
                 .shellGlassCircle()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Reset search")
+        .accessibilityLabel("Clear search")
     }
 
     private var settingsButton: some View {
@@ -1735,11 +1705,11 @@ struct ShellAddRouteFlow: View {
         }
     }
 
-    /// Editable date chip — shown once From + To are both resolved, matching
-    /// Flighty's date row. Defaults to today; picking another date carries
+    /// Editable date chip — shown once From + To are both resolved.
+    /// Defaults to today; picking another date carries
     /// through to the Routes board via `settings.pendingRouteServiceDate`.
 
-    // MARK: Trains / Buses scope toggle (Flighty-style glass segment)
+    // MARK: Trains / Buses scope toggle (glass segment)
 
     private var serviceModeToggle: some View {
         HStack(spacing: 2) {
@@ -2217,7 +2187,7 @@ struct ShellAddRouteFlow: View {
                             onTap: { handleTripRowTap(trip, from: from, to: to) }
                         )
                         .onAppear { handleResultRowAppear(for: trip) }
-                        .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
+                        .shellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
                             addTrain(trip, from: from, to: to)
                         }
                         .shellScheduleListRowChrome()

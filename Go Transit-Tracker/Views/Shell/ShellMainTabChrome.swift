@@ -37,7 +37,7 @@ struct ShellMainTabChrome: View {
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
         .shellSheet(item: tripDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
-            FlightyTripDetailSheet(selection: selection)
+            TripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(AlertsFeed.shared)
@@ -262,7 +262,7 @@ struct ShellMainTabChrome: View {
             }
             .accessibilityLabel("UP Express")
 
-            // Rightmost Flighty-style search tab (`role: .search` pins it to the
+            // Rightmost search tab (`role: .search` pins it to the
             // trailing slot). Hosts the chained "Add Route" flow + a settings gear.
             Tab("Search", systemImage: "magnifyingglass", value: ShellTab.find, role: .search) {
                 ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {

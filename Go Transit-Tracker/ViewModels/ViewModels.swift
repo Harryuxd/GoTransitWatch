@@ -811,7 +811,7 @@ class GoViewModel: ObservableObject {
             let totalMinutes = max(1, scheduledTravelMinutes + appliedDelay)
             let adjustedArrivalDate = departDate.addingTimeInterval(TimeInterval(totalMinutes * 60))
 
-            let adjustedDuration = FlightyTheme.durationLabel(minutes: totalMinutes)
+            let adjustedDuration = AppTheme.durationLabel(minutes: totalMinutes)
 
             return GoTrip(
                 tripNumber: tripNumber ?? scheduled.tripNumber,
@@ -3872,7 +3872,7 @@ class GoViewModel: ObservableObject {
     }
 
     private func formattedDuration(minutes: Int) -> String {
-        FlightyTheme.durationLabel(minutes: minutes)
+        AppTheme.durationLabel(minutes: minutes)
     }
 
     private func dateFromScheduleTime(_ rawTime: String, reference: Date) -> Date? {
@@ -5034,7 +5034,7 @@ final class TripDetailViewModel: ObservableObject {
         if stops.isEmpty, liveDelaySeconds == nil {
             return fallbackDuration
         }
-        return FlightyTheme.durationLabel(minutes: minutes)
+        return AppTheme.durationLabel(minutes: minutes)
     }
 
     /// Loads the primary fare for this origin → destination pair.
@@ -6427,7 +6427,7 @@ final class UnionViewModel: ObservableObject {
             lineName: trip.service ?? destinationName,
             departDate: departDate,
             arrivalDate: arrivalDate,
-            duration: FlightyTheme.durationLabel(
+            duration: AppTheme.durationLabel(
                 minutes: max(1, Int(arrivalDate.timeIntervalSince(departDate) / 60))
             ),
             platform: platform,
@@ -6647,7 +6647,7 @@ final class UnionViewModel: ObservableObject {
     }
 
     private func formattedDuration(minutes: Int) -> String {
-        FlightyTheme.durationLabel(minutes: minutes)
+        AppTheme.durationLabel(minutes: minutes)
     }
 }
 

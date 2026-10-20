@@ -2,7 +2,7 @@
 //  StationDetailSheet.swift
 //  Go Transit-Tracker
 //
-//  Flighty-styled map station bottom sheet with GO Transit–style sections:
+//  Map station bottom sheet with GO Transit–style sections:
 //  Details · Facilities · Departures · Alerts. Section chrome uses Riot Mobile–
 //  style rounded section pills and a destination menu for the train board.
 //  Amenities prefer Metrolinx GTFS `stop_amenities.txt`, then enrich with
@@ -901,7 +901,7 @@ struct StationDetailSheet: View {
                             now: now,
                             onTap: { openDepartureDetail(item, from: fromStation) }
                         )
-                        .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(tripID: item.trip.id)) {
+                        .shellSwipeAddToMyTrains(trip: item.trip, from: fromStation, to: item.destination, isSaved: tracker.isSaved(tripID: item.trip.id)) {
                             addDepartureToMyTrains(item, from: fromStation)
                         }
                         .shellScheduleListRowChrome()
@@ -1574,7 +1574,7 @@ final class StationDetailViewModel: ObservableObject {
             lineName: lineName,
             departDate: departDate,
             arrivalDate: arriveDate,
-            duration: FlightyTheme.durationLabel(minutes: travelMinutes),
+            duration: AppTheme.durationLabel(minutes: travelMinutes),
             platform: observedPlatform,
             likelyPlatform: observedPlatform == nil ? platformPrediction?.platform : nil,
             likelyPlatformConfidence: observedPlatform == nil ? platformPrediction?.confidence : nil,

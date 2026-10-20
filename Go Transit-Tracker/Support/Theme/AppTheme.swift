@@ -1,8 +1,8 @@
 //
-//  FlightyTheme.swift
+//  AppTheme.swift
 //  Go Transit-Tracker
 //
-//  Shared Flighty-inspired tokens and small reusable pieces for the GO rebuild.
+//  Shared tokens and small reusable pieces for the GO rebuild.
 //  Canvas is charcoal (#231F20), accent is lime (#B6DC79), type is white.
 //  Official GO line hex values stay on badges, map polylines, and filter chips.
 //  Duration helper: under 60 min stays `45 min`; longer rides use `1hr` / `1hr 1 min`.
@@ -20,7 +20,7 @@ extension Color {
     static let upBlue = Color("UPExpressBlue")
 }
 
-enum FlightyTheme {
+enum AppTheme {
     static let horizontalPadding: CGFloat = 20
     static let sectionSpacing: CGFloat = 24
     static let cardRadius: CGFloat = 20
@@ -181,7 +181,7 @@ struct TripRouteHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Text(fromCode)
-                .font(FlightyTheme.stationCodeFont(hero: isHero))
+                .font(AppTheme.stationCodeFont(hero: isHero))
                 .foregroundStyle(Color.paper)
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
@@ -189,7 +189,7 @@ struct TripRouteHeader: View {
                 .frame(height: isHero ? 28 : 18)
                 .frame(maxWidth: 96)
             Text(toCode)
-                .font(FlightyTheme.stationCodeFont(hero: isHero))
+                .font(AppTheme.stationCodeFont(hero: isHero))
                 .foregroundStyle(Color.paper)
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
@@ -243,7 +243,7 @@ struct StatusChip: View {
 
     private var labelText: String {
         if status == .delayed {
-            return FlightyTheme.delayLabel(detail: detail)
+            return AppTheme.delayLabel(detail: detail)
         }
         if let detail, !detail.isEmpty { return detail }
         return status.label
@@ -277,20 +277,20 @@ struct InkCard<Content: View>: View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: FlightyTheme.cardRadius, style: .continuous))
+            .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: FlightyTheme.cardRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius, style: .continuous)
                     .stroke(Color.paper.opacity(0.06), lineWidth: 1)
             }
     }
 }
 
-struct FlightyLineFilterRow: View {
+struct LineFilterRow: View {
     let selectedLineCode: String?
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
     /// Leading/trailing inset for the first and last chips; scroll track itself stays full-bleed.
-    var contentInset: CGFloat = FlightyTheme.horizontalPadding
+    var contentInset: CGFloat = AppTheme.horizontalPadding
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -420,7 +420,7 @@ struct TrackingNowHubCard: View {
     }
 
     private var lineTitle: String {
-        FlightyTheme.lineChipTitle(payload.lineName)
+        AppTheme.lineChipTitle(payload.lineName)
     }
 
     var body: some View {

@@ -127,6 +127,10 @@ private extension LegalDocument {
                     body: "When you opt into line or station service alerts, the app sends an APNs device token, a random installation identifier, your selected line/station codes, and delivery fingerprints to our update server. These are used only to send matching service notifications while the app is closed and prevent duplicates. Disabling these alerts removes the active subscription when the app next connects. Subscription and delivery records expire after six months without an app refresh; no name, Apple ID, or device location is included."
                 ),
                 LegalSection(
+                    heading: "Data Issue Reports",
+                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, and the app's diagnostics log to our update server, which forwards it to our private team Discord. We use it only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included."
+                ),
+                LegalSection(
                     heading: "Feature Requests Board",
                     body: "If you submit or upvote an idea on the in-app Feature Requests board, the request text and an anonymous, random device identifier (via Firebase Anonymous Authentication) are stored in our Firebase database so everyone can see and vote on open ideas. A copy of new requests is also sent to our private team Discord so we see feedback quickly. Don't include personal information in a request. Anything you type there is visible to other users of the app."
                 ),

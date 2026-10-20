@@ -32,7 +32,7 @@ enum ShellTripFactory {
             lineName: payload.lineName,
             departDate: payload.departureDate,
             arrivalDate: payload.arrivalDate,
-            duration: FlightyTheme.durationLabel(minutes: minutes),
+            duration: AppTheme.durationLabel(minutes: minutes),
             platform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? nil : platformNumber(from: payload.platformText),
             likelyPlatform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? platformNumber(from: payload.platformText) : nil,
             likelyPlatformConfidence: nil,

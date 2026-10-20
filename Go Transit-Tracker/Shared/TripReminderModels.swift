@@ -142,6 +142,8 @@ enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
     case tenMinutes
     case fifteenMinutes
     case thirtyMinutes
+    case fortyFiveMinutes
+    case oneHour
     case custom(Int)
 
     var id: String {
@@ -150,12 +152,14 @@ enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
         case .tenMinutes: return "10"
         case .fifteenMinutes: return "15"
         case .thirtyMinutes: return "30"
+        case .fortyFiveMinutes: return "45"
+        case .oneHour: return "60"
         case .custom(let minutes): return "custom-\(minutes)"
         }
     }
 
     static var allCases: [ReminderLeadTime] {
-        [.fiveMinutes, .tenMinutes, .fifteenMinutes, .thirtyMinutes]
+        [.fiveMinutes, .tenMinutes, .fifteenMinutes, .thirtyMinutes, .fortyFiveMinutes, .oneHour]
     }
 
     var minutes: Int {
@@ -164,6 +168,8 @@ enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
         case .tenMinutes: return 10
         case .fifteenMinutes: return 15
         case .thirtyMinutes: return 30
+        case .fortyFiveMinutes: return 45
+        case .oneHour: return 60
         case .custom(let minutes): return minutes
         }
     }
@@ -174,6 +180,8 @@ enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
         case .tenMinutes: return "10 minutes"
         case .fifteenMinutes: return "15 minutes"
         case .thirtyMinutes: return "30 minutes"
+        case .fortyFiveMinutes: return "45 minutes"
+        case .oneHour: return "1 hour"
         case .custom(let minutes): return "\(minutes) min"
         }
     }

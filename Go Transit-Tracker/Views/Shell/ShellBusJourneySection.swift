@@ -36,7 +36,7 @@ struct ShellBusJourneySection: View {
                 }
                 if let depart = leg.departDate, let arrive = leg.arriveDate {
                     let minutes = max(1, Int(arrive.timeIntervalSince(depart) / 60))
-                    Text("\(PassengerStopCount.label(leg.passengerStopCount)) · \(FlightyTheme.durationLabel(minutes: minutes)) ride")
+                    Text("\(PassengerStopCount.label(leg.passengerStopCount)) · \(AppTheme.durationLabel(minutes: minutes)) ride")
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.secondaryText)
                 }
@@ -85,7 +85,7 @@ struct ShellBusJourneySection: View {
                       systemImage: sameStop ? "clock" : "figure.walk")
                     .font(.system(size: 13, weight: .medium))
                 if minutes > 0 {
-                    let waitLabel = FlightyTheme.durationLabel(minutes: minutes)
+                    let waitLabel = AppTheme.durationLabel(minutes: minutes)
                     Text(sameStop ? "\(waitLabel) wait" : "\(waitLabel) connection time")
                         .font(.system(size: 12))
                 }

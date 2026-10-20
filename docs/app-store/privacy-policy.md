@@ -17,6 +17,10 @@ Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app 
 
 When a user tracks a train, the app registers a single-use Apple push token for that Live Activity with our own update server (`live-activity-server/`, deployed on Vercel — not a third-party ad or analytics network). The server polls Metrolinx's live schedule for that specific trip and sends Lock Screen / Dynamic Island / CarPlay push updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to the user's name or Apple ID, and are discarded once the trip ends or tracking stops.
 
+## Data issue reports
+
+Reporting a data issue from trip detail (`ReportDataIssueSheet.swift` → `POST /api/data-issues`) sends the selected issues, optional rider notes, the trip snapshot (schedule, live status, platform, stops), app/iOS version, device model and the diagnostics log to our Vercel server, which forwards it to a private team Discord webhook held only on the server. Sent only when the rider taps send; no name, email or location.
+
 ## Feature Requests board
 
 Submitting or upvoting an idea on the in-app Feature Requests board (`FeatureRequestService.swift`) stores the request text and an anonymous, random device identifier (Firebase Anonymous Authentication) in our Firebase/Firestore database so other users can see and vote on open ideas. New requests are also forwarded to a private team Discord webhook so we see feedback quickly. Users are told not to include personal information in a request, since request text is visible to other app users.

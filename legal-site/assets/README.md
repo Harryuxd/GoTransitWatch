@@ -33,4 +33,4 @@ Files in this folder match the app `InterwovenPathMark` used above the Trips swi
 
 ## Source in app
 
-SwiftUI: `InterwovenPathMark` in `Go Transit-Tracker/Support/FlightyTheme.swift`
+SwiftUI: `InterwovenPathMark` in `Go Transit-Tracker/Support/Theme/AppTheme.swift`

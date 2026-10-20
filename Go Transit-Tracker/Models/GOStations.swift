@@ -121,12 +121,40 @@ nonisolated extension GOStation {
 
 // MARK: - Terminal Coordinates
 
+/// Every `/Stop/All` code → lat/long, bundled from the GO GTFS `stops.txt` because
+/// `/Stop/All` itself carries no coordinates. App bundle only; widgets get `nil`.
+nonisolated enum GOStopCoordinateDirectory: Sendable {
+    private struct Payload: Decodable {
+        let coordinates: [String: [Double]]
+    }
+
+    private static let byCode: [String: (latitude: Double, longitude: Double)] = {
+        guard let url = Bundle.main.url(forResource: "go-stop-coordinates", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return [:] }
+        return payload.coordinates.compactMapValues { pair in
+            pair.count == 2 ? (pair[0], pair[1]) : nil
+        }
+    }()
+
+    static func coordinate(forCode code: String) -> (latitude: Double, longitude: Double)? {
+        guard !code.isEmpty else { return nil }
+        if let hit = byCode[code] { return hit }
+        if let number = Int(code) { return byCode[String(format: "%05d", number)] }
+        return nil
+    }
+}
+
 /// Fallback / known coordinates for major bus terminals, transit centres, and university hubs
 /// where Metrolinx `/Stop/All` does not supply lat/long.
 nonisolated enum GOStationTerminalCoordinates: Sendable {
     static func coordinate(forCode code: String?, name: String?) -> (latitude: Double, longitude: Double)? {
         let codeUpper = code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
         let nameLower = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+
+        if let exact = GOStopCoordinateDirectory.coordinate(forCode: codeUpper) {
+            return exact
+        }
 
         // 1. Direct code matches for major terminals
         switch codeUpper {

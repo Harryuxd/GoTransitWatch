@@ -8,7 +8,7 @@ import os
 //
 //  Searchable directory of GO *routes* — bus routes (numeric, e.g. 40 Hamilton /
 //  Toronto Express) from Metrolinx `Schedule/Line/All`, merged with the seven
-//  train lines from `GOLine.all`. Powers the Flighty-style "Add Route" flow where
+//  train lines from `GOLine.all`. Powers the "Add Route" flow where
 //  the rider enters a bus/line number first, then picks From/To along that route.
 //
 //  Bus route directions come from the API's `Variant` list and are what
@@ -388,7 +388,7 @@ final class ShellRouteCatalog: ObservableObject, @unchecked Sendable {
     /// caller's queue — invoke off the main actor for large result sets.
     nonisolated func search(query rawQuery: String, limit: Int = 40) -> [ShellRouteEntry] {
         let all = entries
-        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = SearchText.normalized(rawQuery)
 
         guard !query.isEmpty else {
             // Empty query: trains first, then bus routes ordered by number.
@@ -414,15 +414,12 @@ final class ShellRouteCatalog: ObservableObject, @unchecked Sendable {
 
     /// Higher = better. Exact code match wins, then code prefix, then name matches.
     private nonisolated static func matchScore(entry: ShellRouteEntry, query: String) -> Int? {
-        let code = entry.code.lowercased()
-        let name = entry.name.lowercased()
+        let code = SearchText.normalized(entry.code)
+        let name = SearchText.normalized(entry.name)
         if code == query { return 1000 }
         if code.hasPrefix(query) { return 700 }
         if name.hasPrefix(query) { return 500 }
-        if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .contains(where: { $0.hasPrefix(query) }) {
-            return 300
-        }
+        if name.contains(" " + query) { return 300 }
         if name.contains(query) { return 150 }
         if code.contains(query) { return 120 }
         return nil

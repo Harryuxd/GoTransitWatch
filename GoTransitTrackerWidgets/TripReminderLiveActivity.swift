@@ -2,7 +2,7 @@
 //  TripReminderLiveActivity.swift
 //  GoTransitTrackerWidgets
 //
-//  Flighty-inspired Live Activity for leave reminders and in-trip train tracking.
+//  Live Activity for leave reminders and in-trip train tracking.
 //
 //  Lock Screen: trip card (codes / times / spine) plus a full-bleed bottom status
 //  strip (boarding / next stop / arriving / arrived) with a walk + P# chip.
@@ -327,7 +327,7 @@ private struct TripLiveActivityFullView: View {
     var body: some View {
         Group {
             if state.kind == .tracking {
-                // Flighty-style split: dark trip card on top, colored status band flush below.
+                // Split: dark trip card on top, colored status band flush below.
                 // Clip card+strip+background together so lime fills the bottom rounded corners.
                 VStack(spacing: 0) {
                     Group {
@@ -1918,7 +1918,7 @@ private struct LiveActivityTripCardCenter: View {
     }
 }
 
-/// Full-width Flighty-style status band under the tracking trip card.
+/// Full-width status band under the tracking trip card.
 /// Left: optional leading icon + primary/secondary; right: walk+P# chip or plain `--`.
 private struct LiveActivityStatusStrip: View {
     let state: TripReminderActivityAttributes.ContentState
@@ -1979,9 +1979,6 @@ private struct LiveActivityStatusStrip: View {
                         LiveActivityStatusStripPlatformChip(
                             platformText: platformText,
                             isOnDelayedBar: content.usesDelayedBarColor,
-                            isConfirmed: !scheduledJourney
-                                && !liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: timeline.date)
-                                && liveActivityOriginPlatformConfirmed(state),
                             compact: compact,
                             expandedIsland: expandedIsland
                         )
@@ -2066,13 +2063,19 @@ private struct LiveActivityStatusStrip: View {
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
                 // Minutes only ("18 minutes", "1 hour, 5 minutes"): `.relative` appends
-                // seconds and truncates on the strip. Rounded up so it never reads 0 early.
-                + Text(.currentDate, format: .reference(
-                    to: target.addingTimeInterval(59), allowedFields: [.day, .hour, .minute], maxFieldCount: 2))
+                // seconds and truncates on the strip, while `.reference` prepends a second
+                // "in " after `content.primary`. Rounded up so it never reads 0 early.
+                + Text(.currentDate, format: .offset(
+                    to: target.addingTimeInterval(59),
+                    allowedFields: [.day, .hour, .minute],
+                    maxFieldCount: 2,
+                    sign: .never
+                ))
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
             .foregroundStyle(primaryColor)
             .lineLimit(1)
+            .minimumScaleFactor(0.75)
         } else if let station = content.emphasizedStation, !station.isEmpty {
             (
                 Text(content.primary)
@@ -2094,10 +2097,8 @@ private struct LiveActivityStatusStrip: View {
 /// Walk + P# in a rounded square — colors adapt to lime vs delay-orange bars.
 private struct LiveActivityStatusStripPlatformChip: View {
     let platformText: String?
-    /// Only affects the unknown `--` chip; a known platform is yellow or white on every bar.
+    /// Delay-orange bar → yellow badge; lime bar → ink chip (same as strip label) + white type.
     let isOnDelayedBar: Bool
-    /// GO-assigned boarding platform → yellow. Scheduled (or a later stop's) platform → white.
-    var isConfirmed: Bool = false
     var compact: Bool = false
     var expandedIsland: Bool = false
 
@@ -2109,15 +2110,19 @@ private struct LiveActivityStatusStripPlatformChip: View {
         hasKnown ? liveActivityCompactPlatformLabel(platformText) : "--"
     }
 
+    /// Lime strip: match “Departure in …” label color (ink). Orange/Delayed: yellow badge.
     private var fill: Color {
-        guard hasKnown else {
-            return isOnDelayedBar ? Color.black.opacity(0.55) : LiveActivityTheme.ink.opacity(0.55)
+        if isOnDelayedBar {
+            return hasKnown ? LiveActivityTheme.platformBadge : Color.black.opacity(0.55)
         }
-        return isConfirmed ? LiveActivityTheme.platformBadge : LiveActivityTheme.paper
+        return LiveActivityTheme.ink.opacity(hasKnown ? 1 : 0.55)
     }
 
     private var contentColor: Color {
-        hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
+        if isOnDelayedBar {
+            return hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
+        }
+        return LiveActivityTheme.paper.opacity(hasKnown ? 1 : 0.75)
     }
 
     private var isDual: Bool {
@@ -2157,7 +2162,7 @@ private struct LiveActivityStatusStripPlatformChip: View {
         .padding(.horizontal, paddingH)
         .padding(.vertical, paddingV)
         .background(fill, in: RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous))
-        .accessibilityLabel(hasKnown ? (isConfirmed ? "Platform \(label)" : "Scheduled platform \(label)") : "Platform unknown")
+        .accessibilityLabel(hasKnown ? "Platform \(label)" : "Platform unknown")
     }
 }
 
@@ -2781,7 +2786,7 @@ private struct LiveActivityTripProgress: View {
 
 // MARK: - Compact Leading
 
-/// Widget-local twin of Trips `InterwovenPathMark` (widgets target can’t see FlightyTheme).
+/// Widget-local twin of Trips `InterwovenPathMark` (widgets target can’t see AppTheme).
 private struct LiveActivityInterwovenPathMark: View {
     var body: some View {
         Canvas { context, size in
@@ -2848,6 +2853,7 @@ private struct LiveActivityCompactLeading: View {
                    now: now
                ) {
                 LiveActivityCompactDepartureCountdown(
+                    now: now,
                     departure: state.departureDate,
                     isStale: isStale
                 )
@@ -2889,31 +2895,33 @@ private struct LiveActivityCompactLeading: View {
     }
 }
 
-/// Live Activities never run `TimelineView`, so time left must be a system-rendered
-/// text to keep ticking between pushes ("54 mins", "1 hr, 15 mins"). A stale card may
-/// not be redrawn at departure, so it uses relative text that reads "… ago" afterwards
-/// instead of counting up.
+/// Pre-departure time left: "32 min", "1h30", "Now". Plain text, because a `9:41` timer
+/// reads as the clock and system date text reserves its widest string (stretching the
+/// Island). Minute precision holds because the server refreshes the activity at least
+/// once a minute.
 private struct LiveActivityCompactDepartureCountdown: View {
+    let now: Date
     let departure: Date
     var isStale = false
 
-    private var roundedUpDeparture: Date { departure.addingTimeInterval(59) }
-
-    private var timeLeft: Text {
-        if isStale {
-            return Text(.currentDate, format: .reference(
-                to: roundedUpDeparture, allowedFields: [.day, .hour, .minute], maxFieldCount: 2))
-        }
-        return Text(departure, style: .relative)
+    private var label: String {
+        let seconds = departure.timeIntervalSince(now)
+        if seconds <= 60 { return "Now" }
+        let totalMinutes = Int((seconds / 60).rounded(.up))
+        if totalMinutes < 60 { return "\(totalMinutes) min" }
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        return minutes == 0 ? "\(hours)h" : String(format: "%dh%02d", hours, minutes)
     }
 
     var body: some View {
-        timeLeft
+        Text(label)
             .font(.system(size: 13, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
+            .frame(width: 44, alignment: .leading)
             .padding(.leading, 2)
             .accessibilityLabel(isStale
                 ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
@@ -3013,13 +3021,6 @@ private func liveActivityDisplayedPlatform(
         return (text, .arrival)
     }
     return (text, .departure)
-}
-
-/// Boarding platform is GO-assigned. Older states without the flag fall back to the
-/// "· Scheduled" marker in the platform text.
-private func liveActivityOriginPlatformConfirmed(_ state: TripReminderActivityAttributes.ContentState) -> Bool {
-    if let confirmed = state.fromPlatformConfirmed { return confirmed }
-    return !(state.fromPlatformText ?? "").localizedCaseInsensitiveContains("scheduled")
 }
 
 private func liveActivityHeadingChip(
@@ -3336,7 +3337,7 @@ private enum LiveActivityStripPlatformStyle {
     case plainDashes
 }
 
-/// Flighty-style subtext on bottom status strip pre-departure (e.g. "Inbound train is 8.5 km away", "Inbound train at Malton", "Inbound train on schedule").
+/// Subtext on bottom status strip pre-departure (e.g. "Inbound train is 8.5 km away", "Inbound train at Malton", "Inbound train on schedule").
 private func liveActivityInboundTrainStatusSubtext(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
@@ -3442,10 +3443,10 @@ private func liveActivityBannerContent(
         let primary: String
         let countdownTarget: Date?
         if seconds > 60 {
-            primary = hasLeft ? "Arriving in " : "Platform departure in "
+            primary = hasLeft ? "Arriving in " : "Departure in "
             countdownTarget = target
         } else {
-            primary = hasLeft ? "Arriving shortly" : "Platform departure shortly"
+            primary = hasLeft ? "Arriving shortly" : "Departure shortly"
             countdownTarget = nil
         }
         return LiveActivityBannerContent(
@@ -3480,7 +3481,7 @@ private func liveActivityBannerContent(
         let target = beforeDeparture ? state.departureDate : scheduledArrival
         let hasTime = target.timeIntervalSince(now) > 60
         let primary = beforeDeparture
-            ? (hasTime ? "Platform departure in " : "Platform departure shortly")
+            ? (hasTime ? "Departure in " : "Departure shortly")
             : (hasTime ? "Scheduled arrival in " : "Arriving shortly")
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.ink,
@@ -3503,10 +3504,10 @@ private func liveActivityBannerContent(
             primary = "Awaiting live update"
             countdownTarget = nil
         } else if seconds <= 120 {
-            primary = "Platform departure shortly"
+            primary = "Departure shortly"
             countdownTarget = nil
         } else {
-            primary = "Platform departure in "
+            primary = "Departure in "
             countdownTarget = state.departureDate
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
@@ -3568,10 +3569,10 @@ private func liveActivityBannerContent(
             primary = "Awaiting live update"
             countdownTarget = nil
         } else if seconds <= 120 {
-            primary = "Platform departure shortly"
+            primary = "Departure shortly"
             countdownTarget = nil
         } else {
-            primary = "Platform departure in "
+            primary = "Departure in "
             countdownTarget = target
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
@@ -3750,7 +3751,7 @@ private func liveActivityStripSecondary(
     return liveActivityStopsLeftSecondary(state: state, fromCode: fromCode, toCode: toCode)
 }
 
-/// Flighty-style platform badge — yellow for departure, white for arrival.
+/// Platform badge — yellow for departure, white for arrival.
 private struct LiveActivityPlatformPill: View {
     let platformText: String?
     var role: LiveActivityPlatformRole = .departure
@@ -3795,7 +3796,7 @@ private struct LiveActivityPlatformPill: View {
     }
 }
 
-// MARK: - Expanded Dynamic Island (Flighty board)
+// MARK: - Expanded Dynamic Island
 
 /// Full-width expanded body: origin | stop spine | dest, divider, then status + platform pill.
 /// Lives in `.bottom` because leading/trailing DI slots clip multi-column content.
@@ -3964,7 +3965,7 @@ private struct LiveActivityExpandedStatusBar: View {
 
 // MARK: - Helpers
 
-/// Compact island / CarPlay countdown — Flighty-like `2:58h` / `36m`, fits the leading slot.
+/// Compact island / CarPlay countdown — `2:58h` / `36m`, fits the leading slot.
 private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
     // Never show "0m" — under a minute (or due) reads as Now.
@@ -3980,7 +3981,7 @@ private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> S
     return String(format: "%d:%02dh", hours, minutes)
 }
 
-/// Unified Flighty-style countdown for Lock Screen banner and status strip: `15 min` / `1h` / `1h 05 min`.
+/// Unified countdown for Lock Screen banner and status strip: `15 min` / `1h` / `1h 05 min`.
 private func liveActivityFormatCountdown(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
     if seconds <= 60 { return "Now" }
@@ -4411,7 +4412,7 @@ private func liveActivityIsWithinArrivingWindow(
     return delta <= 12 * 60 && delta >= -5 * 60
 }
 
-/// Formats delay detail into Flighty-style format: "9 min late" or "Delayed".
+/// Formats delay detail into format: "9 min late" or "Delayed".
 private func liveActivityFormatDelayDetail(_ raw: String) -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return "Delayed" }
@@ -4565,7 +4566,7 @@ private func liveActivityDestinationUnderLabel(
     liveActivityDestinationStatusLabel(state: state, attributes: attributes)
 }
 
-/// Bottom-bar headline matching Flighty’s “Gate Departure in …” energy.
+/// Bottom-bar headline (“Departure in …”).
 private func liveActivityExpandedStatusMessage(
     attributes: TripReminderActivityAttributes,
     state: TripReminderActivityAttributes.ContentState,
@@ -4634,10 +4635,10 @@ private func liveActivityExpandedStatusMessage(
             return "Awaiting live update"
         }
         if seconds <= 120 {
-            return "Platform departure shortly"
+            return "Departure shortly"
         }
         let phrase = liveActivityCountdownPhrase(until: state.departureDate, now: now)
-        return "Platform departure in \(phrase)"
+        return "Departure in \(phrase)"
     }
 
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {

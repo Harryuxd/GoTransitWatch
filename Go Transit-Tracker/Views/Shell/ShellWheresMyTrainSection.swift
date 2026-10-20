@@ -2,7 +2,7 @@
 //  ShellWheresMyTrainSection.swift
 //  Go Transit-Tracker
 //
-//  Trip-detail “Where’s My Train?” — Flighty “Where’s My Plane?” layout:
+//  Trip-detail “Where’s My Train?” layout:
 //  title on sky/hero art (no dim overlay), train illustration, white body below
 //  for status + map + stops.
 //

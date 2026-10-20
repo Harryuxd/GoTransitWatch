@@ -317,18 +317,7 @@ struct ShellTripListRow: View {
     var now: Date = Date()
     let onTap: () -> Void
 
-    private var lineColor: Color {
-        if lineCode.uppercased() == UPExpressBrand.routeID {
-            return Color.upBlue
-        }
-        if let gol = GOLine.find(code: lineCode) {
-            return gol.displayColor
-        }
-        if !lineCode.isEmpty {
-            return GOBusRouteColor.fill(for: lineCode)
-        }
-        return Color("TransitGreen")
-    }
+    private var lineColor: Color { ShellTripLineColor.fill(for: lineCode) }
 
     private var durationText: String? {
         let totalMinutes = Int(arriveDate.timeIntervalSince(departDate) / 60)
@@ -1058,10 +1047,33 @@ struct ShellTripReminderRow: View {
 
 // MARK: - List chrome
 
+enum ShellTripLineColor {
+    /// Train line colour, UP blue, or the bus route's colour.
+    static func fill(for lineCode: String) -> Color {
+        if lineCode.uppercased() == UPExpressBrand.routeID {
+            return Color.upBlue
+        }
+        if let gol = GOLine.find(code: lineCode) {
+            return gol.displayColor
+        }
+        if !lineCode.isEmpty {
+            return GOBusRouteColor.fill(for: lineCode)
+        }
+        return Color("TransitGreen")
+    }
+}
+
 extension View {
+    /// Trailing swipe: Add (full swipe, hidden once saved) and Share in the trip's line colour.
     @ViewBuilder
-    func shellSwipeAddToMyTrains(isSaved: Bool, onAdd: @escaping () -> Void) -> some View {
-        modifier(ShellSwipeAddToMyTrains(isSaved: isSaved, onAdd: onAdd))
+    func shellSwipeAddToMyTrains(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation,
+        isSaved: Bool,
+        onAdd: @escaping () -> Void
+    ) -> some View {
+        modifier(ShellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: isSaved, onAdd: onAdd))
     }
 
     func shellScheduleListRowChrome() -> some View {
@@ -1090,6 +1102,9 @@ extension View {
 
 private struct ShellSwipeAddToMyTrains: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    let trip: GoViewModel.GoTrip
+    let from: GOStation
+    let to: GOStation
     let isSaved: Bool
     let onAdd: () -> Void
 
@@ -1124,6 +1139,10 @@ private struct ShellSwipeAddToMyTrains: ViewModifier {
                 .tint(Color.lime)
                 .foregroundStyle(Color.contrastTextOnLime)
             }
+            TripShareButton(trip: trip, from: from, to: to, depart: trip.departDate, arrive: trip.arrivalDate) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            .tint(ShellTripLineColor.fill(for: trip.lineCode ?? ""))
         }
     }
 

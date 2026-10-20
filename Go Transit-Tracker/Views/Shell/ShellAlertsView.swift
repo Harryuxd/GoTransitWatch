@@ -2,7 +2,7 @@
 //  ShellAlertsView.swift
 //  Go Transit-Tracker
 //
-//  White, Flighty-style alerts inbox for the V2 shell. Mirrors the classic
+//  White, alerts inbox for the V2 shell. Mirrors the classic
 //  `AlertsView` data (same `AlertsViewModel`) but renders on the light sheet
 //  surface with a fixed `ShellSheetHeader` so it matches My Trips / Union /
 //  Settings. The dark `AlertsView` is untouched (still used by the

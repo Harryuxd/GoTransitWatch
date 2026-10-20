@@ -12,7 +12,8 @@ export interface AttentionHistory {
   approachingStops?: string[];
   arrivedStops?: string[];
 }
-export interface AttentionAlert { title: string; body: string; sound: string }
+/** `quiet` alerts go out as ordinary notifications so they don't expand the Dynamic Island. */
+export interface AttentionAlert { title: string; body: string; sound: string; quiet?: boolean }
 
 /** Alert once per milestone; countdown and location refreshes remain silent. */
 export function attentionUpdate(previous: ContentState, next: ContentState, payload: TripReminderPayload,
@@ -35,6 +36,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
           title: "Can't confirm your train",
           body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
           sound: "announcement-chime.caf",
+          quiet: true,
         };
       }
     }
@@ -42,10 +44,10 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   }
   // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
   updated.unverified = false;
-  const offer = (category: keyof NotificationPreferences, title: string, body: string) => {
+  const offer = (category: keyof NotificationPreferences, title: string, body: string, quiet = false) => {
     if (!preferences[category]) return true;
     if (alert) return false;
-    alert = { title, body, sound: "announcement-chime.caf" };
+    alert = { title, body, sound: "announcement-chime.caf", ...(quiet ? { quiet } : {}) };
     return true;
   };
   const originIndex = next.stopCodes.indexOf(payload.fromCode);
@@ -63,7 +65,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`)) updated.delay = delay;
   }
   if (!departed && !history.boarded && (next.atStationCode === payload.fromCode || /boarding/i.test(next.statusLabel))) {
-    if (offer("milestones", `${payload.mode === "bus" ? "Bus" : "Train"} Arrived at ${payload.fromName}`, `Prepare to board your ${payload.mode === "bus" ? "bus" : "train"}.`)) updated.boarded = true;
+    if (offer("milestones", `${payload.mode === "bus" ? "Bus" : "Train"} Arrived at ${payload.fromName}`, `Prepare to board your ${payload.mode === "bus" ? "bus" : "train"}.`, true)) updated.boarded = true;
   }
   const remaining = next.arrivalDate - now;
   const destinationIndex = next.stopCodes.indexOf(payload.toCode);
@@ -81,7 +83,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     const diffSeconds = Math.round(next.arrivalDate - payload.arrivalDate);
     const diffMins = Math.max(1, Math.round(Math.abs(diffSeconds) / 60));
     const timingNote = diffSeconds >= 120 ? `${diffMins}m late` : diffSeconds <= -120 ? `${diffMins}m early` : "on time";
-    if (offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`)) updated.arrived = true;
+    if (offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`, true)) updated.arrived = true;
   }
   const stops = intermediateStopNotificationCodes(next, payload, now);
   if (stops.reached && !(history.arrivedStops ?? []).includes(stops.reached)) {
