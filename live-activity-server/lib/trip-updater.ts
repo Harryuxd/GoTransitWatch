@@ -153,21 +153,6 @@ function lastPassedIndex(
   return { lastPassed: -1, matched: false };
 }
 
-function timeProgressFloor(
-  stopCount: number,
-  departureDate: number,
-  arrivalDate: number,
-  now: number
-): number {
-  if (stopCount < 2) return -1;
-  if (now <= departureDate + 60) return -1;
-  const segmentCount = stopCount - 1;
-  const duration = Math.max(arrivalDate - departureDate, 60);
-  const elapsed = now - departureDate;
-  const fraction = Math.min(1, Math.max(0, elapsed / duration));
-  return Math.floor(fraction * segmentCount) - 1;
-}
-
 function monotonicLastPassedIndex(
   computed: number,
   previous: number,
@@ -184,6 +169,23 @@ function monotonicLastPassedIndex(
   if (stopCount < 2 || previous < 0) return computed;
 
   return Math.max(computed, previous);
+}
+
+/** Mirrors LiveActivityContentStateBuilder.timeProgressFloor. */
+export function timeProgressFloor(
+  stopCount: number,
+  departureDate: number,
+  arrivalDate: number,
+  now: number
+): number {
+  if (stopCount < 2) return -1;
+  const total = arrivalDate - departureDate;
+  if (total <= 60) return -1;
+  const elapsed = now - departureDate;
+  if (elapsed <= 0) return -1;
+  if (now >= arrivalDate) return stopCount - 1;
+  const fraction = Math.min(Math.max(elapsed / total, 0), 0.99);
+  return Math.min(Math.max(Math.floor(fraction * (stopCount - 1)), 0), stopCount - 2);
 }
 
 const TRAIN_AT_ORIGIN_THRESHOLD_KM = 0.3;
@@ -400,6 +402,18 @@ export function buildContentState(
     now,
     previousLastPassedIndex
   );
+
+  // GO's feed can go quiet for a whole express run (trip 3975, Oct 20); keep pace with
+  // the timetable like the app does, or our pushes overwrite its correct Next stop.
+  const fromIndex = stopCodes.findIndex(
+    (code) => canonicalPassengerCode(code) === canonicalPassengerCode(payload.fromCode)
+  );
+  if (fromIndex >= 0 && lastPassed >= fromIndex) {
+    lastPassed = Math.max(
+      lastPassed,
+      timeProgressFloor(stopCodes.length, snapshot.departureDate, snapshot.arrivalDate, now)
+    );
+  }
 
   const displayStatus = normalizedTrackingStatusLabel(snapshot);
 

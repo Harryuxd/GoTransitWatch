@@ -111,6 +111,18 @@ export function swiftReferenceNow(nowMs = Date.now()): number {
   return nowMs / 1000 - SWIFT_REFERENCE_EPOCH_OFFSET;
 }
 
+/**
+ * From departure to just past arrival the rider relies on Next stop, so every push goes
+ * out at priority 10: iOS can hold priority-5 pushes for minutes (trip 3975, Oct 20).
+ */
+export function rideInProgress(
+  state: Pick<ContentState, "departureDate" | "arrivalDate">,
+  nowMs = Date.now()
+): boolean {
+  const now = swiftReferenceNow(nowMs);
+  return now >= state.departureDate && now <= state.arrivalDate + 120;
+}
+
 /** Keep early saves registered, but do no live-trip polling until 30m before departure.
  * An earlier known departure wins; a later delay must not suspend an active trip.
  */

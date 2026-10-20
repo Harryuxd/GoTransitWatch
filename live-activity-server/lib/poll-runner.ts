@@ -5,7 +5,7 @@
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { attentionUpdate } from "./attention-policy.js";
 import { assertContentStateSize, sendLiveActivityUpdate, sendTripNotificationPush } from "./apns.js";
-import { decidePush, minPollIntervalMs, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
+import { decidePush, minPollIntervalMs, rideInProgress, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
 import {
   deleteSession,
   listActiveSessions,
@@ -161,7 +161,7 @@ export async function runPollCycle(
         contentState: nextState,
         event: "update",
         hasLiveUpdate: snapshot.hasLiveUpdate !== false,
-        priority: attention.alert ? 10 : decision.priority,
+        priority: attention.alert || rideInProgress(nextState, nowMs) ? 10 : decision.priority,
         alert: islandAlert ? { title: islandAlert.title, body: islandAlert.body, sound: islandAlert.sound } : undefined,
       });
       if (quietToken && attention.alert) {
