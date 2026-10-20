@@ -54,12 +54,12 @@ test("1977: Prev=CF advances past stale At=AL", () => {
   });
 });
 
-test("stopped at a passenger stop announces arrival once, without approaching it", () => {
+test("stopped at a passenger stop is resolved but never alerts", () => {
   const next = state({ isInMotion: false, prevStopCode: "BU" });
+  assert.equal(intermediateStopNotificationCodes(next, payload, now).reached, "AL");
   const result = attentionUpdate(next, next, payload, {}, now);
-  assert.equal(result.alert?.title, "Arrived at Aldershot");
-  assert.deepEqual(result.history.arrivedStops, ["AL"]);
-  assert.equal(attentionUpdate(next, next, payload, result.history, now).alert, undefined);
+  assert.equal(result.alert, undefined);
+  assert.equal(result.history.arrivedStops, undefined);
 });
 
 test("stale stopped At behind Prev and unknown motion never confirm an arrival", () => {
@@ -123,11 +123,11 @@ test("a stop alert held behind a delay is discarded when the train has moved on"
 });
 
 test("closed-app journey continues stop by stop after Aldershot", () => {
-  const events: Array<[Partial<ContentState>, string]> = [
+  const events: Array<[Partial<ContentState>, string | undefined]> = [
     [{}, "Approaching West Harbour"],
-    [{ isInMotion: false, atStationCode: "WR", prevStopCode: "AL", lastPassedIndex: 6 }, "Arrived at West Harbour"],
+    [{ isInMotion: false, atStationCode: "WR", prevStopCode: "AL", lastPassedIndex: 6 }, undefined],
     [{ atStationCode: "WR", prevStopCode: "WR", lastPassedIndex: 7 }, "Approaching Confederation"],
-    [{ isInMotion: false, atStationCode: "CF", prevStopCode: "WR", lastPassedIndex: 7 }, "Arrived at Confederation"],
+    [{ isInMotion: false, atStationCode: "CF", prevStopCode: "WR", lastPassedIndex: 7 }, undefined],
     [{ atStationCode: "CF", prevStopCode: "CF", lastPassedIndex: 8 }, "Approaching St. Catharines"],
   ];
   let history = {};

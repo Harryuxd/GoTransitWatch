@@ -459,21 +459,6 @@ final class TrackedTripNotificationManager {
                     )
                 }
             }
-
-            // Check current stop reached/arrived:
-            if let atCode = stopNotifications.reached,
-               let (canonicalStop, stopName) = resolvePassengerStation(code: atCode) {
-                if !tripState.notifiedArrivedStops.contains(canonicalStop) {
-                    tripState.notifiedArrivedStops.insert(canonicalStop)
-                    await postNotification(
-                        tripID: payload.id,
-                        type: "reached_stop",
-                        title: "Arrived at \(stopName)",
-                        body: "\(payload.lineName) \(payload.mode == "bus" ? "bus" : "train") is now stopped at \(stopName).",
-                        payload: payload
-                    )
-                }
-            }
         }
 
         // 6. Approaching Destination

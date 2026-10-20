@@ -45,7 +45,11 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
   updated.unverified = false;
   const offer = (category: keyof NotificationPreferences, title: string, body: string, quiet = false) => {
-    if (!preferences[category]) return true;
+    // Builds before the stop-by-stop toggle synced don't send it; they keep following milestones.
+    const enabled = category === "stopAnnouncements"
+      ? preferences.stopAnnouncements ?? preferences.milestones
+      : preferences[category];
+    if (!enabled) return true;
     if (alert) return false;
     alert = { title, body, sound: "announcement-chime.caf", ...(quiet ? { quiet } : {}) };
     return true;
@@ -85,16 +89,11 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     const timingNote = diffSeconds >= 120 ? `${diffMins}m late` : diffSeconds <= -120 ? `${diffMins}m early` : "on time";
     if (offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`, true)) updated.arrived = true;
   }
+  // Intermediate stops alert only on approach; the card itself shows when the train is stopped.
   const stops = intermediateStopNotificationCodes(next, payload, now);
-  if (stops.reached && !(history.arrivedStops ?? []).includes(stops.reached)) {
-    const name = STATION_NAMES[stops.reached] ?? stops.reached;
-    if (offer("milestones", `Arrived at ${name}`, `${payload.lineName} ${payload.mode === "bus" ? "bus" : "train"} is now stopped at ${name}.`)) {
-      updated.arrivedStops = [...(history.arrivedStops ?? []), stops.reached];
-    }
-  }
   if (stops.approaching && !(history.approachingStops ?? []).includes(stops.approaching)) {
     const name = STATION_NAMES[stops.approaching] ?? stops.approaching;
-    if (offer("milestones", `Approaching ${name}`, `Next stop on the ${payload.lineName}.`)) {
+    if (offer("stopAnnouncements", `Approaching ${name}`, `Next stop on the ${payload.lineName}.`)) {
       updated.approachingStops = [...(history.approachingStops ?? []), stops.approaching];
     }
   }

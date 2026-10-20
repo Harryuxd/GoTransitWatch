@@ -11,7 +11,7 @@ final class FavouriteAlertPushManager {
     private var observers = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
     private var registrationWatchdog: Task<Void, Never>?
-    private static let deviceTokenKey = "favouriteAlerts.deviceToken"
+    private nonisolated static let deviceTokenKey = "favouriteAlerts.deviceToken"
     private var deviceToken: String? {
         get { defaults.string(forKey: Self.deviceTokenKey) }
         set { defaults.set(newValue, forKey: Self.deviceTokenKey) }

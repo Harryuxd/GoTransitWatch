@@ -234,12 +234,7 @@ struct ShellTripDetailView: View {
             }
         }
         .overlay(alignment: .bottom) { floatingActionBar }
-        .overlay(alignment: .bottom) {
-            if let reminderToast {
-                ReminderToastView(toast: reminderToast)
-                    .padding(.bottom, 96)
-            }
-        }
+        .shellToast($reminderToast)
         .task(id: trip.id) {
             isStopSpineReady = false
             isSupplementalReady = false
@@ -360,7 +355,7 @@ struct ShellTripDetailView: View {
         .shellSheet(item: $dataIssueReport) { report in
             ReportDataIssueSheet(
                 context: report,
-                onSent: { reminderToast = ReminderToast(message: "Thanks — report sent", style: .success) },
+                onSent: { reminderToast = ReminderToast(message: "Report sent. Thanks for your help!", style: .success) },
                 onEmailInstead: { mail in
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
@@ -1729,11 +1724,11 @@ struct ShellTripDetailView: View {
         var summary: [(name: String, value: String)] = [
             ("Mode", isBus ? "Bus" : "Train"),
             ("Line", [lineCode, lineName].compactMap { $0 }.joined(separator: " · ")),
-            ("Trip", trip.tripNumber ?? "—"),
+            ("Trip", trip.tripNumber ?? "None"),
             ("Scheduled", "\(scheduledDepartDate.formatted(when)) → \(scheduledArriveDate.formatted(.dateTime.hour().minute()))"),
             ("Shown", "\(displayedDepartDate.formatted(when)) → \(displayedArriveDate.formatted(.dateTime.hour().minute()))"),
             ("Status", statusText),
-            ("Platform", resolvedPlatform ?? resolvedLikelyPlatform.map { "Likely \($0)" } ?? "—"),
+            ("Platform", resolvedPlatform ?? resolvedLikelyPlatform.map { "Likely \($0)" } ?? "None"),
             ("Live data", isCorridorLiveReady ? "Loaded" : "Not loaded"),
         ]
         if let delay = viewModel.liveDelaySeconds { summary.append(("Live delay", "\(delay / 60) min")) }

@@ -91,7 +91,7 @@ struct NotificationPreferencesView: View {
         }
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
-        .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
+        .task(id: "\(platforms)-\(delays)-\(milestones)-\(stopAnnouncements)") { await syncPreferences() }
         .onChange(of: serviceAlerts) { _, enabled in
             // Turning these alerts off unfollows every line and station, which also
             // removes the server-side alert subscription.

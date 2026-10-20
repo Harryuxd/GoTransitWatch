@@ -67,7 +67,7 @@ export interface ContentState {
   fromPlatformConfirmed?: boolean | null;
 }
 
-export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean }
+export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean; stopAnnouncements?: boolean }
 
 export interface RegisterSessionBody {
   stopNotificationHistory?: { approachingStops: string[]; arrivedStops: string[] };

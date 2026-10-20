@@ -1840,7 +1840,8 @@ private struct LiveActivityTripCardView: View {
         if isCancelledStatus { return "Cancelled" }
         if hasArrived { return "Arrived" }
         if isUnavailableStatus { return "Scheduled" }
-        if isStale || (!LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode) && now >= state.arrivalDate) {
+        if isStale { return "Estimated" }
+        if !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode) && now >= state.arrivalDate {
             return "Last estimate"
         }
         if isDelayedStatus {
@@ -1853,7 +1854,9 @@ private struct LiveActivityTripCardView: View {
     }
 
     private var destinationStatusUnderTimeColor: Color {
-        if isCancelledStatus || isDelayedStatus { return LiveActivityTheme.delayed }
+        if isCancelledStatus { return LiveActivityTheme.delayed }
+        if destinationStatusUnderTimeLabel == "Estimated" { return LiveActivityTheme.muted.opacity(0.85) }
+        if isDelayedStatus { return LiveActivityTheme.delayed }
         if isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
         return liveActivityDestinationStatusUnderTimeColor(state: state, attributes: attributes)
     }
@@ -3449,16 +3452,20 @@ private func liveActivityBannerContent(
             primary = hasLeft ? "Arriving shortly" : "Departure shortly"
             countdownTarget = nil
         }
+        // Same calm look as the scheduled-times state: a short signal drop shouldn't read as "tracking stopped".
+        let secondary = state.observedAt.map { "Estimated from last update at \(liveActivityClockTimeString($0))" }
+            ?? "Estimated from GO's latest times"
         return LiveActivityBannerContent(
-            barColor: LiveActivityTheme.paper.opacity(0.85),
+            barColor: LiveActivityTheme.ink,
             primary: primary,
             emphasizedStation: nil,
-            secondary: "Reconnecting to live updates…",
+            secondary: secondary,
             usesDelayedBarColor: false,
             leadingIcon: .none,
-            platformStyle: .plainDashes,
+            platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
             centersArrivedLayout: false,
-            countdownTargetDate: countdownTarget
+            countdownTargetDate: countdownTarget,
+            lightTextOnDarkBar: true
         )
     }
 
