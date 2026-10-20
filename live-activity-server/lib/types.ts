@@ -74,6 +74,8 @@ export interface RegisterSessionBody {
   notificationPreferences?: NotificationPreferences;
   sessionID: string;
   pushToken: string;
+  /** Ordinary APNs device token, for trip notifications that must not expand the Dynamic Island. */
+  alertPushToken?: string | null;
   kind: TripLiveActivityKind;
   payload: TripReminderPayload;
   attributes: ActivityAttributesPayload;

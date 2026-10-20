@@ -6,6 +6,7 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import alertSubscriptionsHandler from "./api/alert-subscriptions/index.js";
+import dataIssuesHandler from "./api/data-issues/index.js";
 import sessionsHandler from "./api/sessions/index.js";
 import pollHandler from "./api/cron/poll.js";
 import { sendJson } from "./lib/auth.js";
@@ -27,6 +28,9 @@ function route(
   }
   if (pathname === "/api/alert-subscriptions") {
     return alertSubscriptionsHandler(req, res);
+  }
+  if (pathname === "/api/data-issues") {
+    return dataIssuesHandler(req, res);
   }
   if (pathname === "/api/sessions") {
     return sessionsHandler(req, res);

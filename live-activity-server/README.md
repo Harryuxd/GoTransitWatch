@@ -52,6 +52,7 @@ Set environment variables (see `.env.example`):
 | `APNS_BUNDLE_ID` | `com.harryuxd.gotransittracker` |
 | `APNS_ENV` | `sandbox` for debug builds, `production` for TestFlight/App Store |
 | `LA_CRON_AGGRESSIVE_FOLLOWUPS` | `1` = 15s closed-app cadence (Pro). Omit / `0` = Hobby-safe (~1 poll/min) |
+| `DATA_ISSUE_DISCORD_WEBHOOK_URL` | Discord webhook that receives rider data-issue reports (`/api/data-issues` returns 503 without it) |
 
 Deploy:
 
@@ -91,6 +92,13 @@ npm run test:fixture
 ### `POST /api/sessions`
 
 Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `LiveActivityPushSessionClient.RegisterBody`.
+
+### `POST /api/data-issues`
+
+Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `DataIssueReportClient.Report` (selected issues, rider notes,
+summary fields, full trip snapshot, diagnostics log). Forwarded to `DATA_ISSUE_DISCORD_WEBHOOK_URL` as one embed
+plus `trip.json` and `diagnostics.txt` attachments; mentions are disabled. Rate limited per client IP (8/hour)
+and globally (300/day) when Redis is configured.
 
 ### `DELETE /api/sessions?sessionId=…`
 

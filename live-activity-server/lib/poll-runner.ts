@@ -4,7 +4,7 @@
 
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { attentionUpdate } from "./attention-policy.js";
-import { assertContentStateSize, sendLiveActivityUpdate } from "./apns.js";
+import { assertContentStateSize, sendLiveActivityUpdate, sendTripNotificationPush } from "./apns.js";
 import { decidePush, minPollIntervalMs, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
 import {
   deleteSession,
@@ -72,7 +72,7 @@ export function isExpiredPushTokenError(error: unknown): boolean {
 
 const pollDependencies = {
   runFavouriteAlertPoll, listActiveSessions, refreshTripSnapshot,
-  sendLiveActivityUpdate, deleteSession, updateSessionAfterPush,
+  sendLiveActivityUpdate, sendTripNotificationPush, deleteSession, updateSessionAfterPush,
 };
 
 export async function runPollCycle(
@@ -150,6 +150,11 @@ export async function runPollCycle(
         continue;
       }
 
+      // Quiet alerts skip the Live Activity alert (which expands the Island) and go out
+      // as an ordinary notification instead. Without a device token they fall back to
+      // the Live Activity alert so a closed-app rider still hears about it.
+      const quietToken = attention.alert?.quiet ? session.alertPushToken : null;
+      const islandAlert = quietToken ? undefined : attention.alert;
       await dependencies.sendLiveActivityUpdate({
         pushToken: session.pushToken,
         environment: session.environment,
@@ -157,8 +162,22 @@ export async function runPollCycle(
         event: "update",
         hasLiveUpdate: snapshot.hasLiveUpdate !== false,
         priority: attention.alert ? 10 : decision.priority,
-        alert: attention.alert,
+        alert: islandAlert ? { title: islandAlert.title, body: islandAlert.body, sound: islandAlert.sound } : undefined,
       });
+      if (quietToken && attention.alert) {
+        try {
+          await dependencies.sendTripNotificationPush({
+            pushToken: quietToken,
+            environment: session.environment,
+            title: attention.alert.title,
+            body: attention.alert.body,
+            sound: attention.alert.sound,
+            collapseID: `${session.sessionID.slice(0, 40)}-${attention.alert.title}`.slice(0, 64),
+          });
+        } catch (error) {
+          console.error(`[cron/poll] ${tripTag(session.payload)} trip notification push failed`, error);
+        }
+      }
       await dependencies.updateSessionAfterPush(session.sessionID, nextState, attention.history);
       logPollDecision(
         attention.alert ? "PUSH+ALERT" : "PUSH",

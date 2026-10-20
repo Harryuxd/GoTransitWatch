@@ -182,6 +182,38 @@ export class APNsAlertError extends Error {
   }
 }
 
+/** Ordinary trip notification: shows a banner without expanding the Live Activity. */
+export async function sendTripNotificationPush(params: {
+  pushToken: string;
+  environment: "sandbox" | "production";
+  title: string;
+  body: string;
+  sound: string;
+  collapseID: string;
+}): Promise<void> {
+  const payload = JSON.stringify({
+    aps: {
+      alert: { title: params.title, body: params.body }, sound: params.sound,
+      category: "GO_TRACKED_TRIP", "interruption-level": "active", "relevance-score": 0.9,
+    },
+    type: "trip_milestone", source: "live_activity_remote",
+  });
+  const { status, body } = await http2PostJSON({
+    authority: apnsAuthority(params.environment), path: `/3/device/${params.pushToken}`,
+    headers: {
+      authorization: `bearer ${await apnsAuthToken()}`, "apns-push-type": "alert",
+      "apns-topic": bundleId(), "apns-priority": "10", "apns-collapse-id": params.collapseID,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 900),
+      "content-type": "application/json", "content-length": Buffer.byteLength(payload),
+    }, body: payload,
+  });
+  if (status !== 200) {
+    let reason = body;
+    try { reason = JSON.parse(body).reason ?? body; } catch { /* Preserve transport response. */ }
+    throw new APNsAlertError(status, reason);
+  }
+}
+
 /** Ordinary alert push, independent of an ActivityKit session or a running app. */
 export async function sendFavouriteAlertPush(params: {
   pushToken: string;
