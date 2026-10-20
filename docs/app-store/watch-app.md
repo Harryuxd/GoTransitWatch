@@ -6,7 +6,7 @@ Companion watchOS app shipped inside the iOS app. Built October 2026.
 
 | Target | Bundle ID | Notes |
 |---|---|---|
-| `GO Transit Watch Watch App` | `com.harryuxd.gotransittracker.watchkitapp` | Embedded in the iOS app (`Embed Watch Content`). Display name **GO Transit Watch**. watchOS 11.0+. |
+| `GO Transit Watch Watch App` | `com.harryuxd.gotransittracker.watchkitapp` | Embedded in the iOS app (`Embed Watch Content`). Display name **GO Transit Watch**. watchOS 10.0+. |
 | `GoTransitWatchWidgets` | `com.harryuxd.gotransittracker.watchkitapp.widgets` | Complications (circular, corner, rectangular, inline). Embedded in the watch app. |
 
 - Signing team `JCYY9VGSY4`, automatic signing. Build number and marketing version track the iOS app (`scripts/bump-ios-build-number.sh` rewrites every `CURRENT_PROJECT_VERSION`).
