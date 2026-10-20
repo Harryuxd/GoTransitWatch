@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildContentState } from "../lib/trip-updater.js";
 import { attentionUpdate } from "../lib/attention-policy.js";
+import { rideInProgress } from "../lib/push-policy.js";
 import { nowSwiftDate } from "../lib/swift-date.js";
 import type { ContentState, TripReminderPayload, TripSnapshot } from "../lib/types.js";
 
@@ -58,4 +59,23 @@ test("stopping at an intermediate stop doesn't alert; only the approach does", (
   const previous = buildContentState(snapshot({ prevStopCode: "MA", nextStopCode: "WE" }), payload, "tracking", 2);
   const stopped: ContentState = { ...previous, atStationCode: "WE", isInMotion: false, lastPassedIndex: 2 };
   assert.equal(attentionUpdate(previous, stopped, payload, { delay: 2, approachingStops: ["WE"] }, now).alert, undefined);
+});
+
+test("with no position from GO, an express run still moves on by the timetable (trip 3975, Oct 20)", () => {
+  const express: TripReminderPayload = {
+    ...payload, id: "3975", fromCode: "UN", toCode: "BR", stopCodes: ["UN", "BE", "BR"],
+    departureDate: now - 18 * 60, arrivalDate: now + 17 * 60,
+  };
+  const quiet = snapshot({
+    departureDate: express.departureDate, arrivalDate: express.arrivalDate,
+    corridorStopCodes: ["UN", "BE", "BR"], prevStopCode: "UN", isInMotion: null,
+  });
+  assert.equal(buildContentState(quiet, express, "tracking", 0).lastPassedIndex, 1);
+});
+
+test("every push during the ride is high priority; before departure it isn't", () => {
+  const nowMs = (now + 978_307_200) * 1000;
+  assert.equal(rideInProgress({ departureDate: now - 60, arrivalDate: now + 600 }, nowMs), true);
+  assert.equal(rideInProgress({ departureDate: now + 300, arrivalDate: now + 1800 }, nowMs), false);
+  assert.equal(rideInProgress({ departureDate: now - 1800, arrivalDate: now - 300 }, nowMs), false);
 });
