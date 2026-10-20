@@ -2,7 +2,7 @@
 
 Last updated: October 2026
 
-GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, Apple Watch, and CarPlay. No account is required to use the app.
+GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, and CarPlay. No account is required to use the app.
 
 Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
@@ -49,7 +49,7 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
 - PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
-- Our own servers (Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
+- Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.
 - Support emails are sent only when the user chooses to contact support.
 - No data is shared with marketing, advertising, or data broker companies.
 
