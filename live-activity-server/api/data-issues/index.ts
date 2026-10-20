@@ -16,7 +16,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!webhookURL) { sendJson(res, 503, { error: "Data issue reports are not configured" }); return; }
     const report = validateDataIssueReport(await readJsonBody<unknown>(req));
     if (!(await reserveDataIssueSlot(clientKey(req)))) {
-      sendJson(res, 429, { error: "Too many reports — try again later" });
+      sendJson(res, 429, { error: "Too many reports. Try again later." });
       return;
     }
     await sendDataIssueToDiscord(report, webhookURL);

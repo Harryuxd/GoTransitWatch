@@ -211,9 +211,22 @@ function hasEvidenceLeftBoardingOrigin(
   departureDate: number,
   trainDistanceToOriginKm: number | null | undefined,
   statusLabel: string | null | undefined,
-  now: number
+  now: number,
+  previousLastPassedIndex = -1
 ): boolean {
   if ((statusLabel ?? "").toLowerCase() === "departed") {
+    return true;
+  }
+  // Trains don't reverse: once a poll proved the train left, a between-stations
+  // poll with a "Delayed" status must not snap it back before the origin.
+  if (previousLastPassedIndex >= fromIndex) {
+    return true;
+  }
+  const prevIndex = (() => {
+    const code = canonicalPassengerCode(prevStopCode ?? "");
+    return code ? stopCodes.findIndex((stop) => canonicalPassengerCode(stop) === code) : -1;
+  })();
+  if (prevIndex > fromIndex && now >= departureDate - 120) {
     return true;
   }
 
@@ -265,7 +278,8 @@ function clampLastPassedBeforeLeave(
   stopCodes: string[],
   fromCode: string,
   snapshot: TripSnapshot,
-  now: number
+  now: number,
+  previousLastPassedIndex = -1
 ): number {
   const fromIndex = stopCodes.findIndex(
     (code) =>
@@ -283,7 +297,8 @@ function clampLastPassedBeforeLeave(
       snapshot.departureDate,
       snapshot.trainDistanceToOriginKm,
       snapshot.statusLabel,
-      now
+      now,
+      previousLastPassedIndex
     )
   ) {
     return lastPassed;
@@ -354,16 +369,18 @@ export function buildContentState(
     glanceMatchedPassengerStop = true;
   }
 
-  lastPassed = clampLastPassedBeforeLeave(
+  const clamped = clampLastPassedBeforeLeave(
     lastPassed,
     stopCodes,
     payload.fromCode,
     snapshot,
-    now
+    now,
+    previousLastPassedIndex
   );
-  if (lastPassed < 0) {
+  if (clamped < lastPassed) {
     glanceMatchedPassengerStop = true;
   }
+  lastPassed = clamped;
 
   lastPassed = monotonicLastPassedIndex(
     lastPassed,
@@ -380,7 +397,8 @@ export function buildContentState(
     stopCodes,
     payload.fromCode,
     snapshot,
-    now
+    now,
+    previousLastPassedIndex
   );
 
   const displayStatus = normalizedTrackingStatusLabel(snapshot);

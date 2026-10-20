@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildContentState } from "../lib/trip-updater.js";
+import { attentionUpdate } from "../lib/attention-policy.js";
+import { nowSwiftDate } from "../lib/swift-date.js";
+import type { ContentState, TripReminderPayload, TripSnapshot } from "../lib/types.js";
+
+const spine = ["BR", "BE", "MA", "WE", "MD", "BL", "UN"];
+const now = nowSwiftDate();
+
+const payload: TripReminderPayload = {
+  id: "3824", routeLabel: "Brampton → Union", fromCode: "BR", toCode: "UN",
+  fromName: "Brampton", toName: "Union Station", departureDate: now - 20 * 60, arrivalDate: now + 20 * 60,
+  lineName: "Kitchener", lineCode: "KI", tripNumber: "3824", platformText: null,
+  statusLabel: "On Time", statusDetail: null, mode: "train", stopCodes: spine,
+};
+
+function snapshot(overrides: Partial<TripSnapshot>): TripSnapshot {
+  return {
+    departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+    statusLabel: "Delayed", statusDetail: "+2m", fromPlatformText: null, toPlatformText: null,
+    stopPlatforms: {}, isInMotion: true, atStationCode: null, atStationName: null,
+    prevStopCode: null, nextStopCode: null, corridorStopCodes: spine, ...overrides,
+  };
+}
+
+test("a delayed train between stations stays past its origin (trip 3824, Oct 20)", () => {
+  const state = buildContentState(snapshot({ prevStopCode: "WE", nextStopCode: "MD" }), payload, "tracking", 2);
+  assert.equal(state.lastPassedIndex, 3);
+});
+
+test("once past the origin, a poll with no position never snaps back before it", () => {
+  const state = buildContentState(snapshot({}), payload, "tracking", 3);
+  assert.equal(state.lastPassedIndex, 3);
+});
+
+test("a train still approaching the origin isn't marked departed", () => {
+  const early = { ...payload, departureDate: now + 10 * 60, arrivalDate: now + 50 * 60 };
+  const state = buildContentState(
+    snapshot({ departureDate: early.departureDate, arrivalDate: early.arrivalDate, statusLabel: "On Time", prevStopCode: "MA" }),
+    early, "tracking", -1
+  );
+  assert.equal(state.lastPassedIndex, -1);
+});
+
+test("stop-by-stop alerts follow their own toggle, not milestones", () => {
+  const previous = buildContentState(snapshot({ prevStopCode: "MA", nextStopCode: "WE" }), payload, "tracking", 2);
+  const next: ContentState = { ...previous, isInMotion: true };
+  const off = attentionUpdate(previous, next, payload, { delay: 2 }, now,
+    { platforms: true, delays: true, milestones: true, stopAnnouncements: false });
+  assert.equal(off.alert, undefined);
+  const legacy = attentionUpdate(previous, next, payload, { delay: 2 }, now,
+    { platforms: true, delays: true, milestones: true });
+  assert.match(legacy.alert?.title ?? "", /Approaching/);
+});
+
+test("stopping at an intermediate stop doesn't alert; only the approach does", () => {
+  const previous = buildContentState(snapshot({ prevStopCode: "MA", nextStopCode: "WE" }), payload, "tracking", 2);
+  const stopped: ContentState = { ...previous, atStationCode: "WE", isInMotion: false, lastPassedIndex: 2 };
+  assert.equal(attentionUpdate(previous, stopped, payload, { delay: 2, approachingStops: ["WE"] }, now).alert, undefined);
+});
