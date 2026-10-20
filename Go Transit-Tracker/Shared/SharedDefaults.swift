@@ -1,6 +1,6 @@
 import Foundation
 
-enum EntitledFeature: String, Codable, CaseIterable, Hashable {
+nonisolated enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case widgets
     case reminders
     case tracking
@@ -21,7 +21,7 @@ enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case fullSchedule
 }
 
-enum SubscriptionState: String, Codable {
+nonisolated enum SubscriptionState: String, Codable {
     case free
     case trial
     case subscribed
@@ -29,7 +29,7 @@ enum SubscriptionState: String, Codable {
     case expired
 }
 
-enum TrialState: String, Codable {
+nonisolated enum TrialState: String, Codable {
     case inactive
     case active
     case expired
@@ -59,7 +59,7 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     var analyticsValue: String { rawValue }
 }
 
-struct WidgetEntitlementSnapshot: Codable, Hashable {
+nonisolated struct WidgetEntitlementSnapshot: Codable, Hashable {
     let isProActive: Bool
     let subscriptionState: SubscriptionState
     let trialState: TrialState

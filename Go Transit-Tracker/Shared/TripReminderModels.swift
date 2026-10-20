@@ -15,7 +15,7 @@ import CoreGraphics
 //  ContentState carries ordered stopCodes + lastPassedIndex for the horizontal stop spine.
 //
 
-struct TripReminderPayload: Codable, Hashable, Identifiable {
+nonisolated struct TripReminderPayload: Codable, Hashable, Identifiable {
     let id: String
     let routeLabel: String
     let fromCode: String
