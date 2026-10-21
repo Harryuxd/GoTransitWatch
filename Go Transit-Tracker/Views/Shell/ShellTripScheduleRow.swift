@@ -316,6 +316,7 @@ struct ShellTripListRow: View {
     let statusText: String
     /// Second line under status (e.g. original schedule when delayed).
     var statusSubtext: String? = nil
+    var tripDateText: String? = nil
     let statusColor: Color
     let timeColor: Color
     var isCompleted: Bool = false
@@ -419,8 +420,14 @@ struct ShellTripListRow: View {
                                     ShellAccessibleBadge(isMuted: isCompleted)
                                 }
                                 Spacer(minLength: 4)
-                                if !statusText.isEmpty {
-                                VStack(alignment: .trailing, spacing: 1) {
+                                if tripDateText != nil || !statusText.isEmpty {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    if let tripDateText {
+                                        Text(tripDateText)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(ShellTheme.secondaryText)
+                                            .lineLimit(1)
+                                    }
                                     Text(statusText)
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(statusColor)
@@ -916,6 +923,7 @@ struct ShellTripReminderRow: View {
     let isActive: Bool
     /// Past trips open collapsed (rider taps to expand stops); Current stays expanded.
     var startsExpanded: Bool = true
+    var showsTripDate: Bool = false
     let onTap: () -> Void
 
     @State private var isExpanded: Bool
@@ -926,12 +934,14 @@ struct ShellTripReminderRow: View {
         now: Date,
         isActive: Bool,
         startsExpanded: Bool = true,
+        showsTripDate: Bool = false,
         onTap: @escaping () -> Void
     ) {
         self.payload = payload
         self.now = now
         self.isActive = isActive
         self.startsExpanded = startsExpanded
+        self.showsTripDate = showsTripDate
         self.onTap = onTap
         _isExpanded = State(initialValue: startsExpanded)
     }
@@ -974,6 +984,7 @@ struct ShellTripReminderRow: View {
             arriveDate: payload.arrivalDate,
             platformText: payload.platformText,
             statusText: statusText(completed: completed),
+            tripDateText: showsTripDate ? pastTripDateText : nil,
             statusColor: statusColor(completed: completed, isActive: isActive),
             timeColor: timeColor,
             isCompleted: completed,
@@ -1002,6 +1013,14 @@ struct ShellTripReminderRow: View {
             guard isExpanded, isActive else { return }
             Task { await reloadDetailedStops() }
         }
+    }
+
+    private var pastTripDateText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "MMM d, yyyy"
+        return formatter.string(from: payload.departureDate)
     }
 
     private var savedJourneyLegs: [GoViewModel.JourneyLeg] {

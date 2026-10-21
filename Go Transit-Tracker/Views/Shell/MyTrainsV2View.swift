@@ -220,6 +220,7 @@ struct MyTrainsV2View: View {
                         now: now,
                         isActive: false,
                         startsExpanded: false,
+                        showsTripDate: true,
                         onTap: { openDetail(for: trip) }
                     )
                     .shellScheduleListRowChrome()

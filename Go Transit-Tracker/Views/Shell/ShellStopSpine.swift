@@ -24,6 +24,9 @@ struct ShellStopItem: Identifiable {
     var tint: Color? = nil
     /// Same-stop change: the rail blends to the next leg's color across this dot.
     var isTransfer = false
+    /// Boarding platform for this stop in a multi-leg trip detail.
+    var platformText: String? = nil
+    var isBusPlatform = false
 
     init(
         id: String,
@@ -68,6 +71,7 @@ struct ShellStopSpine: View {
                     HStack(alignment: .center, spacing: 12) {
                         railDot(stop: stop, passed: passed)
                     VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
                         Text(GOStation.compactGlanceStationName(stop.name))
                             .accessibilityLabel(stop.name)
                             .font(.system(size: 14, weight: passed ? .semibold : (stop.isEndpoint ? .semibold : .regular)))
@@ -75,6 +79,11 @@ struct ShellStopSpine: View {
                             .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.85))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
+                        if let platform = stop.platformText {
+                            ShellPlatformChip(platformText: platform, isBus: stop.isBusPlatform)
+                                .fixedSize()
+                        }
+                        }
                         if stop.isNotStopping {
                             Text("Not stopping")
                                 .font(.system(size: 11, weight: .semibold))

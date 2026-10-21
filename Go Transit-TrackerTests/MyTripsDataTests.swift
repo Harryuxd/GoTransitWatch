@@ -113,7 +113,7 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertTrue(reopened.isMixedMode)
         let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)
         XCTAssertEqual(detailLegs, [first, second])
-        XCTAssertTrue(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs!.first!.mode))
+        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs!.first!.mode, legCount: detailLegs!.count))
         let spine = ShellTripListStopData.savedJourneyStopItems(legs: reopened.journeyLegs!, timeFormat: .twelveHour, now: depart)
         XCTAssertEqual(spine.map(\.name), ["Union", "Bramalea", "Brampton"])
         XCTAssertEqual(spine.map(\.isEndpoint), [true, false, true])
@@ -140,7 +140,7 @@ final class MyTripsDataTests: XCTestCase {
         let reopened = ShellTripFactory.goTrip(from: payload)
         let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)!
         XCTAssertEqual(detailLegs, [bus, train])
-        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs.first!.mode))
+        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs.first!.mode, legCount: detailLegs.count))
         XCTAssertEqual(payload.mode, "bus")
         XCTAssertEqual(payload.arrivalDate, train.arriveDate)
         XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: true), "Gate 27")

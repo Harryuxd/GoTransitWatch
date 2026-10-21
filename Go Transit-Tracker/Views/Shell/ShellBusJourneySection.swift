@@ -6,6 +6,9 @@ struct ShellBusJourneySection: View {
     let legs: [GoViewModel.JourneyLeg]
     var isAccessible: Bool = false
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var boardingPlatforms: [String: String] = [:]
     @State private var expandedLegIDs: Set<String> = []
 
     var body: some View {
@@ -18,6 +21,25 @@ struct ShellBusJourneySection: View {
                 }
             }
         }
+        .task(id: PlatformRefreshID(legs: legs, enabled: shouldRefreshPlatforms)) {
+            boardingPlatforms = [:]
+            guard shouldRefreshPlatforms else { return }
+            while !Task.isCancelled {
+                let platforms = await JourneyBoardingPlatforms.load(legs: legs)
+                guard !Task.isCancelled else { return }
+                boardingPlatforms = platforms
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            }
+        }
+    }
+
+    private struct PlatformRefreshID: Hashable {
+        let legs: [GoViewModel.JourneyLeg]
+        let enabled: Bool
+    }
+
+    private var shouldRefreshPlatforms: Bool {
+        scenePhase == .active && entitlementManager.hasAccess(to: .platformNumbers)
     }
 
     private func legRow(_ leg: GoViewModel.JourneyLeg) -> some View {
@@ -62,7 +84,13 @@ struct ShellBusJourneySection: View {
             .init(id: id, name: name, time: date?.formattedTransitTime(using: settings.timeFormat),
                   stopDate: date, isEndpoint: endpoint)
         }
-        var stops = [item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)]
+        var boarding = item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)
+        boarding.platformText = ProFeatureGate.platformChipRawText(
+            platform: boardingPlatforms[leg.id], likelyPlatform: nil,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        ) ?? "--"
+        boarding.isBusPlatform = leg.mode == .bus
+        var stops = [boarding]
         if expandedLegIDs.contains(leg.id) {
             stops += leg.intermediateStops.enumerated().map { index, stop in
                 item("\(stop.code)-\(index)", stop.name, stop.time, endpoint: false)

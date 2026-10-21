@@ -78,7 +78,7 @@ struct ShellTripDetailView: View {
     }
 
     private var firstServiceMode: GoViewModel.ServiceMode { busJourneyLegs?.first?.mode ?? trip.mode }
-    private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode) }
+    private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode, legCount: busJourneyLegs?.count ?? 1) }
     private var trainDestinationCode: String { busJourneyLegs?.first?.alightStopCode ?? to.stopCode }
     private var trainDestinationName: String {
         busJourneyLegs?.first?.alightStopName ?? to.routeHeadlineName
@@ -155,7 +155,7 @@ struct ShellTripDetailView: View {
                             ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible)
                         }
 
-                        // Only the first vehicle can be the train we're boarding.
+                        // A combined itinerary has several vehicles, so no single train map applies.
                         if isStopSpineReady, showsTrainPosition {
                         ShellWheresMyTrainSection(
                             mode: .train,
@@ -184,7 +184,7 @@ struct ShellTripDetailView: View {
 
                             statsRow
 
-                            if showsTrainPosition, unionBusConnectionsRailStop != nil {
+                            if firstServiceMode == .train, unionBusConnectionsRailStop != nil {
                                 ShellTripBusConnectionsSection(
                                     railStopCode: unionBusConnectionsRailStop!,
                                     subtitle: "Union Station Bus Terminal · Bay Street"
@@ -380,7 +380,7 @@ struct ShellTripDetailView: View {
     }
 
     private func loadInitialStops() async {
-        if showsTrainPosition { await viewModel.loadTripStops() }
+        if firstServiceMode == .train { await viewModel.loadTripStops() }
         if let number = busJourneyLegs?.first?.tripNumber ?? trip.tripNumber, !isHistoryTrip {
             boardingPlatform = await TripSchedulePlatformLookup.originPlatformToken(
                 tripNumber: number, departDate: trip.departDate,
@@ -1502,7 +1502,7 @@ struct ShellTripDetailView: View {
             Label("Report data issue", systemImage: "exclamationmark.bubble")
         }
 
-        if showsTrainPosition {
+        if firstServiceMode == .train {
             Section {
                 Menu {
                     Picker("Live Activity", selection: Binding(
