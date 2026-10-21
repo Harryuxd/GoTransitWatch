@@ -149,6 +149,7 @@ struct ShellTripDetailView: View {
                         }
 
                         VStack(spacing: 18) {
+                        statsRow
                         corridorCard
 
                         if let journeyLegs = busJourneyLegs {
@@ -181,8 +182,6 @@ struct ShellTripDetailView: View {
                                let coachCount = viewModel.coachCount {
                                 coachConsistCard(assetName: coachAssetName, count: coachCount)
                             }
-
-                            statsRow
 
                             if firstServiceMode == .train, unionBusConnectionsRailStop != nil {
                                 ShellTripBusConnectionsSection(
@@ -792,30 +791,51 @@ struct ShellTripDetailView: View {
                     toStop: to.stopCode,
                     lineCode: trip.lineCode,
                     destination: to.stopCode
+                ),
+                platform: ProFeatureGate.platformChipRawText(
+                    platform: resolvedPlatform,
+                    likelyPlatform: resolvedLikelyPlatform,
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    route: .init(fromStop: from.stopCode, toStop: to.stopCode,
+                                 lineCode: trip.lineCode, destination: to.stopCode)
                 )
             )
         }
     }
 
-    private func statCard(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(value)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    private func statCard(title: String, value: String, platform: String? = nil) -> some View {
+        let knownPlatform = platform != nil && value != "--" && value != ProFeatureGate.lockedPlatformBadge
+            && platform != ProFeatureGate.noPlatformInfoBadge
+        let scheduled = knownPlatform && ShellPlatformChip.isScheduledPlatform(platform)
+        let yellow = knownPlatform && !scheduled
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                if scheduled {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                Text(value)
+                    .font(.system(size: 18, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
-                .foregroundStyle(ShellTheme.tertiaryText)
+                .foregroundStyle(yellow ? Color.black.opacity(0.7) : ShellTheme.tertiaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
-        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .scheduledPlatformAppearance(active: scheduled, cornerRadius: ShellTheme.cardRadius)
+        .background(yellow ? Color("BadgeYellow") : ShellTheme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
-                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+            if !knownPlatform {
+                RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                    .stroke(ShellTheme.cardBorder, lineWidth: 1)
+            }
         }
     }
 
