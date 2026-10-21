@@ -28,8 +28,7 @@ struct ShellLastRouteUpcomingSection: View {
     private var corridor: (from: GOStation, to: GOStation)? {
         guard let from = GOStation.station(forStopCode: settings.lastFromStopCode),
               let to = GOStation.station(forStopCode: settings.lastToStopCode),
-              from.stopCode != to.stopCode,
-              !GORouteLineAlignment.sharedLines(between: from, and: to).isEmpty else {
+              GORouteLineAlignment.isPlannable(from: from, to: to) else {
             return nil
         }
         return (from, to)

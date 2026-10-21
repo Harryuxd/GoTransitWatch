@@ -1134,6 +1134,7 @@ final class TrainTrackingManager: ObservableObject {
             for trip in savedTrips {
                 guard let number = trip.tripNumber, !number.isEmpty,
                       trip.departureDate > now,
+                      !LiveActivityContentStateBuilder.isMultiTrainJourney(payload: trip),
                       !pausedLiveActivityIDs.contains(Self.savedTripIdentity(for: trip)),
                       !hasLiveActivity(forTripID: trip.id) else { continue }
                 let sessionID = trackingSessionID(for: trip.id)
@@ -1193,6 +1194,8 @@ final class TrainTrackingManager: ObservableObject {
         if let existing = pushTokenTasksBySession[sessionID], !existing.isCancelled {
             return
         }
+        // The push server would refresh it with the first train's live data.
+        guard !LiveActivityContentStateBuilder.isMultiTrainJourney(payload: payload) else { return }
         pushTokenTasksBySession[sessionID]?.cancel()
         pushTokenTasksBySession[sessionID] = Task { [weak self] in
             for await tokenData in activity.pushTokenUpdates {

@@ -141,7 +141,8 @@ enum LiveActivityTripUpdater {
     /// UP Express uses GTFS-RT TripUpdates + VehiclePosition instead of GO APIs.
     static func refresh(payload: TripReminderPayload) async -> Snapshot {
         let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
-        if payload.mode == "bus" || legs.count > 1 && legs.contains(where: { $0.mode == .bus }) {
+        // Multi-leg journeys (bus, mixed, or a Union train transfer) follow scheduled times.
+        if payload.mode == "bus" || legs.count > 1 {
             return scheduledJourneySnapshot(payload: payload)
         }
         if (payload.lineCode ?? "").uppercased() == UPExpressBrand.routeID {

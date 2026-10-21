@@ -972,12 +972,13 @@ class GoViewModel: ObservableObject {
     }
 
     func selectTo(_ station: GOStation) {
-        if let primaryLine = GORouteLineAlignment.primaryLine(for: fromStation),
+        let viaUnion = GORouteLineAlignment.connectsViaUnion(fromStation, station)
+        if !viaUnion, let primaryLine = GORouteLineAlignment.primaryLine(for: fromStation),
            !GORouteLineAlignment.stationServesLine(station, lineCode: primaryLine) {
             return
         }
         // Multi-line FROM (e.g. Union): still reject a TO with no shared corridor.
-        if GORouteLineAlignment.sharedLines(between: fromStation, and: station).isEmpty,
+        if !viaUnion, GORouteLineAlignment.sharedLines(between: fromStation, and: station).isEmpty,
            station.stopCode != fromStation.stopCode {
             return
         }
@@ -1004,6 +1005,7 @@ class GoViewModel: ObservableObject {
 
     /// Keeps TO on a line FROM actually serves (Union default when possible).
     private func alignDestinationWithOrigin(fallback: GOStation? = nil) {
+        if GORouteLineAlignment.connectsViaUnion(fromStation, toStation) { return }
         if fromStation.stopCode == toStation.stopCode {
             if let fallback, fallback.stopCode != fromStation.stopCode,
                !GORouteLineAlignment.sharedLines(between: fromStation, and: fallback).isEmpty {
@@ -2359,8 +2361,15 @@ class GoViewModel: ObservableObject {
             return cached
         }
 
-        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains
+        // Stations on different lines share no direct timetable; Journey usually
+        // returns nothing for them, so plan the Union transfer from both halves.
+        let plansUnionTransfer = serviceMode.includesTrains
+            && RailTransferPlanner.needsUnionTransfer(fromCode: fromCode, toCode: toCode)
+        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer
             ? try? service.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+            : nil
+        async let unionTransferTask: [GoTrip]? = plansUnionTransfer
+            ? RailTransferPlanner.load(service: service, date: serviceDate, from: fromCode, to: toCode)
             : nil
         await StopNameDirectory.loadIfNeeded(service: service)
 
@@ -2635,6 +2644,13 @@ class GoViewModel: ObservableObject {
                     isAccessible: trip.isAccessible
                 )
             }
+
+        if plansUnionTransfer, let unionTransfers = await unionTransferTask {
+            railTimetableLoaded = true
+            if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
+                finalized = (finalized + unionTransfers).sorted { $0.departDate < $1.departDate }
+            }
+        }
 
         if showsUpcomingDepartures, serviceMode.includesBuses,
            !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
