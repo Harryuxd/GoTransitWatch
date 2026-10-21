@@ -5,6 +5,7 @@ import SwiftUI
 struct ShellBusJourneySection: View {
     let legs: [GoViewModel.JourneyLeg]
     var isAccessible: Bool = false
+    var firstBoardingPlatform: String? = nil
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.scenePhase) private var scenePhase
@@ -86,7 +87,7 @@ struct ShellBusJourneySection: View {
         }
         var boarding = item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)
         boarding.platformText = ProFeatureGate.platformChipRawText(
-            platform: boardingPlatforms[leg.id], likelyPlatform: nil,
+            platform: boardingPlatforms[leg.id] ?? (leg.id == legs.first?.id ? firstBoardingPlatform : nil), likelyPlatform: nil,
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         ) ?? "--"
         boarding.isBusPlatform = leg.mode == .bus

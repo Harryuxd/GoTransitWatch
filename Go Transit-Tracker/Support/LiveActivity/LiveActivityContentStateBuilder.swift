@@ -26,12 +26,11 @@ enum LiveActivityContentStateBuilder {
         return max(0.05, normalized)
     }
 
-    /// Train-to-train trips (a Union transfer) show both legs on scheduled times.
-    /// Live data follows one train number, which would misreport the second leg,
-    /// so neither the in-app updater nor the push server tracks them live.
-    static func isMultiTrainJourney(payload: TripReminderPayload) -> Bool {
+    /// Combined trips use their whole saved schedule. A first-train push cannot
+    /// represent a later train or bus, and could end the activity at the transfer.
+    static func isMultiLegJourney(payload: TripReminderPayload) -> Bool {
         let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
-        return payload.mode != "bus" && legs.count > 1 && !legs.contains { $0.mode == .bus }
+        return legs.count > 1
     }
 
     /// Copy the saved itinerary into stable ActivityAttributes; push updates cannot

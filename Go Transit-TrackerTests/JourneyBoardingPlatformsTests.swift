@@ -41,7 +41,8 @@ final class JourneyBoardingPlatformsTests: XCTestCase {
         XCTAssertNil(JourneyBoardingPlatforms.resolve(leg: leg(), nextServices: values, unionDepartures: departures))
     }
 
-    private final class Service: GOTransitService {
+    private class Service: GOTransitService {
+        override func getTripSchedule(date: String, tripNumber: String) async throws -> Data { throw APIError.noData }
         var stops: [String] = []
         var unionRequests = 0
         override func getUnionDepartures() async throws -> UnionDeparturesResponse {
@@ -62,6 +63,29 @@ final class JourneyBoardingPlatformsTests: XCTestCase {
         XCTAssertEqual(service.unionRequests, 1)
         XCTAssertEqual(service.stops.sorted(), ["KC", "UN"])
         XCTAssertEqual(result, [legs[1].id: "9"])
+    }
+
+    private final class ScheduledService: Service {
+        override func getTripSchedule(date: String, tripNumber: String) async throws -> Data {
+            Data(#"{"Trips":{"Stops":[{"Code":"KC","Track":{"Scheduled":"2","Actual":""}}]}}"#.utf8)
+        }
+    }
+
+    func testDetailsUseScheduledPlatformWhenLiveFeedsHaveNoPlatform() async {
+        let boarding = leg(UUID().uuidString, stop: "KC")
+        let result = await JourneyBoardingPlatforms.load(legs: [boarding], service: ScheduledService(),
+            now: boarding.departDate!.addingTimeInterval(-3600))
+        XCTAssertEqual(result[boarding.id], "2 · Scheduled")
+    }
+
+    func testPastDetailsCanStillShowScheduledPlatformWithoutLiveRequests() async {
+        let service = ScheduledService()
+        let boarding = leg(UUID().uuidString, stop: "KC")
+        let result = await JourneyBoardingPlatforms.load(legs: [boarding], service: service,
+            now: boarding.arriveDate!.addingTimeInterval(3600))
+        XCTAssertEqual(result[boarding.id], "2 · Scheduled")
+        XCTAssertTrue(service.stops.isEmpty)
+        XCTAssertEqual(service.unionRequests, 0)
     }
 
     func testPastTripsDoNotFetchLivePlatforms() async {

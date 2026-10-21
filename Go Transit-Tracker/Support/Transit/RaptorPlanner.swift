@@ -70,8 +70,8 @@ nonisolated enum RaptorPlanner {
         /// Walking pace for distance-based footpaths, plus time to find the stop.
         var walkingMetresPerSecond = 1.2
         var walkSetupSeconds: Int32 = 2 * 60
-        /// Up to three vehicles: at most two transfers.
-        var maximumRounds = 3
+        /// Up to four vehicles: covers train + three-bus journeys.
+        var maximumRounds = 4
         /// Each extra transfer must get you there at least this much sooner than
         /// an option with fewer changes leaving no earlier; otherwise it's hidden.
         var extraTransferSlack: Int32 = 5 * 60

@@ -237,14 +237,30 @@ final class RaptorPlannerTests: XCTestCase {
         XCTAssertFalse(Planner.Network.namePlacesStop("Liverpool Rd. @ Pickering Pkwy.", atStation: "Pickering GO"))
     }
 
-    func testRoundLimitAllowsAtMostTwoTransfers() {
-        let chain = ["S0", "S1", "S2", "S3", "S4"]
-        let trips = (0..<4).map { leg in
+    func testRoundLimitAllowsAtMostThreeTransfers() {
+        let chain = ["S0", "S1", "S2", "S3", "S4", "S5"]
+        let trips = (0..<5).map { leg in
             trip("L\(leg)", .bus, "\(leg)", [(chain[leg], "08:\(leg)0"), (chain[leg + 1], "08:\(leg)5")])
         }
         let network = Planner.Network(trips: trips, stops: [], serviceDayStart: dayStart)
         XCTAssertEqual(plan(network, "S0", "S3").first?.transferCount, 2)
-        XCTAssertTrue(plan(network, "S0", "S4").isEmpty)
+        XCTAssertEqual(plan(network, "S0", "S4").first?.transferCount, 3)
+        XCTAssertTrue(plan(network, "S0", "S5").isEmpty)
+    }
+
+    func testKingCityToBramptonTrainAndThreeBuses() {
+        let network = Planner.Network(trips: [
+            trip("BR", .train, "first", [("KC", "20:05"), ("UN", "20:46")]),
+            trip("21A", .bus, "second", [("02300", "21:05"), ("01246", "21:35")]),
+            trip("48", .bus, "third", [("01439", "21:43"), ("00354", "21:56")]),
+            trip("33E", .bus, "fourth", [("00354", "22:05"), ("00221", "22:24")]),
+        ], stops: [], footpaths: [
+            .init(from: "UN", to: "02300", seconds: 300),
+            .init(from: "01246", to: "01439", seconds: 240),
+        ], serviceDayStart: dayStart)
+        let option = plan(network, "KC", "00221", "17:00").first
+        XCTAssertEqual(option?.arrivalDate, date("22:24"))
+        XCTAssertEqual(option?.journeyLegs?.map(\.lineCode), ["BR", "21A", "48", "33E"])
     }
 
     // MARK: - Merging into search results
@@ -294,6 +310,28 @@ final class RaptorPlannerTests: XCTestCase {
         XCTAssertEqual(website.journeyLegs?.map(\.lineCode), ["15", "16", "40C"])
         // Both walking transfers keep their distinct boarding stops.
         XCTAssertEqual(website.journeyLegs?.map(\.boardStopCode), ["02617", "00732", "01004"])
+    }
+
+    func testCurrentFeedKingCityEveningConnections() throws {
+        let cached = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("go-bus-gtfs.zip")
+        guard FileManager.default.fileExists(atPath: cached.path) else { throw XCTSkip("No cached GO feed") }
+        let network = try Planner.network(gtfsZip: Data(contentsOf: cached), serviceDate: dayStart)
+        guard !network.trips.isEmpty else { throw XCTSkip("Cached feed does not cover October 21, 2026") }
+        let options = plan(network, "KC", "BR", "17:00")
+        let departure = options.filter { $0.departDate == date("20:05") }
+        XCTAssertFalse(departure.isEmpty)
+        XCTAssertTrue(departure.contains { $0.arrivalDate <= date("22:24") })
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        let report = departure.map { option in
+            "\(formatter.string(from: option.departDate))–\(formatter.string(from: option.arrivalDate)): "
+                + (option.journeyLegs ?? []).map { "\($0.lineCode ?? "?") \($0.boardStopCode ?? "?")→\($0.alightStopCode ?? "?")" }.joined(separator: " | ")
+        }.joined(separator: "\n")
+        let attachment = XCTAttachment(string: report)
+        attachment.name = "King City evening connections"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     // MARK: - Full GO feed (opt-in benchmark)

@@ -1,6 +1,18 @@
 import Foundation
 
 enum TripPayloadFactory {
+    /// The served itinerary, including stops on both sides of a walking transfer.
+    /// Adjacent transfer duplicates collapse; revisiting a stop later is retained.
+    static func servedStopCodes(legs: [GoViewModel.JourneyLeg]) -> [String] {
+        var codes: [String] = []
+        for leg in legs {
+            let served = [leg.boardStopCode].compactMap { $0 }
+                + leg.intermediateStops.map(\.code) + [leg.alightStopCode].compactMap { $0 }
+            for code in served where !code.isEmpty && codes.last != code { codes.append(code) }
+        }
+        return codes
+    }
+
     /// Stable My Trips key — not the minute-bucket `GoTrip.id` (live delay shifts that bucket).
     static func stableSaveID(
         trip: GoViewModel.GoTrip,
@@ -27,7 +39,9 @@ enum TripPayloadFactory {
         // through, which is dangerous. The My Trips list row derives its own
         // geometry fallback for the "N stops" label independently of this payload.
         let timelineCodes = (trip.timelineStops?.filter { !$0.isNotStopping }.map(\.code).filter { !$0.isEmpty }) ?? []
-        let stopCodes = timelineCodes.count >= 2 ? timelineCodes : [from.stopCode, to.stopCode]
+        let legCodes = servedStopCodes(legs: trip.journeyLegs ?? [])
+        let servedCodes = (trip.journeyLegs?.count ?? 0) > 1 ? legCodes : (timelineCodes.count >= 2 ? timelineCodes : legCodes)
+        let stopCodes = servedCodes.count >= 2 ? servedCodes : [from.stopCode, to.stopCode]
         let platformText = ProFeatureGate.platformTextForPayload(
             platform: trip.platform,
             likelyPlatform: trip.likelyPlatform,

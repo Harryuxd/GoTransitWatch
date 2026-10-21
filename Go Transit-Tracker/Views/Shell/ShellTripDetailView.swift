@@ -152,7 +152,7 @@ struct ShellTripDetailView: View {
                         corridorCard
 
                         if let journeyLegs = busJourneyLegs {
-                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible)
+                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible, firstBoardingPlatform: trip.platform)
                         }
 
                         // A combined itinerary has several vehicles, so no single train map applies.

@@ -54,11 +54,14 @@ enum LiveActivityTripUpdater {
     /// No bus GPS feed is available here. Keep the whole saved journey and make
     /// schedule-only status explicit rather than matching a bus number to a train.
     static func scheduledJourneySnapshot(payload: TripReminderPayload) -> Snapshot {
-        Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        let served = TripPayloadFactory.servedStopCodes(legs: legs)
+        let codes = served.count >= 2 ? served : payload.resolvedStopCodes
+        return Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
             statusLabel: DepartureStatus.trackingUnavailable.label, statusDetail: "Scheduled times",
             fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
             isInMotion: nil, atStationCode: nil, atStationName: nil,
-            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
+            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: codes)
     }
 
     /// A network-free first frame lets Activity.request run during the Add action.

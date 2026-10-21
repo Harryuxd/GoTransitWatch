@@ -36,12 +36,17 @@ final class BusJourneyLegStore {
         guard !legs.isEmpty else { return }
         if legsByID[id] == nil {
             order.append(id)
-            if order.count > maxEntries, let evict = order.first {
-                order.removeFirst()
-                legsByID[evict] = nil
-            }
         }
         legsByID[id] = legs
+        // Search results share this cache with saved/tracked journeys. Browsing
+        // must never evict the legs needed to keep an active journey intact.
+        let saved = defaults.data(forKey: SharedDefaults.savedTrainsKey)
+            .flatMap { try? JSONDecoder().decode([TripReminderPayload].self, from: $0) } ?? []
+        let pinned = Set(saved.map(\.id)).union([id])
+        while order.count > maxEntries,
+              let index = order.firstIndex(where: { !pinned.contains($0) }) {
+            legsByID[order.remove(at: index)] = nil
+        }
         if let data = try? JSONEncoder().encode(legsByID) {
             defaults.set(data, forKey: storageKey)
         }
