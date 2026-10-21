@@ -6,7 +6,7 @@ import Foundation
 /// (King City → Brampton, Aurora → Oakville), although each half runs to Union.
 /// Every GO line meets at Union, so pair the origin → Union timetable with the
 /// Union → destination timetable for the same service day.
-enum RailTransferPlanner {
+nonisolated enum RailTransferPlanner {
     static let hubStopCode = "UN"
     /// Shortest connection offered at Union: platform change plus the concourse walk.
     static let minimumTransferBuffer: TimeInterval = 10 * 60
@@ -14,8 +14,8 @@ enum RailTransferPlanner {
     static let maximumTransferWait: TimeInterval = 90 * 60
 
     /// One train's run between two stations, taken from a rail timetable.
-    struct LegTrain: Equatable {
-        struct Stop: Equatable {
+    nonisolated struct LegTrain: Equatable {
+        nonisolated struct Stop: Equatable {
             let code: String
             let time: Date
             let isMajor: Bool
@@ -31,7 +31,7 @@ enum RailTransferPlanner {
     }
 
     /// True for two rail stations that no single GO line serves together.
-    nonisolated static func needsUnionTransfer(fromCode: String, toCode: String) -> Bool {
+    static func needsUnionTransfer(fromCode: String, toCode: String) -> Bool {
         guard let origin = GOStation.station(forStopCode: fromCode),
               let destination = GOStation.station(forStopCode: toCode) else { return false }
         return GORouteLineAlignment.connectsViaUnion(origin, destination)
@@ -55,7 +55,7 @@ enum RailTransferPlanner {
     }
 
     /// Train runs in a rail timetable response, trimmed to `from`…`to`.
-    nonisolated static func legTrains(in response: ScheduleJourneyResponse, from: String, to: String) -> [LegTrain] {
+    static func legTrains(in response: ScheduleJourneyResponse, from: String, to: String) -> [LegTrain] {
         var seen = Set<String>()
         return (response.schJourneys ?? []).flatMap { $0.services ?? [] }.compactMap { service in
             guard let trip = service.trips?.trip?.first, let number = trip.number,
@@ -81,7 +81,7 @@ enum RailTransferPlanner {
     /// Each first train connects to the earliest second train leaving Union at
     /// least `buffer` after it arrives. When several first trains make the same
     /// connection, only the latest-leaving one is kept (the others just wait longer).
-    nonisolated static func pair(
+    static func pair(
         first: [LegTrain],
         second: [LegTrain],
         buffer: TimeInterval = minimumTransferBuffer,
@@ -100,7 +100,9 @@ enum RailTransferPlanner {
         return bestBySecond.values.sorted { $0.first.departure < $1.first.departure }
     }
 
-    nonisolated static func trips(pairs: [(first: LegTrain, second: LegTrain)], now: Date) -> [GoViewModel.GoTrip] {
+    /// App models (GOLine, TimelineStop, AppTheme) are main-actor isolated.
+    @MainActor
+    static func trips(pairs: [(first: LegTrain, second: LegTrain)], now: Date) -> [GoViewModel.GoTrip] {
         pairs.map { first, second in
             let legs = [first, second].map { train in
                 GoViewModel.JourneyLeg(
@@ -145,7 +147,7 @@ enum RailTransferPlanner {
         }
     }
 
-    nonisolated private static func stationName(_ code: String) -> String {
+    private static func stationName(_ code: String) -> String {
         GOStation.station(forStopCode: code)?.displayName ?? code
     }
 }
