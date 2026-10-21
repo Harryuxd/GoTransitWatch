@@ -71,7 +71,7 @@ final class FavouriteAlertPushManager {
                 }.store(in: &observers)
         }
         // Token registration is separate from permission to display alerts. Request it
-        // synchronously at launch; synchronize() still respects permission and opt-ins.
+        // on every refresh; synchronize() still respects permission and opt-ins.
         requestDeviceRegistration()
         scheduleSync(force: true)
     }
@@ -94,8 +94,10 @@ final class FavouriteAlertPushManager {
 
     private func requestDeviceRegistration() {
         let application = UIApplication.shared
+        // Not `isRegisteredForRemoteNotifications`: it waits synchronously on the
+        // system push service, which froze launch when that service was stuck.
         DiagLog.push("Favourite alert APNs device registration requested", detail: [
-            "registered": application.isRegisteredForRemoteNotifications ? "1" : "0",
+            "cachedToken": deviceToken == nil ? "0" : "1",
             "delegate": application.delegate.map { String(describing: type(of: $0)) } ?? "none"
         ])
         application.registerForRemoteNotifications()
@@ -105,8 +107,7 @@ final class FavouriteAlertPushManager {
             guard let self else { return }
             self.registrationWatchdog = nil
             DiagLog.push("Favourite alert APNs registration has not returned a callback", level: .error,
-                         detail: ["registered": UIApplication.shared.isRegisteredForRemoteNotifications ? "1" : "0",
-                                  "cachedToken": self.deviceToken == nil ? "0" : "1"])
+                         detail: ["cachedToken": self.deviceToken == nil ? "0" : "1"])
         }
     }
 

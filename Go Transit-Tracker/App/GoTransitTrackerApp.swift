@@ -17,7 +17,9 @@ final class GoTransitAppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         FirebaseBootstrap.configureIfNeeded()
-        FavouriteAlertPushManager.shared.refreshRegistration()
+        // After launch returns: registration talks to the system push service, and
+        // a slow or stuck service must not hold the first frame (watchdog kill).
+        Task { @MainActor in FavouriteAlertPushManager.shared.refreshRegistration() }
         return true
     }
 
