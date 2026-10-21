@@ -502,6 +502,7 @@ class GoViewModel: ObservableObject {
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
+    private var loadMoreRequestID = UUID()
     private var lastQueriedCursorTime: Date?
     private var loadTripsRequestID = UUID()
     private var platformPatterns: [String: PlatformPattern] = [:]
@@ -1358,6 +1359,7 @@ class GoViewModel: ObservableObject {
     func loadTrips(forceScheduleRefresh: Bool = false) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
+        cancelLoadMore()
 
         // Safety net: whenever this load returns while it is still the current
         // request (normal completion OR any early `guard … else { return }`), make
@@ -2767,6 +2769,14 @@ class GoViewModel: ObservableObject {
         return finalized
     }
 
+    /// A newer board load replaces whatever page was still in flight.
+    private func cancelLoadMore() {
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        loadMoreRequestID = UUID()
+        isLoadingMore = false
+    }
+
     /// Cursor-based progressive pagination for `/Schedule/Journey`.
     /// When the user scrolls near the bottom of the trip list, this fetches the next
     /// Journey window starting 1 minute after the last known departure time.
@@ -2791,6 +2801,8 @@ class GoViewModel: ObservableObject {
         lastQueriedCursorTime = nextStart
         isLoadingMore = true
         let requestID = loadTripsRequestID
+        let pageRequestID = UUID()
+        loadMoreRequestID = pageRequestID
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
         let serviceDate = selectedServiceDate
@@ -2798,8 +2810,10 @@ class GoViewModel: ObservableObject {
         loadMoreTask?.cancel()
         loadMoreTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            // Keyed to this page, not the board load: a live refresh landing
+            // mid-request must not leave the placeholder rows on screen.
             defer {
-                if self.loadTripsRequestID == requestID {
+                if self.loadMoreRequestID == pageRequestID {
                     self.isLoadingMore = false
                 }
             }
@@ -2823,7 +2837,7 @@ class GoViewModel: ObservableObject {
             ),
             let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data),
             self.loadTripsRequestID == requestID else {
-                self.hasMoreScheduledTrips = false
+                if self.loadMoreRequestID == pageRequestID { self.hasMoreScheduledTrips = false }
                 return
             }
 
@@ -4073,6 +4087,7 @@ class GoViewModel: ObservableObject {
         // return to stranded skeleton loaders).
         loadTripsRequestID = UUID()
         isLoading = false
+        cancelLoadMore()
     }
 
     func startPlatformBootstrap() {
