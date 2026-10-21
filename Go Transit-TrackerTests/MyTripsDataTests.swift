@@ -196,3 +196,63 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertEqual(AppSection.myTrains.title, "My Trips")
     }
 }
+
+@MainActor
+final class MyTripsOvernightAndHistoryTests: XCTestCase {
+    private func date(_ raw: String) -> Date { TransitDateParser.parseAPIDateTime(raw)! }
+
+    private var payload: TripReminderPayload {
+        TripReminderPayload(id: "9140", routeLabel: "Union → Oshawa", fromCode: "UN", toCode: "OS",
+            fromName: "Union", toName: "Oshawa", departureDate: date("2026-10-22 00:20:00"),
+            arrivalDate: date("2026-10-22 01:22:00"), lineName: "Lakeshore East", lineCode: "LE",
+            tripNumber: "9140", platformText: "8", statusLabel: "On Time", statusDetail: nil,
+            mode: "train", stopCodes: ["UN", "DA", "OS"])
+    }
+
+    func test9140DetailScheduleSavesSameNightAsUnionBoard() throws {
+        let trip = payload
+        let model = TripDetailViewModel(tripNumber: "9140", serviceDate: trip.departureDate)
+        let data = Data(#"{"Stops":[{"Code":"UN","DepartureTime":{"Scheduled":"24:20"}},{"Code":"DA","ArrivalTime":{"Scheduled":"24:32"}},{"Code":"OS","ArrivalTime":{"Scheduled":"25:22"}}]}"#.utf8)
+        model.stops = try TripDetailScheduleStopParser.parse(from: data, referenceDate: trip.departureDate)
+        let dates = model.scheduledCorridorDates(fallbackDepart: trip.departureDate, fallbackArrive: trip.arrivalDate)
+        XCTAssertEqual(dates.depart, trip.departureDate)
+        XCTAssertEqual(dates.arrive, trip.arrivalDate)
+        XCTAssertEqual(dates.depart.timeIntervalSince(date("2026-10-21 23:58:00")) / 60, 22)
+        let displayed = model.displayedCorridorDates(fallbackDepart: trip.departureDate, fallbackArrive: trip.arrivalDate)
+        XCTAssertEqual(displayed.depart, dates.depart)
+        XCTAssertEqual(displayed.arrive, dates.arrive)
+    }
+
+    func testHistoryRequiresOneFullStopIntervalWhileSaved() {
+        let trip = payload
+        let stops = [("UN", "00:20"), ("DA", "00:32"), ("OS", "01:22")].map { code, clock in
+            GoViewModel.TimelineStop(code: code, name: code, time: date("2026-10-22 \(clock):00"),
+                scheduledTime: nil, actualTime: nil, isMajor: false, isPassed: false)
+        }
+        func eligible(_ saved: String, _ removed: String) -> Bool {
+            TransitHistoryStore.heldForOneStop(payload: trip, heldSince: date("2026-10-22 \(saved):00"),
+                removedAt: date("2026-10-22 \(removed):00"), stops: stops)
+        }
+        XCTAssertFalse(eligible("00:01", "00:10"))
+        XCTAssertFalse(eligible("00:01", "00:21"))
+        XCTAssertTrue(eligible("00:01", "00:32"))
+        XCTAssertFalse(eligible("00:25", "00:32"))
+        XCTAssertTrue(eligible("00:25", "01:22"))
+        XCTAssertFalse(TransitHistoryStore.heldForOneStop(payload: trip, heldSince: nil, removedAt: trip.arrivalDate))
+        XCTAssertFalse(TransitHistoryStore.heldForOneStop(payload: trip, heldSince: trip.departureDate, removedAt: stops[1].time))
+        XCTAssertTrue(TransitHistoryStore.heldForOneStop(payload: trip, heldSince: trip.departureDate, removedAt: trip.arrivalDate))
+    }
+
+    func testSaveBeforeDepartureDoesNotCreatePastEntry() {
+        let suite = "HistoryEligibility-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = TransitHistoryStore(defaults: defaults)
+        store.recordSavedTrip(payload, recordedAt: payload.departureDate.addingTimeInterval(-60),
+                              heldSince: payload.departureDate.addingTimeInterval(-120))
+        XCTAssertTrue(store.completedTrips.isEmpty)
+        store.recordSavedTrip(payload, recordedAt: payload.arrivalDate, heldSince: payload.departureDate)
+        XCTAssertEqual(store.completedTrips.count, 1)
+        XCTAssertTrue(store.completedTrips[0].didComplete)
+    }
+}

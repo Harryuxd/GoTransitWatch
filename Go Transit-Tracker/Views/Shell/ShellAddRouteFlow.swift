@@ -126,6 +126,7 @@ final class ShellAddRouteModel: ObservableObject {
     /// OpenData Journey API can't plan. Defaults to Buses.
     @Published var serviceMode: RouteServiceMode = .buses
 
+    @Published private(set) var isEditingFrom = false
     @Published private(set) var result: ResultContext?
     /// Shown as an editable chip once From + To are committed.
     @Published var selectedDate = Date()
@@ -138,6 +139,7 @@ final class ShellAddRouteModel: ObservableObject {
         mode: RouteServiceMode,
         routeLabel: String?
     ) {
+        isEditingFrom = false
         result = ResultContext(
             fromCode: fromCode,
             fromName: fromName,
@@ -222,6 +224,7 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func reset() {
+        isEditingFrom = false
         step = .entry
         query = ""
         routeResults = []
@@ -277,6 +280,8 @@ final class ShellAddRouteModel: ObservableObject {
         guard serviceMode != mode else { return }
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             serviceMode = mode
             selectedRoute = nil
             selectedDirection = nil
@@ -299,6 +304,8 @@ final class ShellAddRouteModel: ObservableObject {
     func beginRouteSearch() {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             corridorFrom = nil
             corridorReachableCodes = nil
             pickedStop = nil
@@ -310,15 +317,23 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func selectRoute(_ route: ShellRouteEntry) {
+        guard selectedRoute?.id != route.id || result == nil else { return }
         ShellHaptics.selection()
 
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             selectedRoute = route
             selectedDirection = nil
             boardingStop = nil
             routeStops = []
             stopsError = false
             routeStopQuery = ""
+            corridorFrom = nil
+            corridorReachableCodes = nil
+            pickedStop = nil
+            destinations = []
+            step = .routeBoarding
         }
 
         if route.kind == .train {
@@ -332,6 +347,7 @@ final class ShellAddRouteModel: ObservableObject {
     func selectDirection(_ direction: ShellRouteDirection) {
         ShellHaptics.selection()
         selectedDirection = direction
+        step = .routeBoarding
         Task { await loadBusStops(direction: direction) }
     }
 
@@ -339,6 +355,8 @@ final class ShellAddRouteModel: ObservableObject {
     func editRoute() {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             selectedRoute = nil
             selectedDirection = nil
             routeStops = []
@@ -363,8 +381,8 @@ final class ShellAddRouteModel: ObservableObject {
     func editFrom() {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = result != nil
             if let route = selectedRoute {
-                boardingStop = nil
                 step = .routeBoarding
                 if routeStops.isEmpty {
                     Task {
@@ -378,12 +396,8 @@ final class ShellAddRouteModel: ObservableObject {
                     }
                 }
             } else if pickedStop != nil {
-                pickedStop = nil
-                destinations = []
                 step = .stopPick
             } else {
-                corridorFrom = nil
-                corridorReachableCodes = nil
                 step = .corridorFrom
             }
             routeStopQuery = ""
@@ -396,6 +410,9 @@ final class ShellAddRouteModel: ObservableObject {
     func editTo() {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            routeStopQuery = ""
+            innerStopQuery = ""
             if let route = selectedRoute {
                 step = .routeDestination
                 if routeStops.isEmpty {
@@ -418,12 +435,12 @@ final class ShellAddRouteModel: ObservableObject {
                 step = .corridorTo
             }
         }
+        recomputeInnerStops("")
     }
 
     private func loadTrainStops(_ route: ShellRouteEntry) async {
         isLoadingStops = true
         stopsError = false
-        withAnimation(Self.chainAnimation) { step = .routeBoarding }
         defer { isLoadingStops = false }
         do {
             routeStops = try await RouteStopsProvider.trainStops(lineCode: route.code)
@@ -437,7 +454,6 @@ final class ShellAddRouteModel: ObservableObject {
     private func loadAllBusStops(_ route: ShellRouteEntry) async {
         isLoadingStops = true
         stopsError = false
-        withAnimation(Self.chainAnimation) { step = .routeBoarding }
         defer { isLoadingStops = false }
         do {
             routeStops = try await RouteStopsProvider.allBusStops(route: route)
@@ -449,7 +465,6 @@ final class ShellAddRouteModel: ObservableObject {
     private func loadBusStops(direction: ShellRouteDirection) async {
         isLoadingStops = true
         stopsError = false
-        withAnimation(Self.chainAnimation) { step = .routeBoarding }
         defer { isLoadingStops = false }
         do {
             routeStops = try await RouteStopsProvider.busStops(
@@ -488,11 +503,12 @@ final class ShellAddRouteModel: ObservableObject {
 
     func selectBoarding(_ stop: RouteStop) {
         ShellHaptics.selection()
+        boardingStop = stop
+        routeStopQuery = ""
+        if commitEditedFrom(code: stop.code, name: stop.name) { return }
         withAnimation(Self.chainAnimation) {
-            boardingStop = stop
             step = .routeDestination
         }
-        routeStopQuery = ""
     }
 
     func selectRouteDestination(_ stop: RouteStop) {
@@ -508,6 +524,14 @@ final class ShellAddRouteModel: ObservableObject {
         )
     }
 
+    /// An endpoint edit commits against the existing destination instead of restarting the chain.
+    private func commitEditedFrom(code: String, name: String) -> Bool {
+        guard isEditingFrom, let previous = result else { return false }
+        commitRoute(fromCode: code, fromName: name, toCode: previous.toCode, toName: previous.toName,
+                    mode: previous.mode, routeLabel: previous.routeLabel)
+        return true
+    }
+
     // MARK: Corridor path (From → To)
 
     /// "More" → find by stops, or tapping a stop suggestion on the entry screen.
@@ -515,6 +539,8 @@ final class ShellAddRouteModel: ObservableObject {
     func beginCorridor(from station: GOStation? = nil) {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             selectedRoute = nil
             selectedDirection = nil
             routeStops = []
@@ -533,12 +559,16 @@ final class ShellAddRouteModel: ObservableObject {
 
     func selectCorridorFrom(_ station: GOStation) {
         ShellHaptics.selection()
+        corridorFrom = station
+        corridorReachableCodes = nil
+        innerStopQuery = ""
+        if commitEditedFrom(code: station.stopCode, name: station.displayName) {
+            loadCorridorReachability(for: station)
+            return
+        }
         withAnimation(Self.chainAnimation) {
-            corridorFrom = station
-            corridorReachableCodes = nil
             step = .corridorTo
         }
-        innerStopQuery = ""
         recomputeInnerStops("")
         loadCorridorReachability(for: station)
     }
@@ -683,6 +713,8 @@ final class ShellAddRouteModel: ObservableObject {
     func beginStopPick() {
         ShellHaptics.selection()
         withAnimation(Self.chainAnimation) {
+            isEditingFrom = false
+            result = nil
             selectedRoute = nil
             selectedDirection = nil
             routeStops = []
@@ -699,8 +731,10 @@ final class ShellAddRouteModel: ObservableObject {
 
     func selectStop(_ station: GOStation) {
         ShellHaptics.selection()
+        pickedStop = station
+        destinations = []
+        if commitEditedFrom(code: station.stopCode, name: station.displayName) { return }
         withAnimation(Self.chainAnimation) {
-            pickedStop = station
             step = .stopDestination
         }
         Task { await loadDestinations(for: station) }
@@ -788,7 +822,7 @@ final class ShellAddRouteModel: ObservableObject {
     // MARK: Inner stop search (corridor / single stop)
 
     func recomputeInnerStops(_ text: String) {
-        let other = corridorFrom?.stopCode
+        let other = step == .corridorTo ? corridorFrom?.stopCode : (isEditingFrom ? result?.toCode : nil)
         let mode = serviceMode
         // Only gate the To side of a From → To corridor search — From itself
         // has no "reachable from" constraint yet, and other steps (stopPick)
@@ -1528,7 +1562,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private var toChipText: String? {
-        guard model.step == .result, let result = model.result else { return nil }
+        guard model.step == .result || model.isEditingFrom, let result = model.result else { return nil }
         return result.toName
     }
 
@@ -1856,7 +1890,7 @@ struct ShellAddRouteFlow: View {
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         withAnimation(.easeOut(duration: 0.2)) {
-                                            settings.removeShellRecentSearch(id: recent.id)
+                                            settings.removeShellRecentSearch(recent)
                                         }
                                     } label: {
                                         Label("Delete", systemImage: "trash")
@@ -1865,7 +1899,10 @@ struct ShellAddRouteFlow: View {
                             }
                             .onDelete { indexSet in
                                 withAnimation(.easeOut(duration: 0.2)) {
-                                    settings.removeShellRecentSearch(atOffsets: indexSet)
+                                    let visible = recentSearches
+                                    for index in indexSet where visible.indices.contains(index) {
+                                        settings.removeShellRecentSearch(visible[index])
+                                    }
                                 }
                             }
                         } header: {

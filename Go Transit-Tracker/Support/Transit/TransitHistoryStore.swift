@@ -37,9 +37,8 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     let isExpress: Bool
     let stopCodes: [String]?
 
-    /// `true` once the ride actually happened (arrival passed). `false` for trips that
-    /// were only ever *saved* to My Trips (e.g. added then deleted before departure).
-    /// Past shows every entry; GO Wrapped only counts genuine rides (`didComplete`).
+    /// `true` once the saved ride reached arrival. `false` for trips removed after
+    /// at least one stop but before destination. GO Wrapped counts completed rides.
     /// Defaults to `true` when decoding entries saved before this flag existed, since
     /// every pre-existing entry was recorded at completion.
     let didComplete: Bool
@@ -128,12 +127,25 @@ final class TransitHistoryStore: ObservableObject {
         completedTrips = Self.load(from: defaults)
     }
 
-    /// Logs a trip the moment it's saved to My Trips so it survives even if the rider
-    /// deletes it 30 seconds later — it still shows under My Trips → Past. Not counted
-    /// as a genuine ride in GO Wrapped unless/until its arrival passes.
-    func recordSavedTrip(_ payload: TripReminderPayload, recordedAt: Date = Date()) {
-        let didComplete = recordedAt >= payload.arrivalDate
-        upsert(entry(from: payload, completedAt: recordedAt, didComplete: didComplete))
+    /// A removed trip belongs in Past only after it stayed saved for a full segment.
+    /// Timetable stops are used when available; the entire journey is the conservative fallback.
+    static func heldForOneStop(payload: TripReminderPayload, heldSince: Date?, removedAt: Date,
+                               stops: [GoViewModel.TimelineStop] = []) -> Bool {
+        guard let heldSince, removedAt > payload.departureDate else { return false }
+        let served = stops.filter { !$0.isNotStopping }
+        let dates = served.map { $0.actualTime ?? $0.scheduledTime ?? $0.time }
+        if dates.count >= 2 {
+            return zip(dates, dates.dropFirst()).contains { start, end in
+                start >= heldSince && end > start && end <= removedAt
+            }
+        }
+        return heldSince <= payload.departureDate && removedAt >= payload.arrivalDate
+    }
+
+    func recordSavedTrip(_ payload: TripReminderPayload, recordedAt: Date = Date(),
+                         heldSince: Date? = nil, stops: [GoViewModel.TimelineStop] = []) {
+        guard Self.heldForOneStop(payload: payload, heldSince: heldSince, removedAt: recordedAt, stops: stops) else { return }
+        upsert(entry(from: payload, completedAt: recordedAt, didComplete: recordedAt >= payload.arrivalDate))
     }
 
     /// Records a finished ride (arrival reached). Upserts over any earlier saved entry
@@ -253,7 +265,9 @@ final class TransitHistoryStore: ObservableObject {
               let trips = try? JSONDecoder().decode([CompletedTrackedTrip].self, from: data) else {
             return []
         }
-        return trips.sorted { $0.completedAt > $1.completedAt }
+        // Discard legacy save-only entries created before the trip had even departed.
+        return trips.filter { $0.didComplete || $0.completedAt > $0.departureDate }
+            .sorted { $0.completedAt > $1.completedAt }
     }
 
     private static func distanceKilometres(from fromCode: String, to toCode: String) -> Double {

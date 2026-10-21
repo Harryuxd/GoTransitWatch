@@ -53,3 +53,92 @@ final class SearchServingRoutesTests: XCTestCase {
         XCTAssertEqual(GOStopEntry(code: "BR", name: "Brampton", type: "Train & Bus Station").kind.label, "Train & bus station")
     }
 }
+
+
+@MainActor
+final class SearchEndpointEditingTests: XCTestCase {
+    private func stop(_ code: String) -> RouteStop {
+        RouteStop(code: code, name: code, order: 0, isMajor: false)
+    }
+
+    func testEditingFromPreservesDestinationLineDirectionAndDateForTrainAndBus() {
+        for kind in [ShellRouteEntry.Kind.train, .bus] {
+            let model = ShellAddRouteModel()
+            let line = ShellRouteEntry(code: kind == .train ? "LE" : "96", name: "Test line", kind: kind, directions: [])
+            model.selectRoute(line)
+            let direction = ShellRouteDirection(lineCode: line.code, direction: "E", display: "Eastbound")
+            if kind == .bus { model.selectDirection(direction) }
+            model.selectBoarding(stop("UN"))
+            model.selectRouteDestination(stop("OS"))
+            let selectedDate = Date().addingTimeInterval(86400)
+            model.selectedDate = selectedDate
+            model.editFrom()
+            XCTAssertTrue(model.isEditingFrom)
+            XCTAssertEqual(model.result?.toCode, "OS")
+            XCTAssertEqual(model.boardingStop?.code, "UN")
+            model.selectBoarding(stop("DA"))
+            XCTAssertEqual(model.step, .result)
+            XCTAssertEqual(model.result?.fromCode, "DA")
+            XCTAssertEqual(model.result?.toCode, "OS")
+            XCTAssertEqual(model.selectedRoute, line)
+            XCTAssertEqual(model.selectedDirection, kind == .bus ? direction : nil)
+            XCTAssertEqual(model.selectedDate, selectedDate)
+        }
+    }
+
+    func testEditingToPreservesDepartureAndSwitchingBetweenFieldsKeepsSelections() {
+        let model = ShellAddRouteModel()
+        model.selectRoute(.init(code: "LE", name: "Lakeshore East", kind: .train, directions: []))
+        model.selectBoarding(stop("UN"))
+        model.selectRouteDestination(stop("OS"))
+        model.editFrom()
+        model.editTo()
+        XCTAssertFalse(model.isEditingFrom)
+        XCTAssertEqual(model.step, .routeDestination)
+        XCTAssertEqual(model.boardingStop?.code, "UN")
+        model.selectRouteDestination(stop("DA"))
+        XCTAssertEqual(model.result?.fromCode, "UN")
+        XCTAssertEqual(model.result?.toCode, "DA")
+    }
+
+    func testCorridorFromEditKeepsDestinationAndReturnsToResults() throws {
+        let model = ShellAddRouteModel()
+        let destination = try XCTUnwrap(GOStation.station(forStopCode: "OS"))
+        let replacement = try XCTUnwrap(GOStation.station(forStopCode: "DA"))
+        model.beginCorridor(from: .union)
+        model.selectCorridorTo(destination)
+        model.editFrom()
+        XCTAssertEqual(model.corridorFrom?.stopCode, "UN")
+        XCTAssertEqual(model.result?.toCode, "OS")
+        model.selectCorridorFrom(replacement)
+        XCTAssertEqual(model.step, .result)
+        XCTAssertEqual(model.result?.fromCode, "DA")
+        XCTAssertEqual(model.result?.toCode, "OS")
+        model.editTo()
+        model.selectCorridorTo(.union)
+        XCTAssertEqual(model.result?.fromCode, "DA")
+        XCTAssertEqual(model.result?.toCode, "UN")
+    }
+
+    func testChangingLineClearsBothStopsButReselectingSameLineKeepsThem() {
+        let model = ShellAddRouteModel()
+        let line = ShellRouteEntry(code: "LE", name: "Lakeshore East", kind: .train, directions: [])
+        model.selectRoute(line)
+        model.selectBoarding(stop("UN"))
+        model.selectRouteDestination(stop("OS"))
+        let original = model.result
+        model.selectRoute(line)
+        XCTAssertEqual(model.result, original)
+        model.editFrom()
+        model.selectRoute(.init(code: "LW", name: "Lakeshore West", kind: .train, directions: []))
+        XCTAssertNil(model.result)
+        XCTAssertNil(model.boardingStop)
+        XCTAssertNil(model.corridorFrom)
+        XCTAssertNil(model.pickedStop)
+        XCTAssertFalse(model.isEditingFrom)
+        XCTAssertEqual(model.step, .routeBoarding)
+        model.selectBoarding(stop("UN"))
+        XCTAssertEqual(model.step, .routeDestination)
+        XCTAssertNil(model.result)
+    }
+}

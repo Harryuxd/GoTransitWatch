@@ -341,6 +341,9 @@ final class TrainTrackingManager: ObservableObject {
 
     /// Remove from Tracked permanently and end Live Activity if this trip is active.
     func untrack(tripID: String) async {
+        if let payload = savedTrips.first(where: { $0.id == tripID }) {
+            await recordEligibleHistory(payload, at: Date())
+        }
         removeSaved(tripID: tripID)
         // Notifications and server state may outlive the ActivityKit card.
         await endLiveActivity(forTripID: tripID, clearError: true)
@@ -356,7 +359,6 @@ final class TrainTrackingManager: ObservableObject {
             throw TrackingError.offline
         }
         upsertSaved(payload)
-        TransitHistoryStore.shared.recordSavedTrip(payload)
         try await startLiveActivity(for: payload)
     }
 
@@ -466,8 +468,6 @@ final class TrainTrackingManager: ObservableObject {
         let manager = entitlementManager ?? .shared
         let isFirstSavedTrip = savedTrips.isEmpty
         upsertSaved(payload)
-        // Log to Past immediately so even a trip removed 30 seconds later is preserved.
-        TransitHistoryStore.shared.recordSavedTrip(payload)
         // Request the card while this explicit Add action is still foreground.
         // Permissions, alert lookups and live feeds must not delay Activity.request.
         if NetworkMonitor.shared.isConnected, manager.hasAccess(to: .tracking) {
@@ -684,20 +684,40 @@ final class TrainTrackingManager: ObservableObject {
         (error as NSError).localizedDescription.localizedCaseInsensitiveContains("not foreground")
     }
 
-    /// Records a finished ride and ends its Live Activity, but KEEPS the trip in
-    /// My Trips → Current (greyed "Arrived") until the weekly prune. Safe to call on
-    /// every refresh tick — recording dedupes and the Live Activity teardown is skipped
-    /// once there's no active card.
+    /// Records history only when a full passenger segment elapsed while saved.
+    private func recordEligibleHistory(_ payload: TripReminderPayload, at date: Date) async {
+        let heldSince = savedTrackedAt[payload.id]
+        guard date > payload.departureDate else { return }
+        var stops: [GoViewModel.TimelineStop] = []
+        // A full journey held from departure needs no network lookup.
+        if !(heldSince.map { $0 <= payload.departureDate } == true && date >= payload.arrivalDate) {
+            let model = TripDetailViewModel(tripNumber: payload.tripNumber,
+                fromStopCode: payload.fromCode, toStopCode: payload.toCode,
+                serviceDate: payload.departureDate)
+            await model.loadTripStops()
+            stops = model.stops.map { stop in
+                GoViewModel.TimelineStop(code: stop.code, name: stop.name,
+                    time: TransitDateParser.snapToTripDay(stop.time, anchor: payload.departureDate, isArrival: true),
+                    scheduledTime: stop.scheduledTime.map { TransitDateParser.snapToTripDay($0, anchor: payload.departureDate, isArrival: true) },
+                    actualTime: stop.actualTime.map { TransitDateParser.snapToTripDay($0, anchor: payload.departureDate, isArrival: true) },
+                    isMajor: stop.isMajor, isPassed: stop.isPassed, isNotStopping: stop.isNotStopping)
+            }
+        }
+        guard savedTrips.contains(where: { $0.id == payload.id }), savedTrackedAt[payload.id] == heldSince else { return }
+        TransitHistoryStore.shared.recordSavedTrip(payload, recordedAt: date, heldSince: heldSince, stops: stops)
+    }
+
+    /// Records an eligible finished ride and ends its Live Activity.
     private func completeSavedTripKeepingInCurrent(_ payload: TripReminderPayload, completedAt: Date) async {
         let alreadyCompleted = TransitHistoryStore.shared.hasCompletedRide(id: payload.id)
         let hasCard = hasLiveActivity(forTripID: payload.id)
         // Already recorded and no card to tear down — nothing to do (runs every ~30s).
         guard !alreadyCompleted || hasCard else { return }
 
-        if !alreadyCompleted {
+        await recordEligibleHistory(payload, at: completedAt)
+        if !alreadyCompleted && TransitHistoryStore.shared.hasCompletedRide(id: payload.id) {
             AppStoreReviewPromptCoordinator.shared.registerTripFinished(payload: payload)
         }
-        TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: completedAt)
         if hasCard {
             await endLiveActivity(forTripID: payload.id, clearError: true)
             reconcilePollingAfterSessionChange()
@@ -714,10 +734,6 @@ final class TrainTrackingManager: ObservableObject {
 
         let expired = savedTrips.filter { savedTripShouldPrune($0, now: now) }
         for payload in expired {
-            TransitHistoryStore.shared.recordCompleted(
-                payload: payload,
-                completedAt: max(now, payload.arrivalDate)
-            )
             await untrack(tripID: payload.id)
         }
     }
@@ -744,12 +760,6 @@ final class TrainTrackingManager: ObservableObject {
         let next = savedTrips.filter { $0.id != tripID }
         guard next.count != savedTrips.count else { return }
         let removed = savedTrips.filter { $0.id == tripID }
-        // Every trip the rider added to My Trips stays in Past — even one deleted 30
-        // seconds after adding it. `recordSavedTrip` upserts the latest snapshot and
-        // only marks it a genuine ride (GO Wrapped) once its arrival has passed.
-        for payload in removed {
-            TransitHistoryStore.shared.recordSavedTrip(payload)
-        }
         for payload in removed { pausedLiveActivityIDs.remove(Self.savedTripIdentity(for: payload)) }
         persistPausedLiveActivities()
         savedTrips = next

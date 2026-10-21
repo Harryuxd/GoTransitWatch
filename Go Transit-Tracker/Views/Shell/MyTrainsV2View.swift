@@ -41,9 +41,7 @@ struct MyTrainsV2View: View {
         }
     }
 
-    /// Everything the rider ever added to My Trips — newest first, deduped — including
-    /// trips they deleted seconds after adding them. Trips still showing in Current are
-    /// excluded so a trip never appears in both tabs at once.
+    /// Completed rides and removed trips held for at least one stop, newest first.
     private var pastTrips: [CompletedTrackedTrip] {
         let currentIDs = Set(rows.map(\.id))
         var seen = Set<String>()

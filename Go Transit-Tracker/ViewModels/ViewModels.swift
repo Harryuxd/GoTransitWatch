@@ -5004,8 +5004,8 @@ final class TripDetailViewModel: ObservableObject {
     func scheduledCorridorDates(fallbackDepart: Date, fallbackArrive: Date) -> (depart: Date, arrive: Date) {
         let spineDepart = stops.first?.scheduledTime
         let spineArrive = stops.last?.scheduledTime
-        let depart: Date = spineDepart ?? fallbackDepart
-        let arrive: Date = spineArrive ?? fallbackArrive
+        let depart = spineDepart.map { TransitDateParser.snapToTripDay($0, anchor: fallbackDepart) } ?? fallbackDepart
+        let arrive = spineArrive.map { TransitDateParser.snapToTripDay($0, anchor: depart, isArrival: true) } ?? fallbackArrive
         return (depart, arrive)
     }
 
@@ -5036,7 +5036,8 @@ final class TripDetailViewModel: ObservableObject {
             return stops.last?.scheduledTime ?? stops.last?.time ?? fallbackArrive
         }()
 
-        return (depart, arrive)
+        return (TransitDateParser.snapToTripDay(depart, anchor: scheduled.depart),
+                TransitDateParser.snapToTripDay(arrive, anchor: scheduled.depart, isArrival: true))
     }
 
     func displayedDurationLabel(fallbackDepart: Date, fallbackArrive: Date, fallbackDuration: String) -> String {
