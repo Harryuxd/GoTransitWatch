@@ -18,7 +18,13 @@ struct ShellBusJourneySection: View {
 
                 ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
                     legRow(leg)
-                    if index < legs.count - 1 { connection(after: leg, before: legs[index + 1]) }
+                    if index < legs.count - 1 {
+                        VStack(spacing: 12) {
+                            transferDivider
+                            connection(after: leg, before: legs[index + 1])
+                            transferDivider
+                        }
+                    }
                 }
             }
         }
@@ -99,6 +105,13 @@ struct ShellBusJourneySection: View {
         }
         stops.append(item("alight", leg.alightStopName ?? leg.alightStopCode ?? "Exit here", leg.arriveDate, endpoint: true))
         return stops
+    }
+
+    private var transferDivider: some View {
+        Rectangle()
+            .fill(ShellTheme.cardBorder)
+            .frame(height: 1)
+            .accessibilityHidden(true)
     }
 
     private func connection(after previous: GoViewModel.JourneyLeg, before next: GoViewModel.JourneyLeg) -> some View {
