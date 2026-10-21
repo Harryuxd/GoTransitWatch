@@ -471,7 +471,7 @@ final class TrainTrackingManager: ObservableObject {
         // Make sure this save keeps getting checked for new alerts even if the
         // rider backgrounds the app right away without starting live tracking.
         scheduleBackgroundRefresh()
-        if manager.hasAccess(to: .tracking) {
+        if manager.hasAccess(to: .tracking), Self.isWithinLiveTrackingWindow(payload) {
             await TrackedTripNotificationManager.shared.refreshScheduledMilestones(for: payload)
         }
         guard manager.hasAccess(to: .tracking) else { return }
@@ -493,23 +493,30 @@ final class TrainTrackingManager: ObservableObject {
         _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 
+    /// Live Activities and trip-progress notifications (Departed / Approaching) only
+    /// begin this close to departure. Trips saved further out stay quiet apart from
+    /// service alerts, and get their Live Activity the next time the app is opened
+    /// inside the window (`syncLiveActivitiesForSavedTrips`) — there is no push-to-start.
+    nonisolated static let liveTrackingLeadTime: TimeInterval = 3 * 60 * 60
+
+    nonisolated static func isWithinLiveTrackingWindow(_ payload: TripReminderPayload, now: Date = Date()) -> Bool {
+        payload.departureDate.timeIntervalSince(now) <= liveTrackingLeadTime
+    }
+
     /// Whether a saved trip should leave My Trips (matches `pruneArrivedSavedTrips`).
     func savedTripShouldPrune(_ payload: TripReminderPayload, now: Date = Date()) -> Bool {
         Self.savedTripShouldPrune(payload, now: now, trackedAt: savedTrackedAt[payload.id])
     }
-
-    /// Completed trips linger in My Trips → Current for a week (Flighty-style) before
-    /// clearing. They remain in Past/history forever.
-    nonisolated static let completedRetentionWindow: TimeInterval = 7 * 24 * 60 * 60
 
     nonisolated static func savedTripShouldPrune(
         _ payload: TripReminderPayload,
         now: Date,
         trackedAt: Date? = nil
     ) -> Bool {
-        // Live-adjusted arrival is already persisted in the payload. Keep arrived trips
-        // in Current for a week so riders see the "Arrived" row before it clears.
-        return now >= effectiveDestinationArrival(for: payload).addingTimeInterval(completedRetentionWindow)
+        // Live-adjusted arrival is already persisted in the payload. A trip leaves
+        // Current as soon as the train reaches the rider's stop; `pruneArrivedSavedTrips`
+        // records it to Past/history first, where it stays forever.
+        return now >= effectiveDestinationArrival(for: payload)
     }
 
     /// Whether a saved trip has reached its destination (+ short grace) — used to flip
@@ -622,6 +629,7 @@ final class TrainTrackingManager: ObservableObject {
     ) async {
         // Buses use scheduled journey progress; rail retains the live feed.
         guard !pausedLiveActivityIDs.contains(Self.savedTripIdentity(for: payload)) else { return }
+        guard Self.isWithinLiveTrackingWindow(payload) else { return }
         let manager = entitlementManager ?? .shared
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
@@ -679,8 +687,8 @@ final class TrainTrackingManager: ObservableObject {
     }
 
     /// Sweeps saved trips: records the ride + ends the Live Activity for any trip that
-    /// has arrived (kept in Current as "Arrived"), then clears trips a full week past
-    /// arrival out of Current (they remain in Past/history forever).
+    /// has arrived, and clears arrived trips out of Current (they remain in Past/history
+    /// forever).
     func pruneArrivedSavedTrips(now: Date = Date()) async {
         for payload in savedTrips where Self.savedTripHasArrived(payload, now: now) {
             await completeSavedTripKeepingInCurrent(payload, completedAt: max(now, payload.arrivalDate))
@@ -860,7 +868,7 @@ final class TrainTrackingManager: ObservableObject {
         let eligible = savedTrips.filter { trip in
             guard !savedTripShouldPrune(trip, now: now) else { return false }
             guard let tripNumber = trip.tripNumber, !tripNumber.isEmpty else { return false }
-            return now >= trip.departureDate.addingTimeInterval(-30 * 60)
+            return Self.isWithinLiveTrackingWindow(trip, now: now)
                 && now <= trip.arrivalDate.addingTimeInterval(20 * 60)
         }
 

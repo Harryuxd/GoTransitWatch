@@ -1569,7 +1569,8 @@ class GoViewModel: ObservableObject {
                     routeFare: routeFare,
                     serviceDateNotice: serviceDateNotice,
                     selectedServiceDate: selectedServiceDate,
-                    savedAt: lastUpdated ?? Date()
+                    savedAt: lastUpdated ?? Date(),
+                    nextAvailableTrip: nextAvailableTrip.map(TransitDataCache.encode)
                 ),
                 key: TransitDataCache.tripsKey(
                     from: fromStation.stopCode,
@@ -1616,7 +1617,17 @@ class GoViewModel: ObservableObject {
         }
         routeFare = cached.routeFare
         routeFareDual = cachedFareDual(for: fareRouteKey)
-        serviceDateNotice = cached.serviceDateNotice
+        // Restore the notice and its "Show tomorrow's trains" trip together. An
+        // end-of-day notice whose next trip is missing (older cache) or already gone
+        // is dropped; the fresh load right after recomputes both.
+        let cachedNextTrip = cached.nextAvailableTrip.map(TransitDataCache.decode)
+        if let cachedNextTrip, cachedNextTrip.departDate > Date() {
+            nextAvailableTrip = cachedNextTrip
+            serviceDateNotice = cached.serviceDateNotice
+        } else {
+            nextAvailableTrip = nil
+            serviceDateNotice = isSelectedDateToday ? nil : cached.serviceDateNotice
+        }
         if let cachedDate = cached.selectedServiceDate {
             selectedServiceDate = cachedDate
         }

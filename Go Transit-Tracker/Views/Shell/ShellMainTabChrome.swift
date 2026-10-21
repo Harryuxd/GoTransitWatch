@@ -53,6 +53,20 @@ struct ShellMainTabChrome: View {
                 tripDetailDetent = Self.tripDetailMediumDetent
             }
         }
+        // Attached here (always mounted) rather than inside one tab, so the gear on
+        // My Trips, UP Express or Search opens Settings even before Search has loaded.
+        .shellSheet(isPresented: $appShellNavigation.isPresentingSettings,
+                    onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
+            SettingsView(sheetTitle: "Settings")
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .fontDesign(.rounded)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
         .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
             TrainWrappedView(year: item.year)
                 .environmentObject(settings)

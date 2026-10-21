@@ -1029,15 +1029,6 @@ struct ShellAddRouteFlow: View {
                 header
             }
             .navigationBarHidden(true)
-            .shellSheet(isPresented: $navigation.isPresentingSettings,
-                        onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
-                SettingsView(sheetTitle: "Settings")
-                    .fontDesign(.rounded)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                    .appPreferredColorScheme()
-            }
             .onAppear {
                 now = Date()
                 if navigation.isPresentingFindTab {

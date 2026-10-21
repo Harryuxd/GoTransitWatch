@@ -106,9 +106,12 @@ struct ShellUPExpressView: View {
                 .padding(.horizontal, ShellTheme.horizontalPadding)
                 .padding(.top, ShellTheme.sheetHeaderTopPadding)
 
-            ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, ShellTheme.horizontalPadding)
+            HStack(alignment: .center, spacing: 12) {
+                ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                settingsButton
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
 
             ShellUPHomeRouteSelectors(
                 fromStation: viewModel.fromStation,
@@ -124,6 +127,22 @@ struct ShellUPExpressView: View {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
         }
+    }
+
+    /// Same gear as My Trips / Search — another way into Settings.
+    private var settingsButton: some View {
+        Button {
+            ShellHaptics.selection()
+            navigation.isPresentingSettings = true
+        } label: {
+            Image(systemName: "gear")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
     }
 
     private var serviceDateMenu: some View {

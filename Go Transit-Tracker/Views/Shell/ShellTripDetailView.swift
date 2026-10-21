@@ -1626,6 +1626,16 @@ struct ShellTripDetailView: View {
                     entitlementManager.presentPaywall(source: .tracking, bypassSessionLimit: true)
                     return
                 }
+                guard TrainTrackingManager.isWithinLiveTrackingWindow(reminderPayload) else {
+                    // Too far out: keep the trip saved, start the card later.
+                    await tracker.track(reminderPayload)
+                    ShellHaptics.selection()
+                    reminderToast = ReminderToast(
+                        message: "Live Activity starts 3 hours before departure",
+                        style: .success
+                    )
+                    return
+                }
                 ShellHaptics.liveActivityStarted()
                 await tracker.track(reminderPayload)
                 if tracker.hasLiveActivity(trip: trip, from: from, to: to) {

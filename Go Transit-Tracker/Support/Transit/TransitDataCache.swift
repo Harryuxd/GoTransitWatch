@@ -108,6 +108,9 @@ enum TransitDataCache {
         let serviceDateNotice: String?
         let selectedServiceDate: Date?
         let savedAt: Date
+        /// The trip behind the "Show tomorrow's trains" button. Cached with the notice so a
+        /// restored board never shows the notice without its button. Optional for old caches.
+        var nextAvailableTrip: CachedTrip? = nil
     }
 
     static func saveTrips(_ payload: TripsPayload, key: String) {

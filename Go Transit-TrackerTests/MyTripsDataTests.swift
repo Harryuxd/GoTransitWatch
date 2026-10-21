@@ -21,6 +21,17 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: payload.arrivalDate.addingTimeInterval(-1)))
     }
 
+    func testLiveTrackingOnlyStartsWithinThreeHoursOfDeparture() {
+        let now = Date()
+        let soon = shortBusPayload(arrival: now.addingTimeInterval(2 * 3600), now: now)
+        XCTAssertTrue(TrainTrackingManager.isWithinLiveTrackingWindow(soon, now: now))
+
+        // Same trip seen a day earlier: too far out for a Live Activity.
+        XCTAssertFalse(TrainTrackingManager.isWithinLiveTrackingWindow(soon, now: soon.departureDate.addingTimeInterval(-24 * 3600)))
+        XCTAssertFalse(TrainTrackingManager.isWithinLiveTrackingWindow(soon, now: soon.departureDate.addingTimeInterval(-3 * 3600 - 60)))
+        XCTAssertTrue(TrainTrackingManager.isWithinLiveTrackingWindow(soon, now: soon.departureDate.addingTimeInterval(-3 * 3600)))
+    }
+
     func testDelayedArrivalRemainsVisibleUntilUpdatedETA() {
         let now = Date()
         let payload = shortBusPayload(arrival: now.addingTimeInterval(120), now: now)

@@ -30,7 +30,7 @@ struct MyTrainsV2View: View {
     @State private var now = Date()
     @State private var scope: MyTripsScope = .current
 
-    /// Active, upcoming, and recently-arrived trips (arrived rows linger a week).
+    /// Active and upcoming trips; a trip moves to Past once its train reaches the rider's stop.
     private var rows: [TripReminderPayload] {
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
         return visible.sorted { lhs, rhs in
