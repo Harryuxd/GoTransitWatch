@@ -3,6 +3,19 @@ import XCTest
 
 @MainActor
 final class BusSearchResultsTests: XCTestCase {
+    private var usedLegacyPlanners = false
+
+    // These fixtures exercise the Journey/bus planners; RAPTOR would plan from the
+    // live GTFS feed instead, so switch to the legacy planners while they run.
+    override func setUp() async throws {
+        usedLegacyPlanners = AppSettings.shared.debugUseLegacyPlanners
+        AppSettings.shared.debugUseLegacyPlanners = true
+    }
+
+    override func tearDown() async throws {
+        AppSettings.shared.debugUseLegacyPlanners = usedLegacyPlanners
+    }
+
     func testOfflineTrainScheduleSurvivesNewViewModelWithoutChangingDownloadTime() async {
         let from = GOStation.union
         let to = GOStation.station(forStopCode: "BR")!
@@ -16,7 +29,10 @@ final class BusSearchResultsTests: XCTestCase {
             likelyPlatformSampleSize: nil, status: .delayed, statusDetail: "Old live delay",
             mode: .train, timelineStops: nil
         )
-        let key = TransitDataCache.tripsKey(from: from.stopCode, to: to.stopCode, serviceDate: date) + ".schedule"
+        let keyOwner = GoViewModel(persistsRouteSelection: false)
+        keyOwner.fromStation = from
+        keyOwner.toStation = to
+        let key = keyOwner.savedScheduleKey(for: date)
         TransitDataCache.saveTrips(.init(trips: [TransitDataCache.encode(trip)], routeFare: nil,
             serviceDateNotice: nil, selectedServiceDate: date, savedAt: downloaded), key: key)
         NetworkMonitor.shared.debugSimulateOffline = true
@@ -61,6 +77,9 @@ final class BusSearchResultsTests: XCTestCase {
                                  startTime: String, maxJourney: Int = 3) async throws -> Data {
             throw URLError(.notConnectedToInternet)
         }
+        override func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
+            throw URLError(.notConnectedToInternet)
+        }
     }
 
     func testFailedRefreshKeepsSavedDownloadTimestamp() async {
@@ -69,7 +88,7 @@ final class BusSearchResultsTests: XCTestCase {
         vm.toStation = GOStation.station(forStopCode: "BR")!
         let date = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
         let downloaded = Date().addingTimeInterval(-7200)
-        let key = TransitDataCache.tripsKey(from: "UN", to: "BR", serviceDate: date) + ".schedule"
+        let key = vm.savedScheduleKey(for: date)
         TransitDataCache.saveTrips(.init(trips: [], routeFare: nil, serviceDateNotice: nil,
             selectedServiceDate: date, savedAt: downloaded), key: key)
         defer { SharedDefaults.userDefaults().removeObject(forKey: key) }
@@ -92,6 +111,10 @@ final class BusSearchResultsTests: XCTestCase {
         override func getJourney(date: String, fromStop: String, toStop: String,
                                  startTime: String, maxJourney: Int = 3) async throws -> Data {
             try TestFixtures.data(named: "journey_brampton_union_buses")
+        }
+
+        override func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
+            try JSONDecoder().decode(ScheduleJourneyResponse.self, from: Data(#"{"SchJourneys":[]}"#.utf8))
         }
     }
 
@@ -148,6 +171,12 @@ final class BusSearchResultsTests: XCTestCase {
         override func getScheduleByLine(date: String, lineCode: String, direction: String) async throws -> ScheduleLineResponse {
             lineRequests += 1
             throw APIError.noData
+        }
+
+        // The fixture's journeys are buses only; without this the official rail
+        // timetable is fetched live and adds real KI trains.
+        override func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
+            try JSONDecoder().decode(ScheduleJourneyResponse.self, from: Data(#"{"SchJourneys":[]}"#.utf8))
         }
     }
 

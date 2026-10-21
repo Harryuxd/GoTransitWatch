@@ -47,7 +47,7 @@ final class TrackedTripNotificationManager {
         switch type {
         case "delay_update", "service_alert", "platform_changed", "stop_skip":
             return serviceAlertSound
-        case "platform_assigned", "arrived_origin", "departed", "approaching_stop", "reached_stop", "approaching_dest", "arrived_dest":
+        case "platform_assigned", "arrived_origin", "departed", "approaching_stop", "reached_stop", "approaching_dest", "arrived_dest", "get_off", "transfer":
             return announcementSound
         default:
             return announcementSound
@@ -1128,10 +1128,17 @@ final class TrackedTripNotificationManager {
             NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [departedID])
         }
 
+        // Bus and multi-leg journeys: "get off next" before each alighting stop and a
+        // transfer prompt between legs. Their final "get off" replaces the generic
+        // approaching-destination alert below.
+        let hasLegAlerts = snapshot.statusDetail == "Scheduled times"
+            && scheduleJourneyLegAlerts(payload: payload, tripState: tripState, now: now, timeFormatter: timeFormatter)
+
         // Approaching destination — fires ~5 minutes before arrival.
         let approachingID = "track-\(payload.id)-sched-approaching_dest"
         let approachingFireDate = snapshot.arrivalDate.addingTimeInterval(-5 * 60)
-        if !tripState.hasNotifiedApproachingDestination,
+        if !hasLegAlerts,
+           !tripState.hasNotifiedApproachingDestination,
            !tripState.hasNotifiedArrivedDestination,
            TripNotificationPreferences.current.allows("approaching_dest"),
            approachingFireDate.timeIntervalSince(now) > 30 {
@@ -1158,6 +1165,36 @@ final class TrackedTripNotificationManager {
             NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [scheduledArrivalID])
         }
 
+    }
+
+    /// Pre-arms `JourneyLegAlertPlanner` alerts from the saved legs. Returns whether
+    /// the trip has leg alerts (even if all of them already fired).
+    private func scheduleJourneyLegAlerts(
+        payload: TripReminderPayload,
+        tripState: TripNotificationState,
+        now: Date,
+        timeFormatter: DateFormatter
+    ) -> Bool {
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        guard !legs.isEmpty else { return false }
+        let alerts = JourneyLegAlertPlanner.alerts(
+            legs: legs,
+            destinationName: GOStation.station(forStopCode: payload.toCode)?.contextMenuName ?? payload.toName,
+            formatTime: { timeFormatter.string(from: $0) }
+        )
+        guard !alerts.isEmpty else { return false }
+        for alert in alerts {
+            let identifier = "track-\(payload.id)-sched-\(alert.key)"
+            if !tripState.hasNotifiedArrivedDestination,
+               TripNotificationPreferences.current.allows(alert.type),
+               alert.fireDate.timeIntervalSince(now) > 5 {
+                scheduleMilestone(identifier: identifier, type: alert.type, title: alert.title,
+                                  body: alert.body, fireDate: alert.fireDate, payload: payload)
+            } else {
+                NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [identifier])
+            }
+        }
+        return true
     }
 
     /// Adds a single calendar-triggered milestone notification. Re-adding with the

@@ -115,16 +115,30 @@ actor GOBusGTFSSchedule {
         if let download { return try await download.value }
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("go-bus-gtfs.zip")
-        if let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-           Date().timeIntervalSince(modified) < 24 * 3600 {
+        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let modified, Date().timeIntervalSince(modified) < 24 * 3600 {
             return try Data(contentsOf: file)
         }
         let task = Task<Data, Error> {
             var request = URLRequest(url: Self.feedURL)
             request.timeoutInterval = 30
+            // The ~15 MB feed changes about weekly; ask before downloading it again.
+            if let modified {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.timeZone = TimeZone(identifier: "GMT")
+                formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+                request.setValue(formatter.string(from: modified), forHTTPHeaderField: "If-Modified-Since")
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+            }
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw APIError.noData }
+                guard let http = response as? HTTPURLResponse else { throw APIError.noData }
+                if http.statusCode == 304, let cached = try? Data(contentsOf: file) {
+                    try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                    return cached
+                }
+                guard http.statusCode == 200 else { throw APIError.noData }
                 try data.write(to: file, options: .atomic)
                 return data
             } catch {

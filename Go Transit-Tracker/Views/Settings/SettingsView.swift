@@ -338,9 +338,9 @@ struct SettingsView: View {
                 cardDivider
                 toggleRow(
                     icon: "point.3.connected.trianglepath.dotted",
-                    title: "Plan with RAPTOR",
-                    subtitle: "Transfers anywhere, train + bus, from GO's timetable file",
-                    isOn: $settings.debugPlanWithRaptor
+                    title: "Use legacy planners",
+                    subtitle: "Union and bus transfer planners instead of RAPTOR",
+                    isOn: $settings.debugUseLegacyPlanners
                 )
                 cardDivider
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)

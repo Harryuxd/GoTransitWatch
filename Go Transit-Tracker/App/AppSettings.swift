@@ -260,19 +260,20 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(debugSuppressMetalHUD, forKey: Keys.debugSuppressMetalHUD) }
     }
 
-    /// Plans cross-line, train + bus and bus connections with the on-device
-    /// RAPTOR planner instead of RailTransferPlanner / BusConnectionPlanner.
-    @Published var debugPlanWithRaptor: Bool {
-        didSet { defaults.set(debugPlanWithRaptor, forKey: Keys.debugPlanWithRaptor) }
+    /// Plans with RailTransferPlanner / BusConnectionPlanner instead of RAPTOR,
+    /// to compare results against the planners RAPTOR replaced.
+    @Published var debugUseLegacyPlanners: Bool {
+        didSet { defaults.set(debugUseLegacyPlanners, forKey: Keys.debugUseLegacyPlanners) }
     }
     #endif
 
-    /// Whether searches use the RAPTOR planner (DEBUG builds only, for now).
+    /// Whether searches use the on-device RAPTOR planner for cross-line, train + bus
+    /// and bus connections. Always on in release; DEBUG can switch back to the legacy planners.
     static var plansWithRaptor: Bool {
         #if DEBUG
-        shared.debugPlanWithRaptor
+        !shared.debugUseLegacyPlanners
         #else
-        false
+        true
         #endif
     }
 
@@ -299,7 +300,7 @@ final class AppSettings: ObservableObject {
         static let hasChosenShellHomeRoute = "settings.hasChosenShellHomeRoute"
         static let routeServiceMode = "settings.routeServiceMode"
         static let debugSuppressMetalHUD = "settings.debugSuppressMetalHUD"
-        static let debugPlanWithRaptor = "settings.debugPlanWithRaptor"
+        static let debugUseLegacyPlanners = "settings.debugUseLegacyPlanners"
     }
 
     static let sharedKeys = [
@@ -356,9 +357,9 @@ final class AppSettings: ObservableObject {
 
         #if DEBUG
         debugSuppressMetalHUD = self.defaults.bool(forKey: Keys.debugSuppressMetalHUD)
-        // Also readable from a launch argument: `-settings.debugPlanWithRaptor YES`.
-        debugPlanWithRaptor = self.defaults.bool(forKey: Keys.debugPlanWithRaptor)
-            || UserDefaults.standard.bool(forKey: Keys.debugPlanWithRaptor)
+        // Also readable from a launch argument: `-settings.debugUseLegacyPlanners YES`.
+        debugUseLegacyPlanners = self.defaults.bool(forKey: Keys.debugUseLegacyPlanners)
+            || UserDefaults.standard.bool(forKey: Keys.debugUseLegacyPlanners)
         #endif
 
         if self.defaults.object(forKey: Keys.hasChosenShellHomeRoute) != nil {

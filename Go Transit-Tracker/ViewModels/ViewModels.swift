@@ -2322,7 +2322,8 @@ class GoViewModel: ObservableObject {
         return scheduled
     }
 
-    private func savedScheduleKey(for serviceDate: Date) -> String {
+    /// Where the downloaded day for the current corridor and mode is kept offline.
+    func savedScheduleKey(for serviceDate: Date) -> String {
         TransitDataCache.tripsKey(
             from: fromStation.stopCode, to: toStation.stopCode, serviceDate: serviceDate,
             mode: serviceMode,
