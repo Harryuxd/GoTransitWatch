@@ -274,11 +274,15 @@ final class ShellAddRouteModel: ObservableObject {
         }
     }
 
-    /// Switch the Trains/Buses scope. Clears any in-progress selection so a stop
-    /// from the other network can't leak into the search, then re-filters results.
+    /// Results keep their committed corridor and use mode as a display filter.
+    /// During stop picking, changing networks still clears incompatible selections.
     func setServiceMode(_ mode: RouteServiceMode) {
         guard serviceMode != mode else { return }
         ShellHaptics.selection()
+        if step == .result, result != nil {
+            withAnimation(Self.chainAnimation) { serviceMode = mode }
+            return
+        }
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
@@ -295,6 +299,17 @@ final class ShellAddRouteModel: ObservableObject {
         }
         recomputeSearch(query)
         recomputeInnerStops(innerStopQuery)
+    }
+
+    /// Inspect every vehicle: the first vehicle alone cannot identify a mixed trip.
+    static func tripMatches(_ trip: GoViewModel.GoTrip, mode: RouteServiceMode) -> Bool {
+        let modes = trip.journeyLegs?.map(\.mode) ?? []
+        let hasBus = modes.isEmpty ? trip.mode == .bus : modes.contains(.bus)
+        switch mode {
+        case .both: return true
+        case .trains: return !hasBus
+        case .buses: return hasBus
+        }
     }
 
     // MARK: Route path
@@ -678,6 +693,7 @@ final class ShellAddRouteModel: ObservableObject {
         default: mode = .both
         }
 
+        serviceMode = mode
         commitRoute(
             fromCode: recent.fromCode,
             fromName: recent.fromName,
@@ -1129,6 +1145,9 @@ struct ShellAddRouteFlow: View {
                 displayedTripCount = Self.initialPageSize
                 updateMapForCurrentState()
             }
+            .onChange(of: model.serviceMode) { _, _ in
+                if model.step == .result { displayedTripCount = Self.initialPageSize }
+            }
             .onChange(of: model.selectedDate) { _, newDate in
                 displayedTripCount = Self.initialPageSize
                 if model.step == .result {
@@ -1409,7 +1428,8 @@ struct ShellAddRouteFlow: View {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
         let to = model.resolveStation(forCode: result.toCode)
-        routeViewModel.configureInitialServiceMode(result.mode)
+        // Keep the complete result set so scope changes are immediate and reversible.
+        routeViewModel.configureInitialServiceMode(.both)
         let lineCode: String? = {
             if let selectedRoute = model.selectedRoute {
                 return selectedRoute.code
@@ -2212,10 +2232,14 @@ struct ShellAddRouteFlow: View {
                     }
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(routeViewModel.error == nil ? "We can't plan this trip." : "Schedule unavailable")
+                        Text(routeViewModel.error == nil
+                            ? (model.serviceMode == .both ? "We can't plan this trip." : "No matching trips.")
+                            : "Schedule unavailable")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
-                        Text(routeViewModel.error ?? "There's no direct GO service for this route, or no trips are scheduled for the day you picked. Try a different destination or date.")
+                        Text(routeViewModel.error ?? (model.serviceMode == .both
+                            ? "No GO trips were found for this route and date. Try a different destination or date."
+                            : "Try All to include other service types, or choose a different date."))
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
@@ -2285,6 +2309,7 @@ struct ShellAddRouteFlow: View {
 
     private var displayedTrips: [GoViewModel.GoTrip] {
         let trips = routeViewModel.trips.filter { trip in
+            guard ShellAddRouteModel.tripMatches(trip, mode: model.serviceMode) else { return false }
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
                 return trip.departDate > now
