@@ -23,6 +23,7 @@ function pollHarness(sessions: LiveActivitySession[]) {
   const dependencies = {
     listActiveSessions: async () => sessions,
     runFavouriteAlertPoll: async () => ({ subscriptions: 0, pushed: 0, errors: 0 }),
+    runScheduledStarts: async () => ({ due: 0, started: 0, dropped: 0, errors: 0 }),
     refreshTripSnapshot: async (payload: LiveActivitySession["payload"]): Promise<TripSnapshot> => {
       calls.refresh += 1;
       return { ...fixture.contentState, departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,

@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import alertSubscriptionsHandler from "./api/alert-subscriptions/index.js";
 import dataIssuesHandler from "./api/data-issues/index.js";
 import sessionsHandler from "./api/sessions/index.js";
+import scheduledStartsHandler from "./api/scheduled-starts/index.js";
 import pollHandler from "./api/cron/poll.js";
 import { sendJson } from "./lib/auth.js";
 
@@ -34,6 +35,9 @@ function route(
   }
   if (pathname === "/api/sessions") {
     return sessionsHandler(req, res);
+  }
+  if (pathname === "/api/scheduled-starts") {
+    return scheduledStartsHandler(req, res);
   }
   if (pathname === "/api/cron/poll") {
     return pollHandler(req, res);

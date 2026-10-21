@@ -101,6 +101,50 @@ export async function sendLiveActivityUpdate(params: {
   }
 }
 
+/**
+ * ActivityKit push-to-start: creates the Live Activity on the device without the app
+ * running. `input-push-token` asks iOS to mint an update token for the new activity,
+ * which the app then registers as a normal session (api/sessions).
+ */
+export async function sendLiveActivityStart(params: {
+  pushToStartToken: string;
+  environment: "sandbox" | "production";
+  attributes: Record<string, unknown>;
+  contentState: ContentState;
+  alert: { title: string; body: string };
+}): Promise<void> {
+  const payload = JSON.stringify({
+    aps: {
+      timestamp: Math.floor(Date.now() / 1000),
+      event: "start",
+      "attributes-type": "TripReminderActivityAttributes",
+      attributes: params.attributes,
+      "content-state": params.contentState,
+      alert: params.alert,
+      "input-push-token": 1,
+    },
+  });
+  if (Buffer.byteLength(payload) > 4096) {
+    throw new Error(`APNs start payload exceeds 4KB (${Buffer.byteLength(payload)} bytes)`);
+  }
+  const { status, body } = await http2PostJSON({
+    authority: apnsAuthority(params.environment),
+    path: `/3/device/${params.pushToStartToken}`,
+    headers: {
+      authorization: `bearer ${await apnsAuthToken()}`,
+      "apns-push-type": "liveactivity",
+      "apns-topic": `${bundleId()}.push-type.liveactivity`,
+      "apns-priority": "10",
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(payload),
+    },
+    body: payload,
+  });
+  if (status !== 200) {
+    throw new Error(`APNs start failed HTTP ${status}: ${body}`);
+  }
+}
+
 /** Minimal HTTP/2 POST helper with request timeout (APNs is HTTP/2-only). */
 function http2PostJSON(options: {
   authority: string;

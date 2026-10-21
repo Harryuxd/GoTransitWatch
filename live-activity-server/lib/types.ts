@@ -127,3 +127,26 @@ export interface TripSnapshot {
   /** See ContentState.fromPlatformConfirmed. */
   fromPlatformConfirmed?: boolean;
 }
+
+/**
+ * A saved trip departing too far out for an immediate Live Activity. The poll cycle
+ * sends an ActivityKit push-to-start once `startAt` is reached (3h before departure).
+ */
+export interface ScheduledStartBody {
+  sessionID: string;
+  /** Device-wide ActivityKit push-to-start token (hex). */
+  pushToStartToken: string;
+  environment: "sandbox" | "production";
+  /** Unix seconds when the Live Activity should appear. */
+  startAt: number;
+  payload: TripReminderPayload;
+  /** Full Swift `TripReminderActivityAttributes`, JSON-encoded by the app; forwarded verbatim. */
+  attributes: Record<string, unknown>;
+  /** Initial ContentState from the app; refreshed from live data at start time when possible. */
+  contentState: ContentState;
+}
+
+export interface ScheduledStart extends ScheduledStartBody {
+  createdAt: number;
+  attempts: number;
+}
