@@ -46,7 +46,9 @@ enum ShellRouteSearch {
         return list
     }
 
-    /// TO stations that share a corridor with `from` (same rules as Trips / commute routine).
+    /// TO stations: those sharing a corridor with `from` (same rules as Trips /
+    /// commute routine), then — unless a line is selected — stations on other
+    /// lines, reached by changing trains at Union.
     static func validDestinations(
         from: GOStation,
         lineScopeCode: String? = nil,
@@ -66,6 +68,11 @@ enum ShellRouteSearch {
                 return !GORouteLineAlignment.sharedLines(between: from, and: station).isEmpty
             }
             list = GOStation.sortedAlphabetically(filtered)
+        }
+        if lineScopeCode == nil {
+            list += GOStation.sortedAlphabetically(GOStation.all.filter {
+                GORouteLineAlignment.connectsViaUnion(from, $0)
+            })
         }
         if preferNearby, let userLocation {
             return GOStation.sortedByDistance(list, from: userLocation)
@@ -196,6 +203,9 @@ enum ShellRouteSearch {
         currentTo: GOStation,
         preferredFallback: GOStation? = nil
     ) -> GOStation {
+        if GORouteLineAlignment.connectsViaUnion(from, currentTo) {
+            return currentTo
+        }
         if from.stopCode == currentTo.stopCode || GORouteLineAlignment.sharedLines(between: from, and: currentTo).isEmpty {
             if let fallback = preferredFallback,
                fallback.stopCode != from.stopCode,
@@ -240,8 +250,7 @@ enum ShellRouteSearch {
         guard parts.count >= 2,
               let from = GOStation.station(forStopCode: parts[0]),
               let to = GOStation.station(forStopCode: parts[1]),
-              from.stopCode != to.stopCode,
-              !GORouteLineAlignment.sharedLines(between: from, and: to).isEmpty else {
+              GORouteLineAlignment.isPlannable(from: from, to: to) else {
             return nil
         }
         return (from, to)
@@ -269,8 +278,7 @@ enum ShellRouteSearch {
     /// Next upcoming train on a corridor (for discover row previews).
     @MainActor
     static func nextTrip(from: GOStation, to: GOStation, now: Date = Date()) async -> GoViewModel.GoTrip? {
-        guard from.stopCode != to.stopCode,
-              !GORouteLineAlignment.sharedLines(between: from, and: to).isEmpty else {
+        guard GORouteLineAlignment.isPlannable(from: from, to: to) else {
             return nil
         }
         let viewModel = GoViewModel()

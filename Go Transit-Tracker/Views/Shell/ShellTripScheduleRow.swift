@@ -161,6 +161,31 @@ enum ShellTripListStopData {
         }
     }
 
+    /// Colors each stop by the leg that serves it, so the spine blends from one
+    /// line or route color to the next where the journey changes vehicle.
+    /// Stop items carry their code as the id prefix (`code-…`).
+    static func tinted(_ items: [ShellStopItem], legs: [GoViewModel.JourneyLeg]?) -> [ShellStopItem] {
+        guard let legs, legs.count > 1, !items.isEmpty else { return items }
+        let legCodes = legs.map { leg in
+            ([leg.boardStopCode] + leg.intermediateStops.map(\.code) + [leg.alightStopCode]).compactMap { $0 }
+        }
+        var current = 0
+        return items.map { item in
+            let code = String(item.id.prefix { $0 != "-" })
+            if !legCodes[current].contains(code),
+               let later = legCodes.indices.first(where: { $0 > current && legCodes[$0].contains(code) }) {
+                current = later
+            }
+            var tinted = item
+            tinted.tint = ShellTripLineColor.fill(for: legs[current])
+            if current + 1 < legs.count, legs[current].alightStopCode == code {
+                tinted.isTransfer = legs[current + 1].boardStopCode == code
+                current += 1
+            }
+            return tinted
+        }
+    }
+
     static func stopsSummary(
         stopCodes: [String]?,
         lineCode: String?,
@@ -291,6 +316,7 @@ struct ShellTripListRow: View {
     let statusText: String
     /// Second line under status (e.g. original schedule when delayed).
     var statusSubtext: String? = nil
+    var tripDateText: String? = nil
     let statusColor: Color
     let timeColor: Color
     var isCompleted: Bool = false
@@ -318,6 +344,18 @@ struct ShellTripListRow: View {
     let onTap: () -> Void
 
     private var lineColor: Color { ShellTripLineColor.fill(for: lineCode) }
+
+    private var legColors: [Color] {
+        guard let journeyLegs, journeyLegs.count > 1 else { return [] }
+        return journeyLegs.map(ShellTripLineColor.fill(for:))
+    }
+
+    /// Multi-leg rows blend leg colors top to bottom, like their stop spine.
+    private var accentBarFill: AnyShapeStyle {
+        if isCompleted { return AnyShapeStyle(ShellTheme.cardBorder) }
+        guard legColors.count > 1 else { return AnyShapeStyle(lineColor) }
+        return AnyShapeStyle(LinearGradient(colors: legColors, startPoint: .top, endPoint: .bottom))
+    }
 
     private var usesBusStyleTimesRow: Bool {
         isBus || fromCode.allSatisfy(\.isNumber) || toCode.allSatisfy(\.isNumber)
@@ -347,7 +385,7 @@ struct ShellTripListRow: View {
                 // Leading line/route color bar (GO Transit design parity). Completed
                 // trips dim to a neutral grey so an arrived row reads as "done".
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(isCompleted ? ShellTheme.cardBorder : lineColor)
+                    .fill(accentBarFill)
                     .frame(width: ShellTripListLayout.accentBarWidth)
                     .padding(.vertical, 2)
                     .padding(.trailing, ShellTripListLayout.accentBarSpacing)
@@ -382,8 +420,14 @@ struct ShellTripListRow: View {
                                     ShellAccessibleBadge(isMuted: isCompleted)
                                 }
                                 Spacer(minLength: 4)
-                                if !statusText.isEmpty {
-                                VStack(alignment: .trailing, spacing: 1) {
+                                if tripDateText != nil || !statusText.isEmpty {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    if let tripDateText {
+                                        Text(tripDateText)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(ShellTheme.secondaryText)
+                                            .lineLimit(1)
+                                    }
                                     Text(statusText)
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(statusColor)
@@ -455,7 +499,7 @@ struct ShellTripListRow: View {
                                                     if let transferStation = leg.boardStopName ?? leg.alightStopName, !transferStation.isEmpty {
                                                         Text(transferStation)
                                                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                                                            .foregroundStyle(ShellTheme.primaryText)
+                                                            .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
                                                             .lineLimit(1)
                                                     }
                                                 }
@@ -524,7 +568,7 @@ struct ShellTripListRow: View {
 
             if isExpanded, canExpandStops {
                 ShellStopSpine(
-                    stops: loadedStopItems ?? stopItems,
+                    stops: ShellTripListStopData.tinted(loadedStopItems ?? stopItems, legs: journeyLegs),
                     lineColor: lineColor,
                     now: now
                 )
@@ -879,6 +923,7 @@ struct ShellTripReminderRow: View {
     let isActive: Bool
     /// Past trips open collapsed (rider taps to expand stops); Current stays expanded.
     var startsExpanded: Bool = true
+    var showsTripDate: Bool = false
     let onTap: () -> Void
 
     @State private var isExpanded: Bool
@@ -889,19 +934,19 @@ struct ShellTripReminderRow: View {
         now: Date,
         isActive: Bool,
         startsExpanded: Bool = true,
+        showsTripDate: Bool = false,
         onTap: @escaping () -> Void
     ) {
         self.payload = payload
         self.now = now
         self.isActive = isActive
         self.startsExpanded = startsExpanded
+        self.showsTripDate = showsTripDate
         self.onTap = onTap
         _isExpanded = State(initialValue: startsExpanded)
     }
 
     var body: some View {
-        let isUnavailable = payload.statusLabel.localizedCaseInsensitiveContains("unavailable")
-            || DepartureStatus(fromString: payload.statusLabel) == .trackingUnavailable
         // Trips that end at/after midnight can be stored with an arrival that sorts
         // before departure (e.g. a 10:00 PM → 12:00 AM bus). Reconcile the arrival so
         // the "en route" window is correct — otherwise an in-progress trip wrongly
@@ -915,9 +960,9 @@ struct ShellTripReminderRow: View {
         // Flip to the greyed "Arrived" state once the live feed reports arrival OR the
         // scheduled arrival simply passes (a saved trip may not be actively polled at
         // the exact moment it arrives).
-        let completed = !isUnavailable
-            && (payload.statusLabel.localizedCaseInsensitiveContains("arrived") || now >= effectiveArrival)
-        let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < effectiveArrival
+        let completed = SavedJourneyLifecycle.hasArrived(payload: payload, legCount: savedJourneyLegs.count, now: now)
+        let hasDeparted = !completed && DepartureStatus(fromString: payload.statusLabel) != .cancelled
+            && payload.departureDate <= now && now < effectiveArrival
         let delayed = isDelayed
         let timeColor: Color = completed
             ? ShellTheme.tertiaryText
@@ -937,6 +982,7 @@ struct ShellTripReminderRow: View {
             arriveDate: payload.arrivalDate,
             platformText: payload.platformText,
             statusText: statusText(completed: completed),
+            tripDateText: showsTripDate ? pastTripDateText : nil,
             statusColor: statusColor(completed: completed, isActive: isActive),
             timeColor: timeColor,
             isCompleted: completed,
@@ -961,10 +1007,19 @@ struct ShellTripReminderRow: View {
             now: now,
             onTap: onTap
         )
+        .saturation(completed ? 0 : 1)
         .onChange(of: payload) { _, _ in
             guard isExpanded, isActive else { return }
             Task { await reloadDetailedStops() }
         }
+    }
+
+    private var pastTripDateText: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "MMM d, yyyy"
+        return formatter.string(from: payload.departureDate)
     }
 
     private var savedJourneyLegs: [GoViewModel.JourneyLeg] {
@@ -1082,6 +1137,12 @@ struct ShellTripReminderRow: View {
 // MARK: - List chrome
 
 enum ShellTripLineColor {
+    /// A journey leg's color: its bus route's or train line's.
+    static func fill(for leg: GoViewModel.JourneyLeg) -> Color {
+        if leg.mode == .bus { return GOBusRouteColor.fill(for: leg.lineCode ?? "") }
+        return fill(for: leg.lineCode ?? "")
+    }
+
     /// Train line colour, UP blue, or the bus route's colour.
     static func fill(for lineCode: String) -> Color {
         if lineCode.uppercased() == UPExpressBrand.routeID {

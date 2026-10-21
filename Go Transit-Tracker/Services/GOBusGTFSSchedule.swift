@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 /// Metrolinx's official GTFS timetable fills service days missing from OpenData,
 /// including holiday schedules. Bus and rail timetables share the official feed.
@@ -7,6 +8,8 @@ actor GOBusGTFSSchedule {
     private static let feedURL = URL(string: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip")!
     private var byDate: [String: [BusRouteTrip]] = [:]
     private var download: Task<Data, Error>?
+    private var raptorByDate: [String: RaptorPlanner.Network] = [:]
+    private var raptorBuilds: [String: Task<RaptorPlanner.Network, Error>] = [:]
 
     func trips(on date: Date, rail: Bool = false) async throws -> [BusRouteTrip] {
         let formatter = DateFormatter()
@@ -21,6 +24,91 @@ actor GOBusGTFSSchedule {
         if byDate.count >= 3 { byDate.removeAll() }
         byDate[key] = trips
         return trips
+    }
+
+    /// The RAPTOR network (rail + bus) for one Toronto service day, built off the
+    /// main thread from the same cached zip. About 0.75 s to build; kept for up to 3 days.
+    func raptorNetwork(on date: Date) async throws -> RaptorPlanner.Network {
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "yyyyMMdd"
+        let key = formatter.string(from: date)
+        if let cached = raptorByDate[key] { return cached }
+        if let building = raptorBuilds[key] { return try await building.value }
+        let data = try await feedData()
+        let build = Task.detached(priority: .userInitiated) {
+            try RaptorPlanner.network(gtfsZip: data, serviceDate: date)
+        }
+        raptorBuilds[key] = build
+        defer { raptorBuilds[key] = nil }
+        let network = try await build.value
+        if raptorByDate.count >= 3 { raptorByDate.removeAll() }
+        raptorByDate[key] = network
+        return network
+    }
+
+    private var mapPaths: [String: [CLLocationCoordinate2D]] = [:]
+
+    func mapPaths(for requests: [GOBusMapGeometry.Request]) async throws -> [String: [CLLocationCoordinate2D]] {
+        func key(_ request: GOBusMapGeometry.Request) -> String {
+            "\(request.id)|\(Int(request.date.timeIntervalSince1970))"
+        }
+        let missing = requests.filter { mapPaths[key($0)] == nil }
+        if !missing.isEmpty {
+            let data = try await feedData()
+            let found = try await Task.detached(priority: .utility) {
+                try GOBusMapGeometry.paths(data: data, requests: missing)
+            }.value
+            if mapPaths.count > 64 { mapPaths.removeAll() }
+            for request in missing { mapPaths[key(request)] = found[request.id] ?? [] }
+        }
+        return Dictionary(requests.map { ($0.id, mapPaths[key($0)] ?? []) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var historyStopCoordinates: [String: CLLocationCoordinate2D] = [:]
+    private var lastHistoryStopAttempt: Date?
+    private var historyStopsTask: Task<[String: CLLocationCoordinate2D], Never>?
+
+    /// Road-shape distance when available, otherwise an estimate through served bus stops.
+    func historyBusDistance(legs: [GoViewModel.JourneyLeg]) async -> Double? {
+        let buses = legs.filter { $0.mode == .bus }
+        guard !buses.isEmpty else { return 0 }
+        if historyStopCoordinates.isEmpty {
+            let task: Task<[String: CLLocationCoordinate2D], Never>
+            if let loading = historyStopsTask {
+                task = loading
+            } else {
+                guard lastHistoryStopAttempt.map({ Date().timeIntervalSince($0) > 300 }) ?? true else { return nil }
+                lastHistoryStopAttempt = Date()
+                task = Task {
+                    guard let data = try? await feedData() else { return [:] }
+                    return (try? await Task.detached(priority: .utility) {
+                        try GOBusMapGeometry.stopCoordinates(data: data)
+                    }.value) ?? [:]
+                }
+                historyStopsTask = task
+            }
+            historyStopCoordinates = await task.value
+            historyStopsTask = nil
+        }
+        var metres = 0.0
+        for leg in buses {
+            let codes = [leg.boardStopCode].compactMap { $0 } + leg.intermediateStops.map(\.code)
+                + [leg.alightStopCode].compactMap { $0 }
+            let key = "\(leg.id)|\(Int((leg.departDate ?? .distantPast).timeIntervalSince1970))"
+            let road = mapPaths[key] ?? []
+            if road.count < 2 {
+                guard let from = leg.boardStopCode, let to = leg.alightStopCode,
+                      historyStopCoordinates[from] != nil, historyStopCoordinates[to] != nil else { return nil }
+            }
+            let coordinates = road.count >= 2 ? road : codes.compactMap { historyStopCoordinates[$0] }
+            guard coordinates.count >= 2 else { return nil }
+            metres += zip(coordinates, coordinates.dropFirst()).reduce(0) { sum, pair in
+                sum + CLLocation(latitude: pair.0.latitude, longitude: pair.0.longitude)
+                    .distance(from: CLLocation(latitude: pair.1.latitude, longitude: pair.1.longitude))
+            }
+        }
+        return metres / 1000
     }
 
     private func feedData() async throws -> Data {

@@ -27,7 +27,7 @@ enum BusConnectionPlanner {
 
     // Verified pedestrian transfers used by GO's published 15 → 16 → 40C
     // itinerary. Keep the two boarding locations distinct in the saved journey.
-    private static let walkingTransfers: [String: (to: String, minimumSeconds: TimeInterval)] = [
+    nonisolated static let walkingTransfers: [String: (to: String, minimumSeconds: TimeInterval)] = [
         "02620": ("00732", 8 * 60), // McMaster Innovation Park → Main / Longwood
         "01011": ("01004", 5 * 60)  // Main / Pearl → King / Pearl
     ]

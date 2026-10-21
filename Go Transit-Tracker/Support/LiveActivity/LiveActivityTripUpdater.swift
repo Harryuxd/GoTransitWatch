@@ -54,11 +54,14 @@ enum LiveActivityTripUpdater {
     /// No bus GPS feed is available here. Keep the whole saved journey and make
     /// schedule-only status explicit rather than matching a bus number to a train.
     static func scheduledJourneySnapshot(payload: TripReminderPayload) -> Snapshot {
-        Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        let served = TripPayloadFactory.servedStopCodes(legs: legs)
+        let codes = served.count >= 2 ? served : payload.resolvedStopCodes
+        return Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
             statusLabel: DepartureStatus.trackingUnavailable.label, statusDetail: "Scheduled times",
             fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
             isInMotion: nil, atStationCode: nil, atStationName: nil,
-            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
+            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: codes)
     }
 
     /// A network-free first frame lets Activity.request run during the Add action.
@@ -141,7 +144,8 @@ enum LiveActivityTripUpdater {
     /// UP Express uses GTFS-RT TripUpdates + VehiclePosition instead of GO APIs.
     static func refresh(payload: TripReminderPayload) async -> Snapshot {
         let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
-        if payload.mode == "bus" || legs.count > 1 && legs.contains(where: { $0.mode == .bus }) {
+        // Multi-leg journeys (bus, mixed, or a Union train transfer) follow scheduled times.
+        if payload.mode == "bus" || legs.count > 1 {
             return scheduledJourneySnapshot(payload: payload)
         }
         if (payload.lineCode ?? "").uppercased() == UPExpressBrand.routeID {

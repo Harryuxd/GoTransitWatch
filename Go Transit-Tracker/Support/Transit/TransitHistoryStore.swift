@@ -21,7 +21,7 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     let departureDate: Date
     let arrivalDate: Date
     let completedAt: Date
-    let distanceKilometres: Double
+    var distanceKilometres: Double
 
     /// Last-known trip snapshot at the moment it was recorded as completed — lets
     /// Trip History reopen a historical trip with its real final details (platform,
@@ -42,8 +42,25 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     /// Defaults to `true` when decoding entries saved before this flag existed, since
     /// every pre-existing entry was recorded at completion.
     let didComplete: Bool
+    var journeyLegs: [GoViewModel.JourneyLeg]?
 
-    var rideDuration: TimeInterval { arrivalDate.timeIntervalSince(departureDate) }
+    var rideDuration: TimeInterval {
+        if let journeyLegs, !journeyLegs.isEmpty {
+            return journeyLegs.reduce(0) { $0 + max(0, ($1.arriveDate ?? departureDate).timeIntervalSince($1.departDate ?? departureDate)) }
+        }
+        return max(0, arrivalDate.timeIntervalSince(departureDate))
+    }
+
+    var replayLegs: [GoViewModel.JourneyLeg] {
+        if let journeyLegs, !journeyLegs.isEmpty { return journeyLegs }
+        return [.init(mode: mode == "bus" || (mode == nil && lineCode?.first?.isNumber == true) ? .bus : .train,
+            lineCode: lineCode, lineName: lineName, tripNumber: tripNumber,
+            boardStopCode: fromCode, boardStopName: fromName,
+            alightStopCode: toCode, alightStopName: toName, departDate: departureDate, arriveDate: arrivalDate,
+            intermediateStops: (stopCodes ?? []).filter { $0 != fromCode && $0 != toCode }.map {
+                .init(code: $0, name: $0, time: nil, isMajor: false)
+            })]
+    }
 
     init(
         id: String,
@@ -65,7 +82,8 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         mode: String? = nil,
         isExpress: Bool = false,
         stopCodes: [String]? = nil,
-        didComplete: Bool = true
+        didComplete: Bool = true,
+        journeyLegs: [GoViewModel.JourneyLeg]? = nil
     ) {
         self.id = id
         self.routeLabel = routeLabel
@@ -87,6 +105,7 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         self.isExpress = isExpress
         self.stopCodes = stopCodes
         self.didComplete = didComplete
+        self.journeyLegs = journeyLegs
     }
 
     init(from decoder: Decoder) throws {
@@ -111,6 +130,7 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         isExpress = try container.decodeIfPresent(Bool.self, forKey: .isExpress) ?? false
         stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
         didComplete = try container.decodeIfPresent(Bool.self, forKey: .didComplete) ?? true
+        journeyLegs = try container.decodeIfPresent([GoViewModel.JourneyLeg].self, forKey: .journeyLegs)
     }
 }
 
@@ -125,13 +145,32 @@ final class TransitHistoryStore: ObservableObject {
     init(defaults: UserDefaults = SharedDefaults.userDefaults()) {
         self.defaults = defaults
         completedTrips = Self.load(from: defaults)
+        var upgraded = false
+        for index in completedTrips.indices where completedTrips[index].journeyLegs == nil {
+            if let legs = BusJourneyLegStore.shared.legs(forID: completedTrips[index].id), !legs.isEmpty {
+                completedTrips[index].journeyLegs = legs
+                upgraded = true
+            }
+        }
+        if upgraded { persist() }
     }
 
     /// A removed trip belongs in Past only after it stayed saved for a full segment.
     /// Timetable stops are used when available; the entire journey is the conservative fallback.
     static func heldForOneStop(payload: TripReminderPayload, heldSince: Date?, removedAt: Date,
-                               stops: [GoViewModel.TimelineStop] = []) -> Bool {
+                               stops: [GoViewModel.TimelineStop] = [], legs: [GoViewModel.JourneyLeg] = []) -> Bool {
         guard let heldSince, removedAt > payload.departureDate else { return false }
+        if !legs.isEmpty {
+            return legs.contains { leg in
+                let visits: [(String, Date?)] = [(leg.boardStopCode ?? "", leg.departDate)]
+                    + leg.intermediateStops.map { ($0.code, $0.time) }
+                    + [(leg.alightStopCode ?? "", leg.arriveDate)]
+                return zip(visits, visits.dropFirst()).contains { first, second in
+                    guard first.0 != second.0, let start = first.1, let end = second.1 else { return false }
+                    return start >= heldSince && end > start && end <= removedAt
+                }
+            }
+        }
         let served = stops.filter { !$0.isNotStopping }
         let dates = served.map { $0.actualTime ?? $0.scheduledTime ?? $0.time }
         if dates.count >= 2 {
@@ -144,13 +183,16 @@ final class TransitHistoryStore: ObservableObject {
 
     func recordSavedTrip(_ payload: TripReminderPayload, recordedAt: Date = Date(),
                          heldSince: Date? = nil, stops: [GoViewModel.TimelineStop] = []) {
-        guard Self.heldForOneStop(payload: payload, heldSince: heldSince, removedAt: recordedAt, stops: stops) else { return }
+        guard DepartureStatus(fromString: payload.statusLabel) != .cancelled else { return }
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        guard Self.heldForOneStop(payload: payload, heldSince: heldSince, removedAt: recordedAt, stops: stops, legs: legs) else { return }
         upsert(entry(from: payload, completedAt: recordedAt, didComplete: recordedAt >= payload.arrivalDate))
     }
 
     /// Records a finished ride (arrival reached). Upserts over any earlier saved entry
     /// and marks it as a genuine completed ride for GO Wrapped stats.
     func recordCompleted(payload: TripReminderPayload, completedAt: Date = Date()) {
+        guard DepartureStatus(fromString: payload.statusLabel) != .cancelled else { return }
         upsert(entry(from: payload, completedAt: max(completedAt, payload.arrivalDate), didComplete: true))
     }
 
@@ -177,7 +219,8 @@ final class TransitHistoryStore: ObservableObject {
             departureDate: payload.departureDate,
             arrivalDate: payload.arrivalDate,
             completedAt: completedAt,
-            distanceKilometres: Self.distanceKilometres(from: payload.fromCode, to: payload.toCode),
+            distanceKilometres: Self.railDistance(legs: BusJourneyLegStore.shared.legs(forID: payload.id) ?? [])
+                ?? Self.distanceKilometres(from: payload.fromCode, to: payload.toCode),
             fromName: payload.fromName,
             toName: payload.toName,
             tripNumber: payload.tripNumber,
@@ -187,15 +230,19 @@ final class TransitHistoryStore: ObservableObject {
             mode: payload.mode,
             isExpress: payload.isExpress,
             stopCodes: payload.stopCodes,
-            didComplete: didComplete
+            didComplete: didComplete,
+            journeyLegs: BusJourneyLegStore.shared.legs(forID: payload.id)
         )
     }
 
     /// Insert or replace by trip id. Never downgrades a completed ride back to a
     /// merely-saved entry (preserves `didComplete`/`completedAt` once set).
-    private func upsert(_ entry: CompletedTrackedTrip) {
+    private func upsert(_ newEntry: CompletedTrackedTrip) {
+        var entry = newEntry
         if let index = completedTrips.firstIndex(where: { $0.id == entry.id }) {
             let existing = completedTrips[index]
+            entry.journeyLegs = entry.journeyLegs ?? existing.journeyLegs
+            if entry.distanceKilometres <= 0 { entry.distanceKilometres = existing.distanceKilometres }
             if existing.didComplete && !entry.didComplete {
                 // Refresh the snapshot but keep its completed status/time.
                 completedTrips[index] = CompletedTrackedTrip(
@@ -218,7 +265,8 @@ final class TransitHistoryStore: ObservableObject {
                     mode: entry.mode,
                     isExpress: entry.isExpress,
                     stopCodes: entry.stopCodes,
-                    didComplete: true
+                    didComplete: true,
+                    journeyLegs: entry.journeyLegs
                 )
             } else {
                 completedTrips[index] = entry
@@ -270,6 +318,38 @@ final class TransitHistoryStore: ObservableObject {
             .sorted { $0.completedAt > $1.completedAt }
     }
 
+    /// Enrichment never blocks arrival recording or pruning, and never recreates a deleted ride.
+    func enrichDistance(forID id: String) async { await enrichDistances(forIDs: [id]) }
+
+    func enrichDistances(forIDs ids: [String]) async {
+        let wanted = Set(ids)
+        var distances: [String: Double] = [:]
+        for trip in completedTrips where wanted.contains(trip.id) && trip.replayLegs.contains(where: { $0.mode == .bus }) {
+            guard !Task.isCancelled else { return }
+            if let bus = await GOBusGTFSSchedule.shared.historyBusDistance(legs: trip.replayLegs) {
+                distances[trip.id] = bus + (Self.railDistance(legs: trip.replayLegs) ?? 0)
+            }
+        }
+        guard !Task.isCancelled else { return }
+        var updated = completedTrips
+        for index in updated.indices {
+            if let distance = distances[updated[index].id] { updated[index].distanceKilometres = distance }
+        }
+        if updated != completedTrips { completedTrips = updated; persist() }
+    }
+
+    private static func railDistance(legs: [GoViewModel.JourneyLeg]) -> Double? {
+        guard !legs.isEmpty else { return nil }
+        return legs.filter { $0.mode == .train }.reduce(0) { total, leg in
+            let coordinates = GORailTrackShapes.corridorCoordinates(lineCode: leg.lineCode,
+                fromCode: leg.boardStopCode ?? "", toCode: leg.alightStopCode ?? "")
+            let metres = zip(coordinates, coordinates.dropFirst()).reduce(0) {
+                $0 + GORailTrackShapes.distanceMeters($1.0, $1.1)
+            }
+            return total + metres / 1000
+        }
+    }
+
     private static func distanceKilometres(from fromCode: String, to toCode: String) -> Double {
         guard let from = GOStation.station(forStopCode: fromCode),
               let to = GOStation.station(forStopCode: toCode) else { return 0 }
@@ -291,8 +371,10 @@ struct TransitHistorySummary: Equatable {
         rideCount = trips.count
         distanceKilometres = trips.reduce(0) { $0 + $1.distanceKilometres }
         rideDuration = trips.reduce(0) { $0 + $1.rideDuration }
-        stationCount = Set(trips.flatMap { [$0.fromCode, $0.toCode] }).count
-        lineCount = Set(trips.compactMap(\.lineCode)).count
+        stationCount = Set(trips.flatMap { $0.replayLegs.flatMap {
+            [$0.boardStopCode].compactMap { $0 } + $0.intermediateStops.map(\.code) + [$0.alightStopCode].compactMap { $0 }
+        }}).count
+        lineCount = Set(trips.flatMap { $0.replayLegs.compactMap(\.lineCode) }).count
         mostRiddenRoute = Dictionary(grouping: trips, by: \.routeLabel)
             .max { $0.value.count < $1.value.count }?.key
     }
@@ -360,6 +442,17 @@ struct TransitReplay {
 
     let rideCount: Int
     let totalMinutes: Int
+    let busOnlyRides: Int
+    let trainOnlyRides: Int
+    let mixedRides: Int
+    var routesTitle: String {
+        if trainOnlyRides == 0 && mixedRides == 0 { return "Your Top Bus Routes" }
+        return busOnlyRides == 0 && mixedRides == 0 ? "Your Top Lines" : "Your Top Lines & Routes"
+    }
+    var placesTitle: String {
+        if trainOnlyRides == 0 && mixedRides == 0 { return "Your Top Bus Stops" }
+        return busOnlyRides == 0 && mixedRides == 0 ? "Your Top Stations" : "Your Top Stops & Stations"
+    }
     let topLines: [LineStat]
     let topTrips: [TripStat]
     let topStations: [StationStat]
@@ -367,19 +460,25 @@ struct TransitReplay {
 
     var isEmpty: Bool { rideCount == 0 }
 
-    init(trips: [CompletedTrackedTrip]) {
+    init(trips input: [CompletedTrackedTrip]) {
+        let trips = input.filter(\.didComplete)
         rideCount = trips.count
+        busOnlyRides = trips.filter { $0.replayLegs.allSatisfy { $0.mode == .bus } }.count
+        trainOnlyRides = trips.filter { $0.replayLegs.allSatisfy { $0.mode == .train } }.count
+        mixedRides = rideCount - busOnlyRides - trainOnlyRides
         totalMinutes = Int((trips.reduce(0) { $0 + $1.rideDuration } / 60).rounded())
 
-        topLines = Dictionary(grouping: trips) { GOLine.normalizedCode($0.lineCode) }
+        let legs = trips.flatMap(\.replayLegs)
+        topLines = Dictionary(grouping: legs) { GOLine.normalizedCode($0.lineCode) }
             .filter { !$0.key.isEmpty }
-            .map { code, rides in
-                LineStat(
-                    lineCode: code,
-                    name: GOLine.find(code: code)?.name ?? rides[0].lineName,
-                    minutes: Int((rides.reduce(0) { $0 + $1.rideDuration } / 60).rounded()),
-                    rides: rides.count
-                )
+            .map { code, legs in
+                let minutes = legs.reduce(0.0) { total, leg in
+                    guard let from = leg.departDate, let to = leg.arriveDate else { return total }
+                    return total + max(0, to.timeIntervalSince(from)) / 60
+                }
+                return LineStat(lineCode: code,
+                    name: legs[0].mode == .bus ? "Bus \(code)" : (GOLine.find(code: code)?.name ?? legs[0].lineName ?? code),
+                    minutes: Int(minutes.rounded()), rides: legs.count)
             }
             .sorted { ($0.minutes, $0.rides) > ($1.minutes, $1.rides) }
 
@@ -400,26 +499,31 @@ struct TransitReplay {
             }
             .sorted { ($0.rides, $1.fromName) > ($1.rides, $0.fromName) }
 
-        var stationTrips: [String: [CompletedTrackedTrip]] = [:]
-        var stationNames: [String: String] = [:]
-        for trip in trips {
-            stationTrips[trip.fromCode, default: []].append(trip)
-            stationTrips[trip.toCode, default: []].append(trip)
-            stationNames[trip.fromCode] = stationNames[trip.fromCode] ?? trip.fromName
-            stationNames[trip.toCode] = stationNames[trip.toCode] ?? trip.toName
+        struct Visit {
+            let lineCode: String?
+            let lineName: String
+            let name: String
         }
-        topStations = stationTrips
-            .map { code, visits in
-                let lineCode = Self.dominantLineCode(in: visits)
-                return StationStat(
-                    code: code,
-                    name: Self.stationName(stationNames[code], code: code),
-                    lineCode: lineCode,
-                    lineName: Self.lineName(for: lineCode, fallback: visits[0].lineName),
-                    visits: visits.count
-                )
+        var stopVisits: [String: [Visit]] = [:]
+        for trip in trips {
+            var seen = Set<String>()
+            for leg in trip.replayLegs {
+                let stops = [(leg.boardStopCode ?? "", leg.boardStopName ?? "")]
+                    + leg.intermediateStops.map { ($0.code, $0.name) }
+                    + [(leg.alightStopCode ?? "", leg.alightStopName ?? "")]
+                for (code, name) in stops where !code.isEmpty && seen.insert(code).inserted {
+                    stopVisits[code, default: []].append(Visit(lineCode: leg.lineCode,
+                        lineName: leg.mode == .bus ? "Bus \(leg.lineCode ?? "GO")" : (leg.lineName ?? trip.lineName), name: name))
+                }
             }
-            .sorted { ($0.visits, $1.name) > ($1.visits, $0.name) }
+        }
+        topStations = stopVisits.map { code, visits in
+            let line = Dictionary(grouping: visits) { GOLine.normalizedCode($0.lineCode) }
+                .max { $0.value.count < $1.value.count }?.key
+            let representative = visits.first { GOLine.normalizedCode($0.lineCode) == line } ?? visits[0]
+            return StationStat(code: code, name: Self.stationName(visits.first { !$0.name.isEmpty && $0.name != code }?.name, code: code),
+                lineCode: line, lineName: representative.lineName, visits: visits.count)
+        }.sorted { ($0.visits, $1.name) > ($1.visits, $0.name) }
 
         milestones = Self.milestones(for: trips)
     }
@@ -463,7 +567,7 @@ struct TransitReplay {
     }
 
     private static func stationName(_ stored: String?, code: String) -> String {
-        let name = stored ?? GOStation.displayName(forStopCode: code)
+        let name = stored ?? GOStopSearchCatalog.shared.entry(forCode: code)?.name ?? GOStation.displayName(forStopCode: code)
         return name.replacingOccurrences(of: " GO", with: "")
     }
 }

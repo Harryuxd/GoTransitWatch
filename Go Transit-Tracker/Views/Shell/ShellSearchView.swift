@@ -237,8 +237,7 @@ struct ShellSearchView: View {
     private var canSwap: Bool {
         let swappedFrom = toStation
         let swappedTo = fromStation
-        return swappedFrom.stopCode != swappedTo.stopCode
-            && !GORouteLineAlignment.sharedLines(between: swappedFrom, and: swappedTo).isEmpty
+        return GORouteLineAlignment.isPlannable(from: swappedFrom, to: swappedTo)
     }
 
     /// Location-based auto-select is a Pro feature; free riders keep their manual pick.
@@ -426,8 +425,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
     private var canSwap: Bool {
         let swappedFrom = toStation
         let swappedTo = fromStation
-        return swappedFrom.stopCode != swappedTo.stopCode
-            && !GORouteLineAlignment.sharedLines(between: swappedFrom, and: swappedTo).isEmpty
+        return GORouteLineAlignment.isPlannable(from: swappedFrom, to: swappedTo)
     }
 
     var body: some View {

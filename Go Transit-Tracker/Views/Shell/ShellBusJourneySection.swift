@@ -5,7 +5,11 @@ import SwiftUI
 struct ShellBusJourneySection: View {
     let legs: [GoViewModel.JourneyLeg]
     var isAccessible: Bool = false
+    var firstBoardingPlatform: String? = nil
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var boardingPlatforms: [String: String] = [:]
     @State private var expandedLegIDs: Set<String> = []
 
     var body: some View {
@@ -14,10 +18,35 @@ struct ShellBusJourneySection: View {
 
                 ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
                     legRow(leg)
-                    if index < legs.count - 1 { connection(after: leg, before: legs[index + 1]) }
+                    if index < legs.count - 1 {
+                        VStack(spacing: 12) {
+                            transferDivider
+                            connection(after: leg, before: legs[index + 1])
+                            transferDivider
+                        }
+                    }
                 }
             }
         }
+        .task(id: PlatformRefreshID(legs: legs, enabled: shouldRefreshPlatforms)) {
+            boardingPlatforms = [:]
+            guard shouldRefreshPlatforms else { return }
+            while !Task.isCancelled {
+                let platforms = await JourneyBoardingPlatforms.load(legs: legs)
+                guard !Task.isCancelled else { return }
+                boardingPlatforms = platforms
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            }
+        }
+    }
+
+    private struct PlatformRefreshID: Hashable {
+        let legs: [GoViewModel.JourneyLeg]
+        let enabled: Bool
+    }
+
+    private var shouldRefreshPlatforms: Bool {
+        scenePhase == .active && entitlementManager.hasAccess(to: .platformNumbers)
     }
 
     private func legRow(_ leg: GoViewModel.JourneyLeg) -> some View {
@@ -62,7 +91,13 @@ struct ShellBusJourneySection: View {
             .init(id: id, name: name, time: date?.formattedTransitTime(using: settings.timeFormat),
                   stopDate: date, isEndpoint: endpoint)
         }
-        var stops = [item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)]
+        var boarding = item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)
+        boarding.platformText = ProFeatureGate.platformChipRawText(
+            platform: boardingPlatforms[leg.id] ?? (leg.id == legs.first?.id ? firstBoardingPlatform : nil), likelyPlatform: nil,
+            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+        ) ?? "--"
+        boarding.isBusPlatform = leg.mode == .bus
+        var stops = [boarding]
         if expandedLegIDs.contains(leg.id) {
             stops += leg.intermediateStops.enumerated().map { index, stop in
                 item("\(stop.code)-\(index)", stop.name, stop.time, endpoint: false)
@@ -70,6 +105,13 @@ struct ShellBusJourneySection: View {
         }
         stops.append(item("alight", leg.alightStopName ?? leg.alightStopCode ?? "Exit here", leg.arriveDate, endpoint: true))
         return stops
+    }
+
+    private var transferDivider: some View {
+        Rectangle()
+            .fill(ShellTheme.cardBorder)
+            .frame(height: 1)
+            .accessibilityHidden(true)
     }
 
     private func connection(after previous: GoViewModel.JourneyLeg, before next: GoViewModel.JourneyLeg) -> some View {

@@ -116,13 +116,18 @@ private struct ScheduledPlatformTextGradientModifier: ViewModifier {
 struct ScheduledPlatformGradientCapsuleBorder: View {
     var lineWidth: CGFloat = 1.2
     let phase: CGFloat
+    var cornerRadius: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScheduledPlatformGradientSlab(phase: phase, reduceMotion: reduceMotion)
             .mask {
-                Capsule()
-                    .strokeBorder(lineWidth: lineWidth)
+                if let cornerRadius {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(lineWidth: lineWidth)
+                } else {
+                    Capsule().strokeBorder(lineWidth: lineWidth)
+                }
             }
             .allowsHitTesting(false)
     }
@@ -133,6 +138,7 @@ struct ScheduledPlatformGradientCapsuleBorder: View {
 private struct ScheduledPlatformAppearanceModifier: ViewModifier {
     let active: Bool
     var borderLineWidth: CGFloat = 1.2
+    var cornerRadius: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: CGFloat = 0
 
@@ -141,7 +147,7 @@ private struct ScheduledPlatformAppearanceModifier: ViewModifier {
             .modifier(ScheduledPlatformTextGradientModifier(active: active, phase: phase))
             .background {
                 if active {
-                    ScheduledPlatformGradientCapsuleBorder(lineWidth: borderLineWidth, phase: phase)
+                    ScheduledPlatformGradientCapsuleBorder(lineWidth: borderLineWidth, phase: phase, cornerRadius: cornerRadius)
                         .padding(1)
                 }
             }
@@ -169,8 +175,8 @@ extension View {
     }
 
     /// Text gradient + matching animated capsule border (platform chips).
-    func scheduledPlatformAppearance(active: Bool, borderLineWidth: CGFloat = 1.2) -> some View {
-        modifier(ScheduledPlatformAppearanceModifier(active: active, borderLineWidth: borderLineWidth))
+    func scheduledPlatformAppearance(active: Bool, borderLineWidth: CGFloat = 1.2, cornerRadius: CGFloat? = nil) -> some View {
+        modifier(ScheduledPlatformAppearanceModifier(active: active, borderLineWidth: borderLineWidth, cornerRadius: cornerRadius))
     }
 
     /// Legacy alias used in a few call sites.

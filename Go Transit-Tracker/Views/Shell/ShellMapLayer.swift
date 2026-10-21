@@ -74,6 +74,8 @@ final class ShellMapController: ObservableObject {
     @Published private(set) var focusPath: [CLLocationCoordinate2D] = []
     /// GO line color for the focused trip highlight (official `route_color`).
     @Published private(set) var focusPathLineCode: String?
+    /// nil uses the legacy corridor; an empty array shows endpoint pins while geometry loads.
+    @Published private(set) var focusSegments: [SearchJourneyMap.Segment]?
     /// User-friendly label for start and end pins on the persistent map
     @Published private(set) var focusStartLabel: String?
     @Published private(set) var focusEndLabel: String?
@@ -157,8 +159,29 @@ final class ShellMapController: ObservableObject {
                      startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
     }
 
+    func showSearchJourney(legs: [GoViewModel.JourneyLeg], from: GOStation, to: GOStation,
+                           busPaths: [String: [CLLocationCoordinate2D]] = [:]) {
+        lineMode = .custom
+        customLineCodes = []
+        targetCoordinate = nil
+        targetCoordinateLabel = nil
+        let known = SearchJourneyMap.segments(legs: legs, busPaths: busPaths)
+        let complete = !legs.isEmpty && legs.allSatisfy { leg in known.contains { $0.id == leg.id } }
+        let segments = complete ? known : []
+        var coordinates = segments.flatMap(\.coordinates)
+        if coordinates.count < 2 {
+            coordinates = [from, to].filter(\.hasCoordinates).map {
+                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+            }
+        }
+        setFocusPath(coordinates, lineCode: legs.last?.lineCode,
+                     startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
+        focusSegments = segments
+    }
+
     /// Sets the highlighted My Trips / corridor path; no-op if unchanged.
     func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
+        focusSegments = nil
         let validCoords = coords.filter {
             $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
         }
@@ -307,6 +330,11 @@ struct ShellMapLayer: View {
         }
     }
 
+    private static func segmentColor(_ code: String?) -> Color {
+        if let line = GOLine.find(code: code) { return line.displayColor }
+        return GOBusRouteColor.fill(for: code ?? "GO")
+    }
+
     private var isBusFocusPath: Bool {
         guard let code = controller.focusPathLineCode else { return false }
         return code.first?.isNumber == true
@@ -324,12 +352,24 @@ struct ShellMapLayer: View {
 
             // Highlighted My Trips path — white casing + official GO line color.
             if hasFocusPath && controller.focusPath.count >= 2 {
-                MapPolyline(coordinates: controller.focusPath)
-                    .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                MapPolyline(coordinates: controller.focusPath)
-                    .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                if let segments = controller.focusSegments {
+                    ForEach(segments) { segment in
+                        MapPolyline(coordinates: segment.coordinates)
+                            .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                        MapPolyline(coordinates: segment.coordinates)
+                            .stroke(segment.walking ? Color.gray : Self.segmentColor(segment.lineCode),
+                                    style: StrokeStyle(lineWidth: segment.walking ? 3 : 5,
+                                                       lineCap: .round, lineJoin: .round,
+                                                       dash: segment.walking ? [4, 4] : []))
+                    }
+                } else {
+                    MapPolyline(coordinates: controller.focusPath)
+                        .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: controller.focusPath)
+                        .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                }
 
-                if isBusFocusPath && controller.focusPath.count > 2 {
+                if controller.focusSegments == nil && isBusFocusPath && controller.focusPath.count > 2 {
                     ForEach(Array(controller.focusPath.dropFirst().dropLast().enumerated()), id: \.offset) { _, coord in
                         Annotation("", coordinate: coord) {
                             Circle()

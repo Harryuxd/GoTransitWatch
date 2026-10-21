@@ -336,6 +336,13 @@ struct SettingsView: View {
                     if isOn { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
                 }
                 cardDivider
+                toggleRow(
+                    icon: "point.3.connected.trianglepath.dotted",
+                    title: "Plan with RAPTOR",
+                    subtitle: "Transfers anywhere, train + bus, from GO's timetable file",
+                    isOn: $settings.debugPlanWithRaptor
+                )
+                cardDivider
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)

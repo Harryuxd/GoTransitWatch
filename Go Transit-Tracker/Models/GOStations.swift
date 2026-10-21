@@ -701,6 +701,20 @@ enum GORouteLineAlignment {
         Set(from.lines).intersection(Set(to.lines))
     }
 
+    /// Rail stations on different lines connect by changing trains at Union,
+    /// where every GO line meets (`RailTransferPlanner`).
+    nonisolated static func connectsViaUnion(_ from: GOStation, _ to: GOStation) -> Bool {
+        from.stopCode != to.stopCode
+            && from.stopCode != GOStation.union.stopCode && to.stopCode != GOStation.union.stopCode
+            && !from.lines.isEmpty && !to.lines.isEmpty
+            && Set(from.lines).isDisjoint(with: to.lines)
+    }
+
+    /// The trip list can plan this pair: one line serves both, or a Union transfer.
+    static func isPlannable(from: GOStation, to: GOStation) -> Bool {
+        from.stopCode != to.stopCode && (!sharedLines(between: from, and: to).isEmpty || connectsViaUnion(from, to))
+    }
+
     /// Line that should constrain the TO picker and trip list for the current route.
     static func effectiveLine(
         from: GOStation,
@@ -712,7 +726,8 @@ enum GORouteLineAlignment {
            to.lines.contains(selectedLineCode) {
             return selectedLineCode
         }
-        if let primary = primaryLine(for: from) {
+        // A destination on another line is a Union transfer; keep "All lines".
+        if let primary = primaryLine(for: from), to.lines.contains(primary) {
             return primary
         }
         let shared = sharedLines(between: from, and: to)

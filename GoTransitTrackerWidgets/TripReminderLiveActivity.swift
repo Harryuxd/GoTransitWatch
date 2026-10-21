@@ -157,8 +157,11 @@ private func islandLink<Content: View>(_ url: URL?, @ViewBuilder content: () -> 
 
 // MARK: - Lock Screen
 
-/// Bus and mixed journeys put the current vehicle and alighting instruction first.
-/// Timetable guidance stays explicit because GO's bus feed does not supply live GPS.
+/// Bus and multi-leg journeys (Union transfers, train + bus), in the style of
+/// Transit's lock-screen card: the card takes the color of the leg you're on
+/// or about to board, a headline says what to do next, and a bar shows each
+/// leg with a location marker at your scheduled position. GO's bus feed has no
+/// live GPS and transfers follow one train number, so positions are timetable-based.
 private struct LiveActivityBusJourneyCard: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
@@ -169,136 +172,253 @@ private struct LiveActivityBusJourneyCard: View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             if let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: timeline.date) {
                 let leg = legs[guidance.legIndex]
-                VStack(alignment: .leading, spacing: 8) {
+                let tint = Color(hex: leg.colorHex)
+                VStack(alignment: .leading, spacing: expandedIsland ? 8 : 10) {
                     if !expandedIsland {
                         LiveActivityBrandHeader(compact: false, centered: true)
                             .frame(maxWidth: .infinity)
                     }
                     HStack(alignment: .center, spacing: 12) {
-                        VStack(spacing: 3) {
-                            Text(leg.route)
-                                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                        routeBadge(leg)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(headline(guidance))
+                                .font(.system(size: expandedIsland ? 19 : 22, weight: .heavy, design: .rounded))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            Text(subtitle(guidance, leg: leg))
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(LiveActivityTheme.paper.opacity(0.85))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(LiveActivityTheme.paper)
-                        .padding(8)
-                        .background(Color(hex: leg.colorHex), in: RoundedRectangle(cornerRadius: 10))
-                        .accessibilityLabel("\(leg.mode == "bus" ? "Bus" : "Train") \(leg.route)")
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(headline(guidance))
-                                .font(.system(size: 18, weight: .heavy))
-                                .foregroundStyle(LiveActivityTheme.paper)
-                                .lineLimit(2)
-                            Text(stopLabel(leg: leg, guidance: guidance))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(LiveActivityTheme.muted)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-
-                    journeySpine(guidance: guidance)
+                    LiveActivityJourneyLegBar(legs: legs, guidance: guidance, now: timeline.date,
+                                              onLegColor: !expandedIsland)
                         .accessibilityLabel("Scheduled journey progress")
-
-
+                    bottomRow(guidance, leg: leg, now: timeline.date)
                 }
-                .padding(.horizontal, expandedIsland ? 6 : 16)
+                .padding(.horizontal, expandedIsland ? 6 : 18)
                 .padding(.top, expandedIsland ? 4 : 12)
-                .padding(.bottom, 4)
+                .padding(.bottom, expandedIsland ? 4 : 16)
+                .frame(maxWidth: .infinity, maxHeight: expandedIsland ? nil : .infinity, alignment: .top)
+                .background {
+                    if !expandedIsland {
+                        ZStack {
+                            tint
+                            LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.22)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                    }
+                }
             }
         }
     }
+
+    /// GO logo (or bus glyph) beside the route, on a translucent square like Transit's.
+    private func routeBadge(_ leg: TripLiveActivityJourneyLeg) -> some View {
+        HStack(spacing: 5) {
+            if leg.mode == "bus" {
+                Image(systemName: "bus.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .accessibilityHidden(true)
+            } else {
+                liveActivityGOLogoImage(height: 14)
+            }
+            Text(leg.route)
+                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(LiveActivityTheme.paper)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .background(expandedIsland ? Color(hex: leg.colorHex) : .white.opacity(0.22),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityLabel("\(leg.mode == "bus" ? "Bus" : "Train") \(leg.route)")
+    }
+
+    private var isCancelled: Bool { state.statusLabel.localizedCaseInsensitiveContains("cancel") }
 
     private func headline(_ guidance: TripLiveActivityJourneyProgress.Guidance) -> String {
-        if state.statusLabel.localizedCaseInsensitiveContains("cancel") { return "Trip cancelled" }
+        if isCancelled { return "Trip cancelled" }
+        let leg = legs[guidance.legIndex]
         switch guidance.phase {
-        case .boarding: return "Board at"
-        case .transfer: return "Transfer at"
-        case .arrived: return "Scheduled arrival at"
+        case .boarding: return "Board at \(compactStationName(leg.boardingName))"
+        case .transfer: return "Change at \(compactStationName(leg.boardingName))"
+        case .arrived: return "Arrived"
         case .riding:
-            guard let stops = guidance.remainingStops else { return "Get off at" }
-            return stops == 1 ? "Get off in 1 stop" : "Get off in \(stops) stops"
+            guard let stops = guidance.remainingStops else { return "Ride to \(compactStationName(leg.alightingName))" }
+            return stops == 1 ? "1 more stop" : "\(stops) more stops"
         }
     }
 
-    private func stopLabel(leg: TripLiveActivityJourneyLeg, guidance: TripLiveActivityJourneyProgress.Guidance) -> String {
+    private func subtitle(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg) -> String {
+        let vehicle = leg.mode == "bus" ? "Bus \(leg.route)" : "\(GOLine.find(code: leg.route)?.name ?? leg.route) train"
         switch guidance.phase {
-        case .boarding, .transfer: return leg.boardingName
-        case .riding, .arrived: return leg.alightingName
+        case .boarding:
+            let label = liveActivityCompactPlatformLabel(state.fromPlatformText)
+            let platform = leg.mode != "bus" && liveActivityHasKnownPlatform(state.fromPlatformText)
+                ? "Platform \(label.hasPrefix("P") ? String(label.dropFirst()) : label) · " : ""
+            return "\(platform)\(vehicle) to \(compactStationName(leg.alightingName))"
+        case .transfer:
+            let time = leg.departure.map { " at \(liveActivityClockTimeString($0))" } ?? ""
+            return "\(vehicle)\(time)"
+        case .riding:
+            return guidance.remainingStops == nil ? "Scheduled times" : "until \(compactStationName(leg.alightingName))"
+        case .arrived:
+            return compactStationName(attributes.toName)
         }
     }
 
-    /// Mirrors the in-app `ShellStopSpine` rail-dot language (white dot, small
-    /// leg-colored center once passed) laid out horizontally for the lock screen
-    /// strip, instead of the old plain colored-dot row. Same progress source —
-    /// `guidance.legIndex` / `guidance.lastPassedIndex` — just a different look.
-    private func journeySpine(guidance: TripLiveActivityJourneyProgress.Guidance) -> some View {
-        // Each leg owns its incoming stop dots, including the alighting stop.
-        // The shared transfer is drawn once; the next leg starts in its own color.
-        let dots = legs.enumerated().flatMap { legIndex, leg in
-            leg.stopCodes.indices.dropFirst().map { stopIndex in
-                (legIndex, stopIndex, leg.colorHex)
+    /// "Arrive at 4:57 PM" · countdown to the next thing that happens.
+    private func bottomRow(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg,
+                           now: Date) -> some View {
+        let arrival = legs.last?.arrival ?? state.arrivalDate
+        let left: String
+        let right: String?
+        switch guidance.phase {
+        case .arrived:
+            left = "Arrived at \(liveActivityClockTimeString(arrival))"
+            right = nil
+        case .boarding, .transfer:
+            left = "Arrive at \(liveActivityClockTimeString(arrival))"
+            right = leg.departure.map { date in
+                let label = liveActivityFormatCountdown(until: date, now: now)
+                return label == "Now" ? "Leaving now" : "Leaves in \(label)"
             }
+        case .riding:
+            left = "Arrive at \(liveActivityClockTimeString(arrival))"
+            right = liveActivityFormatCountdown(until: arrival, now: now)
         }
-        return Canvas { context, size in
-            guard !dots.isEmpty else { return }
-            let spacing = size.width / CGFloat(dots.count)
-            let midY = size.height / 2
-            let railHeight: CGFloat = 3
+        return HStack {
+            Text(left)
+            Spacer(minLength: 8)
+            if let right, !isCancelled { Text(right).monospacedDigit() }
+        }
+        .font(.system(size: expandedIsland ? 14 : 16, weight: .heavy, design: .rounded))
+        .foregroundStyle(LiveActivityTheme.paper)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+}
 
-            func isPassed(_ dot: (Int, Int, String)) -> Bool {
-                dot.0 < guidance.legIndex || (dot.0 == guidance.legIndex && dot.1 <= guidance.lastPassedIndex)
-            }
-            func isNext(_ dot: (Int, Int, String)) -> Bool {
-                dot.0 == guidance.legIndex && dot.1 == guidance.lastPassedIndex + 1
-            }
+/// One capsule per leg (sized by ride time), a dot at each change and small caps
+/// at either end, with a white location marker at the scheduled position. The
+/// current leg is drawn translucent white on its own color; others keep theirs.
+private struct LiveActivityJourneyLegBar: View {
+    let legs: [TripLiveActivityJourneyLeg]
+    let guidance: TripLiveActivityJourneyProgress.Guidance
+    let now: Date
+    /// True when the card behind is the current leg's color (Lock Screen).
+    var onLegColor = true
 
-            // Connecting rail — the horizontal counterpart of ShellStopSpine's
-            // vertical capsule, segmented per leg color so transfers read clearly.
-            for index in dots.indices {
-                let dot = dots[index]
-                let segStart = spacing * CGFloat(index)
-                let railRect = CGRect(x: segStart, y: midY - railHeight / 2, width: spacing, height: railHeight)
-                context.fill(
-                    Path(roundedRect: railRect, cornerRadius: railHeight / 2),
-                    with: .color(Color(hex: dot.2).opacity(isPassed(dot) ? 0.9 : 0.28))
-                )
-            }
+    private let barHeight: CGFloat = 14
+    private let capWidth: CGFloat = 8
+    private let dotSize: CGFloat = 8
+    private let gap: CGFloat = 5
+    private let markerSize: CGFloat = 26
 
-            for index in dots.indices {
-                let dot = dots[index]
-                let passed = isPassed(dot)
-                let next = isNext(dot)
-                let center = CGPoint(x: spacing * (CGFloat(index) + 0.5), y: midY)
-                let outerDiameter = min(next ? 9 : 7, spacing * 0.8)
-                let outerRect = CGRect(
-                    x: center.x - outerDiameter / 2, y: center.y - outerDiameter / 2,
-                    width: outerDiameter, height: outerDiameter
-                )
-                let outerPath = Path(ellipseIn: outerRect)
-
-                // Outer dot is always white, like ShellStopSpine's rail dot.
-                context.fill(outerPath, with: .color(LiveActivityTheme.paper))
-
-                if passed {
-                    // Passed stop: small leg-colored center fill — the app's "filled" state.
-                    let innerDiameter = outerDiameter * 0.45
-                    let innerRect = CGRect(
-                        x: center.x - innerDiameter / 2, y: center.y - innerDiameter / 2,
-                        width: innerDiameter, height: innerDiameter
-                    )
-                    context.fill(Path(ellipseIn: innerRect), with: .color(Color(hex: dot.2)))
-                } else if next {
-                    // Current/next stop: leg-colored ring instead of a filled center —
-                    // "about to be filled," a lock-screen-only affordance for where you are.
-                    context.stroke(outerPath, with: .color(Color(hex: dot.2)), lineWidth: 1.5)
+    var body: some View {
+        GeometryReader { geometry in
+            let layout = segments(width: geometry.size.width)
+            let midY = geometry.size.height / 2
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(.white.opacity(0.3))
+                    .frame(width: capWidth, height: barHeight)
+                    .position(x: capWidth / 2, y: midY)
+                ForEach(legs.indices, id: \.self) { index in
+                    let segment = layout[index]
+                    legCapsule(index, width: segment.width)
+                        .position(x: segment.x + segment.width / 2, y: midY)
+                    if index + 1 < legs.count {
+                        Circle().fill(.white.opacity(0.3))
+                            .frame(width: dotSize, height: dotSize)
+                            .position(x: segment.x + segment.width + gap + dotSize / 2, y: midY)
+                    }
                 }
+                Capsule().fill(.white.opacity(0.3))
+                    .frame(width: capWidth, height: barHeight)
+                    .position(x: geometry.size.width - capWidth / 2, y: midY)
+                marker
+                    .position(x: markerX(layout: layout, width: geometry.size.width), y: midY)
             }
         }
-        .frame(height: 10)
+        .frame(height: markerSize)
         .accessibilityElement(children: .ignore)
+    }
+
+    private func legCapsule(_ index: Int, width: CGFloat) -> some View {
+        let leg = legs[index]
+        let own = Color(hex: leg.colorHex)
+        let current = index == guidance.legIndex && guidance.phase != .arrived
+        let sameAsCard = onLegColor && leg.colorHex == legs[guidance.legIndex].colorHex
+        let track: Color = current || sameAsCard ? .white.opacity(onLegColor ? 0.35 : 0.3) : own
+        let fill: Color = onLegColor ? .white.opacity(0.85) : own
+        return ZStack(alignment: .leading) {
+            Capsule().fill(track)
+            if current {
+                Capsule().fill(fill)
+                    .frame(width: max(0, width * fraction(of: leg)))
+            }
+        }
+        .frame(width: max(barHeight, width), height: barHeight)
+        .overlay {
+            if !onLegColor && !current { Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 0.5) }
+        }
+    }
+
+    private var marker: some View {
+        let color = Color(hex: legs[guidance.legIndex].colorHex)
+        return ZStack {
+            Circle().fill(LiveActivityTheme.paper)
+            Circle().fill(color.opacity(0.18)).padding(3)
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(color)
+                .rotationEffect(.degrees(90))
+        }
+        .frame(width: markerSize, height: markerSize)
+        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+        .accessibilityHidden(true)
+    }
+
+    /// Share of the leg's ride time already elapsed.
+    private func fraction(of leg: TripLiveActivityJourneyLeg) -> CGFloat {
+        guard let departure = leg.departure, let arrival = leg.arrival, arrival > departure else { return 0 }
+        return CGFloat(min(1, max(0, now.timeIntervalSince(departure) / arrival.timeIntervalSince(departure))))
+    }
+
+    /// Leg capsules share the width left after caps, dots and gaps, by ride time.
+    private func segments(width: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let pieces = legs.count * 2 + 1 // caps + legs + dots, minus one gap
+        let fixed = capWidth * 2 + dotSize * CGFloat(legs.count - 1) + gap * CGFloat(pieces)
+        let available = max(CGFloat(legs.count) * barHeight, width - fixed)
+        let durations = legs.map { leg -> Double in
+            guard let departure = leg.departure, let arrival = leg.arrival else { return 1 }
+            return max(60, arrival.timeIntervalSince(departure))
+        }
+        let total = durations.reduce(0, +)
+        var x = capWidth + gap
+        return durations.map { duration in
+            let segmentWidth = available * CGFloat(duration / total)
+            defer { x += segmentWidth + gap + dotSize + gap }
+            return (x, segmentWidth)
+        }
+    }
+
+    private func markerX(layout: [(x: CGFloat, width: CGFloat)], width: CGFloat) -> CGFloat {
+        let half = markerSize / 2
+        let index = guidance.legIndex
+        let segment = layout[index]
+        let x: CGFloat
+        switch guidance.phase {
+        case .boarding: x = segment.x
+        case .transfer: x = segment.x - gap - dotSize / 2 // the change dot before this leg
+        case .riding: x = segment.x + segment.width * fraction(of: legs[index])
+        case .arrived: x = width - capWidth / 2
+        }
+        return min(width - half, max(half, x))
     }
 }
 
@@ -327,22 +447,21 @@ private struct TripLiveActivityFullView: View {
     var body: some View {
         Group {
             if state.kind == .tracking {
+                // Journeys draw their own leg-colored card with a status row.
+                if let legs = journeyLegs {
+                    LiveActivityBusJourneyCard(attributes: attributes, state: state, legs: legs, expandedIsland: expandedIsland)
+                        .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 0 : 24, style: .continuous))
+                } else {
                 // Split: dark trip card on top, colored status band flush below.
                 // Clip card+strip+background together so lime fills the bottom rounded corners.
                 VStack(spacing: 0) {
-                    Group {
-                        if let legs = journeyLegs {
-                            LiveActivityBusJourneyCard(attributes: attributes, state: state, legs: legs, expandedIsland: expandedIsland)
-                        } else {
-                            LiveActivityTripCardView(
-                                attributes: attributes,
-                                state: state,
-                                isStale: isStale,
-                                lineAccent: lineAccent,
-                                expandedIsland: expandedIsland
-                            )
-                        }
-                    }
+                    LiveActivityTripCardView(
+                        attributes: attributes,
+                        state: state,
+                        isStale: isStale,
+                        lineAccent: lineAccent,
+                        expandedIsland: expandedIsland
+                    )
                     .frame(maxHeight: expandedIsland ? nil : .infinity)
 
                     if !expandedIsland {
@@ -365,8 +484,7 @@ private struct TripLiveActivityFullView: View {
                             toCode: attributes.toCode,
                             fromName: attributes.fromName,
                             toName: attributes.toName,
-                            expandedIsland: false,
-                            scheduledJourney: journeyLegs != nil
+                            expandedIsland: false
                         )
                     }
                 }
@@ -388,6 +506,7 @@ private struct TripLiveActivityFullView: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 0 : 24, style: .continuous))
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     LiveActivityBrandHeader(compact: false, centered: true)
@@ -1933,8 +2052,6 @@ private struct LiveActivityStatusStrip: View {
     /// Tighter padding for CarPlay / Watch small family; copy and colors stay the same.
     var compact: Bool = false
     var expandedIsland = false
-    var scheduledJourney = false
-
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let original = liveActivityBannerContent(
@@ -1946,12 +2063,7 @@ private struct LiveActivityStatusStrip: View {
                 now: timeline.date,
                 isStale: isStale
             )
-            let content = scheduledJourney && !state.statusLabel.localizedCaseInsensitiveContains("cancel")
-                ? LiveActivityBannerContent(barColor: LiveActivityTheme.ink,
-                    primary: isStale ? "Schedule last updated" : "Scheduled arrival \(liveActivityClockTimeString(state.arrivalDate))",
-                    emphasizedStation: nil, secondary: toName, usesDelayedBarColor: true,
-                    leadingIcon: .none, platformStyle: .chip(state.fromPlatformText), centersArrivedLayout: false)
-                : original
+            let content = original
             HStack(alignment: .center, spacing: 12) {
                 if content.leadingIcon != .none {
                     Group {
@@ -1997,7 +2109,7 @@ private struct LiveActivityStatusStrip: View {
                 .frame(minWidth: content.centersArrivedLayout ? 28 : 0, alignment: .trailing)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, expandedIsland ? 6 : (compact ? 8 : (scheduledJourney ? 16 : 13)))
+            .padding(.vertical, expandedIsland ? 6 : (compact ? 8 : 13))
             .frame(maxWidth: .infinity)
             .background(content.barColor)
             .overlay(alignment: .top) {
@@ -2034,14 +2146,7 @@ private struct LiveActivityStatusStrip: View {
             .frame(maxWidth: .infinity)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                if scheduledJourney && !state.statusLabel.localizedCaseInsensitiveContains("cancel") {
-                    Text(content.primary)
-                        .font(.system(size: stripPrimarySize, weight: .heavy))
-                        .foregroundStyle(LiveActivityTheme.paper)
-                        .lineLimit(1)
-                } else {
-                    stripPrimaryText(content, now: now)
-                }
+                stripPrimaryText(content, now: now)
                 if let secondary = content.secondary, !secondary.isEmpty {
                     Text(secondary)
                         .font(.system(size: stripSecondarySize, weight: .semibold))

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The shared detail sheet uses the whole itinerary for its summary and only
-/// the first vehicle leg for train location and platform information.
+/// The shared detail sheet summarizes every leg. Train location is only
+/// meaningful for a single vehicle; boarding platforms are resolved per leg.
 enum TripDetailJourney {
     static func legs(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> [GoViewModel.JourneyLeg]? {
         let stored = BusJourneyLegStore.shared.legs(forID: TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to)) ?? []
@@ -19,7 +19,7 @@ enum TripDetailJourney {
                       })]
     }
 
-    static func showsTrainPosition(firstLegMode: GoViewModel.ServiceMode) -> Bool {
-        firstLegMode == .train
+    static func showsTrainPosition(firstLegMode: GoViewModel.ServiceMode, legCount: Int) -> Bool {
+        firstLegMode == .train && legCount <= 1
     }
 }

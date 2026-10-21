@@ -58,6 +58,10 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
     case busEndpointsOnly
     case trainToBusTransfer
     case trainToBusSecondLeg
+    case unionTransferBoarding
+    case unionTransferFirstLeg
+    case unionTransferChange
+    case unionTransferSecondLeg
 
     // MARK: - Status Variations
     case earlyEnRoute
@@ -75,7 +79,8 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
              .longCorridorKitchener, .upExpressAirport:
             return .routesAndSpines
         case .busBoarding, .busEnRoute, .busDelayed, .busArriving, .busArrived,
-             .busEndpointsOnly, .trainToBusTransfer, .trainToBusSecondLeg:
+             .busEndpointsOnly, .trainToBusTransfer, .trainToBusSecondLeg,
+             .unionTransferBoarding, .unionTransferFirstLeg, .unionTransferChange, .unionTransferSecondLeg:
             return .busRoutes
         case .earlyEnRoute:
             return .statusVariations
@@ -117,6 +122,10 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .busEndpointsOnly: return "Bus 12 · No stop list (endpoints only)"
         case .trainToBusTransfer: return "Train → Bus · Transfer at Burlington"
         case .trainToBusSecondLeg: return "Train → Bus · Riding bus leg"
+        case .unionTransferBoarding: return "Union transfer · Boarding at Aurora"
+        case .unionTransferFirstLeg: return "Union transfer · On the Barrie train"
+        case .unionTransferChange: return "Union transfer · Changing at Union"
+        case .unionTransferSecondLeg: return "Union transfer · On the Kitchener train"
 
         // Variations
         case .earlyEnRoute: return "En route · Early (−2m)"
@@ -184,6 +193,14 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
             return "Lakeshore West train done · waiting for Bus 12 at Burlington GO"
         case .trainToBusSecondLeg:
             return "Bus 12 leg underway · Fairview Mall next · Niagara Falls destination"
+        case .unionTransferBoarding:
+            return "Aurora → Brampton · Barrie train leaves in 34 min · navy card"
+        case .unionTransferFirstLeg:
+            return "Barrie leg underway · Downsview Park next · change at Union"
+        case .unionTransferChange:
+            return "At Union · Kitchener train leaves in 6 min · card turns green"
+        case .unionTransferSecondLeg:
+            return "Kitchener leg underway · 4 more stops until Brampton"
 
         // Variations
         case .earlyEnRoute:
@@ -729,6 +746,36 @@ enum LiveActivityDebugFixture {
                               lineName: "Lakeshore West + Bus 12", lineCode: "12", legs: [train, bus],
                               fromPlatformText: "4", toPlatformText: nil,
                               statusLabel: "On Time", statusDetail: nil)
+
+        case .unionTransferBoarding, .unionTransferFirstLeg, .unionTransferChange, .unionTransferSecondLeg:
+            let base: Double = [.unionTransferBoarding: 34, .unionTransferFirstLeg: -25,
+                                .unionTransferChange: -58, .unionTransferSecondLeg: -80][phase] ?? 0
+            let barrie = leg(route: "BR", mode: "train", colorHex: GOLine.find(code: "BR")?.color ?? "003767", now: now, stops: [
+                ("AU", "Aurora GO", base),
+                ("KC", "King City GO", base + 8),
+                ("MP", "Maple GO", base + 17),
+                ("RU", "Rutherford GO", base + 22),
+                ("DW", "Downsview Park GO", base + 35),
+                ("UN", "Union Station GO", base + 54)
+            ])
+            let kitchener = leg(route: "KI", mode: "train", colorHex: GOLine.find(code: "KI")?.color ?? "00853E", now: now, stops: [
+                ("UN", "Union Station GO", base + 64),
+                ("BL", "Bloor GO", base + 71),
+                ("WE", "Weston GO", base + 77),
+                ("ET", "Etobicoke North GO", base + 84),
+                ("MA", "Malton GO", base + 89),
+                ("BE", "Bramalea GO", base + 95),
+                ("BR", "Brampton Innovation District GO", base + 101)
+            ])
+            let (attrs, state) = busFixture(phase: phase, now: now, routeLabel: "Aurora → Brampton",
+                                            lineName: "Barrie + Kitchener", lineCode: "BR", legs: [barrie, kitchener],
+                                            fromPlatformText: "1", toPlatformText: nil,
+                                            statusLabel: "Scheduled", statusDetail: nil)
+            return (TripReminderActivityAttributes(
+                sessionID: attrs.sessionID, kind: attrs.kind, routeLabel: attrs.routeLabel,
+                fromCode: attrs.fromCode, toCode: attrs.toCode, fromName: attrs.fromName, toName: attrs.toName,
+                lineName: attrs.lineName, lineCode: attrs.lineCode, tripNumber: "6806", fireDate: attrs.fireDate,
+                mode: "train", journeyLegs: attrs.journeyLegs), state)
 
         // MARK: - Status Variations
         case .earlyEnRoute:

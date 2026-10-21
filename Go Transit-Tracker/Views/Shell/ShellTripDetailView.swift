@@ -78,7 +78,7 @@ struct ShellTripDetailView: View {
     }
 
     private var firstServiceMode: GoViewModel.ServiceMode { busJourneyLegs?.first?.mode ?? trip.mode }
-    private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode) }
+    private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode, legCount: busJourneyLegs?.count ?? 1) }
     private var trainDestinationCode: String { busJourneyLegs?.first?.alightStopCode ?? to.stopCode }
     private var trainDestinationName: String {
         busJourneyLegs?.first?.alightStopName ?? to.routeHeadlineName
@@ -149,13 +149,14 @@ struct ShellTripDetailView: View {
                         }
 
                         VStack(spacing: 18) {
+                        statsRow
                         corridorCard
 
                         if let journeyLegs = busJourneyLegs {
-                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible)
+                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible, firstBoardingPlatform: trip.platform)
                         }
 
-                        // Only the first vehicle can be the train we're boarding.
+                        // A combined itinerary has several vehicles, so no single train map applies.
                         if isStopSpineReady, showsTrainPosition {
                         ShellWheresMyTrainSection(
                             mode: .train,
@@ -182,9 +183,7 @@ struct ShellTripDetailView: View {
                                 coachConsistCard(assetName: coachAssetName, count: coachCount)
                             }
 
-                            statsRow
-
-                            if showsTrainPosition, unionBusConnectionsRailStop != nil {
+                            if firstServiceMode == .train, unionBusConnectionsRailStop != nil {
                                 ShellTripBusConnectionsSection(
                                     railStopCode: unionBusConnectionsRailStop!,
                                     subtitle: "Union Station Bus Terminal · Bay Street"
@@ -380,7 +379,7 @@ struct ShellTripDetailView: View {
     }
 
     private func loadInitialStops() async {
-        if showsTrainPosition { await viewModel.loadTripStops() }
+        if firstServiceMode == .train { await viewModel.loadTripStops() }
         if let number = busJourneyLegs?.first?.tripNumber ?? trip.tripNumber, !isHistoryTrip {
             boardingPlatform = await TripSchedulePlatformLookup.originPlatformToken(
                 tripNumber: number, departDate: trip.departDate,
@@ -792,30 +791,51 @@ struct ShellTripDetailView: View {
                     toStop: to.stopCode,
                     lineCode: trip.lineCode,
                     destination: to.stopCode
+                ),
+                platform: ProFeatureGate.platformChipRawText(
+                    platform: resolvedPlatform,
+                    likelyPlatform: resolvedLikelyPlatform,
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    route: .init(fromStop: from.stopCode, toStop: to.stopCode,
+                                 lineCode: trip.lineCode, destination: to.stopCode)
                 )
             )
         }
     }
 
-    private func statCard(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(value)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    private func statCard(title: String, value: String, platform: String? = nil) -> some View {
+        let knownPlatform = platform != nil && value != "--" && value != ProFeatureGate.lockedPlatformBadge
+            && platform != ProFeatureGate.noPlatformInfoBadge
+        let scheduled = knownPlatform && ShellPlatformChip.isScheduledPlatform(platform)
+        let yellow = knownPlatform && !scheduled
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                if scheduled {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                Text(value)
+                    .font(.system(size: 18, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
-                .foregroundStyle(ShellTheme.tertiaryText)
+                .foregroundStyle(yellow ? Color.black.opacity(0.7) : ShellTheme.tertiaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
-        .background(ShellTheme.cardBackground, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .scheduledPlatformAppearance(active: scheduled, cornerRadius: ShellTheme.cardRadius)
+        .background(yellow ? Color("BadgeYellow") : ShellTheme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
-                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+            if !knownPlatform {
+                RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                    .stroke(ShellTheme.cardBorder, lineWidth: 1)
+            }
         }
     }
 
@@ -1502,7 +1522,7 @@ struct ShellTripDetailView: View {
             Label("Report data issue", systemImage: "exclamationmark.bubble")
         }
 
-        if showsTrainPosition {
+        if firstServiceMode == .train {
             Section {
                 Menu {
                     Picker("Live Activity", selection: Binding(

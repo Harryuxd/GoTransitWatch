@@ -26,11 +26,18 @@ enum LiveActivityContentStateBuilder {
         return max(0.05, normalized)
     }
 
+    /// Combined trips use their whole saved schedule. A first-train push cannot
+    /// represent a later train or bus, and could end the activity at the transfer.
+    static func isMultiLegJourney(payload: TripReminderPayload) -> Bool {
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        return legs.count > 1
+    }
+
     /// Copy the saved itinerary into stable ActivityAttributes; push updates cannot
     /// remove names or colors when the app is suspended.
     static func journeyLegs(payload: TripReminderPayload) -> [TripLiveActivityJourneyLeg]? {
         let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
-        guard payload.mode == "bus" || legs.contains(where: { $0.mode == .bus }) else { return nil }
+        guard payload.mode == "bus" || legs.count > 1 || legs.contains(where: { $0.mode == .bus }) else { return nil }
         if legs.isEmpty {
             return [TripLiveActivityJourneyLeg(route: payload.lineCode ?? "GO", mode: payload.mode,
                 colorHex: GOBusRouteColor.fillHex(for: payload.lineCode ?? "GO"),

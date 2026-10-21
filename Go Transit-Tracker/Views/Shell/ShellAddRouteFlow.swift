@@ -121,10 +121,10 @@ final class ShellAddRouteModel: ObservableObject {
     @Published var innerStopQuery = ""
     @Published var innerStopResults: [GOStopEntry] = []
 
-    /// Trains-vs-Buses network scope for the whole Find Route flow. Keeping the
-    /// rider inside one network prevents train+bus itineraries the public
-    /// OpenData Journey API can't plan. Defaults to Buses.
-    @Published var serviceMode: RouteServiceMode = .buses
+    /// All / Buses / Trains network scope for the whole Find Route flow. "All"
+    /// searches stops and routes on both networks; train + bus itineraries need
+    /// the RAPTOR planner (the OpenData Journey API can't plan them). Defaults to All.
+    @Published var serviceMode: RouteServiceMode = .both
 
     @Published private(set) var isEditingFrom = false
     @Published private(set) var result: ResultContext?
@@ -243,6 +243,7 @@ final class ShellAddRouteModel: ObservableObject {
         innerStopQuery = ""
         innerStopResults = []
         result = nil
+        serviceMode = .both
         selectedDate = Date()
         recomputeSearch("")
     }
@@ -274,11 +275,15 @@ final class ShellAddRouteModel: ObservableObject {
         }
     }
 
-    /// Switch the Trains/Buses scope. Clears any in-progress selection so a stop
-    /// from the other network can't leak into the search, then re-filters results.
+    /// Results keep their committed corridor and use mode as a display filter.
+    /// During stop picking, changing networks still clears incompatible selections.
     func setServiceMode(_ mode: RouteServiceMode) {
         guard serviceMode != mode else { return }
         ShellHaptics.selection()
+        if step == .result, result != nil {
+            withAnimation(Self.chainAnimation) { serviceMode = mode }
+            return
+        }
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
@@ -295,6 +300,21 @@ final class ShellAddRouteModel: ObservableObject {
         }
         recomputeSearch(query)
         recomputeInnerStops(innerStopQuery)
+    }
+
+    /// Inspect every vehicle: the first vehicle alone cannot identify a mixed trip.
+    static func tripMatches(_ trip: GoViewModel.GoTrip, mode: RouteServiceMode) -> Bool {
+        let modes = trip.journeyLegs?.map(\.mode) ?? []
+        let servedModes = modes.isEmpty ? [trip.mode] : modes
+        switch mode {
+        case .both: return true
+        case .trains: return servedModes.allSatisfy { $0 == .train }
+        case .buses: return servedModes.allSatisfy { $0 == .bus }
+        }
+    }
+
+    func filteredTrips(_ trips: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
+        trips.filter { Self.tripMatches($0, mode: serviceMode) }
     }
 
     // MARK: Route path
@@ -581,7 +601,8 @@ final class ShellAddRouteModel: ObservableObject {
             fromName: corridorFrom.displayName,
             toCode: station.stopCode,
             toName: station.displayName,
-            mode: serviceMode,
+            // RAPTOR plans train + bus itineraries, so search both networks.
+            mode: AppSettings.plansWithRaptor ? .both : serviceMode,
             routeLabel: nil
         )
     }
@@ -677,6 +698,7 @@ final class ShellAddRouteModel: ObservableObject {
         default: mode = .both
         }
 
+        serviceMode = .both
         commitRoute(
             fromCode: recent.fromCode,
             fromName: recent.fromName,
@@ -823,11 +845,14 @@ final class ShellAddRouteModel: ObservableObject {
 
     func recomputeInnerStops(_ text: String) {
         let other = step == .corridorTo ? corridorFrom?.stopCode : (isEditingFrom ? result?.toCode : nil)
-        let mode = serviceMode
+        // RAPTOR connects any two stops (changing trains, train to bus, walks),
+        // so with it on, To lists every stop and station.
+        let plansAnywhere = AppSettings.plansWithRaptor && step == .corridorTo
+        let mode = plansAnywhere ? .both : serviceMode
         // Only gate the To side of a From → To corridor search — From itself
         // has no "reachable from" constraint yet, and other steps (stopPick)
         // don't use this reachability set at all.
-        let reachable = step == .corridorTo ? corridorReachableCodes : nil
+        let reachable = step == .corridorTo && !plansAnywhere ? corridorReachableCodes : nil
         let query = SearchText.normalized(text)
         Task.detached(priority: .userInitiated) { [stopCatalog] in
             let hits: [GOStopEntry]
@@ -1032,6 +1057,7 @@ struct ShellAddRouteFlow: View {
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @FocusState private var searchFocused: Bool
     @State private var now = Date()
+    @State private var busMapPaths: [String: [CLLocationCoordinate2D]] = [:]
 
     private static let initialPageSize = 6
     private static let pageStepSize = 6
@@ -1081,6 +1107,7 @@ struct ShellAddRouteFlow: View {
                     Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
                 }
             }
+            .task(id: ResultMapTaskID(legs: resultMapLegs, isVisible: navigation.isPresentingFindTab)) { await loadResultMap() }
             .onScheduleResume { previous, current in
                 now = current
                 let day = ScheduleResumePolicy.serviceDate(selected: model.selectedDate,
@@ -1124,6 +1151,9 @@ struct ShellAddRouteFlow: View {
             .onChange(of: model.result) { _, _ in
                 displayedTripCount = Self.initialPageSize
                 updateMapForCurrentState()
+            }
+            .onChange(of: model.serviceMode) { _, _ in
+                if model.step == .result { displayedTripCount = Self.initialPageSize }
             }
             .onChange(of: model.selectedDate) { _, newDate in
                 displayedTripCount = Self.initialPageSize
@@ -1174,6 +1204,31 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    private struct ResultMapTaskID: Hashable {
+        let legs: [GoViewModel.JourneyLeg]
+        let isVisible: Bool
+    }
+
+    private var resultMapLegs: [GoViewModel.JourneyLeg] {
+        guard let result = model.result, let trip = displayedTrips.first else { return [] }
+        return SearchJourneyMap.legs(trip: trip,
+            from: model.resolveStation(forCode: result.fromCode), to: model.resolveStation(forCode: result.toCode))
+    }
+
+    private func loadResultMap() async {
+        busMapPaths = [:]
+        updateMapForCurrentState()
+        let requests = resultMapLegs.compactMap { leg -> GOBusMapGeometry.Request? in
+            guard leg.mode == .bus, let number = leg.tripNumber, let line = leg.lineCode,
+                  let date = leg.departDate, let from = leg.boardStopCode, let to = leg.alightStopCode else { return nil }
+            return .init(id: leg.id, number: number, line: line, date: date, from: from, to: to)
+        }
+        guard navigation.isPresentingFindTab, !requests.isEmpty,
+              let paths = try? await GOBusGTFSSchedule.shared.mapPaths(for: requests), !Task.isCancelled else { return }
+        busMapPaths = paths
+        updateMapForCurrentState()
+    }
+
     private func updateMapForCurrentState() {
         guard navigation.isPresentingFindTab else { return }
         // 1. Result state (From -> To chosen)
@@ -1181,103 +1236,7 @@ struct ShellAddRouteFlow: View {
             let fromStation = model.resolveStation(forCode: result.fromCode)
             let toStation = model.resolveStation(forCode: result.toCode)
 
-            if let route = model.selectedRoute, route.kind == .train {
-                let coords = GORailTrackShapes.corridorCoordinates(
-                    lineCode: route.code,
-                    fromCode: fromStation.stopCode,
-                    toCode: toStation.stopCode
-                )
-                if coords.count >= 2 {
-                    mapController.lineMode = .custom
-                    mapController.customLineCodes = [route.code]
-                    mapController.setFocusPath(
-                        coords,
-                        lineCode: route.code,
-                        startLabel: fromStation.routeHeadlineName,
-                        endLabel: toStation.routeHeadlineName
-                    )
-                    return
-                }
-            } else if model.selectedRoute == nil {
-                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
-                if let sharedLine = GOLine.all.map(\.code).first(where: { common.contains($0) }) {
-                    let coords = GORailTrackShapes.corridorCoordinates(
-                        lineCode: sharedLine,
-                        fromCode: fromStation.stopCode,
-                        toCode: toStation.stopCode
-                    )
-                    if coords.count >= 2 {
-                        mapController.lineMode = .custom
-                        mapController.customLineCodes = common
-                        mapController.setFocusPath(
-                            coords,
-                            lineCode: sharedLine,
-                            startLabel: fromStation.routeHeadlineName,
-                            endLabel: toStation.routeHeadlineName
-                        )
-                        return
-                    }
-                }
-            }
-
-            // Bus route or station-to-station corridor:
-            // ALWAYS use custom lineMode so all 7 train lines are hidden when viewing a bus route!
-            mapController.lineMode = .custom
-            if let route = model.selectedRoute, route.kind == .train {
-                mapController.customLineCodes = [route.code]
-            } else if model.selectedRoute == nil {
-                // Station-to-station corridor: if both share a train line, show only that line
-                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
-                mapController.customLineCodes = common
-            } else {
-                // Bus route: NO train lines!
-                mapController.customLineCodes = []
-            }
-
-            var coords: [CLLocationCoordinate2D] = []
-
-            // If we have route stops loaded for this corridor, use the sequenced stops
-            let runs = Self.directionRuns(model.routeStops)
-            let run = runs.first { run in
-                run.contains { $0.code == fromStation.stopCode } && run.contains { $0.code == toStation.stopCode }
-            } ?? model.routeStops
-            if !run.isEmpty,
-               let fromIdx = run.firstIndex(where: { $0.code == fromStation.stopCode }),
-               let toIdx = run.firstIndex(where: { $0.code == toStation.stopCode }) {
-                let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
-                let ordered = fromIdx <= toIdx ? Array(run[range]) : Array(run[range].reversed())
-                let intermediate = Self.coordinates(for: ordered)
-                if intermediate.count >= 2 {
-                    coords = intermediate
-                }
-            }
-
-            // Fallback to origin and destination coordinates
-            if coords.count < 2 {
-                coords = []
-                if fromStation.hasCoordinates {
-                    let c = CLLocationCoordinate2D(latitude: fromStation.latitude, longitude: fromStation.longitude)
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
-                }
-                if toStation.hasCoordinates {
-                    let c = CLLocationCoordinate2D(latitude: toStation.latitude, longitude: toStation.longitude)
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
-                }
-            }
-
-            if coords.count >= 2 {
-                mapController.setFocusPath(
-                    coords,
-                    lineCode: model.selectedRoute?.code,
-                    startLabel: fromStation.routeHeadlineName,
-                    endLabel: toStation.routeHeadlineName
-                )
-            } else if let first = coords.first {
-                mapController.setFocusPath([], lineCode: nil)
-                mapController.center(on: first, label: fromStation.routeHeadlineName)
-            } else {
-                mapController.setFocusPath([], lineCode: nil)
-            }
+            mapController.showSearchJourney(legs: resultMapLegs, from: fromStation, to: toStation, busPaths: busMapPaths)
             return
         }
 
@@ -1405,7 +1364,8 @@ struct ShellAddRouteFlow: View {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
         let to = model.resolveStation(forCode: result.toCode)
-        routeViewModel.configureInitialServiceMode(result.mode)
+        // Keep the complete result set so scope changes are immediate and reversible.
+        routeViewModel.configureInitialServiceMode(.both)
         let lineCode: String? = {
             if let selectedRoute = model.selectedRoute {
                 return selectedRoute.code
@@ -1758,10 +1718,11 @@ struct ShellAddRouteFlow: View {
     /// Defaults to today; picking another date carries
     /// through to the Routes board via `settings.pendingRouteServiceDate`.
 
-    // MARK: Trains / Buses scope toggle (glass segment)
+    // MARK: All / Buses / Trains scope toggle (glass segment)
 
     private var serviceModeToggle: some View {
         HStack(spacing: 2) {
+            serviceModeSegment(.both, title: "All")
             serviceModeSegment(.buses, title: "Buses")
             serviceModeSegment(.trains, title: "Trains")
         }
@@ -2207,10 +2168,14 @@ struct ShellAddRouteFlow: View {
                     }
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(routeViewModel.error == nil ? "We can't plan this trip." : "Schedule unavailable")
+                        Text(routeViewModel.error == nil
+                            ? (model.serviceMode == .both ? "We can't plan this trip." : "No matching trips.")
+                            : "Schedule unavailable")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
-                        Text(routeViewModel.error ?? "There's no direct GO service for this route, or no trips are scheduled for the day you picked. Try a different destination or date.")
+                        Text(routeViewModel.error ?? (model.serviceMode == .both
+                            ? "No GO trips were found for this route and date. Try a different destination or date."
+                            : "Try All to include other service types, or choose a different date."))
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
@@ -2255,6 +2220,7 @@ struct ShellAddRouteFlow: View {
                 }
             }
         }
+        .id(model.serviceMode)
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -2279,7 +2245,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private var displayedTrips: [GoViewModel.GoTrip] {
-        let trips = routeViewModel.trips.filter { trip in
+        let trips = model.filteredTrips(routeViewModel.trips).filter { trip in
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
                 return trip.departDate > now

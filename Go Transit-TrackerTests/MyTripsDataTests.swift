@@ -76,6 +76,21 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertEqual(ShellPlatformChip.displayLabel("27", isBus: false), "Platform 27")
     }
 
+    func testSavedJourneyDetailsSurviveBrowsingMoreThanCacheLimit() throws {
+        let suite = "PinnedJourneys-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let payload = shortBusPayload(arrival: Date().addingTimeInterval(3600), now: Date())
+        defaults.set(try JSONEncoder().encode([payload]), forKey: SharedDefaults.savedTrainsKey)
+        let store = BusJourneyLegStore(defaults: defaults)
+        let leg = GoViewModel.JourneyLeg(mode: .bus, lineCode: "31", lineName: "Brampton",
+            tripNumber: "test", boardStopCode: "BR", boardStopName: "Brampton",
+            alightStopCode: "UN", alightStopName: "Union", departDate: Date(), arriveDate: Date().addingTimeInterval(3600))
+        store.store([leg, leg], forID: payload.id)
+        for index in 0..<70 { store.store([leg], forID: "browsed-\(index)") }
+        XCTAssertEqual(BusJourneyLegStore(defaults: defaults).legs(forID: payload.id), [leg, leg])
+    }
+
     func testTransferDetailsPersistAcrossStoreInstances() {
         let suite = "MyTripsPersistence-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
@@ -89,7 +104,7 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertEqual(BusJourneyLegStore(defaults: defaults).legs(forID: "saved-test"), [leg, leg])
     }
 
-    func testTrainFirstTransferKeepsPlatformLabelAndJourneyDetails() {
+    func testTrainFirstTransferKeepsPlatformLabelAndJourneyDetails() throws {
         let from = GOStation.union
         let to = GOStation.station(forStopCode: "BR")!
         let depart = Date().addingTimeInterval(3600)
@@ -110,10 +125,19 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertEqual(payload.mode, "train")
         XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: payload.mode == "bus"), "Platform 4")
         XCTAssertEqual(reopened.journeyLegs, [first, second])
+        XCTAssertEqual(payload.stopCodes, ["UN", "BE", "BR"])
+        let resaved = TripPayloadFactory.makePayload(trip: reopened, from: from, to: to, hasPlatformAccess: true)
+        XCTAssertEqual(resaved.stopCodes, ["UN", "BE", "BR"])
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as! [String: Any]
+        object["stopCodes"] = ["UN", "BR"]
+        let legacy = try JSONDecoder().decode(TripReminderPayload.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(LiveActivityTripUpdater.scheduledJourneySnapshot(payload: legacy).corridorStopCodes, ["UN", "BE", "BR"])
+
         XCTAssertTrue(reopened.isMixedMode)
+        XCTAssertTrue(LiveActivityContentStateBuilder.isMultiLegJourney(payload: payload))
         let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)
         XCTAssertEqual(detailLegs, [first, second])
-        XCTAssertTrue(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs!.first!.mode))
+        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs!.first!.mode, legCount: detailLegs!.count))
         let spine = ShellTripListStopData.savedJourneyStopItems(legs: reopened.journeyLegs!, timeFormat: .twelveHour, now: depart)
         XCTAssertEqual(spine.map(\.name), ["Union", "Bramalea", "Brampton"])
         XCTAssertEqual(spine.map(\.isEndpoint), [true, false, true])
@@ -140,7 +164,7 @@ final class MyTripsDataTests: XCTestCase {
         let reopened = ShellTripFactory.goTrip(from: payload)
         let detailLegs = TripDetailJourney.legs(trip: reopened, from: from, to: to)!
         XCTAssertEqual(detailLegs, [bus, train])
-        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs.first!.mode))
+        XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: detailLegs.first!.mode, legCount: detailLegs.count))
         XCTAssertEqual(payload.mode, "bus")
         XCTAssertEqual(payload.arrivalDate, train.arriveDate)
         XCTAssertEqual(ShellPlatformChip.displayLabel(payload.platformText, isBus: true), "Gate 27")

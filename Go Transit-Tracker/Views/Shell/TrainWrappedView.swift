@@ -76,6 +76,9 @@ struct TrainWrappedView: View {
         }
         .task(id: "\(selectedYear)-\(selectedMonth ?? 0)-\(replay.rideCount)") {
             renderShareImage(replay)
+            await history.enrichDistances(forIDs: history.trips(in: selectedYear, month: selectedMonth).map(\.id))
+            guard !Task.isCancelled else { return }
+            renderShareImage(self.replay)
         }
     }
 
@@ -192,8 +195,16 @@ struct TrainWrappedView: View {
     @ViewBuilder
     private func sections(_ replay: TransitReplay) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            WrappedSectionHeader(title: "Your Trips by Type")
+            HStack(spacing: 12) {
+                if replay.busOnlyRides > 0 { modeCount(replay.busOnlyRides, label: "Bus only", symbol: "bus.fill") }
+                if replay.trainOnlyRides > 0 { modeCount(replay.trainOnlyRides, label: "Train only", symbol: "tram.fill") }
+                if replay.mixedRides > 0 { modeCount(replay.mixedRides, label: "Combined", symbol: "arrow.triangle.swap") }
+            }
+            .padding(.horizontal, WrappedMetrics.gutter)
+            .padding(.top, 14).padding(.bottom, 24)
             if !replay.topLines.isEmpty {
-                WrappedSectionHeader(title: "Your Top Lines")
+                WrappedSectionHeader(title: replay.routesTitle)
                 carousel(spacing: 10) {
                     ForEach(Array(replay.topLines.prefix(10).enumerated()), id: \.element.id) { index, line in
                         WrappedLineCard(rank: index + 1, line: line)
@@ -211,7 +222,7 @@ struct TrainWrappedView: View {
             }
 
             if !replay.topStations.isEmpty {
-                WrappedSectionHeader(title: "Your Top Stations")
+                WrappedSectionHeader(title: replay.placesTitle)
                 carousel(spacing: 10) {
                     ForEach(Array(replay.topStations.prefix(10).enumerated()), id: \.element.id) { index, station in
                         WrappedStationTile(rank: index + 1, station: station)
@@ -231,6 +242,19 @@ struct TrainWrappedView: View {
                 .padding(.top, 14)
             }
         }
+    }
+
+    private func modeCount(_ count: Int, label: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+            Text(count.formatted()).font(.system(size: 28, weight: .bold, design: .rounded))
+            Text(label).font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(WrappedMetrics.primaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(WrappedMetrics.cardFill, in: RoundedRectangle(cornerRadius: WrappedMetrics.cornerRadius))
+        .accessibilityElement(children: .combine)
     }
 
     /// Closes Wrapped and lands on Routes with this trip's stops selected.
@@ -263,7 +287,7 @@ struct TrainWrappedView: View {
             Text("Your \(periodName) recap is waiting")
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(WrappedMetrics.primaryText)
-            Text("Track trains and complete rides to build your recap. Every trip adds to your top lines, trips, and stations.")
+            Text("Save bus or train trips and complete rides to build your recap. Every journey adds to your routes, trips, stops, and stations.")
                 .font(.system(size: 15))
                 .foregroundStyle(WrappedMetrics.secondaryText)
         }
@@ -388,7 +412,16 @@ private struct WrappedBadgeArt: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            GOLineBadge(lineCode: lineCode, logoHeight: logoHeight, fontSize: fontSize, layout: .stacked, tint: .white)
+            if lineCode?.first?.isNumber == true {
+                VStack(spacing: 6) {
+                    Image(systemName: "bus.fill").font(.system(size: logoHeight, weight: .semibold))
+                    Text(lineCode ?? "GO").font(.system(size: fontSize, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .foregroundStyle(.white)
+            } else {
+                GOLineBadge(lineCode: lineCode, logoHeight: logoHeight, fontSize: fontSize, layout: .stacked, tint: .white)
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
@@ -635,7 +668,7 @@ private struct WrappedShareCard: View {
                 .padding(.vertical, 28)
 
             if !replay.topLines.isEmpty {
-                WrappedSectionHeader(title: "Top Lines")
+                WrappedSectionHeader(title: replay.routesTitle)
                 HStack(spacing: 10) {
                     ForEach(Array(replay.topLines.prefix(2).enumerated()), id: \.element.id) { index, line in
                         WrappedLineCard(rank: index + 1, line: line)

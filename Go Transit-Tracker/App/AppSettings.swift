@@ -259,7 +259,22 @@ final class AppSettings: ObservableObject {
         // model is shared into the widget target.
         didSet { defaults.set(debugSuppressMetalHUD, forKey: Keys.debugSuppressMetalHUD) }
     }
+
+    /// Plans cross-line, train + bus and bus connections with the on-device
+    /// RAPTOR planner instead of RailTransferPlanner / BusConnectionPlanner.
+    @Published var debugPlanWithRaptor: Bool {
+        didSet { defaults.set(debugPlanWithRaptor, forKey: Keys.debugPlanWithRaptor) }
+    }
     #endif
+
+    /// Whether searches use the RAPTOR planner (DEBUG builds only, for now).
+    static var plansWithRaptor: Bool {
+        #if DEBUG
+        shared.debugPlanWithRaptor
+        #else
+        false
+        #endif
+    }
 
     private let defaults: UserDefaults
 
@@ -284,6 +299,7 @@ final class AppSettings: ObservableObject {
         static let hasChosenShellHomeRoute = "settings.hasChosenShellHomeRoute"
         static let routeServiceMode = "settings.routeServiceMode"
         static let debugSuppressMetalHUD = "settings.debugSuppressMetalHUD"
+        static let debugPlanWithRaptor = "settings.debugPlanWithRaptor"
     }
 
     static let sharedKeys = [
@@ -340,6 +356,9 @@ final class AppSettings: ObservableObject {
 
         #if DEBUG
         debugSuppressMetalHUD = self.defaults.bool(forKey: Keys.debugSuppressMetalHUD)
+        // Also readable from a launch argument: `-settings.debugPlanWithRaptor YES`.
+        debugPlanWithRaptor = self.defaults.bool(forKey: Keys.debugPlanWithRaptor)
+            || UserDefaults.standard.bool(forKey: Keys.debugPlanWithRaptor)
         #endif
 
         if self.defaults.object(forKey: Keys.hasChosenShellHomeRoute) != nil {

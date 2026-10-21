@@ -502,6 +502,7 @@ class GoViewModel: ObservableObject {
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
+    private var loadMoreRequestID = UUID()
     private var lastQueriedCursorTime: Date?
     private var loadTripsRequestID = UUID()
     private var platformPatterns: [String: PlatformPattern] = [:]
@@ -972,12 +973,13 @@ class GoViewModel: ObservableObject {
     }
 
     func selectTo(_ station: GOStation) {
-        if let primaryLine = GORouteLineAlignment.primaryLine(for: fromStation),
+        let viaUnion = GORouteLineAlignment.connectsViaUnion(fromStation, station)
+        if !viaUnion, let primaryLine = GORouteLineAlignment.primaryLine(for: fromStation),
            !GORouteLineAlignment.stationServesLine(station, lineCode: primaryLine) {
             return
         }
         // Multi-line FROM (e.g. Union): still reject a TO with no shared corridor.
-        if GORouteLineAlignment.sharedLines(between: fromStation, and: station).isEmpty,
+        if !viaUnion, GORouteLineAlignment.sharedLines(between: fromStation, and: station).isEmpty,
            station.stopCode != fromStation.stopCode {
             return
         }
@@ -1004,6 +1006,7 @@ class GoViewModel: ObservableObject {
 
     /// Keeps TO on a line FROM actually serves (Union default when possible).
     private func alignDestinationWithOrigin(fallback: GOStation? = nil) {
+        if GORouteLineAlignment.connectsViaUnion(fromStation, toStation) { return }
         if fromStation.stopCode == toStation.stopCode {
             if let fallback, fallback.stopCode != fromStation.stopCode,
                !GORouteLineAlignment.sharedLines(between: fromStation, and: fallback).isEmpty {
@@ -1356,6 +1359,7 @@ class GoViewModel: ObservableObject {
     func loadTrips(forceScheduleRefresh: Bool = false) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
+        cancelLoadMore()
 
         // Safety net: whenever this load returns while it is still the current
         // request (normal completion OR any early `guard … else { return }`), make
@@ -2326,6 +2330,43 @@ class GoViewModel: ObservableObject {
         ) + (serviceMode.includesTrains ? ".schedule-v2" : ".schedule")
     }
 
+    /// RAPTOR itineraries for the selected modes: a train-only search hides
+    /// options with a bus leg, and a bus-only search hides ones with a train.
+    private func raptorTrips(from fromCode: String, to toCode: String, serviceDay: Date,
+                             until endOfDay: Date) async -> [GoTrip]? {
+        guard let network = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: serviceDay),
+              !Task.isCancelled else { return nil }
+        let start = network.serviceDayStart
+        let origins = network.stopGroup(for: fromCode), targets = network.stopGroup(for: toCode)
+        let earliest = Int32(clamping: Int(serviceDay.timeIntervalSince(start)))
+        let latest = Int32(clamping: Int(endOfDay.timeIntervalSince(start)))
+        let found = await Task.detached(priority: .userInitiated) {
+            RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+        }.value
+        let mode = serviceMode
+        return RaptorPlanner.trips(found, in: network).filter { trip in
+            let modes = Set((trip.journeyLegs ?? []).map(\.mode))
+            return (!modes.contains(.train) || mode.includesTrains) && (!modes.contains(.bus) || mode.includesBuses)
+        }
+    }
+
+    /// Journey's trips win where both have the same vehicle leaving at the same
+    /// time (they carry platforms and live status), unless RAPTOR's itinerary
+    /// arrives sooner. Options a later, faster, simpler trip beats are dropped.
+    static func merging(_ planned: [GoTrip], into journeyTrips: [GoTrip]) -> [GoTrip] {
+        var merged = journeyTrips
+        for trip in planned {
+            if let index = merged.firstIndex(where: {
+                $0.tripNumber == trip.tripNumber && abs($0.departDate.timeIntervalSince(trip.departDate)) < 60
+            }) {
+                if trip.arrivalDate < merged[index].arrivalDate { merged[index] = trip }
+            } else {
+                merged.append(trip)
+            }
+        }
+        return BusConnectionPlanner.removingDominatedConnections(merged).sorted { $0.departDate < $1.departDate }
+    }
+
     func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
@@ -2359,8 +2400,15 @@ class GoViewModel: ObservableObject {
             return cached
         }
 
-        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains
+        // Stations on different lines share no direct timetable; Journey usually
+        // returns nothing for them, so plan the Union transfer from both halves.
+        let plansUnionTransfer = serviceMode.includesTrains
+            && RailTransferPlanner.needsUnionTransfer(fromCode: fromCode, toCode: toCode)
+        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer
             ? try? service.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+            : nil
+        async let unionTransferTask: [GoTrip]? = plansUnionTransfer
+            ? RailTransferPlanner.load(service: service, date: serviceDate, from: fromCode, to: toCode)
             : nil
         await StopNameDirectory.loadIfNeeded(service: service)
 
@@ -2636,6 +2684,16 @@ class GoViewModel: ObservableObject {
                 )
             }
 
+        // Journey's own trips, before any planner fills gaps (RAPTOR replaces those).
+        let journeyTrips = finalized
+
+        if plansUnionTransfer, let unionTransfers = await unionTransferTask {
+            railTimetableLoaded = true
+            if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
+                finalized = (finalized + unionTransfers).sorted { $0.departDate < $1.departDate }
+            }
+        }
+
         if showsUpcomingDepartures, serviceMode.includesBuses,
            !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
             let busFrom = BusConnectionPlanner.busEndpoint(for: fromCode)
@@ -2654,6 +2712,19 @@ class GoViewModel: ObservableObject {
             }
             finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
             finalized.sort { $0.departDate < $1.departDate }
+        }
+
+        if AppSettings.plansWithRaptor,
+           !journeyTrips.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.status != .cancelled }),
+           let raptorTrips = await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay) {
+            #if DEBUG
+            let legacy = finalized.count - journeyTrips.count
+            NSLog("[RAPTOR] %@→%@: %d options (%@) vs %d from the Union/bus planners", fromCode, toCode, raptorTrips.count,
+                  Dictionary(grouping: raptorTrips, by: \.transferCount).sorted { $0.key < $1.key }
+                      .map { "\($0.value.count)×\($0.key) changes" }.joined(separator: ", "), legacy)
+            #endif
+            railTimetableLoaded = true
+            finalized = Self.merging(raptorTrips, into: journeyTrips)
         }
 
         // Free preview: return only the next few departures and never cache the
@@ -2698,6 +2769,14 @@ class GoViewModel: ObservableObject {
         return finalized
     }
 
+    /// A newer board load replaces whatever page was still in flight.
+    private func cancelLoadMore() {
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        loadMoreRequestID = UUID()
+        isLoadingMore = false
+    }
+
     /// Cursor-based progressive pagination for `/Schedule/Journey`.
     /// When the user scrolls near the bottom of the trip list, this fetches the next
     /// Journey window starting 1 minute after the last known departure time.
@@ -2722,6 +2801,8 @@ class GoViewModel: ObservableObject {
         lastQueriedCursorTime = nextStart
         isLoadingMore = true
         let requestID = loadTripsRequestID
+        let pageRequestID = UUID()
+        loadMoreRequestID = pageRequestID
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
         let serviceDate = selectedServiceDate
@@ -2729,8 +2810,10 @@ class GoViewModel: ObservableObject {
         loadMoreTask?.cancel()
         loadMoreTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            // Keyed to this page, not the board load: a live refresh landing
+            // mid-request must not leave the placeholder rows on screen.
             defer {
-                if self.loadTripsRequestID == requestID {
+                if self.loadMoreRequestID == pageRequestID {
                     self.isLoadingMore = false
                 }
             }
@@ -2754,7 +2837,7 @@ class GoViewModel: ObservableObject {
             ),
             let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data),
             self.loadTripsRequestID == requestID else {
-                self.hasMoreScheduledTrips = false
+                if self.loadMoreRequestID == pageRequestID { self.hasMoreScheduledTrips = false }
                 return
             }
 
@@ -4004,6 +4087,7 @@ class GoViewModel: ObservableObject {
         // return to stranded skeleton loaders).
         loadTripsRequestID = UUID()
         isLoading = false
+        cancelLoadMore()
     }
 
     func startPlatformBootstrap() {
