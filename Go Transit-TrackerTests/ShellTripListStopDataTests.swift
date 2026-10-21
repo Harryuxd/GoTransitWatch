@@ -84,4 +84,28 @@ final class ShellTripListStopDataTests: XCTestCase {
         XCTAssertEqual(ShellTripListStopData.resolvedStopsSummary(loadedStops: stops, fallback: "7 stops"), "2 stops")
     }
 
+    @MainActor
+    func testUnionTransferSpineChangesColorAtUnion() {
+        func leg(_ line: String, _ codes: [String]) -> GoViewModel.JourneyLeg {
+            GoViewModel.JourneyLeg(mode: .train, lineCode: line, lineName: line, tripNumber: line,
+                boardStopCode: codes.first, boardStopName: nil, alightStopCode: codes.last, alightStopName: nil,
+                departDate: nil, arriveDate: nil,
+                intermediateStops: codes.dropFirst().dropLast().map { .init(code: $0, name: $0, time: nil, isMajor: false) })
+        }
+        let legs = [leg("BR", ["AU", "KC", "UN"]), leg("GT", ["UN", "BL", "BR"])]
+        let items = ["AU", "KC", "UN", "BL", "BR"].enumerated().map { index, code in
+            ShellStopItem(id: "\(code)-\(index)", name: code, time: nil, isEndpoint: index == 0 || index == 4)
+        }
+
+        let tinted = ShellTripListStopData.tinted(items, legs: legs)
+
+        let barrie = ShellTripLineColor.fill(for: "BR"), kitchener = ShellTripLineColor.fill(for: "GT")
+        XCTAssertEqual(tinted.map(\.tint), [barrie, barrie, barrie, kitchener, kitchener])
+        XCTAssertEqual(tinted.map(\.isTransfer), [false, false, true, false, false])
+        // Endpoint-only rows still run from the first leg's color to the last's.
+        let endpoints = ShellTripListStopData.tinted([items[0], items[4]], legs: legs)
+        XCTAssertEqual(endpoints.map(\.tint), [barrie, kitchener])
+        // Direct trips keep the single line color.
+        XCTAssertNil(ShellTripListStopData.tinted(items, legs: [legs[0]]).first?.tint)
+    }
 }

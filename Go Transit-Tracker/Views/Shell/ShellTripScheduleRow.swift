@@ -161,6 +161,31 @@ enum ShellTripListStopData {
         }
     }
 
+    /// Colors each stop by the leg that serves it, so the spine blends from one
+    /// line or route color to the next where the journey changes vehicle.
+    /// Stop items carry their code as the id prefix (`code-…`).
+    static func tinted(_ items: [ShellStopItem], legs: [GoViewModel.JourneyLeg]?) -> [ShellStopItem] {
+        guard let legs, legs.count > 1, !items.isEmpty else { return items }
+        let legCodes = legs.map { leg in
+            ([leg.boardStopCode] + leg.intermediateStops.map(\.code) + [leg.alightStopCode]).compactMap { $0 }
+        }
+        var current = 0
+        return items.map { item in
+            let code = String(item.id.prefix { $0 != "-" })
+            if !legCodes[current].contains(code),
+               let later = legCodes.indices.first(where: { $0 > current && legCodes[$0].contains(code) }) {
+                current = later
+            }
+            var tinted = item
+            tinted.tint = ShellTripLineColor.fill(for: legs[current])
+            if current + 1 < legs.count, legs[current].alightStopCode == code {
+                tinted.isTransfer = legs[current + 1].boardStopCode == code
+                current += 1
+            }
+            return tinted
+        }
+    }
+
     static func stopsSummary(
         stopCodes: [String]?,
         lineCode: String?,
@@ -319,6 +344,18 @@ struct ShellTripListRow: View {
 
     private var lineColor: Color { ShellTripLineColor.fill(for: lineCode) }
 
+    private var legColors: [Color] {
+        guard let journeyLegs, journeyLegs.count > 1 else { return [] }
+        return journeyLegs.map(ShellTripLineColor.fill(for:))
+    }
+
+    /// Multi-leg rows blend leg colors top to bottom, like their stop spine.
+    private var accentBarFill: AnyShapeStyle {
+        if isCompleted { return AnyShapeStyle(ShellTheme.cardBorder) }
+        guard legColors.count > 1 else { return AnyShapeStyle(lineColor) }
+        return AnyShapeStyle(LinearGradient(colors: legColors, startPoint: .top, endPoint: .bottom))
+    }
+
     private var usesBusStyleTimesRow: Bool {
         isBus || fromCode.allSatisfy(\.isNumber) || toCode.allSatisfy(\.isNumber)
     }
@@ -347,7 +384,7 @@ struct ShellTripListRow: View {
                 // Leading line/route color bar (GO Transit design parity). Completed
                 // trips dim to a neutral grey so an arrived row reads as "done".
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(isCompleted ? ShellTheme.cardBorder : lineColor)
+                    .fill(accentBarFill)
                     .frame(width: ShellTripListLayout.accentBarWidth)
                     .padding(.vertical, 2)
                     .padding(.trailing, ShellTripListLayout.accentBarSpacing)
@@ -524,7 +561,7 @@ struct ShellTripListRow: View {
 
             if isExpanded, canExpandStops {
                 ShellStopSpine(
-                    stops: loadedStopItems ?? stopItems,
+                    stops: ShellTripListStopData.tinted(loadedStopItems ?? stopItems, legs: journeyLegs),
                     lineColor: lineColor,
                     now: now
                 )
@@ -1082,6 +1119,12 @@ struct ShellTripReminderRow: View {
 // MARK: - List chrome
 
 enum ShellTripLineColor {
+    /// A journey leg's color: its bus route's or train line's.
+    static func fill(for leg: GoViewModel.JourneyLeg) -> Color {
+        if leg.mode == .bus { return GOBusRouteColor.fill(for: leg.lineCode ?? "") }
+        return fill(for: leg.lineCode ?? "")
+    }
+
     /// Train line colour, UP blue, or the bus route's colour.
     static func fill(for lineCode: String) -> Color {
         if lineCode.uppercased() == UPExpressBrand.routeID {

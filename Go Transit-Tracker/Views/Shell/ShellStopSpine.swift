@@ -20,6 +20,10 @@ struct ShellStopItem: Identifiable {
     let apiPassed: Bool
     /// Schedule exception: train runs but will not stop here.
     let isNotStopping: Bool
+    /// Leg color for multi-leg journeys (the spine's `lineColor` otherwise).
+    var tint: Color? = nil
+    /// Same-stop change: the rail blends to the next leg's color across this dot.
+    var isTransfer = false
 
     init(
         id: String,
@@ -54,7 +58,7 @@ struct ShellStopSpine: View {
         let railHeight = max(14, CGFloat(max(0, stops.count - 1)) * rowHeight + 14 + boardingDetailHeight)
         ZStack(alignment: .leading) {
             Capsule()
-                .fill(lineColor)
+                .fill(railFill(railHeight: railHeight))
                 .frame(width: 14, height: railHeight)
                 .frame(width: 16, alignment: .center)
 
@@ -97,6 +101,30 @@ struct ShellStopSpine: View {
         }
     }
 
+    /// One color, or for multi-leg journeys a blend between leg colors: across the
+    /// dot for a same-stop change, across the gap for a walk to another stop.
+    private func railFill(railHeight: CGFloat) -> AnyShapeStyle {
+        guard stops.contains(where: { $0.tint != nil }), railHeight > 0 else { return AnyShapeStyle(lineColor) }
+        // Dot centers along the rail: the capsule extends 7pt past the first and last dot.
+        func y(_ index: Int) -> CGFloat {
+            7 + CGFloat(index) * rowHeight + (index > 0 ? boardingDetailHeight : 0)
+        }
+        func location(_ value: CGFloat) -> CGFloat { min(1, max(0, value / railHeight)) }
+        var gradientStops: [Gradient.Stop] = []
+        for index in stops.indices {
+            let color = stops[index].tint ?? lineColor
+            let next = index + 1 < stops.count ? (stops[index + 1].tint ?? lineColor) : color
+            if stops[index].isTransfer, next != color {
+                let half = rowHeight * 0.45
+                gradientStops.append(.init(color: color, location: location(y(index) - half)))
+                gradientStops.append(.init(color: next, location: location(y(index) + half)))
+            } else {
+                gradientStops.append(.init(color: color, location: location(y(index))))
+            }
+        }
+        return AnyShapeStyle(LinearGradient(stops: gradientStops, startPoint: .top, endPoint: .bottom))
+    }
+
     /// Latest stop whose clock is at or before `now` — earlier stops count as passed too.
     private var lastStopIndexAtOrBeforeNow: Int {
         stops.indices.last { index in
@@ -126,7 +154,7 @@ struct ShellStopSpine: View {
                 .overlay {
                     if passed && !stop.isNotStopping {
                         Circle()
-                            .fill(lineColor)
+                            .fill(stop.tint ?? lineColor)
                             .frame(width: 4, height: 4)
                     }
                 }
