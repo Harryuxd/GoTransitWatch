@@ -1,0 +1,2 @@
+# Behaviors
+Reference legal body is static long-form prose. Native scroll, existing Flighty floating navbar contraction. No body tabs, accordion panels, sticky legal sidebar or scroll-driven panel switching observed. Links navigate or open email. Cookie notice can be rejected; it is not part of the legal body adaptation. Header behavior already implemented in our site and preserved with App Store badge. Footer links remain conventional links. Normal letter spacing/no em dashes per user preference.
