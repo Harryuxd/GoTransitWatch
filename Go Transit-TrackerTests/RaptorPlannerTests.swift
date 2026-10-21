@@ -334,6 +334,24 @@ final class RaptorPlannerTests: XCTestCase {
         add(attachment)
     }
 
+    func testCurrentFeedBusOnlyKingCityToBramptonMatchesGO() throws {
+        let cached = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("go-bus-gtfs.zip")
+        guard FileManager.default.fileExists(atPath: cached.path) else { throw XCTSkip("No cached GO feed") }
+        let network = try Planner.network(gtfsZip: Data(contentsOf: cached), serviceDate: dayStart)
+        guard !network.trips.isEmpty else { throw XCTSkip("Feed does not cover October 21") }
+        let model = ShellAddRouteModel()
+        model.commitRoute(fromCode: "KC", fromName: "King City", toCode: "BR", toName: "Brampton", mode: .both, routeLabel: nil)
+        model.setServiceMode(.buses)
+        let options = model.filteredTrips(plan(network, "KC", "BR", "17:30", "28:00"))
+        let first = try XCTUnwrap(options.first)
+        XCTAssertEqual(first.departDate, date("22:55"))
+        XCTAssertEqual(first.arrivalDate, date("25:06"))
+        XCTAssertEqual(first.journeyLegs?.map(\.lineCode), ["65E", "31K"])
+        XCTAssertEqual(first.journeyLegs?.first?.boardStopCode, "00027")
+        XCTAssertTrue(options.allSatisfy { $0.legs.allSatisfy { $0.mode == .bus } })
+    }
+
     // MARK: - Full GO feed (opt-in benchmark)
 
     /// Set TEST_RUNNER_RAPTOR_GTFS_ZIP to a GO-GTFS.zip path, or run once the

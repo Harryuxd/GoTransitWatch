@@ -120,6 +120,14 @@ final class SearchEndpointEditingTests: XCTestCase {
         XCTAssertEqual(model.result?.toCode, "UN")
     }
 
+    func testSearchDefaultsToAllAndResetRestoresAll() {
+        let model = ShellAddRouteModel()
+        XCTAssertEqual(model.serviceMode, .both)
+        model.setServiceMode(.trains)
+        model.reset()
+        XCTAssertEqual(model.serviceMode, .both)
+    }
+
     func testResultModeChangesKeepRouteEndpointsAndDate() {
         let model = ShellAddRouteModel()
         model.setServiceMode(.both)
@@ -147,7 +155,7 @@ final class SearchEndpointEditingTests: XCTestCase {
                     boardStopCode: nil, boardStopName: nil, alightStopCode: nil, alightStopName: nil,
                     departDate: nil, arriveDate: nil)
             }
-            return .init(tripNumber: nil, lineCode: nil, lineName: nil,
+            return .init(tripNumber: modes.map { $0 == .bus ? "B" : "T" }.joined(), lineCode: nil, lineName: nil,
                 departDate: Date(), arrivalDate: Date().addingTimeInterval(3600), duration: "1h",
                 platform: nil, likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
                 status: .scheduled, statusDetail: nil, mode: modes[0], timelineStops: nil,
@@ -156,8 +164,21 @@ final class SearchEndpointEditingTests: XCTestCase {
         let trips = [trip([.train]), trip([.bus]), trip([.train, .train]),
                      trip([.bus, .bus]), trip([.train, .bus]), trip([.bus, .train])]
         XCTAssertEqual(trips.map { ShellAddRouteModel.tripMatches($0, mode: .trains) }, [true, false, true, false, false, false])
-        XCTAssertEqual(trips.map { ShellAddRouteModel.tripMatches($0, mode: .buses) }, [false, true, false, true, true, true])
+        XCTAssertEqual(trips.map { ShellAddRouteModel.tripMatches($0, mode: .buses) }, [false, true, false, true, false, false])
         XCTAssertTrue(trips.allSatisfy { ShellAddRouteModel.tripMatches($0, mode: .both) })
+        let model = ShellAddRouteModel()
+        model.commitRoute(fromCode: "KC", fromName: "King City", toCode: "BR", toName: "Brampton", mode: .both, routeLabel: nil)
+        for (mode, expected) in [(RouteServiceMode.buses, [1, 3]), (.trains, [0, 2]), (.both, [0, 1, 2, 3, 4, 5])] {
+            model.setServiceMode(mode)
+            let actual = model.filteredTrips(trips)
+            XCTAssertEqual(actual.map(\.id), expected.map { trips[$0].id })
+            XCTAssertEqual(actual.count, expected.count)
+            XCTAssertTrue(actual.allSatisfy { ShellAddRouteModel.tripMatches($0, mode: mode) })
+            XCTAssertEqual(model.step, .result)
+            XCTAssertEqual(model.result?.fromCode, "KC")
+            XCTAssertEqual(model.result?.toCode, "BR")
+        }
+
     }
 
     func testChangingLineClearsBothStopsButReselectingSameLineKeepsThem() {

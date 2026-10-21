@@ -123,8 +123,8 @@ final class ShellAddRouteModel: ObservableObject {
 
     /// All / Buses / Trains network scope for the whole Find Route flow. "All"
     /// searches stops and routes on both networks; train + bus itineraries need
-    /// the RAPTOR planner (the OpenData Journey API can't plan them). Defaults to Buses.
-    @Published var serviceMode: RouteServiceMode = .buses
+    /// the RAPTOR planner (the OpenData Journey API can't plan them). Defaults to All.
+    @Published var serviceMode: RouteServiceMode = .both
 
     @Published private(set) var isEditingFrom = false
     @Published private(set) var result: ResultContext?
@@ -243,6 +243,7 @@ final class ShellAddRouteModel: ObservableObject {
         innerStopQuery = ""
         innerStopResults = []
         result = nil
+        serviceMode = .both
         selectedDate = Date()
         recomputeSearch("")
     }
@@ -304,12 +305,16 @@ final class ShellAddRouteModel: ObservableObject {
     /// Inspect every vehicle: the first vehicle alone cannot identify a mixed trip.
     static func tripMatches(_ trip: GoViewModel.GoTrip, mode: RouteServiceMode) -> Bool {
         let modes = trip.journeyLegs?.map(\.mode) ?? []
-        let hasBus = modes.isEmpty ? trip.mode == .bus : modes.contains(.bus)
+        let servedModes = modes.isEmpty ? [trip.mode] : modes
         switch mode {
         case .both: return true
-        case .trains: return !hasBus
-        case .buses: return hasBus
+        case .trains: return servedModes.allSatisfy { $0 == .train }
+        case .buses: return servedModes.allSatisfy { $0 == .bus }
         }
+    }
+
+    func filteredTrips(_ trips: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
+        trips.filter { Self.tripMatches($0, mode: serviceMode) }
     }
 
     // MARK: Route path
@@ -693,7 +698,7 @@ final class ShellAddRouteModel: ObservableObject {
         default: mode = .both
         }
 
-        serviceMode = mode
+        serviceMode = .both
         commitRoute(
             fromCode: recent.fromCode,
             fromName: recent.fromName,
@@ -2215,6 +2220,7 @@ struct ShellAddRouteFlow: View {
                 }
             }
         }
+        .id(model.serviceMode)
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -2239,8 +2245,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private var displayedTrips: [GoViewModel.GoTrip] {
-        let trips = routeViewModel.trips.filter { trip in
-            guard ShellAddRouteModel.tripMatches(trip, mode: model.serviceMode) else { return false }
+        let trips = model.filteredTrips(routeViewModel.trips).filter { trip in
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
                 return trip.departDate > now
