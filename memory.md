@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-21 (night: `release/testflight-1.1` cut — version 1.1, RAPTOR + Union transfers + bus/mixed get-off alerts)
-**Branch focus:** `release/testflight-1.1` (version **1.1**: `release/testflight-1.0` + `feat/raptor-on-device` + RAPTOR-in-release + get-off/transfer alerts). `release/testflight-1.0` (version 1.0) is in App Review — don't commit to it.
+**Last updated:** 2026-10-21 (night: RAPTOR + Union transfers + bus/mixed get-off alerts folded into 1.0 TestFlight)
+**Branch focus:** `release/testflight-1.0` (version 1.0) now carries `feat/raptor-on-device` + RAPTOR-in-release + get-off/transfer alerts; `release/testflight-1.1` is the same commit (the separate 1.1 plan was dropped).
 **App Store name:** Go train watch
 
 ## Product summary
