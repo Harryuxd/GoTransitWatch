@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 /// Metrolinx's official GTFS timetable fills service days missing from OpenData,
 /// including holiday schedules. Bus and rail timetables share the official feed.
@@ -44,6 +45,24 @@ actor GOBusGTFSSchedule {
         if raptorByDate.count >= 3 { raptorByDate.removeAll() }
         raptorByDate[key] = network
         return network
+    }
+
+    private var mapPaths: [String: [CLLocationCoordinate2D]] = [:]
+
+    func mapPaths(for requests: [GOBusMapGeometry.Request]) async throws -> [String: [CLLocationCoordinate2D]] {
+        func key(_ request: GOBusMapGeometry.Request) -> String {
+            "\(request.id)|\(Int(request.date.timeIntervalSince1970))"
+        }
+        let missing = requests.filter { mapPaths[key($0)] == nil }
+        if !missing.isEmpty {
+            let data = try await feedData()
+            let found = try await Task.detached(priority: .utility) {
+                try GOBusMapGeometry.paths(data: data, requests: missing)
+            }.value
+            if mapPaths.count > 64 { mapPaths.removeAll() }
+            for request in missing { mapPaths[key(request)] = found[request.id] ?? [] }
+        }
+        return Dictionary(requests.map { ($0.id, mapPaths[key($0)] ?? []) }, uniquingKeysWith: { first, _ in first })
     }
 
     private func feedData() async throws -> Data {

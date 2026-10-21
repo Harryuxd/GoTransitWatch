@@ -1052,6 +1052,7 @@ struct ShellAddRouteFlow: View {
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @FocusState private var searchFocused: Bool
     @State private var now = Date()
+    @State private var busMapPaths: [String: [CLLocationCoordinate2D]] = [:]
 
     private static let initialPageSize = 6
     private static let pageStepSize = 6
@@ -1101,6 +1102,7 @@ struct ShellAddRouteFlow: View {
                     Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
                 }
             }
+            .task(id: ResultMapTaskID(legs: resultMapLegs, isVisible: navigation.isPresentingFindTab)) { await loadResultMap() }
             .onScheduleResume { previous, current in
                 now = current
                 let day = ScheduleResumePolicy.serviceDate(selected: model.selectedDate,
@@ -1197,6 +1199,31 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    private struct ResultMapTaskID: Hashable {
+        let legs: [GoViewModel.JourneyLeg]
+        let isVisible: Bool
+    }
+
+    private var resultMapLegs: [GoViewModel.JourneyLeg] {
+        guard let result = model.result, let trip = displayedTrips.first else { return [] }
+        return SearchJourneyMap.legs(trip: trip,
+            from: model.resolveStation(forCode: result.fromCode), to: model.resolveStation(forCode: result.toCode))
+    }
+
+    private func loadResultMap() async {
+        busMapPaths = [:]
+        updateMapForCurrentState()
+        let requests = resultMapLegs.compactMap { leg -> GOBusMapGeometry.Request? in
+            guard leg.mode == .bus, let number = leg.tripNumber, let line = leg.lineCode,
+                  let date = leg.departDate, let from = leg.boardStopCode, let to = leg.alightStopCode else { return nil }
+            return .init(id: leg.id, number: number, line: line, date: date, from: from, to: to)
+        }
+        guard navigation.isPresentingFindTab, !requests.isEmpty,
+              let paths = try? await GOBusGTFSSchedule.shared.mapPaths(for: requests), !Task.isCancelled else { return }
+        busMapPaths = paths
+        updateMapForCurrentState()
+    }
+
     private func updateMapForCurrentState() {
         guard navigation.isPresentingFindTab else { return }
         // 1. Result state (From -> To chosen)
@@ -1204,103 +1231,7 @@ struct ShellAddRouteFlow: View {
             let fromStation = model.resolveStation(forCode: result.fromCode)
             let toStation = model.resolveStation(forCode: result.toCode)
 
-            if let route = model.selectedRoute, route.kind == .train {
-                let coords = GORailTrackShapes.corridorCoordinates(
-                    lineCode: route.code,
-                    fromCode: fromStation.stopCode,
-                    toCode: toStation.stopCode
-                )
-                if coords.count >= 2 {
-                    mapController.lineMode = .custom
-                    mapController.customLineCodes = [route.code]
-                    mapController.setFocusPath(
-                        coords,
-                        lineCode: route.code,
-                        startLabel: fromStation.routeHeadlineName,
-                        endLabel: toStation.routeHeadlineName
-                    )
-                    return
-                }
-            } else if model.selectedRoute == nil {
-                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
-                if let sharedLine = GOLine.all.map(\.code).first(where: { common.contains($0) }) {
-                    let coords = GORailTrackShapes.corridorCoordinates(
-                        lineCode: sharedLine,
-                        fromCode: fromStation.stopCode,
-                        toCode: toStation.stopCode
-                    )
-                    if coords.count >= 2 {
-                        mapController.lineMode = .custom
-                        mapController.customLineCodes = common
-                        mapController.setFocusPath(
-                            coords,
-                            lineCode: sharedLine,
-                            startLabel: fromStation.routeHeadlineName,
-                            endLabel: toStation.routeHeadlineName
-                        )
-                        return
-                    }
-                }
-            }
-
-            // Bus route or station-to-station corridor:
-            // ALWAYS use custom lineMode so all 7 train lines are hidden when viewing a bus route!
-            mapController.lineMode = .custom
-            if let route = model.selectedRoute, route.kind == .train {
-                mapController.customLineCodes = [route.code]
-            } else if model.selectedRoute == nil {
-                // Station-to-station corridor: if both share a train line, show only that line
-                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
-                mapController.customLineCodes = common
-            } else {
-                // Bus route: NO train lines!
-                mapController.customLineCodes = []
-            }
-
-            var coords: [CLLocationCoordinate2D] = []
-
-            // If we have route stops loaded for this corridor, use the sequenced stops
-            let runs = Self.directionRuns(model.routeStops)
-            let run = runs.first { run in
-                run.contains { $0.code == fromStation.stopCode } && run.contains { $0.code == toStation.stopCode }
-            } ?? model.routeStops
-            if !run.isEmpty,
-               let fromIdx = run.firstIndex(where: { $0.code == fromStation.stopCode }),
-               let toIdx = run.firstIndex(where: { $0.code == toStation.stopCode }) {
-                let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
-                let ordered = fromIdx <= toIdx ? Array(run[range]) : Array(run[range].reversed())
-                let intermediate = Self.coordinates(for: ordered)
-                if intermediate.count >= 2 {
-                    coords = intermediate
-                }
-            }
-
-            // Fallback to origin and destination coordinates
-            if coords.count < 2 {
-                coords = []
-                if fromStation.hasCoordinates {
-                    let c = CLLocationCoordinate2D(latitude: fromStation.latitude, longitude: fromStation.longitude)
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
-                }
-                if toStation.hasCoordinates {
-                    let c = CLLocationCoordinate2D(latitude: toStation.latitude, longitude: toStation.longitude)
-                    if CLLocationCoordinate2DIsValid(c) { coords.append(c) }
-                }
-            }
-
-            if coords.count >= 2 {
-                mapController.setFocusPath(
-                    coords,
-                    lineCode: model.selectedRoute?.code,
-                    startLabel: fromStation.routeHeadlineName,
-                    endLabel: toStation.routeHeadlineName
-                )
-            } else if let first = coords.first {
-                mapController.setFocusPath([], lineCode: nil)
-                mapController.center(on: first, label: fromStation.routeHeadlineName)
-            } else {
-                mapController.setFocusPath([], lineCode: nil)
-            }
+            mapController.showSearchJourney(legs: resultMapLegs, from: fromStation, to: toStation, busPaths: busMapPaths)
             return
         }
 

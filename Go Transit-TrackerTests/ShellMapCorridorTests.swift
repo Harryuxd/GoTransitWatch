@@ -3,6 +3,79 @@ import XCTest
 
 @MainActor
 final class ShellMapCorridorTests: XCTestCase {
+    func testKingCityToBramptonFollowsBothRailLegsViaUnion() throws {
+        let depart = Date()
+        func leg(_ line: String, _ from: String, _ to: String) -> GoViewModel.JourneyLeg {
+            .init(mode: .train, lineCode: line, lineName: nil, tripNumber: line,
+                  boardStopCode: from, boardStopName: from, alightStopCode: to, alightStopName: to,
+                  departDate: depart, arriveDate: depart.addingTimeInterval(3600))
+        }
+        let legs = [leg("BR", "KC", "UN"), leg("KI", "UN", "BR")]
+        let controller = ShellMapController()
+        controller.showSearchJourney(legs: legs, from: GOStation.station(forStopCode: "KC")!, to: GOStation.station(forStopCode: "BR")!)
+        let paths = try XCTUnwrap(controller.focusSegments).filter { !$0.walking }
+        XCTAssertEqual(paths.map(\.lineCode), ["BR", "KI"])
+        XCTAssertTrue(paths.allSatisfy { $0.coordinates.count > 10 })
+        let union = GOStation.union
+        let coordinate = CLLocationCoordinate2D(latitude: union.latitude, longitude: union.longitude)
+        XCTAssertLessThan(GORailTrackShapes.distanceMeters(paths[0].coordinates.last!, coordinate), 500)
+        XCTAssertLessThan(GORailTrackShapes.distanceMeters(paths[1].coordinates.first!, coordinate), 500)
+        XCTAssertTrue(controller.visibleLineCodes.isEmpty, "Only the trip segments should be drawn")
+        let fits = controller.focusFitTrigger
+        controller.showSearchJourney(legs: legs, from: GOStation.station(forStopCode: "KC")!, to: GOStation.station(forStopCode: "BR")!)
+        XCTAssertEqual(controller.focusFitTrigger, fits, "Repeated refreshes preserve the rider's zoom")
+        controller.setFocusPath([], lineCode: nil)
+        XCTAssertNil(controller.focusSegments, "Leaving search must clear all journey overlays")
+    }
+
+    func testBusMapUsesCorrectServiceDayShapeAndClipsToBoardingStops() throws {
+        let bundle = Bundle(for: Self.self)
+        let file = try XCTUnwrap(bundle.url(forResource: "search_journey_map_gtfs", withExtension: "zip", subdirectory: "TestFixtures")
+            ?? bundle.url(forResource: "search_journey_map_gtfs", withExtension: "zip"))
+        let date = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-10-21 18:00:00"))
+        let paths = try GOBusMapGeometry.paths(data: Data(contentsOf: file), requests: [
+            .init(id: "bus", number: "6501", line: "65E", date: date, from: "A", to: "B")])
+        let coordinates = try XCTUnwrap(paths["bus"])
+        XCTAssertEqual(coordinates.count, 3)
+        XCTAssertEqual(coordinates.first!.latitude, 43.8, accuracy: 0.00001)
+        XCTAssertEqual(coordinates.last!.latitude, 43.7, accuracy: 0.00001)
+        XCTAssertEqual(coordinates[1].longitude, -79.48, accuracy: 0.00001, "Use the road bend, not an endpoint chord")
+    }
+
+    func testCurrentFeedMixedSearchUsesRoadShapesForEveryBusLeg() throws {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("go-bus-gtfs.zip")
+        guard FileManager.default.fileExists(atPath: file.path) else { throw XCTSkip("No cached GO feed") }
+        let data = try Data(contentsOf: file)
+        let day = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-10-21 00:00:00"))
+        let network = try RaptorPlanner.network(gtfsZip: data, serviceDate: day)
+        guard !network.trips.isEmpty else { throw XCTSkip("Feed does not cover October 21") }
+        let options = RaptorPlanner.plan(in: network, from: "KC", to: "BR",
+            earliest: day.addingTimeInterval(17 * 3600), latest: day.addingTimeInterval(28 * 3600), now: day)
+        let mixed = try XCTUnwrap(options.first { $0.isMixedMode })
+        let legs = try XCTUnwrap(mixed.journeyLegs)
+        let requests = legs.filter { $0.mode == .bus }.map {
+            GOBusMapGeometry.Request(id: $0.id, number: $0.tripNumber!, line: $0.lineCode!,
+                                    date: $0.departDate!, from: $0.boardStopCode!, to: $0.alightStopCode!)
+        }
+        let paths = try GOBusMapGeometry.paths(data: data, requests: requests)
+        for request in requests { XCTAssertGreaterThan(paths[request.id]?.count ?? 0, 10, request.line) }
+        let segments = SearchJourneyMap.segments(legs: legs, busPaths: paths)
+        XCTAssertEqual(segments.filter { !$0.walking }.count, legs.count)
+        let report = segments.map { "\($0.lineCode ?? "walk"): \($0.coordinates.count) points" }.joined(separator: "\n")
+        let attachment = XCTAttachment(string: report)
+        attachment.name = "Mixed search map geometry"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testMissingJourneyDoesNotDrawAnEndpointChord() {
+        let controller = ShellMapController()
+        controller.showSearchJourney(legs: [], from: .union, to: GOStation.station(forStopCode: "KC")!)
+        XCTAssertNotNil(controller.focusSegments)
+        XCTAssertTrue(controller.focusSegments?.isEmpty == true)
+    }
+
     func testCorridorIncludesEndpointsAndReversesWithDepartureDirection() throws {
         let stations = GOStation.stationsAlongLine("KI")
         XCTAssertGreaterThan(stations.count, 3)
@@ -146,7 +219,7 @@ final class ShellMapCorridorTests: XCTestCase {
         XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: now))
     }
 
-    func testSavingThenDeletingTripWithin30SecondsKeepsItInPast() throws {
+    func testSavingThenDeletingTripBeforeDepartureDoesNotAddToPast() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.history.\(UUID().uuidString)"))
         let store = TransitHistoryStore(defaults: defaults)
         let now = Date()
@@ -159,9 +232,9 @@ final class ShellMapCorridorTests: XCTestCase {
 
         store.recordSavedTrip(payload, recordedAt: now)
 
-        // Shows under Past even though it never ran...
-        XCTAssertTrue(store.completedTrips.contains { $0.id == "fleeting" })
-        // ...but is NOT counted as a genuine ride in GO Wrapped.
+        // Existing history policy requires at least one travelled stop.
+        XCTAssertFalse(store.completedTrips.contains { $0.id == "fleeting" })
+        // It is also excluded from GO Wrapped.
         XCTAssertFalse(store.hasCompletedRide(id: "fleeting"))
         let arrivalYear = Calendar.current.component(.year, from: payload.arrivalDate)
         XCTAssertTrue(store.trips(in: arrivalYear).isEmpty)
