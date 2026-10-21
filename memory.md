@@ -3,8 +3,8 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-10-20 (pm17: My Trips Current/Past toggle + 7-day Arrived retention + Flighty-style arrived rows)
-**Branch focus:** `release/testflight-1.0` (TestFlight 1.0 cut) + `feat/go-buses` (GO buses, Find Route flow, bus stop catalog, map focus & UX polish).
+**Last updated:** 2026-10-21 (night: `release/testflight-1.1` cut — version 1.1, RAPTOR + Union transfers + bus/mixed get-off alerts)
+**Branch focus:** `release/testflight-1.1` (version **1.1**: `release/testflight-1.0` + `feat/raptor-on-device` + RAPTOR-in-release + get-off/transfer alerts). `release/testflight-1.0` (version 1.0) is in App Review — don't commit to it.
 **App Store name:** Go train watch
 
 ## Product summary
