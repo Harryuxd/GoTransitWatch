@@ -28,13 +28,13 @@
 .tp-badge:hover{transform:translateY(-2px)}
 .tp-badge img{height:40px;width:auto;display:block}
 .tp-badge--large img{height:54px}
-.tp-hero-copy { text-align:center; max-width:749px; margin:64px auto 56px; }.tp-tag{display:block;color:var(--green-dark);text-transform:uppercase;font-size:14px;font-weight:750;line-height:1.35}.tp-hero h1,.tp-head h2{margin:16px 0 18px;font-weight:650}.tp-hero h1{font-size:clamp(48px,6.15vw,78px);line-height:.98}.tp-hero p,.tp-head p{font-size:17px;line-height:1.55;color:var(--muted);max-width:550px;margin:0 auto}.tp-hero-copy>div{margin-top:31px;display:flex;gap:24px;justify-content:center;align-items:center}.tp-text-link{font-size:14px;color:var(--green-dark);font-weight:650;text-decoration:none}
+.tp-hero-copy { text-align:center; max-width:749px; margin:64px auto 56px; }.tp-tag{display:block;color:var(--green-dark);text-transform:none;font-size:14px;font-weight:750;line-height:1.35}.tp-hero h1,.tp-head h2{margin:16px 0 18px;font-weight:650}.tp-hero h1{font-size:clamp(48px,6.15vw,78px);line-height:.98}.tp-hero p,.tp-head p{font-size:17px;line-height:1.55;color:var(--muted);max-width:550px;margin:0 auto}.tp-hero-copy>div{margin-top:31px;display:flex;gap:24px;justify-content:center;align-items:center}.tp-text-link{font-size:14px;color:var(--green-dark);font-weight:650;text-decoration:none}
 .tp-hero-phones{max-width:1140px;margin:auto;display:flex;justify-content:center;align-items:flex-end;gap:40px}
 .tp-hero-phones .tp-shot{height:430px}
 .tp-hero-phones .tp-shot--large{height:540px}
 .tp-hero-phones .tp-shot:first-child{transform:rotate(-7deg) translateY(16px)}
 .tp-hero-phones .tp-shot:last-child{transform:rotate(7deg) translateY(16px)}
-.tp-brands{padding:54px 0 70px;text-align:center;box-sizing:border-box;overflow:hidden}.tp-brands p{font-size:14px;font-weight:750;line-height:1.35;color:var(--muted-soft);margin:0 0 28px;text-transform:uppercase;padding:0 30px}
+.tp-brands{padding:54px 0 70px;text-align:center;box-sizing:border-box;overflow:hidden}.tp-brands p{font-size:14px;font-weight:750;line-height:1.35;color:var(--muted-soft);margin:0 0 28px;text-transform:none;padding:0 30px}
 /* Ticker of GO line + station chips, each with a GO-logo mark masked into the line's official colour. */
 .tp-ticker{width:100%;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .tp-ticker + .tp-ticker{margin-top:14px}
@@ -95,7 +95,7 @@ img { display: block; max-width: 100%; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { color: var(--ink);  line-height: 1.02; }
 .container { width: min(100%, var(--maxw)); margin: auto; padding: 0 28px; }
-.eyebrow { color: var(--green-dark); font-size: 12px; font-weight: 750;  text-transform: uppercase; }
+.eyebrow { color: var(--green-dark); font-size: 12px; font-weight: 750;  text-transform:none; }
 .muted { color: var(--muted); }
 
 /* Nav */
@@ -191,7 +191,7 @@ h1, h2, h3 { color: var(--ink);  line-height: 1.02; }
 .site-footer .brand { color: white; }
 .site-footer .brand__mark { background: white; }
 .site-footer__about { font-size: 14px; max-width: 28ch; }
-.site-footer__col h4 { color: rgb(255 255 255 / .42); font-size: 11px;  margin: 0 0 13px; text-transform: uppercase; }
+.site-footer__col h4 { color: rgb(255 255 255 / .42); font-size: 11px;  margin: 0 0 13px; text-transform:none; }
 .site-footer__col a { color: rgb(255 255 255 / .75); display: block; font-size: 14px; margin: 8px 0; }
 .site-footer__fine { border-top: 1px solid rgb(255 255 255 / .12); display: flex; font-size: 12px; gap: 12px 28px; justify-content: space-between; margin-top: 55px; padding-top: 22px; }
 
@@ -201,7 +201,7 @@ h1, h2, h3 { color: var(--ink);  line-height: 1.02; }
 .legal__back { display: inline-flex; align-items: center; gap: 6px; color: var(--green-dark); font-size: 14px; font-weight: 650; text-decoration: none; margin-bottom: 24px; transition: color .15s ease, transform .15s ease; }
 .legal__back:hover { color: #3e8314; transform: translateX(-2px); }
 .legal .tp-tag { margin-bottom: 8px; }
-.legal h1 { font-size: clamp(36px, 5.5vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 10px; color: var(--ink); }
+.legal h1 { font-size: clamp(36px, 5.5vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing:normal; margin: 0 0 10px; color: var(--ink); }
 .legal__updated { color: var(--muted); font-size: 14px; margin: 0 0 32px; font-weight: 500; }
 .legal__card { background: var(--surface); border: 1px solid var(--line); border-radius: 28px; display: grid; gap: 32px; padding: clamp(28px, 5vw, 48px); box-shadow: 0 12px 40px rgba(17, 17, 20, 0.04); }
 .legal__card section { display: grid; gap: 12px; }
@@ -281,3 +281,7 @@ h1, h2, h3 { color: var(--ink);  line-height: 1.02; }
   .site-footer__inner > :first-child { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; } }
+
+/* Keep the Android waitlist entry points usable on narrow homepages. */
+.page-home .tp-hero-copy>div{flex-wrap:wrap;gap:16px 24px}
+@media(max-width:1000px){.page-home .tp-nav nav{display:none}}

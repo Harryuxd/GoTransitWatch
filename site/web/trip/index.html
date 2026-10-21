@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=20261020-nav1" />
   <link rel="stylesheet" href="/shared-trip.css?v=20261013" />
   <style>
     /* Inlined so the corridor spine always renders (even if shared-trip.css is cached). */
@@ -47,17 +47,40 @@
     .page-trip .shell-stop-spine__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; line-height: 1.35; }
     .page-trip .shell-stop-spine__time { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
   </style>
+  <link rel="stylesheet" href="/navigation.css?v=20261020-badge1">
+  <script src="/navigation.js?v=20261020-nav1" defer></script>
 </head>
 <body class="page-trip">
   <a class="skip-link" href="#trip-root">Skip to trip details</a>
-  <header class="tp-nav shared-nav">
-    <a class="tp-logo shared-brand" href="/">
-      <img src="/assets/brand/app-icons/default.png" alt="" width="36" height="36" />
-      <span class="tp-logo-text">GO transit watch</span>
+  <header class="gtw-nav">
+  <div class="gtw-nav-shell">
+    <a class="gtw-nav-brand" href="/" aria-label="GO transit watch home">
+      <img src="/assets/brand/app-icons/default.png" alt="" width="30" height="30">
+      <span class="gtw-nav-wordmark">GO transit watch</span>
     </a>
-    <nav aria-label="Main navigation"><a href="/#about">About</a><a href="/#features">Features</a></nav>
-    <a class="tp-button tp-button--dark" href="/#how">Explore the app <span aria-hidden="true">↗</span></a>
-  </header>
+    <nav class="gtw-nav-links" aria-label="Primary">
+      <a href="/#about">About</a>
+      <a href="/#how">How it works</a>
+      <a href="/#features">Features</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/android-waitlist">Android waitlist</a>
+      <a href="mailto:harryux@outlook.com">Contact</a>
+    </nav>
+    <a class="gtw-nav-cta" href="/#how"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
+    <button class="gtw-nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="gtw-mobile-navigation">
+      <svg class="gtw-nav-hamburger" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg class="gtw-nav-close" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <nav class="gtw-nav-menu" id="gtw-mobile-navigation" aria-label="Mobile primary" hidden>
+      <a href="/#about">About</a>
+      <a href="/#how">How it works</a>
+      <a href="/#features">Features</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/android-waitlist">Android waitlist</a>
+      <a href="mailto:harryux@outlook.com">Contact</a>
+    </nav>
+  </div>
+</header>
   <main class="shared-main">
     <p class="shared-eyebrow">A trip, shared with you</p>
     <article class="detail-sheet" id="trip-root" tabindex="-1" aria-label="Shared trip details">

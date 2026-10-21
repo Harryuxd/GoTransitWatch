@@ -72,3 +72,41 @@
     revealables.forEach(function (node) { observer.observe(node); });
   }
 })();
+
+// Enhance the static FAQ only as it approaches the viewport.
+(() => {
+  const mount = document.getElementById('faq-pro');
+  if (!mount) return;
+  let loading = false;
+  const loadFAQ = async () => {
+    if (loading) return;
+    loading = true;
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = '/assets/faq-pro.css?v=20261021-faq2';
+    const stylesReady = new Promise((resolve, reject) => {
+      stylesheet.onload = resolve;
+      stylesheet.onerror = reject;
+    });
+    document.head.append(stylesheet);
+    try {
+      const [component] = await Promise.all([import('/assets/faq-pro.js?v=20261021-faq2'), stylesReady]);
+      component.mountFAQ(mount);
+    } catch {
+      // Keep the existing native disclosures usable if loading fails.
+      loading = false;
+      stylesheet.remove();
+    }
+  };
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        loadFAQ();
+      }
+    }, { rootMargin: '800px' });
+    observer.observe(mount);
+  } else {
+    loadFAQ();
+  }
+})();

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "go-faq-1",
+    "question": "Does GO transit watch show live Union Station platform numbers?",
+    "answer": "Yes. The dedicated Union Station departure board shows live train departures and arrivals alongside track and platform numbers as soon as Metrolinx assigns them, letting you head to the platform without waiting around the departure screens."
+  },
+  {
+    "id": "go-faq-2",
+    "question": "Which GO Transit lines and services are supported?",
+    "answer": "All 7 GO rail corridors (Lakeshore West, Lakeshore East, Kitchener, Barrie, Richmond Hill, Stouffville, Milton), the UP Express airport link between Union and Pearson, and all regional GO bus lines and express routes across the GTHA."
+  },
+  {
+    "id": "go-faq-3",
+    "question": "How does live train tracking and Live Activities work?",
+    "answer": "When you track a departure, GO transit watch creates a Live Activity on your iPhone Lock Screen, Dynamic Island, and CarPlay. Live departure countdowns, delay minutes, and upcoming stops update automatically while the app is closed."
+  },
+  {
+    "id": "go-faq-4",
+    "question": "Is an account or sign-in required to use the app?",
+    "answer": "No account is ever required. You can search routes, look up platform assignments, view transit maps, and track departures immediately upon downloading. There are no advertising SDKs, no trackers, and no personal data collection."
+  },
+  {
+    "id": "go-faq-5",
+    "question": "Is GO transit watch affiliated with Metrolinx or GO Transit?",
+    "answer": "GO transit watch is an independent third-party transit companion built natively for iOS. Real-time train schedules, bus departures, station alerts, and platform data are sourced directly from Metrolinx Open Data."
+  },
+  {
+    "id": "go-faq-6",
+    "question": "How do I search for GO train or bus trips?",
+    "answer": "Choose Trains or Buses in Find Route, then select a line or route and your departure and destination stops. Each search stays within the selected service type."
+  }
+]
