@@ -9,14 +9,28 @@
 import SwiftUI
 import Combine
 
+enum MyTripsScope: CaseIterable {
+    case current
+    case past
+
+    var title: String {
+        switch self {
+        case .current: return "Current"
+        case .past: return "Past"
+        }
+    }
+}
+
 struct MyTrainsV2View: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var historyStore = TransitHistoryStore.shared
 
     @State private var now = Date()
-    @State private var showingHistory = false
+    @State private var scope: MyTripsScope = .current
 
+    /// Active, upcoming, and recently-arrived trips (arrived rows linger a week).
     private var rows: [TripReminderPayload] {
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
         return visible.sorted { lhs, rhs in
@@ -27,73 +41,34 @@ struct MyTrainsV2View: View {
         }
     }
 
+    /// Everything the rider ever added to My Trips — newest first, deduped — including
+    /// trips they deleted seconds after adding them. Trips still showing in Current are
+    /// excluded so a trip never appears in both tabs at once.
+    private var pastTrips: [CompletedTrackedTrip] {
+        let currentIDs = Set(rows.map(\.id))
+        var seen = Set<String>()
+        return historyStore.completedTrips
+            .filter { !currentIDs.contains($0.id) && seen.insert($0.id).inserted }
+            .sorted { $0.departureDate > $1.departureDate }
+    }
+
+    private var currentYear: Int {
+        Calendar.current.component(.year, from: now)
+    }
+
+    private var hasWrappedRides: Bool {
+        !historyStore.trips(in: currentYear).isEmpty
+    }
+
     var body: some View {
         Group {
-            if rows.isEmpty {
-                GeometryReader { geometry in
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            emptyState
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: geometry.size.height)
-                    }
-                    .scrollIndicators(.hidden)
-                }
-                .padding(.bottom, ShellTheme.chromeInset)
-            } else {
-                List {
-                    if let error = tracker.lastError {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(ShellTheme.secondaryText)
-                            .shellScheduleListRowChrome()
-                    }
-                    ForEach(rows, id: \.id) { payload in
-                        let isActive = tracker.hasLiveActivity(forTripID: payload.id)
-                        ShellTripReminderRow(
-                            payload: payload,
-                            now: now,
-                            isActive: isActive,
-                            onTap: { openDetail(for: payload) }
-                        )
-                        .shellScheduleListRowChrome()
-                    }
-                    .onDelete(perform: deleteRows)
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .scrollIndicators(.hidden)
-                .refreshable {
-                    now = Date()
-                    await tracker.refreshFromUserPull(now: now)
-                    ShellHaptics.refreshCompleted()
-                }
+            switch scope {
+            case .current: currentContent
+            case .past: pastContent
             }
         }
         .background(ShellTheme.sheetBackground)
-        .shellPinnedHeader {
-            ShellSheetHeader(title: "My Trips") {
-                Button {
-                    ShellHaptics.selection()
-                    showingHistory = true
-                } label: {
-                    ShellHeaderCircleButton(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Trip History")
-            }
-        }
-        .shellSheet(isPresented: $showingHistory) {
-            MyTrainsHistoryView()
-                .environmentObject(navigation)
-                .environmentObject(settings)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .appPreferredColorScheme()
-        }
+        .shellPinnedHeader { pinnedHeader }
         .onAppear {
             now = Date()
             Task {
@@ -111,11 +86,218 @@ struct MyTrainsV2View: View {
         }
     }
 
+    // MARK: - Header
+
+    private var pinnedHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Text("My Trips")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                settingsButton
+            }
+
+            scopeToggle
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, ShellTheme.sheetHeaderTopPadding)
+        .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
+        .background {
+            ShellSheetChromeFadeBackground()
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private var settingsButton: some View {
+        Button {
+            ShellHaptics.selection()
+            navigation.isPresentingSettings = true
+        } label: {
+            Image(systemName: "gear")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
+    }
+
+    private var scopeToggle: some View {
+        HStack(spacing: 2) {
+            scopeSegment(.current)
+            scopeSegment(.past)
+        }
+        .animation(.easeInOut(duration: 0.2), value: scope)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Trip scope")
+    }
+
+    @ViewBuilder
+    private func scopeSegment(_ segment: MyTripsScope) -> some View {
+        let isActive = scope == segment
+        Button {
+            ShellHaptics.selection()
+            withAnimation(.easeInOut(duration: 0.2)) { scope = segment }
+        } label: {
+            Group {
+                if isActive {
+                    Text(segment.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .padding(.horizontal, 16)
+                        .frame(height: 34)
+                        .shellGlassCapsule()
+                } else {
+                    Text(segment.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .padding(.horizontal, 16)
+                        .frame(height: 34)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    // MARK: - Current
+
+    @ViewBuilder
+    private var currentContent: some View {
+        if rows.isEmpty {
+            centeredEmptyState(emptyState)
+        } else {
+            List {
+                if let error = tracker.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .shellScheduleListRowChrome()
+                }
+                ForEach(rows, id: \.id) { payload in
+                    let isActive = tracker.hasLiveActivity(forTripID: payload.id)
+                    ShellTripReminderRow(
+                        payload: payload,
+                        now: now,
+                        isActive: isActive,
+                        onTap: { openDetail(for: payload) }
+                    )
+                    .shellScheduleListRowChrome()
+                }
+                .onDelete(perform: deleteRows)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
+            .refreshable {
+                now = Date()
+                await tracker.refreshFromUserPull(now: now)
+                ShellHaptics.refreshCompleted()
+            }
+        }
+    }
+
+    // MARK: - Past
+
+    @ViewBuilder
+    private var pastContent: some View {
+        if pastTrips.isEmpty {
+            centeredEmptyState(pastEmptyState)
+        } else {
+            List {
+                if hasWrappedRides {
+                    wrappedBanner
+                        .shellScheduleListRowChrome()
+                }
+                ForEach(pastTrips, id: \.id) { trip in
+                    ShellTripReminderRow(
+                        payload: ShellTripFactory.payload(from: trip),
+                        now: now,
+                        isActive: false,
+                        startsExpanded: false,
+                        onTap: { openDetail(for: trip) }
+                    )
+                    .shellScheduleListRowChrome()
+                }
+                .onDelete(perform: deletePastRows)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var wrappedBanner: some View {
+        Button {
+            ShellHaptics.selection()
+            navigation.presentWrapped(year: currentYear)
+        } label: {
+            HStack(spacing: 12) {
+                Image("TransitWrappedIcon")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
+                    .clipShape(Circle())
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "\(String(currentYear)) Transit Wrapped")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                    Text("Take a look")
+                        .font(.system(size: 13))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func centeredEmptyState<Content: View>(_ content: Content) -> some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    content
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: geometry.size.height)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.bottom, ShellTheme.chromeInset)
+    }
+
     private func deleteRows(_ offsets: IndexSet) {
         let ids = offsets.map { rows[$0].id }
         ShellHaptics.trainRemoved()
         for id in ids {
             Task { await tracker.untrack(tripID: id) }
+        }
+    }
+
+    private func deletePastRows(_ offsets: IndexSet) {
+        let ids = offsets.map { pastTrips[$0].id }
+        ShellHaptics.trainRemoved()
+        for id in ids {
+            historyStore.deleteTrip(id: id)
         }
     }
 
@@ -169,8 +351,41 @@ struct MyTrainsV2View: View {
         .modifier(MyTrainsFindTrainCapsuleStyle())
     }
 
+    private var pastEmptyState: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(Color.elevatedInk)
+                    .frame(width: 56, height: 56)
+                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+
+            VStack(spacing: 6) {
+                Text("No Past Trips")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+
+                Text("Trips you add to My Trips show here after they finish.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 32)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
     private func openDetail(for payload: TripReminderPayload) {
         guard let selection = ShellTripFactory.selection(from: payload, now: now) else { return }
+        ShellHaptics.lightImpact()
+        navigation.presentTripDetail(selection)
+    }
+
+    private func openDetail(for trip: CompletedTrackedTrip) {
+        guard let selection = ShellTripFactory.selection(from: trip, now: now) else { return }
         ShellHaptics.lightImpact()
         navigation.presentTripDetail(selection)
     }

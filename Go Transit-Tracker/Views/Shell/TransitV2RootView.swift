@@ -179,9 +179,15 @@ struct TransitV2RootView: View {
             }
             return [payload.fromCode, payload.toCode]
         }()
-        return stopCodes
+        let fallback = stopCodes
             .compactMap { GOStation.station(forStopCode: $0) }
             .map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        return GORailTrackShapes.corridorCoordinates(
+            lineCode: payload.lineCode,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            fallback: fallback
+        )
     }
 
     /// Stations along the GO line between endpoints (avoids a straight chord over water).

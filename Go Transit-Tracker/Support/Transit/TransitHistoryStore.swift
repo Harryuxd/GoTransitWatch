@@ -37,6 +37,13 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
     let isExpress: Bool
     let stopCodes: [String]?
 
+    /// `true` once the ride actually happened (arrival passed). `false` for trips that
+    /// were only ever *saved* to My Trips (e.g. added then deleted before departure).
+    /// Past shows every entry; GO Wrapped only counts genuine rides (`didComplete`).
+    /// Defaults to `true` when decoding entries saved before this flag existed, since
+    /// every pre-existing entry was recorded at completion.
+    let didComplete: Bool
+
     var rideDuration: TimeInterval { arrivalDate.timeIntervalSince(departureDate) }
 
     init(
@@ -58,7 +65,8 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         statusDetail: String? = nil,
         mode: String? = nil,
         isExpress: Bool = false,
-        stopCodes: [String]? = nil
+        stopCodes: [String]? = nil,
+        didComplete: Bool = true
     ) {
         self.id = id
         self.routeLabel = routeLabel
@@ -79,6 +87,7 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         self.mode = mode
         self.isExpress = isExpress
         self.stopCodes = stopCodes
+        self.didComplete = didComplete
     }
 
     init(from decoder: Decoder) throws {
@@ -102,6 +111,7 @@ struct CompletedTrackedTrip: Codable, Hashable, Identifiable {
         mode = try container.decodeIfPresent(String.self, forKey: .mode)
         isExpress = try container.decodeIfPresent(Bool.self, forKey: .isExpress) ?? false
         stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
+        didComplete = try container.decodeIfPresent(Bool.self, forKey: .didComplete) ?? true
     }
 }
 
@@ -118,12 +128,34 @@ final class TransitHistoryStore: ObservableObject {
         completedTrips = Self.load(from: defaults)
     }
 
-    func recordCompleted(payload: TripReminderPayload, completedAt: Date = Date()) {
-        guard completedAt >= payload.arrivalDate else { return }
-        guard !completedTrips.contains(where: { $0.id == payload.id }) else { return }
+    /// Logs a trip the moment it's saved to My Trips so it survives even if the rider
+    /// deletes it 30 seconds later — it still shows under My Trips → Past. Not counted
+    /// as a genuine ride in GO Wrapped unless/until its arrival passes.
+    func recordSavedTrip(_ payload: TripReminderPayload, recordedAt: Date = Date()) {
+        let didComplete = recordedAt >= payload.arrivalDate
+        upsert(entry(from: payload, completedAt: recordedAt, didComplete: didComplete))
+    }
 
-        let distance = Self.distanceKilometres(from: payload.fromCode, to: payload.toCode)
-        let entry = CompletedTrackedTrip(
+    /// Records a finished ride (arrival reached). Upserts over any earlier saved entry
+    /// and marks it as a genuine completed ride for GO Wrapped stats.
+    func recordCompleted(payload: TripReminderPayload, completedAt: Date = Date()) {
+        upsert(entry(from: payload, completedAt: max(completedAt, payload.arrivalDate), didComplete: true))
+    }
+
+    /// Permanently removes a single entry from Past (rider-initiated cleanup).
+    func deleteTrip(id: String) {
+        guard completedTrips.contains(where: { $0.id == id }) else { return }
+        completedTrips.removeAll { $0.id == id }
+        persist()
+    }
+
+    /// Whether a genuine completed ride is already logged for this trip id.
+    func hasCompletedRide(id: String) -> Bool {
+        completedTrips.contains { $0.id == id && $0.didComplete }
+    }
+
+    private func entry(from payload: TripReminderPayload, completedAt: Date, didComplete: Bool) -> CompletedTrackedTrip {
+        CompletedTrackedTrip(
             id: payload.id,
             routeLabel: payload.routeLabel,
             fromCode: payload.fromCode,
@@ -133,7 +165,7 @@ final class TransitHistoryStore: ObservableObject {
             departureDate: payload.departureDate,
             arrivalDate: payload.arrivalDate,
             completedAt: completedAt,
-            distanceKilometres: distance,
+            distanceKilometres: Self.distanceKilometres(from: payload.fromCode, to: payload.toCode),
             fromName: payload.fromName,
             toName: payload.toName,
             tripNumber: payload.tripNumber,
@@ -142,14 +174,52 @@ final class TransitHistoryStore: ObservableObject {
             statusDetail: payload.statusDetail,
             mode: payload.mode,
             isExpress: payload.isExpress,
-            stopCodes: payload.stopCodes
+            stopCodes: payload.stopCodes,
+            didComplete: didComplete
         )
-        completedTrips.insert(entry, at: 0)
+    }
+
+    /// Insert or replace by trip id. Never downgrades a completed ride back to a
+    /// merely-saved entry (preserves `didComplete`/`completedAt` once set).
+    private func upsert(_ entry: CompletedTrackedTrip) {
+        if let index = completedTrips.firstIndex(where: { $0.id == entry.id }) {
+            let existing = completedTrips[index]
+            if existing.didComplete && !entry.didComplete {
+                // Refresh the snapshot but keep its completed status/time.
+                completedTrips[index] = CompletedTrackedTrip(
+                    id: entry.id,
+                    routeLabel: entry.routeLabel,
+                    fromCode: entry.fromCode,
+                    toCode: entry.toCode,
+                    lineCode: entry.lineCode,
+                    lineName: entry.lineName,
+                    departureDate: entry.departureDate,
+                    arrivalDate: entry.arrivalDate,
+                    completedAt: existing.completedAt,
+                    distanceKilometres: entry.distanceKilometres,
+                    fromName: entry.fromName,
+                    toName: entry.toName,
+                    tripNumber: entry.tripNumber,
+                    platformText: entry.platformText,
+                    statusLabel: entry.statusLabel,
+                    statusDetail: entry.statusDetail,
+                    mode: entry.mode,
+                    isExpress: entry.isExpress,
+                    stopCodes: entry.stopCodes,
+                    didComplete: true
+                )
+            } else {
+                completedTrips[index] = entry
+            }
+        } else {
+            completedTrips.insert(entry, at: 0)
+        }
         persist()
     }
 
+    /// GO Wrapped stats only count genuine rides — not trips merely saved then removed.
     func trips(in year: Int, calendar: Calendar = .current) -> [CompletedTrackedTrip] {
-        completedTrips.filter { calendar.component(.year, from: $0.completedAt) == year }
+        completedTrips.filter { $0.didComplete && calendar.component(.year, from: $0.completedAt) == year }
     }
 
     func summary(for year: Int, calendar: Calendar = .current) -> TransitHistorySummary {

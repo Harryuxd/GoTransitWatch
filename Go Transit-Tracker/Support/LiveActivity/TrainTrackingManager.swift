@@ -239,11 +239,12 @@ final class TrainTrackingManager: ObservableObject {
             let liveSnapshot = await LiveActivityTripUpdater.refresh(payload: payload)
             guard savedTrips.contains(where: { $0.id == payload.id }) else { continue }
             if Date() > Self.effectiveDestinationArrival(for: payload).addingTimeInterval(10 * 60) {
-                TransitHistoryStore.shared.recordCompleted(
-                    payload: payload,
+                // Arrived: record the ride and end the card, but keep it in Current
+                // (greyed "Arrived") until the weekly prune.
+                await completeSavedTripKeepingInCurrent(
+                    payload,
                     completedAt: max(Date(), liveSnapshot.arrivalDate)
                 )
-                await untrack(tripID: payload.id)
                 continue
             }
 
@@ -340,6 +341,7 @@ final class TrainTrackingManager: ObservableObject {
             throw TrackingError.offline
         }
         upsertSaved(payload)
+        TransitHistoryStore.shared.recordSavedTrip(payload)
         try await startLiveActivity(for: payload)
     }
 
@@ -449,6 +451,8 @@ final class TrainTrackingManager: ObservableObject {
         let manager = entitlementManager ?? .shared
         let isFirstSavedTrip = savedTrips.isEmpty
         upsertSaved(payload)
+        // Log to Past immediately so even a trip removed 30 seconds later is preserved.
+        TransitHistoryStore.shared.recordSavedTrip(payload)
         // Request the card while this explicit Add action is still foreground.
         // Permissions, alert lookups and live feeds must not delay Activity.request.
         if NetworkMonitor.shared.isConnected, manager.hasAccess(to: .tracking) {
@@ -494,14 +498,25 @@ final class TrainTrackingManager: ObservableObject {
         Self.savedTripShouldPrune(payload, now: now, trackedAt: savedTrackedAt[payload.id])
     }
 
+    /// Completed trips linger in My Trips → Current for a week (Flighty-style) before
+    /// clearing. They remain in Past/history forever.
+    nonisolated static let completedRetentionWindow: TimeInterval = 7 * 24 * 60 * 60
+
     nonisolated static func savedTripShouldPrune(
         _ payload: TripReminderPayload,
         now: Date,
         trackedAt: Date? = nil
     ) -> Bool {
-        // Live-adjusted arrival is already persisted in the payload. A minimum
-        // ride duration would keep short bus trips visible after they finish.
-        return now >= effectiveDestinationArrival(for: payload)
+        // Live-adjusted arrival is already persisted in the payload. Keep arrived trips
+        // in Current for a week so riders see the "Arrived" row before it clears.
+        return now >= effectiveDestinationArrival(for: payload).addingTimeInterval(completedRetentionWindow)
+    }
+
+    /// Whether a saved trip has reached its destination (+ short grace) — used to flip
+    /// the row to the greyed "Arrived" state and record the completed ride, while the
+    /// trip itself stays in Current until the weekly prune.
+    nonisolated static func savedTripHasArrived(_ payload: TripReminderPayload, now: Date = Date()) -> Bool {
+        now >= effectiveDestinationArrival(for: payload).addingTimeInterval(2 * 60)
     }
 
     /// Destination clock used for prune / auto-untrack — never regress below the saved live ETA.
@@ -643,11 +658,36 @@ final class TrainTrackingManager: ObservableObject {
         (error as NSError).localizedDescription.localizedCaseInsensitiveContains("not foreground")
     }
 
-    /// Drops saved trips that have reached their destination (scheduled arrival + grace).
+    /// Records a finished ride and ends its Live Activity, but KEEPS the trip in
+    /// My Trips → Current (greyed "Arrived") until the weekly prune. Safe to call on
+    /// every refresh tick — recording dedupes and the Live Activity teardown is skipped
+    /// once there's no active card.
+    private func completeSavedTripKeepingInCurrent(_ payload: TripReminderPayload, completedAt: Date) async {
+        let alreadyCompleted = TransitHistoryStore.shared.hasCompletedRide(id: payload.id)
+        let hasCard = hasLiveActivity(forTripID: payload.id)
+        // Already recorded and no card to tear down — nothing to do (runs every ~30s).
+        guard !alreadyCompleted || hasCard else { return }
+
+        if !alreadyCompleted {
+            AppStoreReviewPromptCoordinator.shared.registerTripFinished(payload: payload)
+        }
+        TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: completedAt)
+        if hasCard {
+            await endLiveActivity(forTripID: payload.id, clearError: true)
+            reconcilePollingAfterSessionChange()
+        }
+    }
+
+    /// Sweeps saved trips: records the ride + ends the Live Activity for any trip that
+    /// has arrived (kept in Current as "Arrived"), then clears trips a full week past
+    /// arrival out of Current (they remain in Past/history forever).
     func pruneArrivedSavedTrips(now: Date = Date()) async {
+        for payload in savedTrips where Self.savedTripHasArrived(payload, now: now) {
+            await completeSavedTripKeepingInCurrent(payload, completedAt: max(now, payload.arrivalDate))
+        }
+
         let expired = savedTrips.filter { savedTripShouldPrune($0, now: now) }
         for payload in expired {
-            AppStoreReviewPromptCoordinator.shared.registerTripFinished(payload: payload)
             TransitHistoryStore.shared.recordCompleted(
                 payload: payload,
                 completedAt: max(now, payload.arrivalDate)
@@ -678,12 +718,11 @@ final class TrainTrackingManager: ObservableObject {
         let next = savedTrips.filter { $0.id != tripID }
         guard next.count != savedTrips.count else { return }
         let removed = savedTrips.filter { $0.id == tripID }
-        // A ridden trip stays in Trip History even if the rider deletes it from My
-        // Trips before it auto-prunes. `recordCompleted` self-guards (only records
-        // once the arrival has passed) and dedupes, so removing a *future* trip the
-        // rider changed their mind about is correctly ignored.
+        // Every trip the rider added to My Trips stays in Past — even one deleted 30
+        // seconds after adding it. `recordSavedTrip` upserts the latest snapshot and
+        // only marks it a genuine ride (GO Wrapped) once its arrival has passed.
         for payload in removed {
-            TransitHistoryStore.shared.recordCompleted(payload: payload)
+            TransitHistoryStore.shared.recordSavedTrip(payload)
         }
         for payload in removed { pausedLiveActivityIDs.remove(Self.savedTripIdentity(for: payload)) }
         persistPausedLiveActivities()
@@ -1174,8 +1213,7 @@ final class TrainTrackingManager: ObservableObject {
         activity: Activity<TripReminderActivityAttributes>?
     ) async {
         if Date() > Self.effectiveDestinationArrival(for: payload).addingTimeInterval(10 * 60) {
-            TransitHistoryStore.shared.recordCompleted(payload: payload, completedAt: Date())
-            await untrack(tripID: payload.id)
+            await completeSavedTripKeepingInCurrent(payload, completedAt: Date())
             return
         }
 
@@ -1263,18 +1301,18 @@ final class TrainTrackingManager: ObservableObject {
 
         await dismissDuplicateTrackingActivities(for: sessionID)
 
-        // Dismiss ~2 minutes after live destination arrival (clock — glance not required).
+        // Dismiss the Live Activity ~2 minutes after live destination arrival, but keep
+        // the trip in My Trips → Current (greyed "Arrived") until the weekly prune.
         let destinationArrival = Self.effectiveDestinationArrival(for: refreshedPayload)
         if Date() >= destinationArrival.addingTimeInterval(2 * 60) {
-            TransitHistoryStore.shared.recordCompleted(
-                payload: refreshedPayload,
-                completedAt: max(Date(), snapshot.arrivalDate)
-            )
             LiveActivityDebugTrace.logLifecycle(
-                "Auto-untrack after arrival grace",
+                "End Live Activity after arrival grace (kept in Current)",
                 detail: refreshedPayload.routeLabel
             )
-            await untrack(tripID: refreshedPayload.id)
+            await completeSavedTripKeepingInCurrent(
+                refreshedPayload,
+                completedAt: max(Date(), snapshot.arrivalDate)
+            )
         }
     }
 

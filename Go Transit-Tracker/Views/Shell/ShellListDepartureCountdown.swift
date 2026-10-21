@@ -106,6 +106,10 @@ extension ShellTripListCountdownColumn {
 
     var body: some View {
         VStack(alignment: .center, spacing: showsBottomSpacer ? 0 : 6) {
+            if isCompleted {
+                arrivedBadge
+                    .frame(width: ShellTripListLayout.countdownWidth)
+            } else {
             VStack(spacing: 3) {
                 Text(countdown.primary)
                     .font(.system(size: isHourLabel ? 34 : 28, weight: .bold))
@@ -125,6 +129,7 @@ extension ShellTripListCountdownColumn {
                 }
             }
             .frame(width: ShellTripListLayout.countdownWidth)
+            }
 
             if showsBottomSpacer {
                 Spacer(minLength: 6)
@@ -134,5 +139,29 @@ extension ShellTripListCountdownColumn {
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(width: ShellTripListLayout.countdownWidth, alignment: .center)
+    }
+
+    /// Flighty-style arrived marker: a soft grey circle with a checkmark over an
+    /// "ARRIVED" caption, replacing the countdown once a trip is done.
+    private var arrivedBadge: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .fill(ShellTheme.fieldBackground)
+                    .frame(width: 34, height: 34)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
+            Text("ARRIVED")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(ShellTheme.sectionLabelTracking)
+                .foregroundStyle(ShellTheme.tertiaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Arrived")
     }
 }

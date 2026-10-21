@@ -22,6 +22,8 @@ struct ShellTripEndpointTimesRow: View {
     var platformText: String? = nil
     var isAccessible: Bool = false
     var showsPlatform: Bool = true
+    /// Dims station codes + platform chip for completed ("arrived") rows.
+    var isMuted: Bool = false
 
     private var isNumericStopCode: Bool {
         fromCode.allSatisfy({ $0.isNumber }) || toCode.allSatisfy({ $0.isNumber })
@@ -49,16 +51,15 @@ struct ShellTripEndpointTimesRow: View {
             .lineLimit(1)
             .minimumScaleFactor(0.85)
 
-            if (!isBus && !isNumericStopCode && showsPlatform) || isAccessible {
+            if !isBus && !isNumericStopCode && (showsPlatform || isAccessible) {
                 HStack(spacing: 8) {
-                    if !isBus && !isNumericStopCode && showsPlatform {
+                    if showsPlatform {
                         ShellPlatformChip(platformText: platformText, isBus: false, style: .filled, listRow: true)
+                            .saturation(isMuted ? 0 : 1)
+                            .opacity(isMuted ? 0.6 : 1)
                     }
                     if isAccessible {
-                        Image(systemName: "figure.roll")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(ShellTheme.secondaryText)
-                            .accessibilityLabel("Accessible Trip")
+                        ShellAccessibleBadge(isMuted: isMuted)
                     }
                 }
             }
@@ -72,7 +73,7 @@ struct ShellTripEndpointTimesRow: View {
                 .foregroundStyle(timeColor)
             Text(code)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(ShellTheme.secondaryText)
+                .foregroundStyle(isMuted ? ShellTheme.tertiaryText : ShellTheme.secondaryText)
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(1)
             Text(timeString(time))
@@ -90,3 +91,25 @@ struct ShellTripEndpointTimesRow: View {
         return formatter.string(from: date)
     }
 }
+
+/// Standard wheelchair sign badge (white symbol inside a blue rounded square).
+struct ShellAccessibleBadge: View {
+    var isMuted: Bool = false
+
+    private static let signBlue = Color(red: 0.0, green: 0.44, blue: 0.84)
+
+    var body: some View {
+        Image(systemName: "figure.roll")
+            .font(.system(size: 10.5, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(
+                Self.signBlue,
+                in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+            )
+            .saturation(isMuted ? 0 : 1)
+            .opacity(isMuted ? 0.6 : 1)
+            .accessibilityLabel("Accessible Trip")
+    }
+}
+

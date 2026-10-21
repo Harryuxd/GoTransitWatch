@@ -1157,22 +1157,36 @@ struct ShellAddRouteFlow: View {
             let toStation = model.resolveStation(forCode: result.toCode)
 
             if let route = model.selectedRoute, route.kind == .train {
-                let lineStations = GOStation.stationsAlongLine(route.code)
-                if let fromIdx = lineStations.firstIndex(where: { $0.stopCode == fromStation.stopCode }),
-                   let toIdx = lineStations.firstIndex(where: { $0.stopCode == toStation.stopCode }) {
-                    let range = min(fromIdx, toIdx)...max(fromIdx, toIdx)
-                    let ordered = fromIdx <= toIdx ? Array(lineStations[range]) : Array(lineStations[range].reversed())
-                    let coords = ordered.compactMap { stn -> CLLocationCoordinate2D? in
-                        guard stn.hasCoordinates else { return nil }
-                        let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
-                        return CLLocationCoordinate2DIsValid(c) ? c : nil
-                    }
+                let coords = GORailTrackShapes.corridorCoordinates(
+                    lineCode: route.code,
+                    fromCode: fromStation.stopCode,
+                    toCode: toStation.stopCode
+                )
+                if coords.count >= 2 {
+                    mapController.lineMode = .custom
+                    mapController.customLineCodes = [route.code]
+                    mapController.setFocusPath(
+                        coords,
+                        lineCode: route.code,
+                        startLabel: fromStation.routeHeadlineName,
+                        endLabel: toStation.routeHeadlineName
+                    )
+                    return
+                }
+            } else if model.selectedRoute == nil {
+                let common = Set(fromStation.lines).intersection(Set(toStation.lines))
+                if let sharedLine = GOLine.all.map(\.code).first(where: { common.contains($0) }) {
+                    let coords = GORailTrackShapes.corridorCoordinates(
+                        lineCode: sharedLine,
+                        fromCode: fromStation.stopCode,
+                        toCode: toStation.stopCode
+                    )
                     if coords.count >= 2 {
                         mapController.lineMode = .custom
-                        mapController.customLineCodes = [route.code]
+                        mapController.customLineCodes = common
                         mapController.setFocusPath(
                             coords,
-                            lineCode: route.code,
+                            lineCode: sharedLine,
                             startLabel: fromStation.routeHeadlineName,
                             endLabel: toStation.routeHeadlineName
                         )
@@ -1245,12 +1259,7 @@ struct ShellAddRouteFlow: View {
         // 2. Route chosen (e.g. Lakeshore West or Bus line 36)
         if let route = model.selectedRoute {
             if route.kind == .train {
-                let stations = GOStation.stations(forLine: route.code)
-                let coords = stations.compactMap { stn -> CLLocationCoordinate2D? in
-                    guard stn.hasCoordinates else { return nil }
-                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
-                    return CLLocationCoordinate2DIsValid(c) ? c : nil
-                }
+                let coords = GORailTrackShapes.primaryLineCoordinates(forLine: route.code)
                 if coords.count >= 2 {
                     mapController.lineMode = .custom
                     mapController.customLineCodes = [route.code]
@@ -1305,12 +1314,7 @@ struct ShellAddRouteFlow: View {
             }) {
                 mapController.lineMode = .custom
                 mapController.customLineCodes = [matchedLine.code]
-                let stations = GOStation.stations(forLine: matchedLine.code)
-                let coords = stations.compactMap { stn -> CLLocationCoordinate2D? in
-                    guard stn.hasCoordinates else { return nil }
-                    let c = CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
-                    return CLLocationCoordinate2DIsValid(c) ? c : nil
-                }
+                let coords = GORailTrackShapes.primaryLineCoordinates(forLine: matchedLine.code)
                 if coords.count >= 2 {
                     mapController.setFocusPath(coords, lineCode: matchedLine.code)
                 }

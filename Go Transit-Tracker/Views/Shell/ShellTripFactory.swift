@@ -20,6 +20,35 @@ enum ShellTripFactory {
         return TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
     }
 
+    /// Rebuilds a `TripReminderPayload` from a durable history entry so Past trips open
+    /// the full trip detail (with trip number + stop codes) exactly like a saved trip.
+    static func payload(from trip: CompletedTrackedTrip) -> TripReminderPayload {
+        TripReminderPayload(
+            id: trip.id,
+            routeLabel: trip.routeLabel,
+            fromCode: trip.fromCode,
+            toCode: trip.toCode,
+            fromName: trip.fromName ?? trip.fromCode,
+            toName: trip.toName ?? trip.toCode,
+            departureDate: trip.departureDate,
+            arrivalDate: trip.arrivalDate,
+            lineName: trip.lineName,
+            lineCode: trip.lineCode,
+            tripNumber: trip.tripNumber,
+            platformText: trip.platformText,
+            statusLabel: trip.statusLabel ?? "Arrived",
+            statusDetail: trip.statusDetail,
+            mode: trip.mode ?? "train",
+            stopCodes: trip.stopCodes,
+            isExpress: trip.isExpress
+        )
+    }
+
+    /// `TripDetailSelection` from a durable history entry (My Trips → Past).
+    static func selection(from trip: CompletedTrackedTrip, now: Date = Date()) -> TripDetailSelection? {
+        selection(from: payload(from: trip), now: now)
+    }
+
     /// Board-style GoTrip from a saved tracking payload.
     static func goTrip(from payload: TripReminderPayload, now: Date = Date()) -> GoViewModel.GoTrip {
         let minutes = max(1, Int(round(payload.arrivalDate.timeIntervalSince(payload.departureDate) / 60)))

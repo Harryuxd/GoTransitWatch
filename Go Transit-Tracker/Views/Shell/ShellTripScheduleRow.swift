@@ -319,6 +319,10 @@ struct ShellTripListRow: View {
 
     private var lineColor: Color { ShellTripLineColor.fill(for: lineCode) }
 
+    private var usesBusStyleTimesRow: Bool {
+        isBus || fromCode.allSatisfy(\.isNumber) || toCode.allSatisfy(\.isNumber)
+    }
+
     private var durationText: String? {
         let totalMinutes = Int(arriveDate.timeIntervalSince(departDate) / 60)
         guard totalMinutes > 0 else { return nil }
@@ -340,9 +344,10 @@ struct ShellTripListRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
-                // Leading line/route color bar (GO Transit design parity)
+                // Leading line/route color bar (GO Transit design parity). Completed
+                // trips dim to a neutral grey so an arrived row reads as "done".
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(lineColor)
+                    .fill(isCompleted ? ShellTheme.cardBorder : lineColor)
                     .frame(width: ShellTripListLayout.accentBarWidth)
                     .padding(.vertical, 2)
                     .padding(.trailing, ShellTripListLayout.accentBarSpacing)
@@ -362,6 +367,8 @@ struct ShellTripListRow: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 GOLineBadge(lineCode: lineCode)
+                                    .saturation(isCompleted ? 0 : 1)
+                                    .opacity(isCompleted ? 0.65 : 1)
                                 ShellTripListStopsControl(
                                     text: ShellTripListStopData.resolvedStopsSummary(loadedStops: loadedStopItems, fallback: stopsSummary),
                                     isExpress: isExpress,
@@ -371,6 +378,9 @@ struct ShellTripListRow: View {
                                         withAnimation(.easeInOut(duration: 0.28)) { isExpanded.toggle() }
                                     }
                                 )
+                                if usesBusStyleTimesRow, isAccessible {
+                                    ShellAccessibleBadge(isMuted: isCompleted)
+                                }
                                 Spacer(minLength: 4)
                                 if !statusText.isEmpty {
                                 VStack(alignment: .trailing, spacing: 1) {
@@ -392,7 +402,7 @@ struct ShellTripListRow: View {
 
                             Text(title)
                                 .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(ShellTheme.primaryText)
+                                .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .truncationMode(.tail)
@@ -499,7 +509,8 @@ struct ShellTripListRow: View {
                                 isBus: isBus,
                                 duration: durationText,
                                 platformText: platformText,
-                                isAccessible: isAccessible
+                                isAccessible: isAccessible,
+                                isMuted: isCompleted
                             )
                         }
                     }
@@ -866,15 +877,31 @@ struct ShellTripReminderRow: View {
     let payload: TripReminderPayload
     let now: Date
     let isActive: Bool
+    /// Past trips open collapsed (rider taps to expand stops); Current stays expanded.
+    var startsExpanded: Bool = true
     let onTap: () -> Void
 
-    @State private var isExpanded = true
+    @State private var isExpanded: Bool
     @State private var loadedStopItems: [ShellStopItem]?
+
+    init(
+        payload: TripReminderPayload,
+        now: Date,
+        isActive: Bool,
+        startsExpanded: Bool = true,
+        onTap: @escaping () -> Void
+    ) {
+        self.payload = payload
+        self.now = now
+        self.isActive = isActive
+        self.startsExpanded = startsExpanded
+        self.onTap = onTap
+        _isExpanded = State(initialValue: startsExpanded)
+    }
 
     var body: some View {
         let isUnavailable = payload.statusLabel.localizedCaseInsensitiveContains("unavailable")
             || DepartureStatus(fromString: payload.statusLabel) == .trackingUnavailable
-        let completed = !isUnavailable && payload.statusLabel.localizedCaseInsensitiveContains("arrived")
         // Trips that end at/after midnight can be stored with an arrival that sorts
         // before departure (e.g. a 10:00 PM → 12:00 AM bus). Reconcile the arrival so
         // the "en route" window is correct — otherwise an in-progress trip wrongly
@@ -885,6 +912,11 @@ struct ShellTripReminderRow: View {
                 departure: payload.departureDate,
                 arrival: payload.arrivalDate
             ).arrival
+        // Flip to the greyed "Arrived" state once the live feed reports arrival OR the
+        // scheduled arrival simply passes (a saved trip may not be actively polled at
+        // the exact moment it arrives).
+        let completed = !isUnavailable
+            && (payload.statusLabel.localizedCaseInsensitiveContains("arrived") || now >= effectiveArrival)
         let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < effectiveArrival
         let delayed = isDelayed
         let timeColor: Color = completed
@@ -963,7 +995,9 @@ struct ShellTripReminderRow: View {
             || DepartureStatus(fromString: label) == .trackingUnavailable {
             return ""
         }
-        if completed { return "Arrived" }
+        // The left column already shows the "ARRIVED" badge, so don't repeat an
+        // "Arrived" label on the right of a completed row.
+        if completed { return "" }
         switch DepartureStatus(fromString: label) {
         case .cancelled: return "Cancelled"
         case .delayed: return "Delayed"

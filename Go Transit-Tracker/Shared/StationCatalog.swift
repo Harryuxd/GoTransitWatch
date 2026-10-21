@@ -22,7 +22,7 @@ final class StationCatalog: ObservableObject, @unchecked Sendable {
     /// Posted whenever the in-memory list changes after a successful refresh.
     static let didUpdateNotification = Notification.Name("go.stationCatalogDidUpdate")
 
-    nonisolated private static let cacheKey = "station.catalog.cache.v3"
+    nonisolated private static let cacheKey = "station.catalog.cache.v4"
     private static let cacheTTL: TimeInterval = 24 * 60 * 60
     /// Cap Stop/Details calls for brand-new codes missing coordinates.
     private static let maxDetailFetchesPerRefresh = 24

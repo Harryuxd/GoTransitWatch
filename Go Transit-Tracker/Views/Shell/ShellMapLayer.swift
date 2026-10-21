@@ -144,9 +144,15 @@ final class ShellMapController: ObservableObject {
         lineMode = .custom
         customLineCodes = lineCode.map { [$0] } ?? []
         let corridor = Self.corridorStations(from: from, to: to, stations: stations)
-        let coordinates = corridor.filter(\.hasCoordinates).map {
+        let stationCoords = corridor.filter(\.hasCoordinates).map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
+        let coordinates = GORailTrackShapes.corridorCoordinates(
+            lineCode: lineCode,
+            fromCode: from.stopCode,
+            toCode: to.stopCode,
+            fallback: stationCoords
+        )
         setFocusPath(coordinates, lineCode: lineCode,
                      startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
     }
@@ -286,24 +292,34 @@ struct ShellMapLayer: View {
 
     private var lineOverlays: [MapLineOverlay] {
         let visible = visibleLineCodes
-        return GOLine.all.compactMap { line in
-            guard visible.contains(line.code) else { return nil }
-            let stations = GOStation.stations(forLine: line.code)
-            guard stations.count > 1 else { return nil }
-            return MapLineOverlay(
-                id: line.code,
-                lineCode: line.code,
-                color: line.displayColor,
-                coordinates: stations.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-            )
+        return GOLine.all.flatMap { line -> [MapLineOverlay] in
+            guard visible.contains(line.code) else { return [] }
+            let polylines = GORailTrackShapes.linePolylines(forLine: line.code)
+            return polylines.enumerated().compactMap { index, coords in
+                guard coords.count > 1 else { return nil }
+                return MapLineOverlay(
+                    id: index == 0 ? line.code : "\(line.code)-\(index)",
+                    lineCode: line.code,
+                    color: line.displayColor,
+                    coordinates: coords
+                )
+            }
         }
+    }
+
+    private var isBusFocusPath: Bool {
+        guard let code = controller.focusPathLineCode else { return false }
+        return code.first?.isNumber == true
     }
 
     var body: some View {
         Map(position: $cameraPosition, interactionModes: .all) {
             ForEach(lineOverlays) { line in
                 MapPolyline(coordinates: line.coordinates)
-                    .stroke(line.color.opacity(hasFocusPath ? 0.28 : 1), lineWidth: 4)
+                    .stroke(
+                        line.color.opacity(hasFocusPath ? 0.28 : 1),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+                    )
             }
 
             // Highlighted My Trips path — white casing + official GO line color.
@@ -313,7 +329,7 @@ struct ShellMapLayer: View {
                 MapPolyline(coordinates: controller.focusPath)
                     .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
 
-                if controller.focusPath.count > 2 {
+                if isBusFocusPath && controller.focusPath.count > 2 {
                     ForEach(Array(controller.focusPath.dropFirst().dropLast().enumerated()), id: \.offset) { _, coord in
                         Annotation("", coordinate: coord) {
                             Circle()

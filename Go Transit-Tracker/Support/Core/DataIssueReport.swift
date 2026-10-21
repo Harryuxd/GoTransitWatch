@@ -9,8 +9,13 @@
 import Foundation
 
 nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable {
-    case missingDelay, missingCancellation, wronglyCancelled, wrongTimes
+    // Ranked by likelihood of occurring in real GO Transit operations:
+    // 1. Platform / gate changes or unconfirmed tracks (most frequent station-board mismatch)
+    // 2. Unreported delays / wrong departure or arrival times / cancellations
+    // 3. Live GPS position or stop-spine discrepancies
+    // 4. Other
     case platform, departureStatus, arrivalStatus
+    case missingDelay, wrongTimes, missingCancellation, wronglyCancelled
     case vehicleLocation, stops
     case other
 
@@ -18,13 +23,13 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
 
     func label(isBus: Bool) -> String {
         switch self {
-        case .missingDelay: return "Not showing a delay"
-        case .missingCancellation: return "Not showing a cancellation"
-        case .wronglyCancelled: return "Incorrectly showing as cancelled"
-        case .wrongTimes: return "Departure or arrival time is wrong"
         case .platform: return isBus ? "Gate or bay is wrong or missing" : "Platform is wrong or missing"
         case .departureStatus: return "Departure status is wrong or missing"
         case .arrivalStatus: return "Arrival status is wrong or missing"
+        case .missingDelay: return "Not showing a delay"
+        case .wrongTimes: return "Departure or arrival time is wrong"
+        case .missingCancellation: return "Not showing a cancellation"
+        case .wronglyCancelled: return "Incorrectly showing as cancelled"
         case .vehicleLocation: return isBus ? "Bus location is wrong" : "Train location is wrong"
         case .stops: return "Stops are wrong or missing"
         case .other: return "Other issue"
@@ -39,10 +44,10 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
 
     static func sections(isBus: Bool) -> [Section] {
         [
-            Section(title: "Delay or cancellation",
-                    categories: [.missingDelay, .missingCancellation, .wronglyCancelled, .wrongTimes]),
             Section(title: isBus ? "Gate & status" : "Platform & status",
                     categories: [.platform, .departureStatus, .arrivalStatus]),
+            Section(title: "Delay or cancellation",
+                    categories: [.missingDelay, .wrongTimes, .missingCancellation, .wronglyCancelled]),
             Section(title: "Live tracking & stops", categories: [.vehicleLocation, .stops]),
         ]
     }

@@ -2898,7 +2898,7 @@ private struct LiveActivityCompactLeading: View {
     }
 }
 
-/// Pre-departure time left: "32 min", "1h30", "Now". Plain text, because a `9:41` timer
+/// Pre-departure time left: "32 min", "1h 30m", "Now". Plain text, because a `9:41` timer
 /// reads as the clock and system date text reserves its widest string (stretching the
 /// Island). Minute precision holds because the server refreshes the activity at least
 /// once a minute.
@@ -2914,7 +2914,7 @@ private struct LiveActivityCompactDepartureCountdown: View {
         if totalMinutes < 60 { return "\(totalMinutes) min" }
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
-        return minutes == 0 ? "\(hours)h" : String(format: "%dh%02d", hours, minutes)
+        return minutes == 0 ? "\(hours)h" : "\(hours)h \(minutes)m"
     }
 
     var body: some View {
@@ -2924,7 +2924,7 @@ private struct LiveActivityCompactDepartureCountdown: View {
             .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(width: 44, alignment: .leading)
+            .frame(width: 48, alignment: .leading)
             .padding(.leading, 2)
             .accessibilityLabel(isStale
                 ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
