@@ -121,9 +121,9 @@ final class ShellAddRouteModel: ObservableObject {
     @Published var innerStopQuery = ""
     @Published var innerStopResults: [GOStopEntry] = []
 
-    /// Trains-vs-Buses network scope for the whole Find Route flow. Keeping the
-    /// rider inside one network prevents train+bus itineraries the public
-    /// OpenData Journey API can't plan. Defaults to Buses.
+    /// All / Buses / Trains network scope for the whole Find Route flow. "All"
+    /// searches stops and routes on both networks; train + bus itineraries need
+    /// the RAPTOR planner (the OpenData Journey API can't plan them). Defaults to Buses.
     @Published var serviceMode: RouteServiceMode = .buses
 
     @Published private(set) var isEditingFrom = false
@@ -581,7 +581,8 @@ final class ShellAddRouteModel: ObservableObject {
             fromName: corridorFrom.displayName,
             toCode: station.stopCode,
             toName: station.displayName,
-            mode: serviceMode,
+            // RAPTOR plans train + bus itineraries, so search both networks.
+            mode: AppSettings.plansWithRaptor ? .both : serviceMode,
             routeLabel: nil
         )
     }
@@ -823,11 +824,14 @@ final class ShellAddRouteModel: ObservableObject {
 
     func recomputeInnerStops(_ text: String) {
         let other = step == .corridorTo ? corridorFrom?.stopCode : (isEditingFrom ? result?.toCode : nil)
-        let mode = serviceMode
+        // RAPTOR connects any two stops (changing trains, train to bus, walks),
+        // so with it on, To lists every stop and station.
+        let plansAnywhere = AppSettings.plansWithRaptor && step == .corridorTo
+        let mode = plansAnywhere ? .both : serviceMode
         // Only gate the To side of a From → To corridor search — From itself
         // has no "reachable from" constraint yet, and other steps (stopPick)
         // don't use this reachability set at all.
-        let reachable = step == .corridorTo ? corridorReachableCodes : nil
+        let reachable = step == .corridorTo && !plansAnywhere ? corridorReachableCodes : nil
         let query = SearchText.normalized(text)
         Task.detached(priority: .userInitiated) { [stopCatalog] in
             let hits: [GOStopEntry]
@@ -1758,10 +1762,11 @@ struct ShellAddRouteFlow: View {
     /// Defaults to today; picking another date carries
     /// through to the Routes board via `settings.pendingRouteServiceDate`.
 
-    // MARK: Trains / Buses scope toggle (glass segment)
+    // MARK: All / Buses / Trains scope toggle (glass segment)
 
     private var serviceModeToggle: some View {
         HStack(spacing: 2) {
+            serviceModeSegment(.both, title: "All")
             serviceModeSegment(.buses, title: "Buses")
             serviceModeSegment(.trains, title: "Trains")
         }

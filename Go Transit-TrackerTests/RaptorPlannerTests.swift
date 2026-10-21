@@ -186,6 +186,56 @@ final class RaptorPlannerTests: XCTestCase {
         XCTAssertEqual(kept.map(\.transfers), [0, 1])
     }
 
+    func testExtraTransferMustSaveFiveMinutesPerChange() {
+        func journey(_ arrival: String, legs: Int) -> Planner.Journey {
+            Planner.Journey(legs: Array(repeating: .init(pattern: 0, trip: 0, boardPosition: 0, alightPosition: 1), count: legs),
+                            departure: seconds("08:00"), arrival: seconds(arrival))
+        }
+        let kept = Planner.pareto([
+            journey("09:00", legs: 1),
+            journey("08:56", legs: 2), // one change to save 4 min: hidden
+            journey("08:55", legs: 2), // one change to save 5 min: shown
+            journey("08:51", legs: 3), // two changes to save 9 min: hidden
+            journey("08:44", legs: 3), // two changes, 11 min sooner than any 1-change option (08:55): shown
+        ], slack: 5 * 60)
+        XCTAssertEqual(kept.map(\.arrival), [seconds("09:00"), seconds("08:55"), seconds("08:44")])
+        // Leaving earlier with a change only pays off if it arrives 5+ min sooner
+        // than the later direct trip.
+        func earlier(_ arrival: String) -> Planner.Journey {
+            Planner.Journey(legs: Array(repeating: .init(pattern: 0, trip: 0, boardPosition: 0, alightPosition: 1), count: 2),
+                            departure: seconds("07:55"), arrival: seconds(arrival))
+        }
+        XCTAssertEqual(Planner.pareto([journey("09:00", legs: 1), earlier("08:58")], slack: 5 * 60).count, 1)
+        XCTAssertEqual(Planner.pareto([journey("09:00", legs: 1), earlier("08:50")], slack: 5 * 60).count, 2)
+    }
+
+    func testStationLinksItsBusBaysAndStopsNamedAfterIt() {
+        // Streetsville GO: own bay at 43 m, parking-lot stop named after it at ~400 m,
+        // and an unrelated street stop at ~300 m that is too far without the name.
+        let stops = [
+            Planner.StopInput(id: "SR", name: "Streetsville GO", latitude: 43.5800, longitude: -79.7100),
+            Planner.StopInput(id: "00148", name: "Streetsville GO Bus", latitude: 43.5804, longitude: -79.7100),
+            Planner.StopInput(id: "01436", name: "Streetsville GO Station Parking Lot", latitude: 43.5836, longitude: -79.7100),
+            Planner.StopInput(id: "09999", name: "Queen St. S. @ Main St.", latitude: 43.5773, longitude: -79.7100),
+        ]
+        let network = Planner.Network(trips: [
+            trip("MI", .train, "1", [("SR", "08:00"), ("UN", "08:40")]),
+            trip("1", .bus, "2", [("00148", "08:00"), ("X1", "08:30")]),
+            trip("2", .bus, "3", [("01436", "08:00"), ("X2", "08:30")]),
+            trip("3", .bus, "4", [("09999", "08:00"), ("X3", "08:30")]),
+        ], stops: stops, serviceDayStart: dayStart)
+
+        XCTAssertEqual(network.stopGroup(for: "SR"), ["SR", "00148", "01436"])
+        let station = network.stopIndex["SR"]!
+        let walks = Dictionary(uniqueKeysWithValues: network.footpaths[Int(station)].map { (network.stopIDs[Int($0.to)], $0.seconds) })
+        XCTAssertEqual(walks["00148"], 5 * 60, "Short walks keep the 5-minute platform-to-bay minimum")
+        XCTAssertEqual(walks["01436"].map { $0 > 7 * 60 && $0 < 8 * 60 }, true, "400 m takes longer")
+        XCTAssertNil(walks["09999"])
+        XCTAssertTrue(Planner.Network.namePlacesStop("Union Station Bus Terminal", atStation: "Union Station GO"))
+        XCTAssertTrue(Planner.Network.namePlacesStop("MacDonell St. @ Carden St. (Guelph Central GO)", atStation: "Guelph Central GO"))
+        XCTAssertFalse(Planner.Network.namePlacesStop("Liverpool Rd. @ Pickering Pkwy.", atStation: "Pickering GO"))
+    }
+
     func testRoundLimitAllowsAtMostTwoTransfers() {
         let chain = ["S0", "S1", "S2", "S3", "S4"]
         let trips = (0..<4).map { leg in
@@ -194,6 +244,29 @@ final class RaptorPlannerTests: XCTestCase {
         let network = Planner.Network(trips: trips, stops: [], serviceDayStart: dayStart)
         XCTAssertEqual(plan(network, "S0", "S3").first?.transferCount, 2)
         XCTAssertTrue(plan(network, "S0", "S4").isEmpty)
+    }
+
+    // MARK: - Merging into search results
+
+    func testMergeKeepsJourneyTripsAndDropsBeatenTransfers() {
+        func goTrip(_ number: String, _ depart: String, _ arrive: String, legs: Int, platform: String? = nil) -> GoViewModel.GoTrip {
+            let legList = (0..<legs).map { index in
+                GoViewModel.JourneyLeg(mode: .train, lineCode: "L\(index)", lineName: nil, tripNumber: index == 0 ? number : "\(number)-\(index)",
+                    boardStopCode: nil, boardStopName: nil, alightStopCode: nil, alightStopName: nil,
+                    departDate: date(depart), arriveDate: date(arrive))
+            }
+            return GoViewModel.GoTrip(tripNumber: number, lineCode: "L0", lineName: nil, departDate: date(depart), arrivalDate: date(arrive),
+                duration: "", platform: platform, likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+                status: .scheduled, statusDetail: nil, mode: .train, timelineStops: nil, journeyLegs: legs > 1 ? legList : nil)
+        }
+        let journey = [goTrip("100", "08:00", "09:00", legs: 1, platform: "4")]
+        let merged = GoViewModel.merging([
+            goTrip("100", "08:00", "09:00", legs: 1),          // same train: Journey's copy (with platform) stays
+            goTrip("200", "07:50", "08:40", legs: 2),          // earlier and faster with a change: added
+            goTrip("300", "07:58", "09:05", legs: 2),          // the 08:00 direct leaves later and arrives sooner: dropped
+        ], into: journey)
+        XCTAssertEqual(merged.map(\.tripNumber), ["200", "100"])
+        XCTAssertEqual(merged.last?.platform, "4")
     }
 
     // MARK: - Parity with BusConnectionPlanner
@@ -256,7 +329,9 @@ final class RaptorPlannerTests: XCTestCase {
             }
             let transfers = Dictionary(grouping: options, by: \.transferCount).mapValues(\.count)
                 .sorted { $0.key < $1.key }.map { "\($0.key)x\($0.value)" }.joined(separator: " ")
-            report.append("RAPTOR \(from)→\(to) whole day: \(Self.ms(elapsed)) ms, \(options.count) options [transfers \(transfers)]"
+            let repaired = Planner.search(in: network, from: network.stopGroup(for: from), to: network.stopGroup(for: to),
+                                          earliest: 0, latest: 28 * 3600).repairedDepartures
+            report.append("RAPTOR \(from)→\(to) whole day: \(Self.ms(elapsed)) ms, \(options.count) options [transfers \(transfers)], re-planned \(repaired)"
                 + (options.first.map { " first \($0.journeyLegs?.compactMap(\.lineCode).joined(separator: ">") ?? "")" } ?? ""))
         }
         let peak = clock.measure {

@@ -2328,6 +2328,43 @@ class GoViewModel: ObservableObject {
         ) + (serviceMode.includesTrains ? ".schedule-v2" : ".schedule")
     }
 
+    /// RAPTOR itineraries for the selected modes: a train-only search hides
+    /// options with a bus leg, and a bus-only search hides ones with a train.
+    private func raptorTrips(from fromCode: String, to toCode: String, serviceDay: Date,
+                             until endOfDay: Date) async -> [GoTrip]? {
+        guard let network = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: serviceDay),
+              !Task.isCancelled else { return nil }
+        let start = network.serviceDayStart
+        let origins = network.stopGroup(for: fromCode), targets = network.stopGroup(for: toCode)
+        let earliest = Int32(clamping: Int(serviceDay.timeIntervalSince(start)))
+        let latest = Int32(clamping: Int(endOfDay.timeIntervalSince(start)))
+        let found = await Task.detached(priority: .userInitiated) {
+            RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+        }.value
+        let mode = serviceMode
+        return RaptorPlanner.trips(found, in: network).filter { trip in
+            let modes = Set((trip.journeyLegs ?? []).map(\.mode))
+            return (!modes.contains(.train) || mode.includesTrains) && (!modes.contains(.bus) || mode.includesBuses)
+        }
+    }
+
+    /// Journey's trips win where both have the same vehicle leaving at the same
+    /// time (they carry platforms and live status), unless RAPTOR's itinerary
+    /// arrives sooner. Options a later, faster, simpler trip beats are dropped.
+    static func merging(_ planned: [GoTrip], into journeyTrips: [GoTrip]) -> [GoTrip] {
+        var merged = journeyTrips
+        for trip in planned {
+            if let index = merged.firstIndex(where: {
+                $0.tripNumber == trip.tripNumber && abs($0.departDate.timeIntervalSince(trip.departDate)) < 60
+            }) {
+                if trip.arrivalDate < merged[index].arrivalDate { merged[index] = trip }
+            } else {
+                merged.append(trip)
+            }
+        }
+        return BusConnectionPlanner.removingDominatedConnections(merged).sorted { $0.departDate < $1.departDate }
+    }
+
     func loadScheduledTrips(for serviceDate: Date, forceRefresh: Bool = false) async -> [GoTrip] {
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
         let toCode = normalizedScheduleStopCode(toStation.stopCode)
@@ -2645,6 +2682,9 @@ class GoViewModel: ObservableObject {
                 )
             }
 
+        // Journey's own trips, before any planner fills gaps (RAPTOR replaces those).
+        let journeyTrips = finalized
+
         if plansUnionTransfer, let unionTransfers = await unionTransferTask {
             railTimetableLoaded = true
             if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
@@ -2670,6 +2710,19 @@ class GoViewModel: ObservableObject {
             }
             finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
             finalized.sort { $0.departDate < $1.departDate }
+        }
+
+        if AppSettings.plansWithRaptor,
+           !journeyTrips.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.status != .cancelled }),
+           let raptorTrips = await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay) {
+            #if DEBUG
+            let legacy = finalized.count - journeyTrips.count
+            NSLog("[RAPTOR] %@→%@: %d options (%@) vs %d from the Union/bus planners", fromCode, toCode, raptorTrips.count,
+                  Dictionary(grouping: raptorTrips, by: \.transferCount).sorted { $0.key < $1.key }
+                      .map { "\($0.value.count)×\($0.key) changes" }.joined(separator: ", "), legacy)
+            #endif
+            railTimetableLoaded = true
+            finalized = Self.merging(raptorTrips, into: journeyTrips)
         }
 
         // Free preview: return only the next few departures and never cache the

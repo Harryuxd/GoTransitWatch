@@ -55,13 +55,26 @@ nonisolated enum RaptorPlanner {
         /// RailTransferPlanner.minimumTransferBuffer (on feat/rail-union-transfer).
         var unionRailChange: Int32 = 10 * 60
         var unionStopID = "UN"
-        /// Station platform → GO bus bay at the same station (GTFS gives 300 s at Union).
+        /// Shortest station platform → bus stop walk (GTFS gives 300 s at Union).
         var stationToBusBay: Int32 = 5 * 60
-        var busBayRadiusMetres = 150.0
-        /// Direction-specific stops of one terminal (Square One 00132 / 00133).
-        var sameNameRadiusMetres = 150.0
+        /// Bus stops this close to a station are linked to it. On the 2026-10-21 feed
+        /// this covers every station's own GO bus bays except the three below.
+        var busBayRadiusMetres = 250.0
+        /// Further stops still count when their name places them at the station:
+        /// Guelph Central `02518` (257 m), Streetsville parking lot `01436` (399 m),
+        /// Union Station Bus Terminal `02300` (321 m, also in GTFS transfers.txt).
+        var namedStationStopRadiusMetres = 450.0
+        /// Bus ↔ bus walks between nearby stops (across the street, other bays).
+        /// Same-named stops (Square One 00132 / 00133) also count as one place.
+        var busWalkRadiusMetres = 150.0
+        /// Walking pace for distance-based footpaths, plus time to find the stop.
+        var walkingMetresPerSecond = 1.2
+        var walkSetupSeconds: Int32 = 2 * 60
         /// Up to three vehicles: at most two transfers.
         var maximumRounds = 3
+        /// Each extra transfer must get you there at least this much sooner than
+        /// an option with fewer changes leaving no earlier; otherwise it's hidden.
+        var extraTransferSlack: Int32 = 5 * 60
     }
 
     // MARK: - Network
@@ -194,17 +207,27 @@ nonisolated enum RaptorPlanner {
                 guard let info = stopInfo[ids[stop]], let lat = info.latitude, let lon = info.longitude else { return nil }
                 return (Int32(stop), lat, lon)
             }
+            func walkSeconds(_ metres: Double, minimum: Int32) -> Int32 {
+                max(minimum, rules.walkSetupSeconds + Int32((metres / rules.walkingMetresPerSecond).rounded(.up)))
+            }
             for (offset, first) in located.enumerated() {
                 for second in located[(offset + 1)...] {
                     let metres = Self.distance(first.1, first.2, second.1, second.2)
+                    guard metres <= rules.namedStationStopRadiusMetres else { continue }
                     let a = first.0, b = second.0
                     let railA = stopModes[Int(a)].contains(.train), railB = stopModes[Int(b)].contains(.train)
-                    if railA != railB, metres <= rules.busBayRadiusMetres {
-                        addWalk(a, b, rules.stationToBusBay, colocated: true)
-                        addWalk(b, a, rules.stationToBusBay, colocated: true)
-                    } else if !railA, !railB, metres <= rules.sameNameRadiusMetres, names[Int(a)] == names[Int(b)] {
-                        addWalk(a, b, rules.busChange, colocated: true)
-                        addWalk(b, a, rules.busChange, colocated: true)
+                    if railA != railB {
+                        let (station, stop) = railA ? (a, b) : (b, a)
+                        guard metres <= rules.busBayRadiusMetres
+                                || Self.namePlacesStop(names[Int(stop)], atStation: names[Int(station)]) else { continue }
+                        let seconds = walkSeconds(metres, minimum: rules.stationToBusBay)
+                        addWalk(a, b, seconds, colocated: true)
+                        addWalk(b, a, seconds, colocated: true)
+                    } else if !railA, !railB, metres <= rules.busWalkRadiusMetres {
+                        let sameName = names[Int(a)] == names[Int(b)]
+                        let seconds = sameName ? rules.busChange : walkSeconds(metres, minimum: rules.busChange)
+                        addWalk(a, b, seconds, colocated: sameName)
+                        addWalk(b, a, seconds, colocated: sameName)
                     }
                 }
             }
@@ -233,6 +256,15 @@ nonisolated enum RaptorPlanner {
         func stopGroup(for code: String) -> Set<String> {
             guard let stop = stopIndex[code] else { return [code] }
             return Set([code] + colocated[Int(stop)].map { stopIDs[Int($0)] })
+        }
+
+        /// "Guelph Central GO" → "MacDonell St. @ Carden St. (Guelph Central GO)",
+        /// "Streetsville GO" → "Streetsville GO Station Parking Lot",
+        /// "Union Station GO" → "Union Station Bus Terminal".
+        static func namePlacesStop(_ stop: String, atStation station: String) -> Bool {
+            let base = station.hasSuffix(" GO") ? String(station.dropLast(3)) : station
+            guard !base.isEmpty else { return false }
+            return ["\(base) GO", "\(base) Bus Terminal", "\(base) Station"].contains { stop.contains($0) }
         }
 
         static func distance(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
@@ -277,9 +309,45 @@ nonisolated enum RaptorPlanner {
     /// whose first vehicle leaves `from` between `earliest` and `latest`.
     static func journeys(in network: Network, from: Set<String>, to: Set<String>,
                          earliest: Int32, latest: Int32) -> [Journey] {
-        let origins = from.compactMap { network.stopIndex[$0] }
+        search(in: network, from: from, to: to, earliest: earliest, latest: latest).journeys
+    }
+
+    /// Per-round labels. rRAPTOR keeps one of these across every departure.
+    private struct SearchState {
+        // arrive[k]: best arrival at each stop with k vehicles (after walking).
+        // ride[k]: arrival by vehicle only, with the leg that achieved it.
+        var arrive: [[Int32]]
+        var ride: [[Int32]]
+        var walkedFrom: [[Int32]]
+        var labels: [[Label]]
+        var marked: [Bool]
+        var markedList: [Int32] = []
+
+        init(stopCount: Int, rounds: Int) {
+            arrive = Array(repeating: Array(repeating: unreached, count: stopCount), count: rounds + 1)
+            ride = arrive
+            walkedFrom = Array(repeating: Array(repeating: Int32(-1), count: stopCount), count: rounds + 1)
+            labels = Array(repeating: Array(repeating: Label(), count: stopCount), count: rounds + 1)
+            marked = Array(repeating: false, count: stopCount)
+        }
+
+        mutating func mark(_ stop: Int32) {
+            if !marked[Int(stop)] { marked[Int(stop)] = true; markedList.append(stop) }
+        }
+
+        mutating func clearMarks() {
+            for stop in markedList { marked[Int(stop)] = false }
+            markedList.removeAll(keepingCapacity: true)
+        }
+    }
+
+    /// The journeys, plus how many departures had to be re-planned from scratch
+    /// because labels kept from a later departure no longer joined up.
+    static func search(in network: Network, from: Set<String>, to: Set<String>,
+                       earliest: Int32, latest: Int32) -> (journeys: [Journey], repairedDepartures: Int) {
+        let origins = from.compactMap { network.stopIndex[$0] }.sorted()
         let targets = Set(to.compactMap { network.stopIndex[$0] })
-        guard !origins.isEmpty, !targets.isEmpty, origins.allSatisfy({ !targets.contains($0) }) else { return [] }
+        guard !origins.isEmpty, !targets.isEmpty, origins.allSatisfy({ !targets.contains($0) }) else { return ([], 0) }
         let stopCount = network.stopIDs.count
         let rounds = network.rules.maximumRounds
 
@@ -300,108 +368,120 @@ nonisolated enum RaptorPlanner {
             }
         }
 
-        // arrive[k]: best arrival at each stop with k vehicles (after walking).
-        // ride[k]: arrival by vehicle only, with the leg that achieved it.
-        var arrive = Array(repeating: Array(repeating: unreached, count: stopCount), count: rounds + 1)
-        var ride = arrive
-        var walkedFrom = Array(repeating: Array(repeating: Int32(-1), count: stopCount), count: rounds + 1)
-        var labels = Array(repeating: Array(repeating: Label(), count: stopCount), count: rounds + 1)
+        var shared = SearchState(stopCount: stopCount, rounds: rounds)
         var found: [Journey] = []
-        var marked = Array(repeating: false, count: stopCount)
-        var markedList: [Int32] = []
-
+        var repaired = 0
         for departure in departureTimes.sorted(by: >) {
-            for stop in markedList { marked[Int(stop)] = false }
-            markedList.removeAll(keepingCapacity: true)
-            func mark(_ stop: Int32) {
-                if !marked[Int(stop)] { marked[Int(stop)] = true; markedList.append(stop) }
-            }
-            for origin in origins where departure < arrive[0][Int(origin)] {
-                arrive[0][Int(origin)] = departure
-                ride[0][Int(origin)] = departure
-                walkedFrom[0][Int(origin)] = -1
-                mark(origin)
-            }
-            for origin in origins {
-                for (to, seconds) in network.footpaths[Int(origin)] where departure + seconds < arrive[0][Int(to)] {
-                    arrive[0][Int(to)] = departure + seconds
-                    walkedFrom[0][Int(to)] = origin
-                    mark(to)
-                }
-            }
-
-            for round in 1...rounds {
-                // Earliest marked position on each pattern.
-                var queue: [Int32: Int32] = [:]
-                for stop in markedList {
-                    for (pattern, position) in network.patternsAtStop[Int(stop)] {
-                        if let existing = queue[pattern], existing <= position { continue }
-                        queue[pattern] = position
-                    }
-                }
-                for stop in markedList { marked[Int(stop)] = false }
-                markedList.removeAll(keepingCapacity: true)
-                func bound(_ stop: Int) -> Int32 {
-                    var best = arrive[round][stop]
-                    for earlier in 0..<round { best = min(best, arrive[earlier][stop]) }
-                    return best
-                }
-                var targetBound = unreached
-                for target in targets { targetBound = min(targetBound, bound(Int(target))) }
-                var improved: [Int32] = []
-
-                // Sorted so equal-arrival ties resolve the same way every run.
-                for (patternIndex, start) in queue.sorted(by: { $0.key < $1.key }) {
-                    let pattern = network.patterns[Int(patternIndex)]
-                    var trip = -1
-                    var boardPosition = -1
-                    for position in Int(start)..<pattern.stops.count {
-                        let stop = Int(pattern.stops[position])
-                        if trip >= 0 {
-                            let at = network.timeIndex(pattern, trip: trip, position: position)
-                            let time = network.arrivals[at]
-                            if network.access[at] & 2 != 0, time < min(bound(stop), targetBound) {
-                                arrive[round][stop] = time
-                                ride[round][stop] = time
-                                walkedFrom[round][stop] = -1
-                                labels[round][stop] = Label(pattern: patternIndex, trip: Int32(trip),
-                                                            board: Int32(boardPosition), alight: Int32(position))
-                                improved.append(Int32(stop))
-                                if targets.contains(Int32(stop)) { targetBound = time }
-                            }
-                        }
-                        let previous = arrive[round - 1][stop]
-                        guard previous != unreached else { continue }
-                        // Walking already covers the change; so does starting out.
-                        let ready = previous + (round == 1 || walkedFrom[round - 1][stop] >= 0 ? 0 : network.changeTime[stop])
-                        if trip >= 0, ready > network.departures[network.timeIndex(pattern, trip: trip, position: position)] { continue }
-                        if let earlier = earliestTrip(network, pattern, position: position, ready: ready, before: trip) {
-                            trip = earlier
-                            boardPosition = position
-                        }
-                    }
-                }
-
-                for stop in improved { mark(stop) }
-                for stop in improved {
-                    let time = ride[round][Int(stop)]
-                    for (to, seconds) in network.footpaths[Int(stop)] where time + seconds < min(bound(Int(to)), targetBound) {
-                        arrive[round][Int(to)] = time + seconds
-                        walkedFrom[round][Int(to)] = stop
-                        mark(to)
-                        if targets.contains(to) { targetBound = time + seconds }
-                    }
-                }
-
-                if let target = targets.filter({ marked[Int($0)] && arrive[round][Int($0)] == targetBound }).min(),
-                   let journey = reconstruct(network, round: round, target: target, ride: ride,
-                                             walkedFrom: walkedFrom, labels: labels) {
-                    found.append(journey)
-                }
-                if markedList.isEmpty { break }
+            let pass = scan(network, departure: departure, origins: origins, targets: targets, state: &shared)
+            found += pass.journeys
+            if pass.brokenJourney {
+                // Re-plan just this departure with fresh labels: plain RAPTOR,
+                // whose labels always join up. Costs one extra scan, rarely.
+                var fresh = SearchState(stopCount: stopCount, rounds: rounds)
+                found += scan(network, departure: departure, origins: origins, targets: targets, state: &fresh).journeys
+                repaired += 1
             }
         }
-        return pareto(found.filter { $0.departure >= earliest && $0.departure <= latest })
+        let inWindow = found.filter { $0.departure >= earliest && $0.departure <= latest }
+        return (pareto(inWindow, slack: network.rules.extraTransferSlack), repaired)
+    }
+
+    /// One RAPTOR pass for a departure time: up to `maximumRounds` rounds, each
+    /// adding one vehicle. Returns the improved journeys to the targets.
+    private static func scan(_ network: Network, departure: Int32, origins: [Int32], targets: Set<Int32>,
+                             state: inout SearchState) -> (journeys: [Journey], brokenJourney: Bool) {
+        let rounds = network.rules.maximumRounds
+        var found: [Journey] = []
+        var broken = false
+        state.clearMarks()
+        for origin in origins where departure < state.arrive[0][Int(origin)] {
+            state.arrive[0][Int(origin)] = departure
+            state.ride[0][Int(origin)] = departure
+            state.walkedFrom[0][Int(origin)] = -1
+            state.mark(origin)
+        }
+        for origin in origins {
+            for (to, seconds) in network.footpaths[Int(origin)] where departure + seconds < state.arrive[0][Int(to)] {
+                state.arrive[0][Int(to)] = departure + seconds
+                state.walkedFrom[0][Int(to)] = origin
+                state.mark(to)
+            }
+        }
+
+        for round in 1...rounds {
+            // Earliest marked position on each pattern.
+            var queue: [Int32: Int32] = [:]
+            for stop in state.markedList {
+                for (pattern, position) in network.patternsAtStop[Int(stop)] {
+                    if let existing = queue[pattern], existing <= position { continue }
+                    queue[pattern] = position
+                }
+            }
+            state.clearMarks()
+            func bound(_ stop: Int) -> Int32 {
+                var best = state.arrive[round][stop]
+                for earlier in 0..<round { best = min(best, state.arrive[earlier][stop]) }
+                return best
+            }
+            var targetBound = unreached
+            for target in targets { targetBound = min(targetBound, bound(Int(target))) }
+            var improved: [Int32] = []
+
+            // Sorted so equal-arrival ties resolve the same way every run.
+            for (patternIndex, start) in queue.sorted(by: { $0.key < $1.key }) {
+                let pattern = network.patterns[Int(patternIndex)]
+                var trip = -1
+                var boardPosition = -1
+                for position in Int(start)..<pattern.stops.count {
+                    let stop = Int(pattern.stops[position])
+                    if trip >= 0 {
+                        let at = network.timeIndex(pattern, trip: trip, position: position)
+                        let time = network.arrivals[at]
+                        if network.access[at] & 2 != 0, time < min(bound(stop), targetBound) {
+                            state.arrive[round][stop] = time
+                            state.ride[round][stop] = time
+                            state.walkedFrom[round][stop] = -1
+                            state.labels[round][stop] = Label(pattern: patternIndex, trip: Int32(trip),
+                                                              board: Int32(boardPosition), alight: Int32(position))
+                            improved.append(Int32(stop))
+                            if targets.contains(Int32(stop)) { targetBound = time }
+                        }
+                    }
+                    let previous = state.arrive[round - 1][stop]
+                    guard previous != unreached else { continue }
+                    // Walking already covers the change; so does starting out.
+                    let walked = round == 1 || state.walkedFrom[round - 1][stop] >= 0
+                    let ready = previous + (walked ? 0 : network.changeTime[stop])
+                    if trip >= 0, ready > network.departures[network.timeIndex(pattern, trip: trip, position: position)] { continue }
+                    if let earlier = earliestTrip(network, pattern, position: position, ready: ready, before: trip) {
+                        trip = earlier
+                        boardPosition = position
+                    }
+                }
+            }
+
+            for stop in improved { state.mark(stop) }
+            for stop in improved {
+                let time = state.ride[round][Int(stop)]
+                for (to, seconds) in network.footpaths[Int(stop)] where time + seconds < min(bound(Int(to)), targetBound) {
+                    state.arrive[round][Int(to)] = time + seconds
+                    state.walkedFrom[round][Int(to)] = stop
+                    state.mark(to)
+                    if targets.contains(to) { targetBound = time + seconds }
+                }
+            }
+
+            if let target = targets.filter({ state.marked[Int($0)] && state.arrive[round][Int($0)] == targetBound }).min() {
+                if let journey = reconstruct(network, round: round, target: target, ride: state.ride,
+                                             walkedFrom: state.walkedFrom, labels: state.labels) {
+                    found.append(journey)
+                } else {
+                    broken = true
+                }
+            }
+            if state.markedList.isEmpty { break }
+        }
+        return (found, broken)
     }
 
     /// First trip on `pattern` leaving `position` at or after `ready` that allows
@@ -439,7 +519,7 @@ nonisolated enum RaptorPlanner {
         legs.reverse()
         guard let first = legs.first, let last = legs.last else { return nil }
         // Labels reused from a later departure can join legs that no longer
-        // connect; drop those rather than show an impossible change.
+        // connect; the caller then re-plans this departure from scratch.
         for (previous, next) in zip(legs, legs.dropFirst()) {
             let alightStop = network.patterns[previous.pattern].stops[previous.alightPosition]
             let boardStop = network.patterns[next.pattern].stops[next.boardPosition]
@@ -466,8 +546,11 @@ nonisolated enum RaptorPlanner {
     }
 
     /// Drops journeys another one beats on departure, arrival and transfers, and
-    /// exact duplicates (same departure, arrival and transfer count).
-    static func pareto(_ journeys: [Journey]) -> [Journey] {
+    /// exact duplicates (same departure, arrival and transfer count). With `slack`,
+    /// an option with more transfers also goes when one with fewer, leaving no
+    /// earlier, arrives less than `slack` per extra transfer later: a change that
+    /// saves two minutes isn't worth showing.
+    static func pareto(_ journeys: [Journey], slack: Int32 = 0) -> [Journey] {
         var unique: [Journey] = []
         for journey in journeys where !unique.contains(where: {
             $0.departure == journey.departure && $0.arrival == journey.arrival && $0.transfers == journey.transfers
@@ -476,9 +559,12 @@ nonisolated enum RaptorPlanner {
         }
         return unique.filter { journey in
             !unique.contains { other in
-                other.departure >= journey.departure && other.arrival <= journey.arrival
-                    && other.transfers <= journey.transfers
-                    && (other.departure, other.arrival, other.transfers) != (journey.departure, journey.arrival, journey.transfers)
+                guard other.departure >= journey.departure, other.transfers <= journey.transfers,
+                      (other.departure, other.arrival, other.transfers) != (journey.departure, journey.arrival, journey.transfers)
+                else { return false }
+                if other.arrival <= journey.arrival { return true }
+                let extra = Int32(journey.transfers - other.transfers)
+                return extra > 0 && other.arrival < journey.arrival + slack * extra
             }
         }
         .sorted { ($0.departure, $0.transfers) < ($1.departure, $1.transfers) }
@@ -487,6 +573,8 @@ nonisolated enum RaptorPlanner {
     // MARK: - App models
 
     /// Same shape the existing planners produce: one `JourneyLeg` per vehicle.
+    /// Main actor: the app's trip models are main-actor isolated.
+    @MainActor
     static func trips(_ journeys: [Journey], in network: Network, now: Date = Date()) -> [GoViewModel.GoTrip] {
         journeys.map { journey in
             let parts = journey.legs.map { leg -> (leg: GoViewModel.JourneyLeg, stops: [(code: String, name: String, time: Date)]) in
@@ -516,10 +604,14 @@ nonisolated enum RaptorPlanner {
             let legs = parts.map(\.leg)
             var timeline: [GoViewModel.TimelineStop] = []
             for part in parts {
-                for stop in part.stops {
+                for (index, stop) in part.stops.enumerated() {
                     // A same-stop change shows the stop once, at the arrival.
                     if timeline.last?.code == stop.code { continue }
-                    timeline.append(.init(code: stop.code, name: stop.name, time: stop.time, isMajor: false, isPassed: stop.time < now))
+                    // GTFS has no major-stop flag; boarding, change and alighting
+                    // stops are the ones the trip spine emphasises.
+                    let isMajor = index == 0 || index == part.stops.count - 1
+                    timeline.append(.init(code: stop.code, name: stop.name, time: stop.time,
+                                          isMajor: isMajor, isPassed: stop.time < now))
                 }
             }
             let departDate = network.serviceDayStart.addingTimeInterval(Double(journey.departure))
@@ -545,6 +637,9 @@ nonisolated enum RaptorPlanner {
     }
 
     /// Plans `from` → `to` (stop or station codes) for departures in the window.
+    /// The search itself is cheap (≤ 25 ms for a whole day); callers on the main
+    /// actor that need it off-main can call `journeys` then `trips`.
+    @MainActor
     static func plan(in network: Network, from: String, to: String, earliest: Date, latest: Date,
                      now: Date = Date()) -> [GoViewModel.GoTrip] {
         let start = network.serviceDayStart
@@ -557,7 +652,7 @@ nonisolated enum RaptorPlanner {
 
 // MARK: - GTFS
 
-extension RaptorPlanner {
+nonisolated extension RaptorPlanner {
     /// Builds the network for one Toronto service day from the GO GTFS zip
     /// (rail and bus together), including the previous day's trips that run
     /// past midnight into it.

@@ -7,6 +7,8 @@ actor GOBusGTFSSchedule {
     private static let feedURL = URL(string: "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip")!
     private var byDate: [String: [BusRouteTrip]] = [:]
     private var download: Task<Data, Error>?
+    private var raptorByDate: [String: RaptorPlanner.Network] = [:]
+    private var raptorBuilds: [String: Task<RaptorPlanner.Network, Error>] = [:]
 
     func trips(on date: Date, rail: Bool = false) async throws -> [BusRouteTrip] {
         let formatter = DateFormatter()
@@ -21,6 +23,27 @@ actor GOBusGTFSSchedule {
         if byDate.count >= 3 { byDate.removeAll() }
         byDate[key] = trips
         return trips
+    }
+
+    /// The RAPTOR network (rail + bus) for one Toronto service day, built off the
+    /// main thread from the same cached zip. About 0.75 s to build; kept for up to 3 days.
+    func raptorNetwork(on date: Date) async throws -> RaptorPlanner.Network {
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "yyyyMMdd"
+        let key = formatter.string(from: date)
+        if let cached = raptorByDate[key] { return cached }
+        if let building = raptorBuilds[key] { return try await building.value }
+        let data = try await feedData()
+        let build = Task.detached(priority: .userInitiated) {
+            try RaptorPlanner.network(gtfsZip: data, serviceDate: date)
+        }
+        raptorBuilds[key] = build
+        defer { raptorBuilds[key] = nil }
+        let network = try await build.value
+        if raptorByDate.count >= 3 { raptorByDate.removeAll() }
+        raptorByDate[key] = network
+        return network
     }
 
     private func feedData() async throws -> Data {

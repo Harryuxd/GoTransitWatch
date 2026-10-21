@@ -1,6 +1,7 @@
 # On-device RAPTOR journey planner (prototype)
 
-Branch `feat/raptor-planner`, 2026-10-21. Not wired into search yet.
+Planner prototype on `feat/raptor-planner` (2026-10-21). On device behind a DEBUG switch
+on `feat/raptor-on-device`, built on `feat/rail-union-transfer`: Settings → "Plan with RAPTOR".
 
 - Code: `Go Transit-Tracker/Support/Transit/RaptorPlanner.swift`
 - Tests: `Go Transit-TrackerTests/RaptorPlannerTests.swift`
@@ -34,8 +35,10 @@ on a weekday, about 1,800 trips, 885 stops, 245 stop patterns and 33k stop event
   | Same stop, bus ↔ bus | 3 min (BusConnectionPlanner) |
   | Same stop, train ↔ train at Union | 10 min (`RailTransferPlanner.minimumTransferBuffer`, duplicated as `Rules.unionRailChange` because that planner is not committed yet) |
   | Same stop, train ↔ train elsewhere | 5 min |
-  | Station ↔ GO bus bay ≤ 150 m (e.g. `AL`↔`00180`, `BR`↔`00221`, `OA`↔`00137`) | 5 min |
+  | Station ↔ bus stop ≤ 250 m (e.g. `AL`↔`00180`, `BR`↔`00221`, `KP`↔`02778`) | 5 min, or 2 min + walk at 1.2 m/s if longer |
+  | Station ↔ stop ≤ 450 m named after the station (`GL`↔`02518`, `SR`↔`01436`, `UN`↔`02300`) | same |
   | Same-named bus stops ≤ 150 m (Square One `00132`/`00133`, Bramalea bays) | 3 min |
+  | Other bus stops ≤ 150 m apart (across the street) | 3 min, or 2 min + walk if longer |
   | GTFS `transfers.txt` (`UN`↔`02300`) | 300 s from the feed |
   | `BusConnectionPlanner.walkingTransfers` (Hamilton 15 → 16 → 40C walks) | 8 / 5 min |
 
@@ -100,25 +103,33 @@ Sample itineraries (06:00–10:00), checked by hand against the timetable:
 | Cost per search | network latency | network latency plus a DFS that has caused hangs (build 148) | ≤ 25 ms after a ~0.75 s parse per day |
 | Real-time | via trip numbers later | same | same: trip numbers come from `trip_id` suffixes |
 
-## Gaps before shipping
+## Gaps before shipping (status)
 
-1. **Too many options.** AL → 00132 shows 07:33 → 08:52 with one change next to
-   07:33 → 08:50 with two. Both are Pareto-optimal, but a list shouldn't show both. Add a
-   slack rule: an extra transfer has to save at least 5 to 10 minutes. Apply it in `pareto`.
-2. **Station ↔ bus bay radius.** 150 m misses Kipling (`KP`↔`02778`, 223 m) and the outer
-   Centennial bays (190–360 m). Replace the radius with a short explicit list, or verify a
-   250 m radius.
-3. **Display data.** `isMajor` is false everywhere. GTFS has no major-stop flag, which is
-   also true of the current GTFS fallback; take it from `GOStation` for rail. Rail
-   `lineName` is GTFS `route_long_name` ("Kitchener"), not `GOLine.find(code:)?.name`,
-   which keeps the planner free of main-actor types.
-4. **Label reuse.** A journey whose reused labels no longer meet the change time is
-   dropped, not repaired. The tests never hit this; a shadow comparison (below) would show
-   how often it happens.
+1. **Too many options: fixed.** `Rules.extraTransferSlack` (5 min): each extra transfer has
+   to arrive at least 5 minutes sooner than an option with fewer changes that leaves no
+   earlier (10 minutes for two extra). AL → 00132's 07:33 → 08:50 with two changes now
+   hides behind 07:33 → 08:52 with one.
+2. **Station ↔ bus stop links: fixed, verified against the feed.** Every station's own GO
+   bus bays are within 250 m except Guelph Central `02518` (257 m), Streetsville `01436`
+   (399 m) and Union `02300` (321 m). Those carry the station's name, so stops up to 450 m
+   whose name places them at the station are linked too. Stations with no GO bus within
+   400 m (Bloor, Danforth, Exhibition, …) have nothing to link.
+3. **Display data: done.** The boarding, change and alighting stops are marked major,
+   since GTFS has no major-stop flag. Rail `lineName` stays GTFS `route_long_name`
+   ("Kitchener"), the same as `GOLine` names.
+4. **Label reuse: repaired.** When labels kept from a later departure join legs that no
+   longer connect, that departure is re-planned with fresh labels (plain RAPTOR) rather
+   than dropped. `RaptorPlanner.search` reports how many departures needed it.
 5. **Not covered.** UP Express is a separate feed and is not included. There are no
    fare-aware choices.
 
 ## Recommended switch-over
+
+Steps 1–3 are done behind the DEBUG switch on `feat/raptor-on-device`: the network is
+cached per day in `GOBusGTFSSchedule.raptorNetwork(on:)`, the old planners still run and
+the debug log compares them with RAPTOR (`[RAPTOR] … vs … from the Union/bus planners`),
+and RAPTOR's itineraries replace theirs when Journey has no direct train. Step 4 waits
+until RAPTOR is on by default.
 
 1. **Share one parse.** Have `GOBusGTFSSchedule` cache one `RaptorPlanner.Network` per
    service day: build it off-main in its existing `Task.detached` and keep up to 3 days, as
