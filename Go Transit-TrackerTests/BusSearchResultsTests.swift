@@ -3,17 +3,17 @@ import XCTest
 
 @MainActor
 final class BusSearchResultsTests: XCTestCase {
-    private var plannedWithRaptor = false
+    private var usedLegacyPlanners = false
 
-    // The DEBUG RAPTOR switch lives in the simulator's shared defaults; these
-    // fixtures exercise the Journey/bus planners, so keep it off while they run.
+    // These fixtures exercise the Journey/bus planners; RAPTOR would plan from the
+    // live GTFS feed instead, so switch to the legacy planners while they run.
     override func setUp() async throws {
-        plannedWithRaptor = AppSettings.shared.debugPlanWithRaptor
-        AppSettings.shared.debugPlanWithRaptor = false
+        usedLegacyPlanners = AppSettings.shared.debugUseLegacyPlanners
+        AppSettings.shared.debugUseLegacyPlanners = true
     }
 
     override func tearDown() async throws {
-        AppSettings.shared.debugPlanWithRaptor = plannedWithRaptor
+        AppSettings.shared.debugUseLegacyPlanners = usedLegacyPlanners
     }
 
     func testOfflineTrainScheduleSurvivesNewViewModelWithoutChangingDownloadTime() async {

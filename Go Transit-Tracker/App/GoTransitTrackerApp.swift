@@ -90,6 +90,14 @@ struct GoTransitTrackerApp: App {
                         AppIconManager.shared.refreshCurrentIcon()
                         AppIconManager.shared.checkAndApplySeasonalIconIfNeeded()
                         MetalPerformanceHUDSuppressor.reapplyIfNeeded()
+                        if AppSettings.plansWithRaptor {
+                            // Have today's RAPTOR network ready before the first search,
+                            // so it doesn't wait on the timetable download and build.
+                            Task.detached(priority: .utility) {
+                                try? await Task.sleep(for: .seconds(3))
+                                _ = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: Date())
+                            }
+                        }
                     case .background:
                         TrainTrackingManager.shared.handleSceneEnteredBackground()
                         DiagLog.lifecycle("Scene → background")
