@@ -46,6 +46,18 @@ struct RootLaunchGate: View {
             LaunchMetrics.markFirstFrame("RootLaunchGate.animation")
         }
         .task {
+            #if DEBUG
+            // `-debugLiveActivityPhase unionTransferChange` opens a phase preview at launch.
+            if let raw = UserDefaults.standard.string(forKey: "debugLiveActivityPhase"),
+               let phase = LiveActivityDebugPhase(rawValue: raw) {
+                do {
+                    try await TrainTrackingManager.shared.presentDebugPhasePreview(phase)
+                    NSLog("[DebugLA] presented %@", raw)
+                } catch {
+                    NSLog("[DebugLA] failed %@: %@", raw, String(describing: error))
+                }
+            }
+            #endif
             LaunchColdStart.run(settings: settings, entitlementManager: entitlementManager)
             guard settings.hasCompletedOnboarding else { return }
             await LaunchRoutesPreparation.shared.prepare(settings: settings)
