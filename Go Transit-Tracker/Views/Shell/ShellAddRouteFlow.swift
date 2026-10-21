@@ -1512,7 +1512,12 @@ struct ShellAddRouteFlow: View {
                                 Text(direction.directionName)
                             }
                         }
-                        if let fromText = fromChipText {
+                        // Each field keeps its slot: editing From types in From's
+                        // place (before To) instead of jumping to the end of the row.
+                        if activeFieldSlot == .from {
+                            activeChainField
+                                .id("activeField")
+                        } else if let fromText = fromChipText {
                             chainChip(id: "from", action: model.editFrom) {
                                 Text(fromText)
                             }
@@ -1525,21 +1530,36 @@ struct ShellAddRouteFlow: View {
                                 Text(toText)
                             }
                         }
-                        activeChainField
-                            .id("activeField")
+                        if activeFieldSlot == .trailing {
+                            activeChainField
+                                .id("activeField")
+                        }
                     }
                     .frame(minWidth: geometry.size.width, alignment: .leading)
                     .padding(.vertical, 2)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: model.step) { _, _ in
+                    // No anchor: scroll only as far as needed to reveal the field, so
+                    // tapping a chip that's already visible doesn't shift the row.
                     withAnimation(ShellAddRouteModel.chainAnimation) {
-                        proxy.scrollTo("activeField", anchor: .trailing)
+                        proxy.scrollTo("activeField")
                     }
                 }
             }
         }
         .frame(height: 54)
+    }
+
+    private enum ActiveFieldSlot { case from, trailing }
+
+    /// Where the live text field sits. Departure steps take the From slot so the
+    /// To chip stays to its right; every other step types at the end of the chain.
+    private var activeFieldSlot: ActiveFieldSlot {
+        switch model.step {
+        case .routeBoarding, .corridorFrom, .stopPick: return .from
+        default: return .trailing
+        }
     }
 
     /// Only meaningful for buses with more than one direction/variant.
