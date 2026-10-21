@@ -2,7 +2,9 @@ import Foundation
 
 /// Public, versioned trip links contain service details only — never a rider or tracking session.
 enum TripShareLink {
-    static let host = "gotrainwatch.ca"
+    static let host = "gotransitwatch.ca"
+    // Keep previously shared links working, including either domain's www alias.
+    static let supportedHosts: Set<String> = [host, "www.gotransitwatch.ca", "gotrainwatch.ca", "www.gotrainwatch.ca"]
 
     static func url(from: GOStation, to: GOStation, trip: GoViewModel.GoTrip, depart: Date, arrive: Date) -> URL {
         var parts = URLComponents()
@@ -27,7 +29,7 @@ enum TripShareLink {
 
     static func pendingTrip(from url: URL) -> PendingTripDeepLink? {
         guard url.absoluteString.utf8.count <= 4096,
-              (url.scheme == "https" && url.host == host && url.path == "/trip" && url.port == nil)
+              (url.scheme == "https" && supportedHosts.contains(url.host ?? "") && url.path == "/trip" && url.port == nil)
                 || (SharedDefaults.supportsDeepLinkScheme(url.scheme) && url.host == "shared-trip"),
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil else { return nil }

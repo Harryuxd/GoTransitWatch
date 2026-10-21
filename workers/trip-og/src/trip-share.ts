@@ -1,6 +1,6 @@
 import { stations } from './stations';
 
-export const ORIGIN = 'https://gotrainwatch.ca';
+export const ORIGIN = 'https://gotransitwatch.ca';
 
 export const lines: Record<string, [string, string]> = {
   LW: ['Lakeshore West', '#98002E'],

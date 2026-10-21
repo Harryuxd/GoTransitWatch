@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2024-09-01"
 
 [vars]
-ORIGIN = "https://gotrainwatch.ca"
+ORIGIN = "https://gotransitwatch.ca"
 # Static site origin (Cloudflare Pages) that human browsers are proxied to.
 # Use the *.pages.dev domain to avoid a proxy loop back through this zone.
 PAGES_ORIGIN = "https://gotrainwatch-web.pages.dev"
@@ -11,3 +11,15 @@ PAGES_ORIGIN = "https://gotrainwatch-web.pages.dev"
 [[routes]]
 pattern = "gotrainwatch.ca/trip*"
 zone_name = "gotrainwatch.ca"
+
+[[routes]]
+pattern = "www.gotrainwatch.ca/trip*"
+zone_name = "gotrainwatch.ca"
+
+[[routes]]
+pattern = "gotransitwatch.ca/trip*"
+zone_name = "gotransitwatch.ca"
+
+[[routes]]
+pattern = "www.gotransitwatch.ca/trip*"
+zone_name = "gotransitwatch.ca"

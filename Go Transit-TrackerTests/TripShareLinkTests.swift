@@ -24,6 +24,9 @@ final class TripShareLinkTests: XCTestCase {
         let selection = PendingTripDeepLinkPresentation.tripDetailSelection(from: pending, fromStation: from, toStation: to)
         let shared = TripShareLink.url(from: from, to: to, trip: selection.trip, depart: pending.departDate, arrive: pending.arrivalDate)
         let decoded = try XCTUnwrap(TripShareLink.pendingTrip(from: shared))
+        XCTAssertEqual(shared.scheme, "https")
+        XCTAssertEqual(shared.host, "gotransitwatch.ca")
+        XCTAssertEqual(shared.path, "/trip")
         XCTAssertEqual(decoded, pending)
         XCTAssertTrue(decoded.isSharedTrip)
         XCTAssertEqual(selection.trip.status, .trackingUnavailable)
@@ -34,6 +37,27 @@ final class TripShareLinkTests: XCTestCase {
     func testRetiredVercelHostIsRejected() {
         let legacy = link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca", with: "https://legal-site-azure.vercel.app")
         XCTAssertNil(TripShareLink.pendingTrip(from: URL(string: legacy)!))
+    }
+
+    func testBothDomainsAndWWWAliasesOpenTheSameTrip() {
+        let expected = TripShareLink.pendingTrip(from: link())
+        for host in ["gotransitwatch.ca", "www.gotransitwatch.ca", "gotrainwatch.ca", "www.gotrainwatch.ca"] {
+            var components = URLComponents(url: link(), resolvingAgainstBaseURL: false)!
+            components.host = host
+            XCTAssertEqual(TripShareLink.pendingTrip(from: components.url!), expected, host)
+        }
+    }
+
+    func testNewDomainStillRejectsUnsafeURLs() {
+        for base in ["http://gotransitwatch.ca/trip", "https://gotransitwatch.ca:443/trip", "https://user@gotransitwatch.ca/trip", "https://gotransitwatch.ca/other", "https://gotransitwatch.ca.evil.example/trip"] {
+            let raw = link().absoluteString.replacingOccurrences(of: "https://gotrainwatch.ca/trip", with: base)
+            XCTAssertNil(TripShareLink.pendingTrip(from: URL(string: raw)!), base)
+        }
+    }
+
+    func testLegalLinksUseNewDomain() {
+        XCTAssertEqual(LegalWebLinks.privacyPolicy.absoluteString, "https://gotransitwatch.ca/legal/privacy")
+        XCTAssertEqual(LegalWebLinks.termsAndSupport.absoluteString, "https://gotransitwatch.ca/legal/terms")
     }
 
     func testRejectsDuplicateFieldsAndUntrustedHosts() {
