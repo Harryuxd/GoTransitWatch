@@ -17,6 +17,7 @@ enum LiveActivityDebugCategory: String, CaseIterable, Identifiable {
     case milestones = "Journey Milestones"
     case delays = "Delays & Disruptions"
     case routesAndSpines = "Routes & Spines (Dots)"
+    case busRoutes = "Bus Routes"
     case statusVariations = "Status Variations"
 
     var id: String { rawValue }
@@ -48,6 +49,16 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
     case longCorridorKitchener
     case upExpressAirport
 
+    // MARK: - Bus Routes
+    case busBoarding
+    case busEnRoute
+    case busDelayed
+    case busArriving
+    case busArrived
+    case busEndpointsOnly
+    case trainToBusTransfer
+    case trainToBusSecondLeg
+
     // MARK: - Status Variations
     case earlyEnRoute
 
@@ -63,6 +74,9 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .trip9130LakeshoreEast, .trip9130Delayed, .threeStopTrip, .expressTrip,
              .longCorridorKitchener, .upExpressAirport:
             return .routesAndSpines
+        case .busBoarding, .busEnRoute, .busDelayed, .busArriving, .busArrived,
+             .busEndpointsOnly, .trainToBusTransfer, .trainToBusSecondLeg:
+            return .busRoutes
         case .earlyEnRoute:
             return .statusVariations
         }
@@ -94,6 +108,16 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .longCorridorKitchener: return "12-station Corridor (Capped dots)"
         case .upExpressAirport: return "UP Express · Airport link"
 
+        // Bus routes
+        case .busBoarding: return "Bus 40 · Boarding (Gate 4)"
+        case .busEnRoute: return "Bus 40 · En route"
+        case .busDelayed: return "Bus 40 · Delayed 9m"
+        case .busArriving: return "Bus 40 · Arriving at Pearson"
+        case .busArrived: return "Bus 40 · Arrived"
+        case .busEndpointsOnly: return "Bus 12 · No stop list (endpoints only)"
+        case .trainToBusTransfer: return "Train → Bus · Transfer at Burlington"
+        case .trainToBusSecondLeg: return "Train → Bus · Riding bus leg"
+
         // Variations
         case .earlyEnRoute: return "En route · Early (−2m)"
         }
@@ -123,9 +147,9 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .preDepartureDelayed:
             return "Dark ink strip · red delay secondary · yellow departure chip P5"
         case .enRouteDelayed:
-            return "Flighty red banner · red clock times · yellow P9 & 10 chip · dark ink strip"
+            return "red banner · red clock times · yellow P9 & 10 chip · dark ink strip"
         case .holdingSevereDelay:
-            return "Stopped at Bloor · 35 min severe delay · Flighty red styling"
+            return "Stopped at Bloor · 35 min severe delay · red styling"
         case .cancelled:
             return "Coral/red strip · Train cancelled · warning icon · plain --"
 
@@ -133,7 +157,7 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .trip9130LakeshoreEast:
             return "10 stations (UN→OS) · 4 passed, 4 ahead · Rouge Hill next · 8-dot spine"
         case .trip9130Delayed:
-            return "8 dots · Flighty red delayed theme · Yellow P9 & 10 chip · Rouge Hill next"
+            return "8 dots · red delayed theme · Yellow P9 & 10 chip · Rouge Hill next"
         case .threeStopTrip:
             return "Union → Mimico (3 stations) · verifies centered train icon"
         case .expressTrip:
@@ -142,6 +166,24 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
             return "12 stations · tests capped 10-dot spine (5 left, 5 right)"
         case .upExpressAirport:
             return "Union → Pearson Airport · UP Express branding & airport terminal format"
+
+        // Bus routes
+        case .busBoarding:
+            return "Hamilton GO Centre → Pearson · departs in 6 min · bus icon + G4 gate chip"
+        case .busEnRoute:
+            return "8 stops · 4 passed · Square One next · full stop names (not codes)"
+        case .busDelayed:
+            return "Same corridor running 9 min late · delayed strip styling"
+        case .busArriving:
+            return "Renforth passed · Pearson Airport Terminal 1 next · 2 min out"
+        case .busArrived:
+            return "Arrived at Pearson Airport Terminal 1 · trip complete"
+        case .busEndpointsOnly:
+            return "Burlington → Niagara Falls · no stopping pattern · no stop count shown"
+        case .trainToBusTransfer:
+            return "Lakeshore West train done · waiting for Bus 12 at Burlington GO"
+        case .trainToBusSecondLeg:
+            return "Bus 12 leg underway · Fairview Mall next · Niagara Falls destination"
 
         // Variations
         case .earlyEnRoute:
@@ -640,6 +682,54 @@ enum LiveActivityDebugFixture {
             )
             return (attrs, state)
 
+        // MARK: - Bus Routes
+        case .busBoarding:
+            return route40(phase: phase, now: now, startOffset: 6, statusLabel: "On Time", statusDetail: nil)
+        case .busEnRoute:
+            return route40(phase: phase, now: now, startOffset: -40, statusLabel: "On Time", statusDetail: nil)
+        case .busDelayed:
+            return route40(phase: phase, now: now, startOffset: -31, statusLabel: "Delayed", statusDetail: "+9m delay")
+        case .busArriving:
+            return route40(phase: phase, now: now, startOffset: -73, statusLabel: "On Time", statusDetail: nil)
+        case .busArrived:
+            return route40(phase: phase, now: now, startOffset: -78, statusLabel: "On Time", statusDetail: nil)
+
+        case .busEndpointsOnly:
+            let leg = TripLiveActivityJourneyLeg(
+                route: "12", mode: "bus", colorHex: GOBusRouteColor.fillHex(for: "12"),
+                stopCodes: ["00177", "02408"],
+                stopNames: ["Burlington GO", "Niagara Falls Bus Terminal"],
+                stopTimes: [now.addingTimeInterval(-20 * 60), now.addingTimeInterval(62 * 60)],
+                hasKnownStoppingPattern: false
+            )
+            return busFixture(phase: phase, now: now, routeLabel: "Burlington → Niagara Falls",
+                              lineName: "Niagara Falls / Toronto", lineCode: "12", legs: [leg],
+                              fromPlatformText: nil, toPlatformText: nil,
+                              statusLabel: "On Time", statusDetail: nil)
+
+        case .trainToBusTransfer, .trainToBusSecondLeg:
+            let base: Double = phase == .trainToBusTransfer ? -40 : -62
+            let train = leg(route: "LW", mode: "train",
+                            colorHex: GOLine.find(code: "LW")?.color ?? "98002E", now: now, stops: [
+                ("UN", "Union Station", base),
+                ("EX", "Exhibition GO", base + 4),
+                ("PO", "Port Credit GO", base + 18),
+                ("OA", "Oakville GO", base + 27),
+                ("BU", "Burlington GO", base + 36)
+            ])
+            let bus = leg(route: "12", mode: "bus", colorHex: GOBusRouteColor.fillHex(for: "12"), now: now, stops: [
+                ("00177", "Burlington GO", base + 45),
+                ("00820", "Fairview St. @ Maple Ave.", base + 54),
+                ("02730", "Confederation GO", base + 63),
+                ("02406", "Casablanca Blvd. @ QEW Park & Ride", base + 77),
+                ("02402", "St. Catharines Fairview Mall", base + 102),
+                ("02408", "Niagara Falls Bus Terminal", base + 127)
+            ])
+            return busFixture(phase: phase, now: now, routeLabel: "Union → Niagara Falls",
+                              lineName: "Lakeshore West + Bus 12", lineCode: "12", legs: [train, bus],
+                              fromPlatformText: "4", toPlatformText: nil,
+                              statusLabel: "On Time", statusDetail: nil)
+
         // MARK: - Status Variations
         case .earlyEnRoute:
             let (attrs, _) = standardKitchener(phase: phase, now: now)
@@ -703,6 +793,105 @@ enum LiveActivityDebugFixture {
             stopCodes: standardStopCodes,
             isExpress: false
         )
+    }
+
+    /// Real route 40 eastbound pattern (Hamilton GO Centre → Pearson Airport), minutes
+    /// relative to the first departure.
+    private static func route40(
+        phase: LiveActivityDebugPhase,
+        now: Date,
+        startOffset: Double,
+        statusLabel: String,
+        statusDetail: String?
+    ) -> (attributes: TripReminderActivityAttributes, state: TripReminderActivityAttributes.ContentState) {
+        let pattern: [(code: String, name: String, minutes: Double)] = [
+            ("00141", "Hamilton GO Centre", 0),
+            ("00178", "King St. W. @ Dundurn St. N.", 8),
+            ("00139", "Dundas St. @ Hwy. 407 Park & Ride", 26),
+            ("02163", "Trafalgar Rd. @ Hwy. 407 Park & Ride", 38),
+            ("00132", "Square One", 53),
+            ("02659", "Dixie Transitway Station", 58),
+            ("02661", "Renforth Transitway Station", 65),
+            ("PA", "Pearson Airport Terminal 1", 75)
+        ]
+        let stops = pattern.map { (code: $0.code, name: $0.name, minutes: $0.minutes + startOffset) }
+        let busLeg = leg(route: "40", mode: "bus", colorHex: GOBusRouteColor.fillHex(for: "40"), now: now, stops: stops)
+        return busFixture(phase: phase, now: now, routeLabel: "Hamilton GO Centre → Pearson Airport",
+                          lineName: "Hamilton / Richmond Hill", lineCode: "40", legs: [busLeg],
+                          fromPlatformText: "4", toPlatformText: nil,
+                          statusLabel: statusLabel, statusDetail: statusDetail)
+    }
+
+    private static func leg(
+        route: String,
+        mode: String,
+        colorHex: String,
+        now: Date,
+        stops: [(code: String, name: String, minutes: Double)]
+    ) -> TripLiveActivityJourneyLeg {
+        TripLiveActivityJourneyLeg(
+            route: route, mode: mode, colorHex: colorHex,
+            stopCodes: stops.map(\.code),
+            stopNames: stops.map(\.name),
+            stopTimes: stops.map { now.addingTimeInterval($0.minutes * 60) }
+        )
+    }
+
+    private static func busFixture(
+        phase: LiveActivityDebugPhase,
+        now: Date,
+        routeLabel: String,
+        lineName: String,
+        lineCode: String,
+        legs: [TripLiveActivityJourneyLeg],
+        fromPlatformText: String?,
+        toPlatformText: String?,
+        statusLabel: String,
+        statusDetail: String?
+    ) -> (attributes: TripReminderActivityAttributes, state: TripReminderActivityAttributes.ContentState) {
+        let first = legs[0]
+        let last = legs[legs.count - 1]
+        let departure = first.departure ?? now
+        let arrival = last.arrival ?? now.addingTimeInterval(60 * 60)
+        let attrs = TripReminderActivityAttributes(
+            sessionID: "\(sessionPrefix)\(phase.rawValue)",
+            kind: .tracking,
+            routeLabel: routeLabel,
+            fromCode: first.stopCodes.first ?? "",
+            toCode: last.stopCodes.last ?? "",
+            fromName: first.boardingName,
+            toName: last.alightingName,
+            lineName: lineName,
+            lineCode: lineCode,
+            tripNumber: nil,
+            fireDate: now,
+            mode: "bus",
+            journeyLegs: legs
+        )
+        let stopCodes = legs.flatMap(\.stopCodes)
+        let stopTimes = legs.flatMap(\.stopTimes)
+        let passed = stopTimes.indices.last { index in
+            guard let time = stopTimes[index] else { return false }
+            return time <= now
+        } ?? -1
+        let state = TripReminderActivityAttributes.ContentState.tracking(
+            routeLabel: routeLabel,
+            departureDate: departure,
+            arrivalDate: arrival,
+            lineName: lineName,
+            lineCode: lineCode,
+            statusLabel: now >= arrival ? "Arrived" : statusLabel,
+            statusDetail: statusDetail,
+            fromPlatformText: fromPlatformText,
+            toPlatformText: toPlatformText,
+            isInMotion: now >= departure && now < arrival,
+            atStationCode: nil,
+            atStationName: nil,
+            stopCodes: stopCodes,
+            lastPassedIndex: passed,
+            stopPlatforms: [:]
+        )
+        return (attrs, state)
     }
 
     private static func standardKitchener(

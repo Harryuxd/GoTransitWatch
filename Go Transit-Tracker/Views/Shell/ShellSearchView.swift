@@ -2,7 +2,7 @@
 //  ShellSearchView.swift
 //  Go Transit-Tracker
 //
-//  V2 search: Flighty-style from/to station menus (valid corridors only),
+//  V2 search: from/to station menus (valid corridors only),
 //  line filter menu, from/to station menus, route schedule, popular stations.
 //
 
@@ -720,7 +720,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     onTap: { onRowTap(trip) }
                 )
                 .onAppear { handleRowAppear(for: trip) }
-                .shellSwipeAddToMyTrains(isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
+                .shellSwipeAddToMyTrains(trip: trip, from: fromStation, to: toStation, isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()

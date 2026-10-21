@@ -40,7 +40,7 @@ enum PendingTripDeepLinkPresentation {
 
     private static func durationLabel(from start: Date, to end: Date) -> String {
         let totalMinutes = max(1, Int(round(end.timeIntervalSince(start) / 60)))
-        return FlightyTheme.durationLabel(minutes: totalMinutes)
+        return AppTheme.durationLabel(minutes: totalMinutes)
     }
 
     private static func platformNumber(_ raw: String?) -> String? {

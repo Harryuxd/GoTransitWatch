@@ -112,7 +112,7 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Overview",
-                    body: "\(AppBranding.displayName) helps you browse GO train and GO bus schedules, plan routes, track Union and UP Express departures, and follow your trip with Live Activities and widgets on iPhone, iPad, Apple Watch, and CarPlay. We collect only the minimum information needed to provide those features and keep the app running reliably. We do not require an account to use the app."
+                    body: "\(AppBranding.displayName) helps you browse GO train and GO bus schedules, plan routes, track Union and UP Express departures, and follow your trip with Live Activities and widgets on iPhone, iPad, and CarPlay. We collect only the minimum information needed to provide those features and keep the app running reliably. We do not require an account to use the app."
                 ),
                 LegalSection(
                     heading: "What The App Accesses",
@@ -125,6 +125,10 @@ private extension LegalDocument {
                 LegalSection(
                     heading: "Line & Station Alert Notifications",
                     body: "When you opt into line or station service alerts, the app sends an APNs device token, a random installation identifier, your selected line/station codes, and delivery fingerprints to our update server. These are used only to send matching service notifications while the app is closed and prevent duplicates. Disabling these alerts removes the active subscription when the app next connects. Subscription and delivery records expire after six months without an app refresh; no name, Apple ID, or device location is included."
+                ),
+                LegalSection(
+                    heading: "Data Issue Reports",
+                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, and the app's diagnostics log to our update server, which forwards it to our private team Discord. We use it only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included."
                 ),
                 LegalSection(
                     heading: "Feature Requests Board",
@@ -144,7 +148,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Who We Share Data With",
-                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
+                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
                 ),
                 LegalSection(
                     heading: "Children's Privacy",
@@ -167,15 +171,15 @@ private extension LegalDocument {
             return [
                 LegalSection(
                     heading: "Service Terms",
-                    body: "\(AppBranding.displayName) is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities, available on iPhone, iPad, Apple Watch, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding."
+                    body: "\(AppBranding.displayName) is an independent companion app for GO train and GO bus schedules, Find Route planning, Union Station and UP Express departures, the GO network map, trip sharing, and Live Activities, available on iPhone, iPad, and CarPlay. Transit schedules, platform information, fares, and service alerts come from Metrolinx Open Data and may change or be delayed without notice; always confirm departure details at the station before boarding."
                 ),
                 LegalSection(
                     heading: "GO transit watch Pro In-App Purchases",
-                    body: "• Included Features: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine.\n• Monthly Subscription: Billed through Apple App Store subscriptions and renews automatically unless cancelled in iOS Settings at least 24 hours before the end of the current period. New installs may include a limited free trial of full Pro access.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges.\nCurrent pricing for both options is always shown on the in-app paywall before you buy."
+                    body: "• 30-Day Free Preview: New installations receive 30 days of full Pro preview access automatically. This is an app-managed preview with no sign-up required and never charges your Apple Account automatically when the preview ends.\n• Included Pro Features: Full-day schedules, trip planner and search, Union departures, saving trips to My Trips, picking any service date, auto-selecting the nearest station, live platform numbers, Home Screen and Lock Screen widgets, trip reminders and Live Activities, train tracking, Commute Routine, and custom app icons.\n• Monthly & Yearly Subscriptions: Auto-renewing subscriptions billed to your Apple Account at confirmation of purchase. Subscriptions renew automatically unless cancelled in iOS Settings at least 24 hours before the end of the current billing period.\n• Lifetime Purchase: A one-time non-consumable purchase unlocking all Pro features permanently with no recurring charges.\nCurrent pricing for Monthly, Yearly, and Lifetime options is always shown on the in-app paywall before you buy."
                 ),
                 LegalSection(
                     heading: "Free vs Pro",
-                    body: "Free riders can browse GO train and GO bus schedules, plan trips with Find Route, use the network map, follow Union and UP Express departures and service alerts, share trips, and save favorite routes, with no account required.\n\nGO transit watch Pro adds: Home Screen and Lock Screen widgets, live platform numbers, trip reminders, Live Activities for tracked trains, unlimited train tracking, and Commute Routine."
+                    body: "New installs include a 30-day free preview of all Pro features with no account required and no automatic billing. After the 30-day preview ends, free riders can view the next 2 departures on a corridor, explore the GO network map, check UP Express next departures and service alerts, and share trips at no cost.\n\nGO transit watch Pro unlocks: full-day schedules, trip planner and search, Union departures, saving trips to My Trips, picking any service date, auto-selecting the nearest station, live platform numbers, Home Screen and Lock Screen widgets, trip reminders and Live Activities, train tracking, Commute Routine, and custom app icons."
                 ),
                 LegalSection(
                     heading: "Feature Requests",

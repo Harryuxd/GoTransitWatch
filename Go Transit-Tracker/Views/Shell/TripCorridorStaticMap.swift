@@ -23,7 +23,7 @@ struct TripCorridorStaticMap: View {
     var fullCoordinates: [CLLocationCoordinate2D]
     var passedCoordinates: [CLLocationCoordinate2D]
     var upcomingCoordinates: [CLLocationCoordinate2D]
-    var connector: [CLLocationCoordinate2D]?
+    var connector: [CLLocationCoordinate2D]? = nil
     var stopPins: [StopPin]
     var trainCoordinate: CLLocationCoordinate2D?
     var lineColor: Color
@@ -166,9 +166,14 @@ struct TripCorridorStaticMap: View {
                 cg.setLineDash(phase: 0, lengths: [])
             }
 
-            stroke(full, color: lineColor.withAlphaComponent(0.28), width: 4)
-            stroke(upcoming, color: lineColor.withAlphaComponent(0.42), width: 4)
-            stroke(passed, color: lineColor, width: 4)
+            if upcoming.count >= 2 {
+                stroke(upcoming, color: lineColor.withAlphaComponent(0.35), width: 4.5)
+            } else if passed.count < 2 {
+                stroke(full, color: lineColor.withAlphaComponent(0.35), width: 4.5)
+            }
+            if passed.count >= 2 {
+                stroke(passed, color: lineColor, width: 4.5)
+            }
             if let connector {
                 stroke(connector, color: lineColor.withAlphaComponent(0.55), width: 3, dash: [6, 5])
             }

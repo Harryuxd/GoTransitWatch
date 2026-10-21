@@ -44,16 +44,19 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 - **Used for tracking:** No
 - **Purpose:** Analytics
 
-### Diagnostics / Crash Data
+### Diagnostics / Other Diagnostic Data
 
-- Not collected (no crash reporter SDK; PostHog error autocapture and replay console/network capture are off)
+- **Collected:** Yes — only when a rider explicitly submits a **Report Data Issue** on a trip (`ReportDataIssueSheet` → `POST /api/data-issues`), which includes the app's diagnostics log, app/iOS version, device model, and the trip snapshot so we can investigate transit data problems. (No automatic crash reporter SDK; PostHog error autocapture and replay console/network capture are off.)
+- **Linked to user:** No (no name, email, Apple ID, or location attached)
+- **Used for tracking:** No
+- **Purpose:** App Functionality
 
 ### User Content
 
-- **Collected:** Yes — Feature Requests board only (request title/details text, stored in Firebase/Firestore)
-- **Linked to user:** No (anonymous Firebase UID, not tied to Apple ID or an account)
+- **Collected:** Yes — optional notes in **Report Data Issue** submissions (and Feature Requests board when enabled)
+- **Linked to user:** No (not tied to Apple ID or an account)
 - **Used for tracking:** No
-- **Purpose:** App Functionality (public feature voting board)
+- **Purpose:** App Functionality
 - Favorites, routes, and reminders remain stored on device / App Group only (not collected on servers)
 
 ### Contact Info
@@ -72,7 +75,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 | Permission | When requested | Purpose |
 |------------|----------------|---------|
-| Location (When In Use) | Onboarding opt-in or Settings toggle | Nearby stations, optional auto-switch FROM |
+| Location (When In Use) | Routes tab (system prompt) or Settings toggle | Nearby stations, optional auto-switch FROM |
 | Calendar (Write Only, iOS 17+) | Add to Calendar action | Create calendar event for a departure |
 | Notifications | Onboarding opt-in, line/station alerts, or trip reminders | Service alerts and leave-soon alerts |
 | Live Activities | Trip reminder / tracking | Lock Screen & Dynamic Island status |
@@ -81,7 +84,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 
 1. Sign in at [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **GO transit watch**
 2. Open **App Privacy** in the left sidebar
-3. **Do you or your third-party partners collect data from this app?** → **Yes** (location when enabled, purchase status, PostHog analytics, identifiers, feature-request text)
+3. **Do you or your third-party partners collect data from this app?** → **Yes** (location when enabled, purchase status, PostHog analytics, identifiers, user-submitted data issue reports / diagnostics)
 4. For **Location** → Precise Location:
    - Used for App Functionality
    - Not used for tracking
@@ -95,8 +98,9 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 8. **Usage Data → Other Usage Data**: Analytics, not linked, not tracking
 9. **Identifiers → Device ID**: App Functionality + Analytics, not linked, not tracking
 10. **User Content → Other User Content**: App Functionality, not linked, not tracking
-11. Confirm **No** for Tracking and Advertising Data
-12. Publish privacy answers when complete
+11. **Diagnostics → Other Diagnostic Data**: App Functionality, not linked, not tracking (user-submitted Report Data Issue diagnostics log)
+12. Confirm **No** for Tracking and Advertising Data
+13. Publish privacy answers when complete
 
 The bundled `PrivacyInfo.xcprivacy` manifests (app + widget) declare the same data types and the UserDefaults / file-timestamp required-reason APIs.
 

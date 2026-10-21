@@ -2,10 +2,10 @@
 //  ShellTheme.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style tokens for the Transit V2 shell (map + sheet + floating chrome).
+//  Tokens for the Transit V2 shell (map + sheet + floating chrome).
 //  Named asset colors provide light/dark pairs so the shell follows
 //  Settings → Appearance. Light stays the
-//  original white Flighty look; dark mirrors the ink/elevated/paper surfaces.
+//  original white look; dark mirrors the ink/elevated/paper surfaces.
 //
 
 import SwiftUI
@@ -82,7 +82,7 @@ struct ShellSheetChromeFadeBackground: View {
     }
 }
 
-/// White rounded card matching the Flighty light sheet look (used across V2).
+/// White rounded card matching the light sheet look (used across V2).
 struct ShellCard<Content: View>: View {
     var padding: CGFloat = 16
     @ViewBuilder var content: Content

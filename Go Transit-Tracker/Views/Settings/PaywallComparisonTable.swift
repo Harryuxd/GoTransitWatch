@@ -4,9 +4,8 @@ import SwiftUI
 //  PaywallComparisonTable.swift
 //  Go Transit-Tracker
 //
-//  Free vs Pro feature grid for the GO transit watch Pro paywall. Styled after the
-//  Wanderlog / Flighty "Compare Features" tables, adapted to the app's ink/lime
-//  (and lifetime gold) theme. Feature split mirrors `memory.md`'s Free/Pro model.
+//  Free vs Pro feature grid for the GO transit watch Pro paywall, in the app's
+//  ink/lime (and lifetime gold) theme. Feature split mirrors `memory.md`'s Free/Pro model.
 //
 
 struct PaywallComparisonTable: View {

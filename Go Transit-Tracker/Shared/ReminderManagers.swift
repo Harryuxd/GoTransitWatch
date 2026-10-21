@@ -120,7 +120,7 @@ final class ReminderManager: ObservableObject {
         pendingReminders.insert(newReminder, at: 0)
         savePendingReminders()
 
-        return "Reminder set for \(leadTime.minutes) minutes before departure"
+        return "Reminder set for \(leadTime.label) before departure"
     }
 
     func cleanupExpiredReminders() {

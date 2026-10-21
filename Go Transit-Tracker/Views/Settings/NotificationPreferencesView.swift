@@ -52,8 +52,6 @@ struct NotificationPreferencesView: View {
     @State private var syncFailed = false
     @State private var authorizationStatus: UNAuthorizationStatus = .notDetermined
     @State private var isRequestingAuthorization = false
-    @State private var showLinesAndStations = false
-
     var body: some View {
         VStack(spacing: 0) {
             ShellSubpageHeader(title: "Notifications")
@@ -75,31 +73,10 @@ struct NotificationPreferencesView: View {
                     Toggle("Stop-by-stop announcements", isOn: $stopAnnouncements)
                     Toggle("Line & station service alerts", isOn: $serviceAlerts)
                     if serviceAlerts {
-                        Picker("Service alert delivery", selection: $serviceAlertDeliveryRaw) {
-                            ForEach(ServiceAlertPushDeliveryMode.allCases, id: \.rawValue) { mode in
-                                Text(mode.settingsLabel).tag(mode.rawValue)
-                            }
-                        }
+                        serviceAlertDeliveryRow
                     }
                 } header: {
                     Text("Tracked trains")
-                } footer: {
-                    Text("Alerts when Metrolinx posts an update on a trip you've saved or are tracking.")
-                }
-
-                if serviceAlerts {
-                    Section {
-                        Button {
-                            showLinesAndStations = true
-                        } label: {
-                            Text("Lines & stations")
-                        }
-                        .foregroundStyle(.primary)
-                    } header: {
-                        Text("Lines & stations you follow")
-                    } footer: {
-                        Text("You'll get service alerts for these anytime, even without a saved trip.")
-                    }
                 }
 
                 if syncFailed {
@@ -114,7 +91,7 @@ struct NotificationPreferencesView: View {
         }
         .background(ShellTheme.sheetBackground)
         .toolbar(.hidden, for: .navigationBar)
-        .task(id: "\(platforms)-\(delays)-\(milestones)") { await syncPreferences() }
+        .task(id: "\(platforms)-\(delays)-\(milestones)-\(stopAnnouncements)") { await syncPreferences() }
         .onChange(of: serviceAlerts) { _, enabled in
             // Turning these alerts off unfollows every line and station, which also
             // removes the server-side alert subscription.
@@ -122,15 +99,39 @@ struct NotificationPreferencesView: View {
             settings.favoriteLineCodes = []
             settings.favoriteStationCodes = []
         }
-        .sheet(isPresented: $showLinesAndStations) {
-            LinesAndStationsSheet()
-                .presentationDragIndicator(.visible)
-        }
         .task { await refreshNotificationAuthorizationStatus() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task { await refreshNotificationAuthorizationStatus() }
         }
+    }
+
+    private var serviceAlertDeliveryMode: ServiceAlertPushDeliveryMode {
+        ServiceAlertPushDeliveryMode(rawValue: serviceAlertDeliveryRaw) ?? .individual
+    }
+
+    /// Heading, menu, and note share one leading edge (the stock `Picker` row insets its menu).
+    private var serviceAlertDeliveryRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Service alert delivery")
+            Menu {
+                Picker("Service alert delivery", selection: $serviceAlertDeliveryRaw) {
+                    ForEach(ServiceAlertPushDeliveryMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.settingsLabel).tag(mode.rawValue)
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(serviceAlertDeliveryMode.settingsLabel)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote.weight(.semibold))
+                }
+            }
+            Text("Alerts when Metrolinx posts an update on a trip you've saved or are tracking.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder

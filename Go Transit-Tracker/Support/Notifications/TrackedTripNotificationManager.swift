@@ -2,7 +2,7 @@
 //  TrackedTripNotificationManager.swift
 //  Go Transit-Tracker
 //
-//  Dispatches Flighty-styled status update notifications for active tracked trains:
+//  Dispatches status update notifications for active tracked trains:
 //  - Platform assigned / changed
 //  - Delay updates (changes by >= 3 minutes)
 //  - Inbound train arrived at origin station
@@ -216,7 +216,7 @@ final class TrackedTripNotificationManager {
         for tripID in orphanIDs { await clearState(for: tripID) }
     }
 
-    /// Evaluates a fresh live snapshot against the previous state and fires Flighty-styled notifications if warranted.
+    /// Evaluates a fresh live snapshot against the previous state and fires notifications if warranted.
     func evaluate(
         snapshot: LiveActivityTripUpdater.Snapshot,
         payload: TripReminderPayload,
@@ -455,21 +455,6 @@ final class TrackedTripNotificationManager {
                         type: "approaching_stop",
                         title: "Approaching \(stopName)",
                         body: "Next stop on the \(payload.lineName).",
-                        payload: payload
-                    )
-                }
-            }
-
-            // Check current stop reached/arrived:
-            if let atCode = stopNotifications.reached,
-               let (canonicalStop, stopName) = resolvePassengerStation(code: atCode) {
-                if !tripState.notifiedArrivedStops.contains(canonicalStop) {
-                    tripState.notifiedArrivedStops.insert(canonicalStop)
-                    await postNotification(
-                        tripID: payload.id,
-                        type: "reached_stop",
-                        title: "Arrived at \(stopName)",
-                        body: "\(payload.lineName) \(payload.mode == "bus" ? "bus" : "train") is now stopped at \(stopName).",
                         payload: payload
                     )
                 }
@@ -898,7 +883,8 @@ final class TrackedTripNotificationManager {
               ignorePreferences || TripNotificationPreferences.current.allows(type) else { return false }
 
         // Send attention alert to Dynamic Island / Live Activity if active
-        let islandEvents = ["platform_changed", "delay_update", "arrived_origin", "approaching_dest", "arrived_dest", "service_alert", "approaching_stop", "reached_stop"]
+        // Boarding, arrival and unconfirmed-train notices stay as banners only.
+        let islandEvents = ["platform_changed", "delay_update", "approaching_dest", "service_alert", "approaching_stop", "reached_stop"]
         if islandEvents.contains(type) {
             if pendingIslandAlert == nil { pendingIslandAlert = (title, body) }
         }

@@ -11,9 +11,15 @@ final class FavouriteAlertPushManager {
     private var observers = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
     private var registrationWatchdog: Task<Void, Never>?
+    private nonisolated static let deviceTokenKey = "favouriteAlerts.deviceToken"
     private var deviceToken: String? {
-        get { defaults.string(forKey: "favouriteAlerts.deviceToken") }
-        set { defaults.set(newValue, forKey: "favouriteAlerts.deviceToken") }
+        get { defaults.string(forKey: Self.deviceTokenKey) }
+        set { defaults.set(newValue, forKey: Self.deviceTokenKey) }
+    }
+
+    /// Ordinary APNs device token from the last successful registration.
+    nonisolated static var storedDeviceToken: String? {
+        SharedDefaults.userDefaults().string(forKey: deviceTokenKey)
     }
     private var acceptedSnapshot: Data?
     private var started = false

@@ -94,7 +94,7 @@ struct WidgetListRowStyle {
 
 // MARK: - Background
 
-struct WidgetFlightyContainer<Content: View>: View {
+struct WidgetContainer<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -129,7 +129,7 @@ enum WidgetSimpleFormatting {
 
     static func statusLabel(status: DepartureStatus, detail: String?) -> String {
         switch status {
-        case .scheduled:
+        case .scheduled, .onTime:
             return "On time"
         case .delayed:
             if let detail, !detail.isEmpty { return "Delayed \(detail)" }
@@ -145,8 +145,6 @@ enum WidgetSimpleFormatting {
             return "Boarding"
         case .trackingUnavailable:
             return "Scheduled"
-        default:
-            return status.label
         }
     }
 
@@ -235,7 +233,7 @@ struct WidgetSimpleStatusLabel: View {
         let label = family == .systemSmall && status == .delayed
             ? "Late" : WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
 
-        if status == .scheduled || (family == .systemSmall && status == .delayed) {
+        if status == .scheduled || status == .onTime || (family == .systemSmall && status == .delayed) {
             Text(label)
                 .font(.system(size: family == .systemSmall ? 14 : fontSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
@@ -499,7 +497,7 @@ struct WidgetSimpleDepartureRow: View {
 
 // MARK: - Departure list (top-aligned on large)
 
-private struct WidgetFlightyDepartureList<Content: View>: View {
+private struct WidgetDepartureList<Content: View>: View {
     @Environment(\.widgetFamily) private var family
     @ViewBuilder var content: () -> Content
 
@@ -514,7 +512,7 @@ private struct WidgetFlightyDepartureList<Content: View>: View {
 
 // MARK: - Routes board
 
-struct WidgetFlightyRouteBoard: View {
+struct WidgetRouteBoard: View {
     @Environment(\.widgetFamily) private var family
     let selection: WidgetRouteSelection
     let departures: [WidgetDepartureItem]
@@ -545,7 +543,7 @@ struct WidgetFlightyRouteBoard: View {
     }
 
     var body: some View {
-        WidgetFlightyContainer {
+        WidgetContainer {
             VStack(alignment: .leading, spacing: 0) {
                 WidgetSimpleCorridorHeader(
                     title: corridorTitle,
@@ -565,7 +563,7 @@ struct WidgetFlightyRouteBoard: View {
                     smallNextDeparture(next)
                     Spacer(minLength: 8)
                 } else {
-                    WidgetFlightyDepartureList {
+                    WidgetDepartureList {
                         ForEach(rows) { dep in
                             WidgetSimpleDepartureRow(
                                 departDate: dep.departDate,
@@ -626,7 +624,7 @@ struct WidgetFlightyRouteBoard: View {
 
 // MARK: - My Trips board
 
-struct WidgetFlightyMyTrainsBoard: View {
+struct WidgetMyTrainsBoard: View {
     @Environment(\.widgetFamily) private var family
     let trains: [TripReminderPayload]
     let timeFormat: AppSettings.TimeFormat
@@ -659,7 +657,7 @@ struct WidgetFlightyMyTrainsBoard: View {
     }
 
     var body: some View {
-        WidgetFlightyContainer {
+        WidgetContainer {
             VStack(alignment: .leading, spacing: 0) {
                 WidgetSimpleCorridorHeader(
                     title: headerTitle,
@@ -684,7 +682,7 @@ struct WidgetFlightyMyTrainsBoard: View {
                     smallTrain(train)
                     Spacer(minLength: 8)
                 } else {
-                    WidgetFlightyDepartureList {
+                    WidgetDepartureList {
                         ForEach(rows) { train in
                             trainRow(
                                 train,
@@ -771,11 +769,11 @@ struct WidgetFlightyMyTrainsBoard: View {
     }
 }
 
-struct WidgetFlightyPremiumLockedView: View {
+struct WidgetBoardPremiumLockedView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        WidgetFlightyContainer {
+        WidgetContainer {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("GO transit watch Pro")

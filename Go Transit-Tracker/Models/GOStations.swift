@@ -121,12 +121,40 @@ nonisolated extension GOStation {
 
 // MARK: - Terminal Coordinates
 
+/// Every `/Stop/All` code → lat/long, bundled from the GO GTFS `stops.txt` because
+/// `/Stop/All` itself carries no coordinates. App bundle only; widgets get `nil`.
+nonisolated enum GOStopCoordinateDirectory: Sendable {
+    private struct Payload: Decodable {
+        let coordinates: [String: [Double]]
+    }
+
+    private static let byCode: [String: (latitude: Double, longitude: Double)] = {
+        guard let url = Bundle.main.url(forResource: "go-stop-coordinates", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return [:] }
+        return payload.coordinates.compactMapValues { pair in
+            pair.count == 2 ? (pair[0], pair[1]) : nil
+        }
+    }()
+
+    static func coordinate(forCode code: String) -> (latitude: Double, longitude: Double)? {
+        guard !code.isEmpty else { return nil }
+        if let hit = byCode[code] { return hit }
+        if let number = Int(code) { return byCode[String(format: "%05d", number)] }
+        return nil
+    }
+}
+
 /// Fallback / known coordinates for major bus terminals, transit centres, and university hubs
 /// where Metrolinx `/Stop/All` does not supply lat/long.
 nonisolated enum GOStationTerminalCoordinates: Sendable {
     static func coordinate(forCode code: String?, name: String?) -> (latitude: Double, longitude: Double)? {
         let codeUpper = code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
         let nameLower = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+
+        if let exact = GOStopCoordinateDirectory.coordinate(forCode: codeUpper) {
+            return exact
+        }
 
         // 1. Direct code matches for major terminals
         switch codeUpper {
@@ -338,162 +366,162 @@ nonisolated extension GOStation {
 
         // ── Hub ──────────────────────────────────────────────────────────
         GOStation(stopCode: "UN", name: "Union Station GO",
-                  latitude: 43.6452, longitude: -79.3806,
+                  latitude: 43.644503, longitude: -79.380321,
                   lines: ["LW", "LE", "KI", "BR", "RH", "ST", "MI"]),
 
         // ── Lakeshore West ───────────────────────────────────────────────
         GOStation(stopCode: "EX", name: "Exhibition GO",
-                  latitude: 43.6357, longitude: -79.4193, lines: ["LW"]),
+                  latitude: 43.635921, longitude: -79.419121, lines: ["LW"]),
         GOStation(stopCode: "MI", name: "Mimico GO",
-                  latitude: 43.6124, longitude: -79.5051, lines: ["LW"]),
+                  latitude: 43.616215, longitude: -79.497524, lines: ["LW"]),
         GOStation(stopCode: "LO", name: "Long Branch GO",
-                  latitude: 43.5951, longitude: -79.5420, lines: ["LW"]),
+                  latitude: 43.591519, longitude: -79.546344, lines: ["LW"]),
         GOStation(stopCode: "PO", name: "Port Credit GO",
-                  latitude: 43.5520, longitude: -79.5833, lines: ["LW"]),
+                  latitude: 43.556114, longitude: -79.587081, lines: ["LW"]),
         GOStation(stopCode: "CL", name: "Clarkson GO",
-                  latitude: 43.5178, longitude: -79.6218, lines: ["LW"]),
+                  latitude: 43.513307, longitude: -79.633516, lines: ["LW"]),
         GOStation(stopCode: "OA", name: "Oakville GO",
-                  latitude: 43.4499, longitude: -79.6789, lines: ["LW"]),
+                  latitude: 43.455415, longitude: -79.681907, lines: ["LW"]),
         GOStation(stopCode: "BO", name: "Bronte GO",
-                  latitude: 43.4037, longitude: -79.7314, lines: ["LW"]),
+                  latitude: 43.416771, longitude: -79.722288, lines: ["LW"]),
         GOStation(stopCode: "AP", name: "Appleby GO",
-                  latitude: 43.3889, longitude: -79.7618, lines: ["LW"]),
+                  latitude: 43.379511, longitude: -79.761138, lines: ["LW"]),
         GOStation(stopCode: "BU", name: "Burlington GO",
-                  latitude: 43.3498, longitude: -79.7994, lines: ["LW"]),
+                  latitude: 43.341227, longitude: -79.809096, lines: ["LW"]),
         GOStation(stopCode: "AL", name: "Aldershot GO",
-                  latitude: 43.3280, longitude: -79.8608, lines: ["LW"]),
+                  latitude: 43.312853, longitude: -79.855062, lines: ["LW"]),
         GOStation(stopCode: "HA", name: "Hamilton GO Centre",
-                  latitude: 43.2528, longitude: -79.8672, lines: ["LW"]),
+                  latitude: 43.253115, longitude: -79.869267, lines: ["LW"]),
         GOStation(stopCode: "WR", name: "West Harbour GO",
-                  latitude: 43.2669, longitude: -79.8663, lines: ["LW"]),
+                  latitude: 43.266817, longitude: -79.866204, lines: ["LW"]),
         GOStation(stopCode: "CF", name: "Confederation GO",
-                  latitude: 43.2425, longitude: -79.7660, lines: ["LW"]),
+                  latitude: 43.241925, longitude: -79.760308, lines: ["LW"]),
         GOStation(stopCode: "SCTH", name: "St. Catharines GO",
-                  latitude: 43.1497, longitude: -79.2608, lines: ["LW"]),
+                  latitude: 43.147418, longitude: -79.254962, lines: ["LW"]),
         GOStation(stopCode: "NI", name: "Niagara Falls GO",
-                  latitude: 43.1089, longitude: -79.0636, lines: ["LW"]),
+                  latitude: 43.108968, longitude: -79.064235, lines: ["LW"]),
 
         // ── Lakeshore East ───────────────────────────────────────────────
         GOStation(stopCode: "DA", name: "Danforth GO",
-                  latitude: 43.6859, longitude: -79.3235, lines: ["LE"]),
+                  latitude: 43.686270, longitude: -79.300249, lines: ["LE"]),
         GOStation(stopCode: "SC", name: "Scarborough GO",
-                  latitude: 43.7230, longitude: -79.2489, lines: ["LE"]),
+                  latitude: 43.717040, longitude: -79.254989, lines: ["LE"]),
         GOStation(stopCode: "EG", name: "Eglinton GO",
-                  latitude: 43.7361, longitude: -79.2142, lines: ["LE"]),
+                  latitude: 43.739443, longitude: -79.232102, lines: ["LE"]),
         GOStation(stopCode: "GU", name: "Guildwood GO",
-                  latitude: 43.7456, longitude: -79.1892, lines: ["LE"]),
+                  latitude: 43.754903, longitude: -79.198122, lines: ["LE"]),
         GOStation(stopCode: "RO", name: "Rouge Hill GO",
-                  latitude: 43.8028, longitude: -79.1353, lines: ["LE"]),
+                  latitude: 43.780191, longitude: -79.130264, lines: ["LE"]),
         GOStation(stopCode: "PIN", name: "Pickering GO",
-                  latitude: 43.8337, longitude: -79.0793, lines: ["LE"]),
+                  latitude: 43.831625, longitude: -79.084638, lines: ["LE"]),
         GOStation(stopCode: "AJ", name: "Ajax GO",
-                  latitude: 43.8418, longitude: -79.0159, lines: ["LE"]),
+                  latitude: 43.848268, longitude: -79.041586, lines: ["LE"]),
         GOStation(stopCode: "WH", name: "Whitby GO",
-                  latitude: 43.8671, longitude: -78.9420, lines: ["LE"]),
+                  latitude: 43.864853, longitude: -78.938176, lines: ["LE"]),
         GOStation(stopCode: "OS", name: "Durham College Oshawa GO",
-                  latitude: 43.8924, longitude: -78.8547, lines: ["LE"]),
+                  latitude: 43.870208, longitude: -78.886897, lines: ["LE"]),
 
         // ── Kitchener ────────────────────────────────────────────────────
         GOStation(stopCode: "BL", name: "Bloor GO",
-                  latitude: 43.6596, longitude: -79.4523, lines: ["KI"]),
+                  latitude: 43.657023, longitude: -79.450011, lines: ["KI"]),
         GOStation(stopCode: "MD", name: "Mount Dennis GO",
-                  latitude: 43.6908, longitude: -79.4876, lines: ["KI"]),
+                  latitude: 43.687333, longitude: -79.487175, lines: ["KI"]),
         GOStation(stopCode: "WE", name: "Weston GO",
-                  latitude: 43.7023, longitude: -79.5168, lines: ["KI"]),
+                  latitude: 43.700419, longitude: -79.513563, lines: ["KI"]),
         GOStation(stopCode: "ET", name: "Etobicoke North GO",
-                  latitude: 43.7249, longitude: -79.5619, lines: ["KI"]),
+                  latitude: 43.706327, longitude: -79.563512, lines: ["KI"]),
         GOStation(stopCode: "MA", name: "Malton GO",
-                  latitude: 43.7234, longitude: -79.6475, lines: ["KI"]),
+                  latitude: 43.704851, longitude: -79.638215, lines: ["KI"]),
         GOStation(stopCode: "BE", name: "Bramalea GO",
-                  latitude: 43.7050, longitude: -79.7143, lines: ["KI"]),
+                  latitude: 43.702031, longitude: -79.688657, lines: ["KI"]),
         GOStation(stopCode: "BR", name: "Brampton Innovation District GO",
-                  latitude: 43.6834, longitude: -79.7651, lines: ["KI"]),
+                  latitude: 43.687141, longitude: -79.762955, lines: ["KI"]),
         GOStation(stopCode: "MO", name: "Mount Pleasant GO",
-                  latitude: 43.6607, longitude: -79.8403, lines: ["KI"]),
+                  latitude: 43.675150, longitude: -79.822249, lines: ["KI"]),
         GOStation(stopCode: "GE", name: "Georgetown GO",
-                  latitude: 43.6524, longitude: -79.9235, lines: ["KI"]),
+                  latitude: 43.655501, longitude: -79.919105, lines: ["KI"]),
         GOStation(stopCode: "AC", name: "Acton GO",
-                  latitude: 43.6308, longitude: -80.0457, lines: ["KI"]),
+                  latitude: 43.633850, longitude: -80.034090, lines: ["KI"]),
         GOStation(stopCode: "GL", name: "Guelph Central GO",
-                  latitude: 43.5449, longitude: -80.2456, lines: ["KI"]),
+                  latitude: 43.544229, longitude: -80.246694, lines: ["KI"]),
         GOStation(stopCode: "KI", name: "Kitchener GO",
-                  latitude: 43.4516, longitude: -80.4990, lines: ["KI"]),
+                  latitude: 43.455760, longitude: -80.493175, lines: ["KI"]),
         GOStation(stopCode: "SF", name: "Stratford GO",
-                  latitude: 43.3700, longitude: -80.9820, lines: ["KI"]),
+                  latitude: 43.364442, longitude: -80.975519, lines: ["KI"]),
 
         // ── Barrie ───────────────────────────────────────────────────────
         GOStation(stopCode: "DW", name: "Downsview Park GO",
-                  latitude: 43.7497, longitude: -79.4742, lines: ["BR"]),
+                  latitude: 43.753632, longitude: -79.478365, lines: ["BR"]),
         GOStation(stopCode: "RU", name: "Rutherford GO",
-                  latitude: 43.8097, longitude: -79.5305, lines: ["BR"]),
+                  latitude: 43.838535, longitude: -79.498286, lines: ["BR"]),
         GOStation(stopCode: "MP", name: "Maple GO",
-                  latitude: 43.8468, longitude: -79.5305, lines: ["BR"]),
+                  latitude: 43.859458, longitude: -79.507141, lines: ["BR"]),
         GOStation(stopCode: "KC", name: "King City GO",
-                  latitude: 43.9235, longitude: -79.5345, lines: ["BR"]),
+                  latitude: 43.920024, longitude: -79.526989, lines: ["BR"]),
         GOStation(stopCode: "AU", name: "Aurora GO",
-                  latitude: 44.0105, longitude: -79.4564, lines: ["BR"]),
+                  latitude: 44.000734, longitude: -79.459863, lines: ["BR"]),
         GOStation(stopCode: "NE", name: "Newmarket GO",
-                  latitude: 44.0540, longitude: -79.4567, lines: ["BR"]),
+                  latitude: 44.060120, longitude: -79.459973, lines: ["BR"]),
         GOStation(stopCode: "EA", name: "East Gwillimbury GO",
-                  latitude: 44.1079, longitude: -79.4406, lines: ["BR"]),
+                  latitude: 44.078054, longitude: -79.455275, lines: ["BR"]),
         GOStation(stopCode: "BD", name: "Bradford GO",
-                  latitude: 44.1165, longitude: -79.5554, lines: ["BR"]),
+                  latitude: 44.116582, longitude: -79.555298, lines: ["BR"]),
         GOStation(stopCode: "BA", name: "Barrie South GO",
-                  latitude: 44.3406, longitude: -79.7025, lines: ["BR"]),
+                  latitude: 44.351236, longitude: -79.627286, lines: ["BR"]),
         GOStation(stopCode: "AD", name: "Allandale Waterfront GO",
-                  latitude: 44.3894, longitude: -79.6903, lines: ["BR"]),
+                  latitude: 44.373386, longitude: -79.686421, lines: ["BR"]),
 
         // ── Richmond Hill ────────────────────────────────────────────────
         GOStation(stopCode: "OR", name: "Oriole GO",
-                  latitude: 43.7655, longitude: -79.3643, lines: ["RH"]),
+                  latitude: 43.765394, longitude: -79.364575, lines: ["RH"]),
         GOStation(stopCode: "OL", name: "Old Cummer GO",
-                  latitude: 43.7681, longitude: -79.3824, lines: ["RH"]),
+                  latitude: 43.793651, longitude: -79.371687, lines: ["RH"]),
         GOStation(stopCode: "LA", name: "Langstaff GO",
-                  latitude: 43.8181, longitude: -79.4037, lines: ["RH"]),
+                  latitude: 43.838434, longitude: -79.423392, lines: ["RH"]),
         GOStation(stopCode: "RI", name: "Richmond Hill GO",
-                  latitude: 43.8709, longitude: -79.4434, lines: ["RH"]),
+                  latitude: 43.874271, longitude: -79.426407, lines: ["RH"]),
         GOStation(stopCode: "GO", name: "Gormley GO",
-                  latitude: 43.9523, longitude: -79.3833, lines: ["RH"]),
+                  latitude: 43.941613, longitude: -79.399050, lines: ["RH"]),
         GOStation(stopCode: "BM", name: "Bloomington GO",
-                  latitude: 43.9756, longitude: -79.3980, lines: ["RH"]),
+                  latitude: 43.975950, longitude: -79.397302, lines: ["RH"]),
 
         // ── Stouffville ──────────────────────────────────────────────────
         GOStation(stopCode: "KE", name: "Kennedy GO",
-                  latitude: 43.7381, longitude: -79.2629, lines: ["ST"]),
+                  latitude: 43.733026, longitude: -79.262786, lines: ["ST"]),
         GOStation(stopCode: "AG", name: "Agincourt GO",
-                  latitude: 43.7827, longitude: -79.2679, lines: ["ST"]),
+                  latitude: 43.786134, longitude: -79.284282, lines: ["ST"]),
         GOStation(stopCode: "MK", name: "Milliken GO",
-                  latitude: 43.8182, longitude: -79.2705, lines: ["ST"]),
+                  latitude: 43.823274, longitude: -79.301590, lines: ["ST"]),
         GOStation(stopCode: "UI", name: "Unionville GO",
-                  latitude: 43.8567, longitude: -79.3156, lines: ["ST"]),
+                  latitude: 43.851718, longitude: -79.314746, lines: ["ST"]),
         GOStation(stopCode: "CE", name: "Centennial GO",
-                  latitude: 43.8872, longitude: -79.2812, lines: ["ST"]),
+                  latitude: 43.873716, longitude: -79.289271, lines: ["ST"]),
         GOStation(stopCode: "MR", name: "Markham GO",
-                  latitude: 43.8827, longitude: -79.2625, lines: ["ST"]),
+                  latitude: 43.882725, longitude: -79.262619, lines: ["ST"]),
         GOStation(stopCode: "MJ", name: "Mount Joy GO",
-                  latitude: 43.9005, longitude: -79.2631, lines: ["ST"]),
+                  latitude: 43.900512, longitude: -79.262991, lines: ["ST"]),
         GOStation(stopCode: "ST", name: "Stouffville GO",
-                  latitude: 43.9699, longitude: -79.2496, lines: ["ST"]),
+                  latitude: 43.970930, longitude: -79.250164, lines: ["ST"]),
         GOStation(stopCode: "LI", name: "Old Elm GO",
-                  latitude: 44.0302, longitude: -79.2270, lines: ["ST"]),
+                  latitude: 43.990450, longitude: -79.237285, lines: ["ST"]),
 
         // ── Milton ───────────────────────────────────────────────────────
         GOStation(stopCode: "KP", name: "Kipling GO",
-                  latitude: 43.6364, longitude: -79.5366, lines: ["MI"]),
+                  latitude: 43.636770, longitude: -79.535990, lines: ["MI"]),
         GOStation(stopCode: "DI", name: "Dixie GO",
-                  latitude: 43.6091, longitude: -79.5926, lines: ["MI"]),
+                  latitude: 43.607779, longitude: -79.577460, lines: ["MI"]),
         GOStation(stopCode: "CO", name: "Cooksville GO",
-                  latitude: 43.5842, longitude: -79.6187, lines: ["MI"]),
+                  latitude: 43.583138, longitude: -79.623960, lines: ["MI"]),
         GOStation(stopCode: "ER", name: "Erindale GO",
-                  latitude: 43.5556, longitude: -79.6633, lines: ["MI"]),
+                  latitude: 43.567015, longitude: -79.668590, lines: ["MI"]),
         GOStation(stopCode: "SR", name: "Streetsville GO",
-                  latitude: 43.5839, longitude: -79.7156, lines: ["MI"]),
+                  latitude: 43.575951, longitude: -79.708482, lines: ["MI"]),
         GOStation(stopCode: "ME", name: "Meadowvale GO",
-                  latitude: 43.5879, longitude: -79.7567, lines: ["MI"]),
+                  latitude: 43.597839, longitude: -79.754182, lines: ["MI"]),
         GOStation(stopCode: "LS", name: "Lisgar GO",
-                  latitude: 43.5845, longitude: -79.7889, lines: ["MI"]),
+                  latitude: 43.590643, longitude: -79.788287, lines: ["MI"]),
         GOStation(stopCode: "ML", name: "Milton GO",
-                  latitude: 43.5191, longitude: -79.8825, lines: ["MI"]),
+                  latitude: 43.523696, longitude: -79.866200, lines: ["MI"]),
     ]
 
     /// Live catalog (Metrolinx `Stop/All` + cache), falling back to `bundled`.
@@ -942,5 +970,265 @@ public enum StationDefaultPlatforms: Sendable {
         default:
             return nil
         }
+    }
+}
+
+// MARK: - Official GTFS Rail Track Shapes & Corridor Geometry
+
+/// Provides Metrolinx GTFS rail track polylines (`go-rail-shapes.json`) so map overlays and
+/// trip corridors follow physical railway tracks on land instead of straight chords across water,
+/// and splits a single corridor polyline cleanly at the live train or last passed stop.
+nonisolated enum GORailTrackShapes: Sendable {
+    struct PolylineSplitResult: Sendable {
+        let passed: [CLLocationCoordinate2D]
+        let upcoming: [CLLocationCoordinate2D]
+        let splitPoint: CLLocationCoordinate2D
+        let perpendicularDistanceMeters: CLLocationDistance
+        let distanceAlongMeters: CLLocationDistance
+        let totalLengthMeters: CLLocationDistance
+
+        var progressFraction: Double {
+            guard totalLengthMeters > 0 else { return 0 }
+            return min(1, max(0, distanceAlongMeters / totalLengthMeters))
+        }
+    }
+
+    private struct ShapeFilePayload: Decodable {
+        let version: Int
+        let shapes: [String: ShapeRecord]
+    }
+
+    private struct ShapeRecord: Decodable, Sendable {
+        let id: String
+        let stationOrder: [String]
+        let stationIndices: [String: Int]
+        let coordinates: [[Double]]
+
+        var clCoordinates: [CLLocationCoordinate2D] {
+            coordinates.compactMap { pair in
+                guard pair.count >= 2 else { return nil }
+                let coord = CLLocationCoordinate2D(latitude: pair[0], longitude: pair[1])
+                return CLLocationCoordinate2DIsValid(coord) ? coord : nil
+            }
+        }
+    }
+
+    private static let shapesByID: [String: ShapeRecord] = {
+        guard let url = Bundle.main.url(forResource: "go-rail-shapes", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(ShapeFilePayload.self, from: data) else {
+            return [:]
+        }
+        return decoded.shapes
+    }()
+
+    private static let primaryShapeIDByLine: [String: String] = [
+        "LW": "UNNI",
+        "LE": "UNOS",
+        "KI": "UNSF",
+        "BR": "UNAD",
+        "RH": "UNBM",
+        "ST": "UNLI",
+        "MI": "UNML",
+        "UP": "UNPA"
+    ]
+
+    /// Full-line track polylines for a rail line code (`LW` returns main Niagara track + `AL -> HA` spur).
+    static func linePolylines(forLine lineCode: String) -> [[CLLocationCoordinate2D]] {
+        let code = lineCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if code == "LW" {
+            var polylines: [[CLLocationCoordinate2D]] = []
+            if let unni = shapesByID["UNNI"]?.clCoordinates, unni.count >= 2 {
+                polylines.append(unni)
+            }
+            if let unha = shapesByID["UNHA"],
+               let alIdx = unha.stationIndices["AL"],
+               let haIdx = unha.stationIndices["HA"],
+               alIdx < haIdx {
+                let coords = unha.clCoordinates
+                if haIdx < coords.count {
+                    polylines.append(Array(coords[alIdx...haIdx]))
+                }
+            }
+            if !polylines.isEmpty { return polylines }
+        } else if let shapeID = primaryShapeIDByLine[code],
+                  let coords = shapesByID[shapeID]?.clCoordinates,
+                  coords.count >= 2 {
+            return [coords]
+        }
+
+        let fallback = GOStation.stationsAlongLine(code).compactMap { station -> CLLocationCoordinate2D? in
+            guard station.hasCoordinates else { return nil }
+            let c = CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude)
+            return CLLocationCoordinate2DIsValid(c) ? c : nil
+        }
+        return fallback.count >= 2 ? [fallback] : []
+    }
+
+    /// Primary end-to-end track polyline for a rail line code.
+    static func primaryLineCoordinates(forLine lineCode: String) -> [CLLocationCoordinate2D] {
+        linePolylines(forLine: lineCode).first ?? []
+    }
+
+    /// Slices the exact GTFS rail track polyline between `fromCode` and `toCode` in travel order (`from -> to`).
+    static func corridorCoordinates(
+        lineCode: String?,
+        fromCode: String,
+        toCode: String,
+        fallback: [CLLocationCoordinate2D] = []
+    ) -> [CLLocationCoordinate2D] {
+        let canonicalFrom = GOStation.canonicalStopCode(for: fromCode)?.uppercased()
+            ?? fromCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let canonicalTo = GOStation.canonicalStopCode(for: toCode)?.uppercased()
+            ?? toCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+
+        guard !canonicalFrom.isEmpty, !canonicalTo.isEmpty, canonicalFrom != canonicalTo else {
+            return fallback
+        }
+
+        let normalizedLine = lineCode?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+
+        var candidateShapeIDs: [String] = []
+        if normalizedLine == "LW" {
+            if canonicalFrom == "HA" || canonicalTo == "HA" {
+                candidateShapeIDs.append("UNHA")
+            }
+            candidateShapeIDs.append("UNNI")
+            if !candidateShapeIDs.contains("UNHA") {
+                candidateShapeIDs.append("UNHA")
+            }
+        } else if let normalizedLine, let primary = primaryShapeIDByLine[normalizedLine] {
+            candidateShapeIDs.append(primary)
+        }
+        for sid in ["UNNI", "UNHA", "UNOS", "UNSF", "UNAD", "UNBM", "UNLI", "UNML", "UNPA"]
+        where !candidateShapeIDs.contains(sid) {
+            candidateShapeIDs.append(sid)
+        }
+
+        for sid in candidateShapeIDs {
+            guard let shape = shapesByID[sid],
+                  let fromIdx = shape.stationIndices[canonicalFrom],
+                  let toIdx = shape.stationIndices[canonicalTo],
+                  fromIdx != toIdx else {
+                continue
+            }
+            let coords = shape.clCoordinates
+            let lo = min(fromIdx, toIdx)
+            let hi = max(fromIdx, toIdx)
+            guard lo >= 0, hi < coords.count else { continue }
+            let slice = Array(coords[lo...hi])
+            return fromIdx <= toIdx ? slice : Array(slice.reversed())
+        }
+
+        // Fallback to ordered stations along a shared rail line if shape JSON is absent.
+        if let line = normalizedLine ?? GOStation.station(forStopCode: canonicalFrom)?.lines.first {
+            let stations = GOStation.stationsAlongLine(line)
+            if let fromIdx = stations.firstIndex(where: { $0.stopCode == canonicalFrom }),
+               let toIdx = stations.firstIndex(where: { $0.stopCode == canonicalTo }),
+               fromIdx != toIdx {
+                let lo = min(fromIdx, toIdx)
+                let hi = max(fromIdx, toIdx)
+                let slice = Array(stations[lo...hi])
+                let ordered = fromIdx <= toIdx ? slice : Array(slice.reversed())
+                let coords = ordered.compactMap { stn -> CLLocationCoordinate2D? in
+                    guard stn.hasCoordinates else { return nil }
+                    return CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+                }
+                if coords.count >= 2 { return coords }
+            }
+        }
+
+        return fallback
+    }
+
+    /// Projects `target` onto `coordinates` and splits the single polyline into `(passed, upcoming)`
+    /// meeting at the exact same `splitPoint` with zero gap.
+    static func splitPolyline(
+        _ coordinates: [CLLocationCoordinate2D],
+        at target: CLLocationCoordinate2D
+    ) -> PolylineSplitResult? {
+        guard coordinates.count >= 2, CLLocationCoordinate2DIsValid(target) else { return nil }
+
+        let cosLat = max(0.2, cos(target.latitude * .pi / 180.0))
+        var cumulativeLengths: [CLLocationDistance] = [0]
+        cumulativeLengths.reserveCapacity(coordinates.count)
+
+        for i in 0..<(coordinates.count - 1) {
+            let segLen = distanceMeters(coordinates[i], coordinates[i + 1])
+            cumulativeLengths.append((cumulativeLengths.last ?? 0) + segLen)
+        }
+        let totalLength = cumulativeLengths.last ?? 0
+
+        var bestSegIndex = 0
+        var bestT = 0.0
+        var bestPoint = coordinates[0]
+        var bestPerpDist = CLLocationDistance.greatestFiniteMagnitude
+
+        let px = target.longitude * cosLat
+        let py = target.latitude
+
+        for i in 0..<(coordinates.count - 1) {
+            let a = coordinates[i]
+            let b = coordinates[i + 1]
+            let ax = a.longitude * cosLat
+            let ay = a.latitude
+            let bx = b.longitude * cosLat
+            let by = b.latitude
+            let dx = bx - ax
+            let dy = by - ay
+            let denom = dx * dx + dy * dy
+            let t: Double
+            if denom <= 1e-16 {
+                t = 0
+            } else {
+                t = min(1.0, max(0.0, ((px - ax) * dx + (py - ay) * dy) / denom))
+            }
+            let proj = CLLocationCoordinate2D(
+                latitude: a.latitude + t * (b.latitude - a.latitude),
+                longitude: a.longitude + t * (b.longitude - a.longitude)
+            )
+            let d = distanceMeters(target, proj)
+            if d < bestPerpDist {
+                bestPerpDist = d
+                bestSegIndex = i
+                bestT = t
+                bestPoint = proj
+            }
+        }
+
+        let segLength = distanceMeters(coordinates[bestSegIndex], coordinates[bestSegIndex + 1])
+        let distanceAlong = cumulativeLengths[bestSegIndex] + bestT * segLength
+
+        var passed = Array(coordinates[0...bestSegIndex])
+        if let last = passed.last, distanceMeters(last, bestPoint) > 0.5 {
+            passed.append(bestPoint)
+        } else if !passed.isEmpty {
+            passed[passed.count - 1] = bestPoint
+        }
+
+        var upcoming: [CLLocationCoordinate2D] = [bestPoint]
+        let remaining = coordinates[(bestSegIndex + 1)...]
+        for pt in remaining {
+            if let last = upcoming.last, distanceMeters(last, pt) <= 0.5 {
+                continue
+            }
+            upcoming.append(pt)
+        }
+
+        return PolylineSplitResult(
+            passed: passed.count >= 2 ? passed : [],
+            upcoming: upcoming.count >= 2 ? upcoming : [],
+            splitPoint: bestPoint,
+            perpendicularDistanceMeters: bestPerpDist,
+            distanceAlongMeters: distanceAlong,
+            totalLengthMeters: totalLength
+        )
+    }
+
+    static func distanceMeters(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
+        CLLocation(latitude: a.latitude, longitude: a.longitude)
+            .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
     }
 }

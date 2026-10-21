@@ -2,7 +2,7 @@
 //  ShellAddedToMyTrainsToast.swift
 //  Go Transit-Tracker
 //
-//  Flighty-style “Added to My Trips” toast above the tab bar.
+//  “Added to My Trips” toast above the tab bar.
 //
 
 import SwiftUI

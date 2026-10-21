@@ -72,7 +72,7 @@ struct GOStationEntityQuery: EntityQuery, EntityStringQuery {
         guard !needle.isEmpty else { return try await suggestedEntities() }
         return GOStation.all
             .filter {
-                $0.name.lowercased().contains(needle)
+                SearchText.matches($0.name, query: needle)
                     || $0.stopCode.lowercased().contains(needle)
             }
             .prefix(12)
@@ -123,7 +123,7 @@ struct GOLineEntityQuery: EntityQuery, EntityStringQuery {
         guard !needle.isEmpty else { return try await suggestedEntities() }
         return GOLine.all
             .filter {
-                $0.name.lowercased().contains(needle)
+                SearchText.matches($0.name, query: needle)
                     || $0.code.lowercased().contains(needle)
                     || $0.shortName.lowercased().contains(needle)
             }

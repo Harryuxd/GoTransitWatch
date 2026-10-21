@@ -28,7 +28,7 @@ Also:
 • Trains and buses together: Plan GO train, GO bus, and mixed train-and-bus trips in one place — most GO apps only do trains.
 • UP Express: Pearson ⇄ Union schedules and departures built right in.
 • Live map: Watch trains move across a high-detail map of the entire GO network and follow your trip's live GPS.
-• Live Activities, Dynamic Island, CarPlay & Apple Watch: Keep your countdown, platform, and status in front of you on the Lock Screen, in the Dynamic Island, and while you drive.
+• Live Activities, Dynamic Island & CarPlay: Keep your countdown, platform, and status in front of you on the Lock Screen, in the Dynamic Island, and while you drive.
 • Real fares: Compare one-way e-ticket and PRESTO fares before you go.
 • Union departures board: A live Union Station departures and arrivals board with date and line filters.
 • Favourite lines and stations: Follow the lines and stops you ride and get alerted when they're disrupted.
@@ -55,8 +55,8 @@ Initial App Store release with live departures, trip planning, GO map tools, Uni
 
 ## Subscription descriptions
 
-- Monthly: Unlock widgets, platform numbers, trip reminders, and train tracking with a monthly auto-renewing GO transit watch Pro subscription.
-- Yearly: Unlock widgets, platform numbers, trip reminders, and train tracking with a yearly auto-renewing GO transit watch Pro subscription.
+- Monthly: Unlock full-day schedules, trip planning, Union departures, saved trips, widgets, platform numbers, reminders, and live train tracking with a monthly auto-renewing GO transit watch Pro subscription.
+- Yearly: Unlock full-day schedules, trip planning, Union departures, saved trips, widgets, platform numbers, reminders, and live train tracking with a yearly auto-renewing GO transit watch Pro subscription.
 
 ## Lifetime purchase display name
 
@@ -64,7 +64,7 @@ GO transit watch Pro Lifetime
 
 ## Lifetime purchase description
 
-One-time unlock for widgets, platform numbers, reminders, and tracking
+One-time unlock for full schedules, trip planning, Union departures, widgets, platforms, reminders, and live tracking
 
 ## Product IDs
 

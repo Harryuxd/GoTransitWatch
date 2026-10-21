@@ -218,8 +218,8 @@ final class BusConnectionPlannerTests: XCTestCase {
             XCTAssertEqual(lines.primary, String(days))
             XCTAssertEqual(lines.secondary, days == 1 ? "DAY" : "DAYS")
         }
-        XCTAssertEqual(FlightyTheme.durationLabel(minutes: 28 * 60), "1 day")
-        XCTAssertEqual(FlightyTheme.durationLabel(minutes: 72 * 60), "3 days")
+        XCTAssertEqual(AppTheme.durationLabel(minutes: 28 * 60), "1 day")
+        XCTAssertEqual(AppTheme.durationLabel(minutes: 72 * 60), "3 days")
     }
 
     private final class BrantfordFixtureService: GOTransitService {

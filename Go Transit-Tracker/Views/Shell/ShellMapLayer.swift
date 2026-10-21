@@ -144,9 +144,15 @@ final class ShellMapController: ObservableObject {
         lineMode = .custom
         customLineCodes = lineCode.map { [$0] } ?? []
         let corridor = Self.corridorStations(from: from, to: to, stations: stations)
-        let coordinates = corridor.filter(\.hasCoordinates).map {
+        let stationCoords = corridor.filter(\.hasCoordinates).map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
+        let coordinates = GORailTrackShapes.corridorCoordinates(
+            lineCode: lineCode,
+            fromCode: from.stopCode,
+            toCode: to.stopCode,
+            fallback: stationCoords
+        )
         setFocusPath(coordinates, lineCode: lineCode,
                      startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
     }
@@ -194,6 +200,9 @@ struct ShellMapLayer: View {
            let line = GOLine.find(code: code) {
             return line.displayColor
         }
+        if let code = controller.focusPathLineCode, code.first?.isNumber == true {
+            return GOBusRouteColor.fill(for: code)
+        }
         return (GOLine.find(code: "LW")?.displayColor ?? Color("TransitGreen"))
     }
 
@@ -236,6 +245,35 @@ struct ShellMapLayer: View {
 
     private var visibleLineCodes: Set<String> { controller.visibleLineCodes }
 
+    /// Spots that already carry a labelled endpoint pin; station pins there are skipped
+    /// so the full-name label and the station-code chip don't stack on top of each other.
+    private var labelledFocusCoordinates: [CLLocationCoordinate2D] {
+        if hasFocusPath {
+            return [controller.focusPath.first, controller.focusPath.last].compactMap { $0 }
+        }
+        return controller.targetCoordinate.map { [$0] } ?? []
+    }
+
+    private static func isNear(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Bool {
+        // ~50 m — a station pin and an endpoint resolved from the same stop.
+        abs(a.latitude - b.latitude) < 0.0005 && abs(a.longitude - b.longitude) < 0.0005
+    }
+
+    private func station(near coordinate: CLLocationCoordinate2D) -> MapStationPoint? {
+        stationPoints.first { Self.isNear($0.coordinate, coordinate) }
+    }
+
+    /// Endpoint pin that still opens the station it replaced.
+    @ViewBuilder
+    private func tappableFocusEndpoint(at coordinate: CLLocationCoordinate2D, fill: Color, label: String?) -> some View {
+        if let station = station(near: coordinate) {
+            Button { onSelectStation(station) } label: { focusEndpoint(fill: fill, label: label) }
+                .buttonStyle(.plain)
+        } else {
+            focusEndpoint(fill: fill, label: label)
+        }
+    }
+
     private var stationPoints: [MapStationPoint] {
         let visible = visibleLineCodes
         return stationCatalog.stations.compactMap { station in
@@ -254,24 +292,34 @@ struct ShellMapLayer: View {
 
     private var lineOverlays: [MapLineOverlay] {
         let visible = visibleLineCodes
-        return GOLine.all.compactMap { line in
-            guard visible.contains(line.code) else { return nil }
-            let stations = GOStation.stations(forLine: line.code)
-            guard stations.count > 1 else { return nil }
-            return MapLineOverlay(
-                id: line.code,
-                lineCode: line.code,
-                color: line.displayColor,
-                coordinates: stations.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-            )
+        return GOLine.all.flatMap { line -> [MapLineOverlay] in
+            guard visible.contains(line.code) else { return [] }
+            let polylines = GORailTrackShapes.linePolylines(forLine: line.code)
+            return polylines.enumerated().compactMap { index, coords in
+                guard coords.count > 1 else { return nil }
+                return MapLineOverlay(
+                    id: index == 0 ? line.code : "\(line.code)-\(index)",
+                    lineCode: line.code,
+                    color: line.displayColor,
+                    coordinates: coords
+                )
+            }
         }
+    }
+
+    private var isBusFocusPath: Bool {
+        guard let code = controller.focusPathLineCode else { return false }
+        return code.first?.isNumber == true
     }
 
     var body: some View {
         Map(position: $cameraPosition, interactionModes: .all) {
             ForEach(lineOverlays) { line in
                 MapPolyline(coordinates: line.coordinates)
-                    .stroke(line.color.opacity(hasFocusPath ? 0.28 : 1), lineWidth: 4)
+                    .stroke(
+                        line.color.opacity(hasFocusPath ? 0.28 : 1),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+                    )
             }
 
             // Highlighted My Trips path — white casing + official GO line color.
@@ -281,7 +329,7 @@ struct ShellMapLayer: View {
                 MapPolyline(coordinates: controller.focusPath)
                     .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
 
-                if controller.focusPath.count > 2 {
+                if isBusFocusPath && controller.focusPath.count > 2 {
                     ForEach(Array(controller.focusPath.dropFirst().dropLast().enumerated()), id: \.offset) { _, coord in
                         Annotation("", coordinate: coord) {
                             Circle()
@@ -294,21 +342,25 @@ struct ShellMapLayer: View {
 
                 if let start = controller.focusPath.first, start.latitude.isFinite, start.longitude.isFinite, CLLocationCoordinate2DIsValid(start) {
                     Annotation(controller.focusStartLabel ?? "Origin", coordinate: start) {
-                        focusEndpoint(fill: Self.userLocationFill, label: controller.focusStartLabel)
+                        tappableFocusEndpoint(at: start, fill: Self.userLocationFill, label: controller.focusStartLabel)
                     }
+                    .annotationTitles(.hidden)
                 }
                 if let end = controller.focusPath.last, end.latitude.isFinite, end.longitude.isFinite, CLLocationCoordinate2DIsValid(end) {
                     Annotation(controller.focusEndLabel ?? "Destination", coordinate: end) {
-                        focusEndpoint(fill: focusPathColor, label: controller.focusEndLabel)
+                        tappableFocusEndpoint(at: end, fill: focusPathColor, label: controller.focusEndLabel)
                     }
+                    .annotationTitles(.hidden)
                 }
             } else if let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
                 Annotation(controller.targetCoordinateLabel ?? "Selected", coordinate: target) {
-                    focusEndpoint(fill: focusPathColor, label: controller.targetCoordinateLabel)
+                    tappableFocusEndpoint(at: target, fill: focusPathColor, label: controller.targetCoordinateLabel)
                 }
+                .annotationTitles(.hidden)
             }
 
-            ForEach(stationPoints) { station in
+            let focused = labelledFocusCoordinates
+            ForEach(stationPoints.filter { point in !focused.contains { Self.isNear($0, point.coordinate) } }) { station in
                 Annotation(station.title, coordinate: station.coordinate) {
                     Button {
                         onSelectStation(station)
@@ -330,17 +382,10 @@ struct ShellMapLayer: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .annotationTitles(.hidden)
             }
 
-            UserAnnotation {
-                Image(systemName: "person.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 28, height: 28)
-                    .background(Self.userLocationFill, in: Circle())
-                    .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
-                    .accessibilityLabel("Your location")
-            }
+            UserAnnotation()
         }
         .mapStyle(mapStyle)
         // The map fills under the status bar (parent ignores safe area), so the

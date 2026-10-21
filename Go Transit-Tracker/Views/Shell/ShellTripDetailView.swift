@@ -4,7 +4,7 @@
 //
 //  Light (V2 shell) trip-detail screen. Reuses the existing `TripDetailViewModel`
 //  data engine (live glance times, GPS, stops, fare, coach consist) but renders
-//  it in the white Flighty look: `ShellTheme` tokens, SF Pro Rounded, GO line
+//  it in the white look: `ShellTheme` tokens, SF Pro Rounded, GO line
 //  badge, yellow platform chip, and `ShellStopSpine` (same as expanded list rows). Primary actions live in
 //  a floating Liquid Glass bar; a floating glass close sits top-right — matching
 //  the map controls + main sheet chrome.
@@ -28,6 +28,7 @@ struct ShellTripDetailView: View {
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var supportMail: SupportMail?
+    @State private var dataIssueReport: DataIssueReportContext?
     @State private var mapPosition: MapCameraPosition = .automatic
     @State private var isTripMapMounted = false
     @State private var mapMountTask: Task<Void, Never>?
@@ -233,12 +234,7 @@ struct ShellTripDetailView: View {
             }
         }
         .overlay(alignment: .bottom) { floatingActionBar }
-        .overlay(alignment: .bottom) {
-            if let reminderToast {
-                ReminderToastView(toast: reminderToast)
-                    .padding(.bottom, 96)
-            }
-        }
+        .shellToast($reminderToast)
         .task(id: trip.id) {
             isStopSpineReady = false
             isSupplementalReady = false
@@ -292,6 +288,7 @@ struct ShellTripDetailView: View {
             updateMapCamera()
         }
         .onChange(of: viewModel.liveTrainCoordinate?.latitude) { _, _ in
+            recomputeDerivedStops()
             guard Self.showsRouteDetailMap, isTripMapMounted || isExpandedMapMounted else { return }
             updateMapCamera(includeLiveTrain: true)
         }
@@ -356,6 +353,21 @@ struct ShellTripDetailView: View {
             .onAppear { mountExpandedMapIfReady() }
             .onDisappear { teardownExpandedMap() }
         }
+        .shellSheet(item: $dataIssueReport) { report in
+            ReportDataIssueSheet(
+                context: report,
+                onSent: { reminderToast = ReminderToast(message: "Report sent. Thanks for your help!", style: .success) },
+                onEmailInstead: { mail in
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        supportMail = mail
+                    }
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+        }
         .shellSheet(item: $stationDetailPoint) { point in
             StationDetailSheet(station: point, appearance: .shellLight)
                 .environmentObject(settings)
@@ -406,7 +418,7 @@ struct ShellTripDetailView: View {
         recomputeDerivedStops()
     }
 
-    // MARK: - Fixed header (Flighty-style)
+    // MARK: - Fixed header
 
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
@@ -708,17 +720,20 @@ struct ShellTripDetailView: View {
     }
 
     private var arrivalStatusWord: String {
+        // Once the destination arrival has passed, lead with "Arrived" (+ punctuality)
+        // so a completed trip reads naturally in the past.
+        let arrived = now >= displayedArriveDate
         if OriginBoardingState.shouldSurfaceDelayUI(
             statusLabel: displayedStatus.label,
             statusDetail: displayedStatusDetail
         ) {
-            return "Delayed"
+            return arrived ? "Arrived late" : "Delayed"
         }
         switch displayedStatus {
-        case .early:     return "Early"
-        case .delayed:   return "Delayed"
+        case .early:     return arrived ? "Arrived early" : "Early"
+        case .delayed:   return arrived ? "Arrived late" : "Delayed"
         case .cancelled: return "Cancelled"
-        default:         return "On Time"
+        default:         return arrived ? "Arrived" : "On Time"
         }
     }
 
@@ -939,7 +954,6 @@ struct ShellTripDetailView: View {
             fullCoordinates: mapCoordinates,
             passedCoordinates: mapPassedCoordinates,
             upcomingCoordinates: mapUpcomingCoordinates,
-            connector: trainToCorridorConnectorCoordinates,
             stopPins: visibleMapStopPins.map {
                 TripCorridorStaticMap.StopPin(
                     coordinate: $0.coordinate,
@@ -948,7 +962,7 @@ struct ShellTripDetailView: View {
                     isDestination: $0.isDestination
                 )
             },
-            trainCoordinate: viewModel.liveTrainCoordinate,
+            trainCoordinate: displayedTrainCoordinate,
             lineColor: lineColor
         )
     }
@@ -965,23 +979,24 @@ struct ShellTripDetailView: View {
                     .fill(ShellTheme.cardBorder.opacity(0.4))
                 if canMountMap {
                     Map(position: $mapPosition, interactionModes: interactionModes) {
-                        if mapCoordinates.count >= 2 {
+                        if mapUpcomingCoordinates.count >= 2 {
+                            MapPolyline(coordinates: mapUpcomingCoordinates)
+                                .stroke(
+                                    lineColor.opacity(0.35),
+                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                                )
+                        } else if mapPassedCoordinates.count < 2, mapCoordinates.count >= 2 {
                             MapPolyline(coordinates: mapCoordinates)
-                                .stroke(lineColor.opacity(0.28), lineWidth: 4)
+                                .stroke(
+                                    lineColor.opacity(0.35),
+                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                                )
                         }
                         if mapPassedCoordinates.count >= 2 {
                             MapPolyline(coordinates: mapPassedCoordinates)
-                                .stroke(lineColor, lineWidth: 4)
-                        }
-                        if mapUpcomingCoordinates.count >= 2 {
-                            MapPolyline(coordinates: mapUpcomingCoordinates)
-                                .stroke(lineColor.opacity(0.42), lineWidth: 4)
-                        }
-                        if let connector = trainToCorridorConnectorCoordinates {
-                            MapPolyline(coordinates: connector)
                                 .stroke(
-                                    lineColor.opacity(0.55),
-                                    style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [6, 5])
+                                    lineColor,
+                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
                                 )
                         }
                         ForEach(visibleMapStopPins) { pin in
@@ -989,7 +1004,7 @@ struct ShellTripDetailView: View {
                                 mapStopPinView(pin)
                             }
                         }
-                        if let trainCoordinate = viewModel.liveTrainCoordinate {
+                        if let trainCoordinate = displayedTrainCoordinate {
                             Annotation("Your train", coordinate: trainCoordinate, anchor: .center) {
                                 ShellLiveTrainMarker(lineColor: lineColor)
                             }
@@ -1375,7 +1390,7 @@ struct ShellTripDetailView: View {
         }
     }
 
-    /// Glass cluster: Share · Remind · More (matches Flighty's floating controls).
+    /// Glass cluster: Share · Remind · More (floating controls).
     private var secondaryActionCluster: some View {
         HStack(spacing: 2) {
             TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
@@ -1470,6 +1485,8 @@ struct ShellTripDetailView: View {
         Button("5 minutes before") { Task { await scheduleReminder(.fiveMinutes) } }
         Button("15 minutes before") { Task { await scheduleReminder(.fifteenMinutes) } }
         Button("30 minutes before") { Task { await scheduleReminder(.thirtyMinutes) } }
+        Button("45 minutes before") { Task { await scheduleReminder(.fortyFiveMinutes) } }
+        Button("1 hour before") { Task { await scheduleReminder(.oneHour) } }
     }
 
     @ViewBuilder
@@ -1558,8 +1575,15 @@ struct ShellTripDetailView: View {
         Button(role: .destructive) {
             removeTrip()
         } label: {
-            Label("Delete trip", systemImage: "trash")
+            Label {
+                Text("Delete trip")
+            } icon: {
+                Image(systemName: "trash")
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(.red)
+            }
         }
+        .tint(.red)
     }
 
     @ViewBuilder
@@ -1696,17 +1720,92 @@ struct ShellTripDetailView: View {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    /// Support email describing the current trip for data corrections, with diagnostics attached.
     private func reportDataIssue() {
-        let tripLine = trip.displayTripNumber.map { "Trip \($0)" } ?? "Trip"
-        supportMail = SupportMail(
+        let isBus = firstServiceMode == .bus
+        let tripLine = trip.displayTripNumber.map { "Trip \($0)" }
+        let lineCode = busJourneyLegs?.first?.lineCode ?? trip.lineCode
+        let lineName = busJourneyLegs?.first?.lineName ?? trip.lineName ?? GOLine.find(code: lineCode)?.name
+        let routeLabel = "\(from.displayName) → \(to.displayName)"
+        let modeLabel = isBus ? "Bus \(lineCode ?? "")".trimmingCharacters(in: .whitespaces) : (lineName ?? "GO train")
+        let title = [tripLine ?? modeLabel, routeLabel].joined(separator: " · ")
+        let heading = tripLine.map { "Noticed an issue with \($0)?" } ?? "Noticed an issue with this trip?"
+
+        let when = Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: TimeZone(identifier: "America/Toronto") ?? .current)
+        let statusText = [displayedStatus.label, displayedStatusDetail].compactMap { $0 }.joined(separator: " · ")
+        var summary: [(name: String, value: String)] = [
+            ("Mode", isBus ? "Bus" : "Train"),
+            ("Line", [lineCode, lineName].compactMap { $0 }.joined(separator: " · ")),
+            ("Trip", trip.tripNumber ?? "None"),
+            ("Scheduled", "\(scheduledDepartDate.formatted(when)) → \(scheduledArriveDate.formatted(.dateTime.hour().minute()))"),
+            ("Shown", "\(displayedDepartDate.formatted(when)) → \(displayedArriveDate.formatted(.dateTime.hour().minute()))"),
+            ("Status", statusText),
+            ("Platform", resolvedPlatform ?? resolvedLikelyPlatform.map { "Likely \($0)" } ?? "None"),
+            ("Live data", isCorridorLiveReady ? "Loaded" : "Not loaded"),
+        ]
+        if let delay = viewModel.liveDelaySeconds { summary.append(("Live delay", "\(delay / 60) min")) }
+        if let station = viewModel.liveAtStationCode { summary.append(("Vehicle at", station)) }
+        if let coordinate = viewModel.liveTrainCoordinate {
+            summary.append(("Vehicle position", String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)))
+        }
+
+        let snapshot = DataIssueTripSnapshot(
+            capturedAt: Date(),
+            mode: isBus ? "bus" : "train",
+            tripNumber: trip.tripNumber,
+            lineCode: lineCode,
+            lineName: lineName,
+            fromCode: from.stopCode,
+            fromName: from.displayName,
+            toCode: to.stopCode,
+            toName: to.displayName,
+            listDeparture: trip.departDate,
+            listArrival: trip.arrivalDate,
+            scheduledDeparture: scheduledDepartDate,
+            scheduledArrival: scheduledArriveDate,
+            shownDeparture: displayedDepartDate,
+            shownArrival: displayedArriveDate,
+            shownDuration: displayedDuration,
+            shownStatus: String(describing: displayedStatus),
+            shownStatusDetail: displayedStatusDetail,
+            listStatus: String(describing: trip.status),
+            listStatusDetail: trip.statusDetail,
+            shownPlatform: resolvedPlatform,
+            livePlatform: viewModel.liveUnionPlatform,
+            schedulePlatform: boardingPlatform,
+            listPlatform: trip.platform,
+            likelyPlatform: trip.likelyPlatform,
+            likelyPlatformConfidence: trip.likelyPlatformConfidence,
+            likelyPlatformSampleSize: trip.likelyPlatformSampleSize,
+            isLiveReady: isCorridorLiveReady,
+            liveStatus: viewModel.liveStatus.map { String(describing: $0) },
+            liveStatusDetail: viewModel.liveStatusDetail,
+            liveDelaySeconds: viewModel.liveDelaySeconds,
+            liveAtStationCode: viewModel.liveAtStationCode,
+            liveIsInMotion: viewModel.liveIsInMotion,
+            liveVehicleCoordinate: viewModel.liveTrainCoordinate.map { .init(latitude: $0.latitude, longitude: $0.longitude) },
+            liveVehicleCourse: viewModel.liveTrainCourse,
+            liveMapLastUpdated: liveMapLastUpdated,
+            liveVehicle: viewModel.liveActiveTrain,
+            coachCount: viewModel.coachCount,
+            isExpress: trip.isExpress,
+            loadError: viewModel.error,
+            stops: derivedStops.map {
+                .init(code: $0.code, name: $0.name, time: $0.time, scheduledTime: $0.scheduledTime,
+                      actualTime: $0.actualTime, date: $0.date, passed: $0.passed, isNotStopping: $0.isNotStopping)
+            },
+            journeyLegs: busJourneyLegs,
+            tripPayload: reminderPayload
+        )
+
+        let fallbackMail = SupportMail(
             subject: "\(AppBranding.displayName) data issue",
             prompt: "Hi Harry, here's what looks wrong on this trip:",
-            context: [
-                "\(tripLine) · \(from.displayName) → \(to.displayName)",
-                "Scheduled: \(trip.departDate.formatted(.dateTime.weekday().day().month().hour().minute()))",
-                "Line: \(trip.lineName ?? trip.lineCode ?? "GO")",
-            ]
+            context: [title] + summary.map { "\($0.name): \($0.value)" }
+        )
+        dataIssueReport = DataIssueReportContext(
+            title: title, heading: heading, isBus: isBus,
+            summary: summary.filter { !$0.value.isEmpty },
+            snapshot: snapshot, fallbackMail: fallbackMail
         )
     }
 
@@ -1801,21 +1900,50 @@ struct ShellTripDetailView: View {
     }
 
     private func liveGPSPassedThroughIndex(in stops: [GoViewModel.TimelineStop]) -> Int? {
-        guard let coordinate = viewModel.liveTrainCoordinate else { return nil }
-        let train = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        var nearestIndex: Int?
-        var nearestDistance = CLLocationDistance.greatestFiniteMagnitude
-        for (index, stop) in stops.enumerated() {
-            guard let station = GOStation.station(forStopCode: stop.code) else { continue }
-            let distance = station.distance(from: train)
-            if distance < nearestDistance {
-                nearestDistance = distance
-                nearestIndex = index
+        guard let coordinate = viewModel.liveTrainCoordinate, stops.count >= 2 else { return nil }
+
+        let firstCode = stops.first?.code ?? from.stopCode
+        let lastCode = stops.last?.code ?? to.stopCode
+        let fallbackCoords = stops.compactMap { stop -> CLLocationCoordinate2D? in
+            guard let stn = GOStation.station(forStopCode: stop.code), stn.hasCoordinates else { return nil }
+            return CLLocationCoordinate2D(latitude: stn.latitude, longitude: stn.longitude)
+        }
+        let trackCoords = (firstServiceMode == .bus)
+            ? fallbackCoords
+            : GORailTrackShapes.corridorCoordinates(
+                lineCode: trip.lineCode,
+                fromCode: firstCode,
+                toCode: lastCode,
+                fallback: fallbackCoords
+            )
+
+        guard let trainSplit = GORailTrackShapes.splitPolyline(trackCoords, at: coordinate),
+              trainSplit.perpendicularDistanceMeters <= 2_500 else {
+            return nil
+        }
+
+        // If the train is still at or upstream of the boarding stop (within 100m of track start),
+        // no stops on the passenger's corridor have been passed yet.
+        if trainSplit.distanceAlongMeters < 100 {
+            return -1
+        }
+
+        var passedIndex = 0
+        let lastStopIdx = stops.count - 1
+        for (index, stop) in stops.enumerated() where index > 0 {
+            guard let station = GOStation.station(forStopCode: stop.code), station.hasCoordinates else { continue }
+            let stationCoord = CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude)
+            guard let stopSplit = GORailTrackShapes.splitPolyline(trackCoords, at: stationCoord) else { continue }
+            let threshold = index == lastStopIdx
+                ? max(0, stopSplit.distanceAlongMeters - 200)
+                : stopSplit.distanceAlongMeters + 100
+            if trainSplit.distanceAlongMeters >= threshold {
+                passedIndex = index
+            } else {
+                break
             }
         }
-        guard let nearestIndex else { return nil }
-        if nearestDistance <= 350 { return nearestIndex - 1 }
-        return nearestIndex
+        return passedIndex
     }
 
     private struct MapStopPin: Identifiable {
@@ -1842,37 +1970,82 @@ struct ShellTripDetailView: View {
         }
     }
 
-    private var mapCoordinates: [CLLocationCoordinate2D] { derivedMapPins.map(\.coordinate) }
+    private var mapCoordinates: [CLLocationCoordinate2D] {
+        let pinCoords = derivedMapPins.map(\.coordinate)
+        guard firstServiceMode != .bus else { return pinCoords }
+        let firstCode = derivedMapPins.first?.id ?? from.stopCode
+        let lastCode = derivedMapPins.last?.id ?? to.stopCode
+        return GORailTrackShapes.corridorCoordinates(
+            lineCode: trip.lineCode,
+            fromCode: firstCode,
+            toCode: lastCode,
+            fallback: pinCoords
+        )
+    }
 
-    /// Solid = stops the train has cleared; faded = still ahead on your trip.
-    private var mapPassedCoordinates: [CLLocationCoordinate2D] {
-        guard let firstOpen = derivedMapPins.firstIndex(where: { !$0.passed }) else {
-            return mapCoordinates
+    /// Single-path split of `mapCoordinates` into `(passed, upcoming)` plus the snapped train coordinate.
+    private var mapTrackSplitState: (
+        passed: [CLLocationCoordinate2D],
+        upcoming: [CLLocationCoordinate2D],
+        trainCoordinate: CLLocationCoordinate2D?
+    ) {
+        let track = mapCoordinates
+        guard track.count >= 2 else {
+            return ([], [], viewModel.liveTrainCoordinate)
         }
-        if firstOpen == 0 { return [] }
-        return derivedMapPins.prefix(firstOpen).map(\.coordinate)
+
+        if let rawTrain = viewModel.liveTrainCoordinate,
+           let split = GORailTrackShapes.splitPolyline(track, at: rawTrain) {
+            // When the live train is on the passenger's corridor track, snap it to the track
+            // and split the single polyline right at the train icon.
+            if split.perpendicularDistanceMeters <= 1_200 {
+                if split.distanceAlongMeters <= 30 {
+                    let trainPin = split.perpendicularDistanceMeters <= 250 ? split.splitPoint : rawTrain
+                    return ([], track, trainPin)
+                }
+                return (split.passed, split.upcoming, split.splitPoint)
+            }
+            // Train is upstream/downstream off the passenger's slice (e.g. still approaching boarding stop).
+            if split.progressFraction <= 0.02 {
+                return ([], track, rawTrain)
+            } else if split.progressFraction >= 0.98 {
+                return (track, [], rawTrain)
+            }
+        }
+
+        guard let firstOpen = derivedMapPins.firstIndex(where: { !$0.passed }) else {
+            return (track, [], viewModel.liveTrainCoordinate)
+        }
+        if firstOpen == 0 {
+            return ([], track, viewModel.liveTrainCoordinate)
+        }
+        let lastPassedCoord = derivedMapPins[firstOpen - 1].coordinate
+        if let split = GORailTrackShapes.splitPolyline(track, at: lastPassedCoord) {
+            return (split.passed, split.upcoming, viewModel.liveTrainCoordinate)
+        }
+        return (
+            derivedMapPins.prefix(firstOpen).map(\.coordinate),
+            derivedMapPins.suffix(from: max(0, firstOpen - 1)).map(\.coordinate),
+            viewModel.liveTrainCoordinate
+        )
+    }
+
+    /// Solid = track the train has already run past; faded = track still ahead on your trip.
+    private var mapPassedCoordinates: [CLLocationCoordinate2D] {
+        mapTrackSplitState.passed
     }
 
     private var mapUpcomingCoordinates: [CLLocationCoordinate2D] {
-        guard let firstOpen = derivedMapPins.firstIndex(where: { !$0.passed }) else { return [] }
-        return derivedMapPins.suffix(from: firstOpen).map(\.coordinate)
+        mapTrackSplitState.upcoming
     }
 
-    /// Dashed segment from live GPS to the next stop on your corridor when the train is off the polyline.
-    private var trainToCorridorConnectorCoordinates: [CLLocationCoordinate2D]? {
-        guard let train = viewModel.liveTrainCoordinate else { return nil }
-        let targetPin = derivedMapPins.first(where: { !$0.passed }) ?? derivedMapPins.last
-        guard let target = targetPin?.coordinate else { return nil }
-        let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
-        let targetLocation = CLLocation(latitude: target.latitude, longitude: target.longitude)
-        let meters = trainLocation.distance(from: targetLocation)
-        if meters < 120 { return nil }
-        return [train, target]
+    private var displayedTrainCoordinate: CLLocationCoordinate2D? {
+        mapTrackSplitState.trainCoordinate
     }
 
     /// Hide a station dot when the train marker would sit underneath it.
     private var visibleMapStopPins: [MapStopPin] {
-        guard let train = viewModel.liveTrainCoordinate else { return derivedMapPins }
+        guard let train = displayedTrainCoordinate else { return derivedMapPins }
         let trainLocation = CLLocation(latitude: train.latitude, longitude: train.longitude)
         return derivedMapPins.filter { pin in
             let station = CLLocation(latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude)
@@ -1978,22 +2151,43 @@ struct ShellTripDetailView: View {
         )
     }
 
-    /// Past/future copy for depart and arrive (e.g. "Departed 2m ago", "Arrives in 54m").
+    /// Trailing time phrase for depart/arrive. Future keeps the verb ("Arrives in 54m");
+    /// past reads as a natural timestamp ("2 min ago", "yesterday", "10:45 PM", "Oct 18")
+    /// since the leading status word already carries "Arrived"/"Departed".
     private func relativeEventPhrase(_ event: RelativeEvent, date: Date) -> String {
         let seconds = date.timeIntervalSince(now)
-        let label: (future: String, past: String) = switch event {
-        case .depart: ("Departs", "Departed")
-        case .arrive: ("Arrives", "Arrived")
-        }
 
         if seconds <= 0 {
-            let ago = max(0, Int((-seconds) / 60))
-            let when = ago <= 0 ? "just now" : "\(compactHM(minutes: ago)) ago"
-            return "\(label.past) \(when)"
+            return pastTimePhrase(date: date)
         }
 
+        let label = event == .depart ? "Departs" : "Arrives"
         let minutes = max(0, Int(seconds / 60))
-        return "\(label.future) in \(compactHM(minutes: minutes))"
+        return "\(label) in \(compactHM(minutes: minutes))"
+    }
+
+    /// Natural past timestamp used after the "Arrived"/"Departed" leading word:
+    /// "just now", "2 min ago", "10:45 PM" (today), "yesterday", or "Oct 18".
+    private func pastTimePhrase(date: Date) -> String {
+        let secondsAgo = max(0, -date.timeIntervalSince(now))
+        if secondsAgo < 60 { return "just now" }
+
+        let minutesAgo = Int(secondsAgo / 60)
+        if minutesAgo < 60 { return "\(minutesAgo) min ago" }
+
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return date.formattedTransitTime(using: settings.timeFormat)
+        }
+        if calendar.isDateInYesterday(date) {
+            return "yesterday"
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        formatter.dateFormat = sameYear ? "MMM d" : "MMM d, yyyy"
+        return formatter.string(from: date)
     }
 
     /// e.g. 62 → `1h 2min`, 45 → `45 min`

@@ -15,6 +15,7 @@ struct TrainWrappedView: View {
     @ObservedObject private var history = TransitHistoryStore.shared
 
     private var summary: TransitHistorySummary { history.summary(for: year) }
+    private var yearString: String { String(year) }
 
     var body: some View {
         ZStack {
@@ -35,7 +36,7 @@ struct TrainWrappedView: View {
                         heroStat(
                             value: "\(summary.rideCount)",
                             unit: summary.rideCount == 1 ? "ride" : "rides",
-                            caption: "You rode GO \(summary.rideCount) times in \(year)."
+                            caption: "You rode GO \(summary.rideCount) times in \(yearString)."
                         )
 
                         statGrid
@@ -65,7 +66,7 @@ struct TrainWrappedView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .tracking(ShellTheme.sectionLabelTracking)
                     .foregroundStyle(.white.opacity(0.75))
-                Text("\(year)")
+                Text(verbatim: yearString)
                     .font(.system(size: 48, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
             }
@@ -150,7 +151,7 @@ struct TrainWrappedView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Your \(year) recap is waiting")
+            Text(verbatim: "Your \(yearString) recap is waiting")
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(.white)
             Text("Track trains and complete rides to build your year in transit. Every trip adds to your distance, stations, and lines.")

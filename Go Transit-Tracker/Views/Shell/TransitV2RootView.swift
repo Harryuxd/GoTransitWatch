@@ -2,7 +2,7 @@
 //  TransitV2RootView.swift
 //  Go Transit-Tracker
 //
-//  Find My / Flighty shell (iPhone):
+//  Find My-style shell (iPhone):
 //  • Root = persistent map only (no tab bar at this level).
 //  • Root presents one always-on native `.sheet` whose content is
 //    `ShellMainTabChrome` — a native `TabView` (My Trips, Union,
@@ -18,12 +18,12 @@ import SwiftUI
 import CoreLocation
 
 /// Selection value for the native `TabView`: the sections, the Routes board
-/// (`.search`), UP Express, and the rightmost Flighty-style Find tab (`.find`).
+/// (`.search`), UP Express, and the rightmost Find tab (`.find`).
 enum ShellTab: Hashable {
     case section(AppSection)
     case search
     case upExpress
-    /// Rightmost `role: .search` tab hosting the Flighty-style "Add Route" flow.
+    /// Rightmost `role: .search` tab hosting the "Add Route" flow.
     case find
 }
 
@@ -179,9 +179,15 @@ struct TransitV2RootView: View {
             }
             return [payload.fromCode, payload.toCode]
         }()
-        return stopCodes
+        let fallback = stopCodes
             .compactMap { GOStation.station(forStopCode: $0) }
             .map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        return GORailTrackShapes.corridorCoordinates(
+            lineCode: payload.lineCode,
+            fromCode: payload.fromCode,
+            toCode: payload.toCode,
+            fallback: fallback
+        )
     }
 
     /// Stations along the GO line between endpoints (avoids a straight chord over water).

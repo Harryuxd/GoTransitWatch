@@ -122,7 +122,8 @@ enum LiveActivityContentStateBuilder {
             isInMotion: snapshot.isInMotion,
             departureDate: snapshot.departureDate,
             trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm,
-            statusLabel: snapshot.statusLabel
+            statusLabel: snapshot.statusLabel,
+            previousLastPassedIndex: previousLastPassedIndex
         )
 
         // At origin means nothing has been passed — don't keep a dest-as-Next jump (1017).
@@ -234,9 +235,14 @@ enum LiveActivityContentStateBuilder {
         departureDate: Date,
         trainDistanceToOriginKm: Double?,
         statusLabel: String? = nil,
+        previousLastPassedIndex: Int = -1,
         now: Date = Date()
     ) -> Bool {
         if DepartureStatus(fromString: statusLabel) == .departed {
+            return true
+        }
+        // Trains don't reverse: a between-stations "Delayed" poll must not undo a proven departure.
+        if previousLastPassedIndex >= fromIndex {
             return true
         }
 

@@ -2,7 +2,7 @@
 //  ShellSheetHeader.swift
 //  Go Transit-Tracker
 //
-//  Fixed header for V2 sheet tabs (Flighty style): a large bold title on the
+//  Fixed header for V2 sheet tabs: a large bold title on the
 //  left and an optional trailing control on the right (alerts button, filter
 //  menu, …). Use with `.shellPinnedHeader { ShellSheetHeader(...) }` so scroll
 //  content passes under the bottom fade scrim.

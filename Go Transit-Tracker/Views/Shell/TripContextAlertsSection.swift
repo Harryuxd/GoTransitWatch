@@ -12,7 +12,7 @@ enum TripContextAlertsAppearance {
     case classicDark
 }
 
-/// Section = labelled card list; banner = compact Flighty-style yellow strip that
+/// Section = labelled card list; banner = compact yellow strip that
 /// expands inline to reveal every relevant alert.
 enum TripContextAlertsLayout {
     case section
@@ -167,7 +167,7 @@ struct TripContextAlertsSection: View {
         }
     }
 
-    // MARK: - Banner (Flighty-style yellow strip)
+    // MARK: - Banner (yellow strip)
 
     private var bannerContent: some View {
         VStack(spacing: 0) {

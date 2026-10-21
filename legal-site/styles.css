@@ -529,7 +529,7 @@ body {
   max-width: 620px;
 }
 
-/* Flighty Corridor Filter Tabs */
+/* Corridor Filter Tabs */
 .corridor-filter-row {
   display: flex;
   gap: 10px;

@@ -197,9 +197,9 @@ struct NextDeparturesHomeWidgetView: View {
     var body: some View {
         Group {
             if entry.snapshot.lockState == .premiumRequired {
-                WidgetFlightyPremiumLockedView()
+                WidgetBoardPremiumLockedView()
             } else {
-                WidgetFlightyRouteBoard(
+                WidgetRouteBoard(
                     selection: entry.snapshot.selection,
                     departures: entry.snapshot.departures,
                     timeFormat: entry.timeFormat,
@@ -475,7 +475,7 @@ struct MyTrainsWidgetView: View {
     var body: some View {
         Group {
             if entry.lockState == .premiumRequired {
-                WidgetFlightyPremiumLockedView()
+                WidgetBoardPremiumLockedView()
             } else if entry.contentType == .route {
                 NextDeparturesHomeWidgetView(
                     entry: NextDeparturesEntry(
@@ -485,10 +485,10 @@ struct MyTrainsWidgetView: View {
                     )
                 )
             } else if entry.showEmptyCTA {
-                WidgetFlightyMyTrainsBoard(trains: [], timeFormat: entry.timeFormat, updated: entry.date)
+                WidgetMyTrainsBoard(trains: [], timeFormat: entry.timeFormat, updated: entry.date)
                     .widgetURL(planTripURL)
             } else {
-                WidgetFlightyMyTrainsBoard(
+                WidgetMyTrainsBoard(
                     trains: entry.trains,
                     timeFormat: entry.timeFormat,
                     updated: entry.date

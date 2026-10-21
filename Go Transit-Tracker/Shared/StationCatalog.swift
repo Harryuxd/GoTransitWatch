@@ -22,7 +22,7 @@ final class StationCatalog: ObservableObject, @unchecked Sendable {
     /// Posted whenever the in-memory list changes after a successful refresh.
     static let didUpdateNotification = Notification.Name("go.stationCatalogDidUpdate")
 
-    nonisolated private static let cacheKey = "station.catalog.cache.v2"
+    nonisolated private static let cacheKey = "station.catalog.cache.v4"
     private static let cacheTTL: TimeInterval = 24 * 60 * 60
     /// Cap Stop/Details calls for brand-new codes missing coordinates.
     private static let maxDetailFetchesPerRefresh = 24
@@ -242,7 +242,8 @@ final class StationCatalog: ObservableObject, @unchecked Sendable {
 
     private static func isRailLocationCode(_ raw: String) -> Bool {
         let code = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard (2...3).contains(code.count), !excludedNonGORailCodes.contains(code) else { return false }
+        // Most rail codes are 2–3 letters, but St. Catharines is `SCTH`.
+        guard (2...4).contains(code.count), !excludedNonGORailCodes.contains(code) else { return false }
         return code.contains { $0.isLetter }
     }
 

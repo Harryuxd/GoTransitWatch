@@ -4,7 +4,7 @@ Browse `Go Transit-Tracker/Assets.xcassets` for app images and `GoTransitTracker
 
 ## Folders
 
-- **Colors / Theme** — existing light/dark surfaces, text and accent pairs from ShellTheme and FlightyTheme.
+- **Colors / Theme** — existing light/dark surfaces, text and accent pairs from ShellTheme and AppTheme.
 - **Colors / Brand** — existing AccentColor and GOGreen, transit green and UP Express blue.
 - **Colors / Transit Lines** — GO line colors; existing BarrieLine retains its dark appearance.
 - **Colors / Status** — service statuses and alert colors.

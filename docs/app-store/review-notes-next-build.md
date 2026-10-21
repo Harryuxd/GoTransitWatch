@@ -19,7 +19,7 @@ Choose Pro Monthly, Pro Yearly, or Pro Lifetime and tap Continue. Apple's StoreK
 The app is distributed in Canada only; please use the Canadian storefront when testing product availability.
 
 CHANGES ADDRESSING THE OCTOBER 16 REJECTION
-5.1.1(iv): The custom location pre-permission screen has a single Continue action leading to the native iOS permission prompt. The Not Now action was removed. Users can deny permission in the native prompt and choose stations manually.
+5.1.1(iv): Onboarding no longer shows a custom location pre-permission screen; the Routes tab triggers the native iOS location permission prompt directly. Users can deny permission in the native prompt and choose stations manually.
 3.1.1: Custom promo-code redemption and custom promo entitlements were removed. Paid access uses StoreKit only. Automatic Pro access based on TestFlight/sandbox receipt detection was also removed.
 2.1(b): The public End free preview action above lets you inspect expired-preview behavior immediately without an app login or waiting 30 days.
 

@@ -1,9 +1,9 @@
 //
-//  FlightyTripDetailSheet.swift
+//  TripDetailSheet.swift
 //  Go Transit-Tracker
 //
 //  Trip-detail overlay for the V2 shell. Composes the existing `TripDetailView`
-//  (Flighty header with GO logo + trip number + close, route header, live
+//  (header with GO logo + trip number + close, route header, live
 //  Depart/Arrive times, platform chips, the stop-spine "train path", route map,
 //  and Remind / Track actions). The color scheme follows Settings → Appearance
 //  (applied at the sheet presentation), with no fork of the Metrolinx trip logic.
@@ -14,7 +14,7 @@
 
 import SwiftUI
 
-struct FlightyTripDetailSheet: View {
+struct TripDetailSheet: View {
     let selection: TripDetailSelection
 
     var body: some View {

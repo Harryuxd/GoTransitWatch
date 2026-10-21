@@ -2,7 +2,7 @@
 
 Last updated: October 2026
 
-GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, Apple Watch, and CarPlay. No account is required to use the app.
+GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, and CarPlay. No account is required to use the app.
 
 Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
@@ -16,6 +16,10 @@ Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app 
 ## Live train tracking & Live Activities
 
 When a user tracks a train, the app registers a single-use Apple push token for that Live Activity with our own update server (`live-activity-server/`, deployed on Vercel — not a third-party ad or analytics network). The server polls Metrolinx's live schedule for that specific trip and sends Lock Screen / Dynamic Island / CarPlay push updates while the app is closed. The token and trip details (stations, scheduled time) are used only to deliver that trip's updates, are never linked to the user's name or Apple ID, and are discarded once the trip ends or tracking stops.
+
+## Data issue reports
+
+Reporting a data issue from trip detail (`ReportDataIssueSheet.swift` → `POST /api/data-issues`) sends the selected issues, optional rider notes, the trip snapshot (schedule, live status, platform, stops), app/iOS version, device model and the diagnostics log to our Vercel server, which forwards it to a private team Discord webhook held only on the server. Sent only when the rider taps send; no name, email or location.
 
 ## Feature Requests board
 
@@ -45,7 +49,7 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
 - PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
-- Our own servers (Vercel): Live Activity updates and opted-in line/station alert notifications, as described above.
+- Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.
 - Support emails are sent only when the user chooses to contact support.
 - No data is shared with marketing, advertising, or data broker companies.
 

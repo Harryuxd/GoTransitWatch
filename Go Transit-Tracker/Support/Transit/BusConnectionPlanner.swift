@@ -235,7 +235,7 @@ enum BusConnectionPlanner {
                 tripNumber: first.trip.number, lineCode: first.trip.lineCode,
                 lineName: path.map { $0.trip.lineCode }.joined(separator: " → "),
                 departDate: first.departure, arrivalDate: last.arrival,
-                duration: FlightyTheme.durationLabel(minutes: minutes), platform: nil,
+                duration: AppTheme.durationLabel(minutes: minutes), platform: nil,
                 likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
                 status: first.departure < Date() ? .departed : .scheduled, statusDetail: nil,
                 mode: .bus, timelineStops: timeline, terminusStopCode: last.trip.stops.last?.code,
