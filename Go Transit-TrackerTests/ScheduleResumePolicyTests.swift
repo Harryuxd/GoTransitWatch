@@ -35,7 +35,7 @@ final class ScheduleResumePolicyTests: XCTestCase {
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
         vm.selectedServiceDate = yesterday
         let downloaded = now.addingTimeInterval(-3600)
-        let key = TransitDataCache.tripsKey(from: "UN", to: "BR", serviceDate: now) + ".schedule"
+        let key = vm.savedScheduleKey(for: now)
         TransitDataCache.saveTrips(.init(trips: [], routeFare: nil, serviceDateNotice: nil,
             selectedServiceDate: now, savedAt: downloaded), key: key)
         NetworkMonitor.shared.debugSimulateOffline = true
