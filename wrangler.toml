@@ -1,0 +1,8 @@
+# Cloudflare Pages site + Android signup function. Secrets are set separately.
+name = "gotrainwatch-web"
+pages_build_output_dir = "site/web"
+compatibility_date = "2026-10-20"
+
+[[kv_namespaces]]
+binding = "WAITLIST_GUARD"
+id = "9693279b5f0c4273bfd599453e5bf525"

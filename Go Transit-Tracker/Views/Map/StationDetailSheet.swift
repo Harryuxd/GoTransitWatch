@@ -939,7 +939,8 @@ struct StationDetailSheet: View {
                 trip: item.trip,
                 from: from,
                 to: item.destination
-            )
+            ),
+            source: .stationSheet
         )
     }
 

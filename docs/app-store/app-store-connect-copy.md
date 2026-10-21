@@ -25,7 +25,7 @@ Key features:
 • Simplicity: A clean native design that looks and feels at home on iPhone and iPad.
 
 Also:
-• Trains and buses together: Plan GO train, GO bus, and mixed train-and-bus trips in one place — most GO apps only do trains.
+• Train and bus search: Choose Trains or Buses, then search by line, route number, or stops.
 • UP Express: Pearson ⇄ Union schedules and departures built right in.
 • Live map: Watch trains move across a high-detail map of the entire GO network and follow your trip's live GPS.
 • Live Activities, Dynamic Island & CarPlay: Keep your countdown, platform, and status in front of you on the Lock Screen, in the Dynamic Island, and while you drive.

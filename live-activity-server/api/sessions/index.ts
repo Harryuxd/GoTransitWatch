@@ -12,6 +12,7 @@ import {
 } from "../../lib/session-store.js";
 import type { RegisterSessionBody } from "../../lib/types.js";
 import { assertContentStateSize } from "../../lib/apns.js";
+import { deleteScheduledStart } from "../../lib/scheduled-start-store.js";
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
@@ -24,6 +25,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
       assertContentStateSize(body.contentState);
       const session = await upsertSession(body);
+      // A live session (started locally or by push-to-start) supersedes any pending start.
+      await deleteScheduledStart(body.sessionID).catch(() => undefined);
       sendJson(res, 200, { ok: true, sessionID: session.sessionID });
       return;
     }

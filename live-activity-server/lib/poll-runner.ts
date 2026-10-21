@@ -3,6 +3,7 @@
  */
 
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
+import { runScheduledStarts, type ScheduledStartResult } from "./scheduled-start-runner.js";
 import { attentionUpdate } from "./attention-policy.js";
 import { assertContentStateSize, sendLiveActivityUpdate, sendTripNotificationPush } from "./apns.js";
 import { decidePush, minPollIntervalMs, rideInProgress, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
@@ -29,6 +30,7 @@ export interface PollCycleResult {
   /** Sessions currently inside a crucial window (boarding / approaching destination). */
   crucial: number;
   favouriteAlerts: { subscriptions: number; pushed: number; errors: number };
+  scheduledStarts: ScheduledStartResult;
 }
 
 export function tripTag(payload: { tripNumber: string | null }): string {
@@ -71,7 +73,7 @@ export function isExpiredPushTokenError(error: unknown): boolean {
 }
 
 const pollDependencies = {
-  runFavouriteAlertPoll, listActiveSessions, refreshTripSnapshot,
+  runFavouriteAlertPoll, runScheduledStarts, listActiveSessions, refreshTripSnapshot,
   sendLiveActivityUpdate, sendTripNotificationPush, deleteSession, updateSessionAfterPush,
 };
 
@@ -84,6 +86,10 @@ export async function runPollCycle(
   const favouriteAlertTask = dependencies.runFavouriteAlertPoll().catch(error => {
     console.error("[favourite-alerts] poll failed", error instanceof Error ? error.message : "Unknown error");
     return { subscriptions: 0, pushed: 0, errors: 1 };
+  });
+  const scheduledStartTask = dependencies.runScheduledStarts().catch(error => {
+    console.error("[scheduled-start] run failed", error instanceof Error ? error.message : "Unknown error");
+    return { due: 0, started: 0, dropped: 0, errors: 1 };
   });
   const registered = await dependencies.listActiveSessions();
   const sessions = registered.filter(session => sessionPollingHasStarted(session, nowMs));
@@ -213,5 +219,6 @@ export async function runPollCycle(
     errors,
     crucial,
     favouriteAlerts: await favouriteAlertTask,
+    scheduledStarts: await scheduledStartTask,
   };
 }

@@ -15,7 +15,29 @@ actor NotificationBadgeCoordinator {
         var seen = Set<String>()
     }
 
-    nonisolated static func updateLedger(_ change: (inout Ledger) -> Void) -> Ledger {
+    /// iOS kills a suspended process that still holds a lock on a file in the shared App
+    /// Group container (0xdead10cc). Badge updates often start as the app backgrounds,
+    /// so hold a background assertion until the ledger lock is released.
+    nonisolated static func updateLedger(_ change: @escaping (inout Ledger) -> Void) -> Ledger {
+        let gate = NSLock()
+        var started = false
+        var result: Ledger?
+        let finished = DispatchSemaphore(value: 0)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Update notification badge ledger") { _ in
+            // Called a second time (expired) if time runs out mid-update; the first call
+            // owns the work. Without an assertion at all, still run once rather than hang.
+            gate.lock()
+            if started { gate.unlock(); return }
+            started = true
+            gate.unlock()
+            result = lockedUpdateLedger(change)
+            finished.signal()
+        }
+        finished.wait()
+        return result ?? Ledger()
+    }
+
+    nonisolated private static func lockedUpdateLedger(_ change: (inout Ledger) -> Void) -> Ledger {
         let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.harryuxd.gotransittracker")
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

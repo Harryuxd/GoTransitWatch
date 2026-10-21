@@ -4,7 +4,10 @@
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
+		<string>applinks:gotransitwatch.ca</string>
+		<string>applinks:www.gotransitwatch.ca</string>
 		<string>applinks:gotrainwatch.ca</string>
+		<string>applinks:www.gotrainwatch.ca</string>
 	</array>
 	<key>aps-environment</key>
 	<string>production</string>

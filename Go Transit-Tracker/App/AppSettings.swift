@@ -407,15 +407,26 @@ final class AppSettings: ObservableObject {
         shellRecentSearches = current
     }
 
+    func removeShellRecentSearch(_ item: ShellRecentSearch) {
+        shellRecentSearches.removeAll { $0.id == item.id }
+        // The Search sheet falls back to these keys when structured history is empty.
+        // Remove the matching fallback as well so deleted searches cannot reappear.
+        let routeKey = "\(item.fromCode)|\(item.toCode)"
+        recentRouteKeys.removeAll { $0 == routeKey }
+    }
+
     func removeShellRecentSearch(id: String) {
-        shellRecentSearches.removeAll { $0.id == id }
+        guard let item = shellRecentSearches.first(where: { $0.id == id }) else { return }
+        removeShellRecentSearch(item)
     }
 
     func removeShellRecentSearch(atOffsets offsets: IndexSet) {
-        shellRecentSearches.remove(atOffsets: offsets)
+        let items = offsets.compactMap { shellRecentSearches.indices.contains($0) ? shellRecentSearches[$0] : nil }
+        for item in items { removeShellRecentSearch(item) }
     }
 
     func clearShellRecentSearches() {
+        recentRouteKeys = []
         shellRecentSearches = []
     }
 

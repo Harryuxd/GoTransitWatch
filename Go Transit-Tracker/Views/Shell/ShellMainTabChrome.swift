@@ -53,8 +53,23 @@ struct ShellMainTabChrome: View {
                 tripDetailDetent = Self.tripDetailMediumDetent
             }
         }
+        // Attached here (always mounted) rather than inside one tab, so the gear on
+        // My Trips, UP Express or Search opens Settings even before Search has loaded.
+        .shellSheet(isPresented: $appShellNavigation.isPresentingSettings,
+                    onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
+            SettingsView(sheetTitle: "Settings")
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .fontDesign(.rounded)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+        }
         .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
             TrainWrappedView(year: item.year)
+                .environmentObject(settings)
                 .fontDesign(.rounded)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
@@ -139,7 +154,7 @@ struct ShellMainTabChrome: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let notice = appShellNavigation.myTrainsAddedNotice {
                 ShellAddedToMyTrainsToast {
-                    appShellNavigation.presentTripDetail(notice.tripDetailSelection)
+                    appShellNavigation.presentTripDetail(notice.tripDetailSelection, source: .addedToast)
                     appShellNavigation.dismissMyTrainsAddedNotice()
                 }
                 .padding(.bottom, ShellTheme.chromeInset - 8)
@@ -231,7 +246,7 @@ struct ShellMainTabChrome: View {
             fromStation: from,
             toStation: to
         )
-        appShellNavigation.presentTripDetail(selection)
+        appShellNavigation.presentTripDetail(selection, source: .notification)
     }
 
     @available(iOS 18.0, *)

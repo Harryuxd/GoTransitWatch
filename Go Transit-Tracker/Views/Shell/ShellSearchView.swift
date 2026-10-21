@@ -374,7 +374,7 @@ struct ShellSearchView: View {
             BusJourneyLegStore.shared.store(legs, forID: payload.id)
         }
         let selection = TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .routes)
     }
 
     private func addTrain(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
@@ -395,7 +395,8 @@ struct ShellSearchView: View {
             to: to,
             navigation: navigation,
             entitlementManager: entitlementManager,
-            settings: settings
+            settings: settings,
+            source: .routes
         )
     }
 

@@ -228,7 +228,8 @@ struct UnionV2View: View {
                             to: endpoints.to,
                             navigation: navigation,
                             entitlementManager: entitlementManager,
-                            settings: settings
+                            settings: settings,
+                            source: .union
                         )
                     }
                 )
@@ -351,7 +352,8 @@ struct UnionV2View: View {
 
     private func openDetail(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
         navigation.presentTripDetail(
-            TripDetailSelection(id: trip.id, trip: trip, from: from, to: to)
+            TripDetailSelection(id: trip.id, trip: trip, from: from, to: to),
+            source: .union
         )
     }
 }

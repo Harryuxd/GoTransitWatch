@@ -1,0 +1,2 @@
+# Navigation refinement plan
+Update existing routes in place, explicitly authorized by user. Shared files site/web/navigation.css and navigation.js; static matching markup in each HTML page. Preserve signup function and existing page contents except removal of tracked label styling and em dashes. Source reference flighty.com/android-waitlist navbar, original assets reused. No Next.js migration for existing static production site. New component spec navigation.spec.md; typography fixes handled separately by parent.

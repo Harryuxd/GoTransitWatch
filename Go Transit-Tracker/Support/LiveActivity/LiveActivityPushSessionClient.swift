@@ -176,6 +176,81 @@ enum LiveActivityPushSessionClient {
         }
     }
 
+    // MARK: - Push-to-start
+
+    struct ScheduledStartBody: Encodable {
+        let sessionID: String
+        let pushToStartToken: String
+        let environment: String
+        /// Unix seconds.
+        let startAt: Int
+        let payload: TripReminderPayload
+        /// Encoded exactly as ActivityKit decodes it on the device.
+        let attributes: TripReminderActivityAttributes
+        let contentState: TripReminderActivityAttributes.ContentState
+    }
+
+    /// Ask the server to start this trip's Live Activity at `startAt` (push-to-start).
+    @discardableResult
+    static func scheduleStart(
+        sessionID: String,
+        pushToStartToken: String,
+        startAt: Date,
+        payload: TripReminderPayload,
+        attributes: TripReminderActivityAttributes,
+        contentState: TripReminderActivityAttributes.ContentState
+    ) async -> Bool {
+        guard LiveActivityPushConfig.isConfigured,
+              let baseURL = LiveActivityPushConfig.baseURL,
+              let secret = LiveActivityPushConfig.sharedSecret else { return false }
+        let body = ScheduledStartBody(
+            sessionID: sessionID,
+            pushToStartToken: pushToStartToken,
+            environment: apnsEnvironmentLabel,
+            startAt: Int(startAt.timeIntervalSince1970),
+            payload: payload,
+            attributes: attributes,
+            contentState: contentState
+        )
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/scheduled-starts"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 15
+        do {
+            request.httpBody = try JSONEncoder().encode(body)
+            let (_, response) = try await URLSession.shared.data(for: request)
+            let ok = (response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
+            #if DEBUG
+            print("[LiveActivityPush] schedule start \(sessionID.prefix(18)) at \(startAt): \(ok ? "ok" : "failed")")
+            #endif
+            return ok
+        } catch {
+            #if DEBUG
+            print("[LiveActivityPush] schedule start error: \(error.localizedDescription)")
+            #endif
+            return false
+        }
+    }
+
+    /// Cancel a pending push-to-start (trip removed, paused, or started on device).
+    static func cancelScheduledStart(sessionID: String) async {
+        guard LiveActivityPushConfig.isConfigured,
+              let baseURL = LiveActivityPushConfig.baseURL,
+              let secret = LiveActivityPushConfig.sharedSecret else { return }
+        var components = URLComponents(
+            url: baseURL.appendingPathComponent("api/scheduled-starts"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [URLQueryItem(name: "sessionId", value: sessionID)]
+        guard let url = components?.url else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 15
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     private static var apnsEnvironmentLabel: String {
         #if DEBUG
         return "sandbox"

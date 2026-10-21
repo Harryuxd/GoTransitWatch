@@ -2,18 +2,16 @@
 //  LegalDocuments.swift
 //  Go Transit-Tracker
 //
-//  In-app Privacy Policy and Terms & Support sheets, plus public Framer URLs
-//  on gotrainwatch.ca for App Store Connect.
+//  In-app Privacy Policy and Terms & Support sheets, plus public website URLs
+//  on gotransitwatch.ca for App Store Connect.
 //
 
 import SwiftUI
 
-/// Public legal pages on https://gotrainwatch.ca (Framer).
-/// Replace `baseURL` with your production domain, then App Store Connect can
-/// point at `/privacy` and `/terms`.
+/// Public legal pages on the Transit Watch website.
 enum LegalWebLinks {
     /// Root of the legal site (no trailing slash).
-    static let baseURL = URL(string: "https://gotrainwatch.ca")!
+    static let baseURL = URL(string: "https://gotransitwatch.ca")!
 
     static var privacyPolicy: URL {
         baseURL.appendingPathComponent("legal/privacy")
@@ -160,7 +158,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Changes To This Policy",
-                    body: "If we materially change how the app handles your data, we'll update this page and the \"Last updated\" date above, and reflect the change at gotrainwatch.ca/legal/privacy."
+                    body: "If we materially change how the app handles your data, we'll update this page and the \"Last updated\" date above, and reflect the change at gotransitwatch.ca/legal/privacy."
                 ),
                 LegalSection(
                     heading: "Contact & Support",

@@ -1,0 +1,41 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./components/ui/faq-pro.tsx";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--ic-background);
+  --color-foreground: var(--ic-foreground);
+  --color-primary: var(--ic-primary);
+  --color-secondary: var(--ic-secondary);
+  --color-border: var(--ic-border);
+  --color-card: var(--ic-card);
+  --color-card-foreground: var(--ic-card-foreground);
+  --color-muted: var(--ic-muted);
+  --color-muted-foreground: var(--ic-muted-foreground);
+  --color-accent: var(--ic-accent);
+  --color-ring: var(--ic-ring);
+}
+
+/* The FAQ owns its resets; the rest of the static site retains its styles. */
+#faq-pro button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#faq-pro input {
+  font-family: inherit;
+  border-style: solid;
+}
+#faq-pro p { margin: 0; }
+#faq-pro mark { border-radius: 3px; }
+#faq-pro button:focus-visible { outline: 2px solid #3e8314; outline-offset: -2px; }
+#faq-pro input:focus-visible { border-color: #3e8314; }
+#faq-pro [inert] { pointer-events: none; }
+#faq-pro { min-height: 460px; }
+@media (max-width: 540px) {
+  #faq-pro { min-height: 580px; }
+}

@@ -30,7 +30,7 @@ struct MyTrainsV2View: View {
     @State private var now = Date()
     @State private var scope: MyTripsScope = .current
 
-    /// Active, upcoming, and recently-arrived trips (arrived rows linger a week).
+    /// Active and upcoming trips; a trip moves to Past once its train reaches the rider's stop.
     private var rows: [TripReminderPayload] {
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
         return visible.sorted { lhs, rhs in
@@ -41,9 +41,7 @@ struct MyTrainsV2View: View {
         }
     }
 
-    /// Everything the rider ever added to My Trips — newest first, deduped — including
-    /// trips they deleted seconds after adding them. Trips still showing in Current are
-    /// excluded so a trip never appears in both tabs at once.
+    /// Completed rides and removed trips held for at least one stop, newest first.
     private var pastTrips: [CompletedTrackedTrip] {
         let currentIDs = Set(rows.map(\.id))
         var seen = Set<String>()
@@ -381,13 +379,13 @@ struct MyTrainsV2View: View {
     private func openDetail(for payload: TripReminderPayload) {
         guard let selection = ShellTripFactory.selection(from: payload, now: now) else { return }
         ShellHaptics.lightImpact()
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .myTrips)
     }
 
     private func openDetail(for trip: CompletedTrackedTrip) {
         guard let selection = ShellTripFactory.selection(from: trip, now: now) else { return }
         ShellHaptics.lightImpact()
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .myTripsPast)
     }
 }
 

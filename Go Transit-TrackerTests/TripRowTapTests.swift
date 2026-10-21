@@ -14,7 +14,7 @@ final class TripRowTapTests: XCTestCase {
                 status: .scheduled, statusDetail: nil, mode: mode, timelineStops: nil)
             let savedIDs = TrainTrackingManager.shared.savedTrips.map(\.id)
             ShellScheduleRowActions.handleRowTap(trip: trip, from: .union, to: .station(forStopCode: "KI")!,
-                navigation: navigation, entitlementManager: .shared, settings: .shared)
+                navigation: navigation, entitlementManager: .shared, settings: .shared, source: .routes)
             XCTAssertEqual(TrainTrackingManager.shared.savedTrips.map(\.id), savedIDs)
             XCTAssertTrue(navigation.isPresentingSearchTab)
             XCTAssertNil(navigation.myTrainsAddedNotice)

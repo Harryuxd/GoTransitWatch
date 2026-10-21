@@ -7,6 +7,7 @@ Public website for **GO transit watch**. Plain static HTML/CSS/JS (no build step
 | `/` | `index.html` (marketing) |
 | `/legal/privacy` | `legal/privacy/index.html` |
 | `/legal/terms` | `legal/terms/index.html` |
+| `/android-waitlist` | `android-waitlist/index.html` + scoped CSS/JS (Android signup) |
 | `/trip` | `trip/index.html` + `trip/trip.js` (shared-trip recipient page) |
 | `/.well-known/apple-app-site-association` | universal links (served as JSON via `_headers`) |
 
@@ -31,3 +32,15 @@ See `workers/trip-og/README.md`.
 ```bash
 npx serve site/web      # or: python3 -m http.server -d site/web 8000
 ```
+
+## Android waitlist
+
+`/android-waitlist` is a Flighty-inspired, train-themed signup page. The homepage links to it in the navigation, hero, and footer. Signups POST to `functions/api/android-waitlist.js` at the repository root; deploy from the repository root so Wrangler includes the Function. `wrangler.toml` declares the `WAITLIST_GUARD` KV binding. The `ANDROID_WAITLIST_DISCORD_WEBHOOK` secret is configured in Cloudflare Pages, never in the public assets.
+
+For a full local preview (with the Function), use the installed Wrangler:
+
+```sh
+workers/trip-og/node_modules/.bin/wrangler pages dev site/web --port 8788
+```
+
+Local secrets go in the ignored `.dev.vars` file at the repository root. Static-only preview commands above display the page but cannot accept signups. See [backend setup and behavior](../../docs/android-waitlist-backend.md).

@@ -29,3 +29,10 @@ output/playwright/
 .agents/
 skills-lock.json
 .env
+
+# Cloudflare local function secrets
+.dev.vars
+.dev.vars.*
+
+# FAQ React component build dependencies
+site/ui/node_modules/

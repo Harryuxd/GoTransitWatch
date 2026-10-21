@@ -183,7 +183,8 @@ final class AppShellNavigationModel: ObservableObject {
         isPresentingFindTab = false
     }
 
-    func presentTripDetail(_ selection: TripDetailSelection) {
+    func presentTripDetail(_ selection: TripDetailSelection, source: AppAnalytics.TripDetailSource) {
+        AppAnalytics.logEvent(.tripDetailOpened(source: source))
         if !ShellTripDetailPerfExperiment.blankSheet {
             TripDetailWarmCache.prefetch(selection: selection)
         }

@@ -222,7 +222,7 @@ struct RootTabView: View {
             appShellNavigation.openTrip(pending)
             return
         }
-        if url.host == TripShareLink.host || url.host == "shared-trip" {
+        if TripShareLink.supportedHosts.contains(url.host ?? "") || url.host == "shared-trip" {
             showsInvalidTripLink = true
             return
         }

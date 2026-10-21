@@ -131,21 +131,19 @@ final class ShellMapCorridorTests: XCTestCase {
         )
     }
 
-    func testArrivedTripStaysInCurrentForAWeekThenPrunes() {
+    func testArrivedTripLeavesCurrentOnArrival() {
         let now = Date()
         let arrive = now.addingTimeInterval(-2 * 3600) // arrived 2h ago
         let depart = now.addingTimeInterval(-3 * 3600)
         let payload = makeReminderPayload(id: "retention", depart: depart, arrive: arrive)
 
-        // Arrived (past the 2-minute grace), but still inside the one-week window.
+        // Still riding: stays in Current.
+        XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: arrive.addingTimeInterval(-60)))
+
+        // Train reached the rider's stop: cleared from Current (still lives in Past).
+        XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: arrive))
         XCTAssertTrue(TrainTrackingManager.savedTripHasArrived(payload, now: now))
-        XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: now))
-
-        // An hour after arrival: still visible in Current.
-        XCTAssertFalse(TrainTrackingManager.savedTripShouldPrune(payload, now: arrive.addingTimeInterval(3600)))
-
-        // Eight days after arrival: cleared from Current (still lives in Past).
-        XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: arrive.addingTimeInterval(8 * 24 * 3600)))
+        XCTAssertTrue(TrainTrackingManager.savedTripShouldPrune(payload, now: now))
     }
 
     func testSavingThenDeletingTripWithin30SecondsKeepsItInPast() throws {

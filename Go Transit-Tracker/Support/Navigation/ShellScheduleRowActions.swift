@@ -13,12 +13,12 @@ enum ShellScheduleRowActions {
         to: GOStation,
         navigation: AppShellNavigationModel,
         entitlementManager: EntitlementManager,
-        settings: AppSettings
+        settings: AppSettings,
+        source: AppAnalytics.TripDetailSource
     ) {
         // Reading a trip is separate from saving it or starting tracking.
         ShellHaptics.lightImpact()
-        AppAnalytics.logEvent(.tripDetailOpened)
-        navigation.presentTripDetail(TripDetailSelection(id: trip.id, trip: trip, from: from, to: to))
+        navigation.presentTripDetail(TripDetailSelection(id: trip.id, trip: trip, from: from, to: to), source: source)
     }
 
     @MainActor

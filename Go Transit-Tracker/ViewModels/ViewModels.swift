@@ -1569,7 +1569,8 @@ class GoViewModel: ObservableObject {
                     routeFare: routeFare,
                     serviceDateNotice: serviceDateNotice,
                     selectedServiceDate: selectedServiceDate,
-                    savedAt: lastUpdated ?? Date()
+                    savedAt: lastUpdated ?? Date(),
+                    nextAvailableTrip: nextAvailableTrip.map(TransitDataCache.encode)
                 ),
                 key: TransitDataCache.tripsKey(
                     from: fromStation.stopCode,
@@ -1616,7 +1617,17 @@ class GoViewModel: ObservableObject {
         }
         routeFare = cached.routeFare
         routeFareDual = cachedFareDual(for: fareRouteKey)
-        serviceDateNotice = cached.serviceDateNotice
+        // Restore the notice and its "Show tomorrow's trains" trip together. An
+        // end-of-day notice whose next trip is missing (older cache) or already gone
+        // is dropped; the fresh load right after recomputes both.
+        let cachedNextTrip = cached.nextAvailableTrip.map(TransitDataCache.decode)
+        if let cachedNextTrip, cachedNextTrip.departDate > Date() {
+            nextAvailableTrip = cachedNextTrip
+            serviceDateNotice = cached.serviceDateNotice
+        } else {
+            nextAvailableTrip = nil
+            serviceDateNotice = isSelectedDateToday ? nil : cached.serviceDateNotice
+        }
         if let cachedDate = cached.selectedServiceDate {
             selectedServiceDate = cachedDate
         }
@@ -4993,8 +5004,8 @@ final class TripDetailViewModel: ObservableObject {
     func scheduledCorridorDates(fallbackDepart: Date, fallbackArrive: Date) -> (depart: Date, arrive: Date) {
         let spineDepart = stops.first?.scheduledTime
         let spineArrive = stops.last?.scheduledTime
-        let depart: Date = spineDepart ?? fallbackDepart
-        let arrive: Date = spineArrive ?? fallbackArrive
+        let depart = spineDepart.map { TransitDateParser.snapToTripDay($0, anchor: fallbackDepart) } ?? fallbackDepart
+        let arrive = spineArrive.map { TransitDateParser.snapToTripDay($0, anchor: depart, isArrival: true) } ?? fallbackArrive
         return (depart, arrive)
     }
 
@@ -5025,7 +5036,8 @@ final class TripDetailViewModel: ObservableObject {
             return stops.last?.scheduledTime ?? stops.last?.time ?? fallbackArrive
         }()
 
-        return (depart, arrive)
+        return (TransitDateParser.snapToTripDay(depart, anchor: scheduled.depart),
+                TransitDateParser.snapToTripDay(arrive, anchor: scheduled.depart, isArrival: true))
     }
 
     func displayedDurationLabel(fallbackDepart: Date, fallbackArrive: Date, fallbackDuration: String) -> String {
