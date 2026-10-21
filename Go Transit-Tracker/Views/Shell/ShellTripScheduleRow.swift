@@ -499,7 +499,7 @@ struct ShellTripListRow: View {
                                                     if let transferStation = leg.boardStopName ?? leg.alightStopName, !transferStation.isEmpty {
                                                         Text(transferStation)
                                                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                                                            .foregroundStyle(ShellTheme.primaryText)
+                                                            .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
                                                             .lineLimit(1)
                                                     }
                                                 }
@@ -947,8 +947,6 @@ struct ShellTripReminderRow: View {
     }
 
     var body: some View {
-        let isUnavailable = payload.statusLabel.localizedCaseInsensitiveContains("unavailable")
-            || DepartureStatus(fromString: payload.statusLabel) == .trackingUnavailable
         // Trips that end at/after midnight can be stored with an arrival that sorts
         // before departure (e.g. a 10:00 PM → 12:00 AM bus). Reconcile the arrival so
         // the "en route" window is correct — otherwise an in-progress trip wrongly
@@ -962,9 +960,9 @@ struct ShellTripReminderRow: View {
         // Flip to the greyed "Arrived" state once the live feed reports arrival OR the
         // scheduled arrival simply passes (a saved trip may not be actively polled at
         // the exact moment it arrives).
-        let completed = !isUnavailable
-            && (payload.statusLabel.localizedCaseInsensitiveContains("arrived") || now >= effectiveArrival)
-        let hasDeparted = !completed && !isUnavailable && payload.departureDate <= now && now < effectiveArrival
+        let completed = SavedJourneyLifecycle.hasArrived(payload: payload, legCount: savedJourneyLegs.count, now: now)
+        let hasDeparted = !completed && DepartureStatus(fromString: payload.statusLabel) != .cancelled
+            && payload.departureDate <= now && now < effectiveArrival
         let delayed = isDelayed
         let timeColor: Color = completed
             ? ShellTheme.tertiaryText
@@ -1009,6 +1007,7 @@ struct ShellTripReminderRow: View {
             now: now,
             onTap: onTap
         )
+        .saturation(completed ? 0 : 1)
         .onChange(of: payload) { _, _ in
             guard isExpanded, isActive else { return }
             Task { await reloadDetailedStops() }

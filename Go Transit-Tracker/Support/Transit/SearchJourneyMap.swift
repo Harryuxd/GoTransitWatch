@@ -158,6 +158,31 @@ enum GOBusMapGeometry {
         return result
     }
 
+    nonisolated static func stopCoordinates(data: Data) throws -> [String: CLLocationCoordinate2D] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let zipURL = directory.appendingPathComponent("feed.zip")
+        try data.write(to: zipURL)
+        guard let archive = UPZipArchive(url: zipURL),
+              let entry = archive.entries.first(where: { URL(fileURLWithPath: $0.path).lastPathComponent == "stops.txt" }) else { return [:] }
+        let file = directory.appendingPathComponent("stops.txt")
+        try archive.extract(entry, to: file)
+        let text = try String(contentsOf: file, encoding: .utf8)
+        var headers: [String] = []
+        var coordinates: [String: CLLocationCoordinate2D] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            let values = UPExpressService.parseCSVLine(String(line))
+            if headers.isEmpty { headers = values.map { $0.replacingOccurrences(of: "\u{FEFF}", with: "") }; continue }
+            let row = Dictionary(zip(headers, values), uniquingKeysWith: { first, _ in first })
+            guard let code = row["stop_id"], let lat = row["stop_lat"].flatMap(Double.init),
+                  let lon = row["stop_lon"].flatMap(Double.init) else { continue }
+            let coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            if CLLocationCoordinate2DIsValid(coordinate) { coordinates[code] = coordinate }
+        }
+        return coordinates
+    }
+
     /// Find the best ordered boarding/alighting pair, including loop-shaped routes.
     nonisolated static func clip(_ points: [CLLocationCoordinate2D], from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> [CLLocationCoordinate2D] {
         guard points.count >= 2 else { return [] }

@@ -689,8 +689,10 @@ final class TrainTrackingManager: ObservableObject {
         let heldSince = savedTrackedAt[payload.id]
         guard date > payload.departureDate else { return }
         var stops: [GoViewModel.TimelineStop] = []
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
         // A full journey held from departure needs no network lookup.
-        if !(heldSince.map { $0 <= payload.departureDate } == true && date >= payload.arrivalDate) {
+        if legs.isEmpty, payload.mode != "bus",
+           !(heldSince.map { $0 <= payload.departureDate } == true && date >= payload.arrivalDate) {
             let model = TripDetailViewModel(tripNumber: payload.tripNumber,
                 fromStopCode: payload.fromCode, toStopCode: payload.toCode,
                 serviceDate: payload.departureDate)
@@ -705,6 +707,7 @@ final class TrainTrackingManager: ObservableObject {
         }
         guard savedTrips.contains(where: { $0.id == payload.id }), savedTrackedAt[payload.id] == heldSince else { return }
         TransitHistoryStore.shared.recordSavedTrip(payload, recordedAt: date, heldSince: heldSince, stops: stops)
+        Task { await TransitHistoryStore.shared.enrichDistance(forID: payload.id) }
     }
 
     /// Records an eligible finished ride and ends its Live Activity.

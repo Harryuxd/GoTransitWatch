@@ -65,6 +65,52 @@ actor GOBusGTFSSchedule {
         return Dictionary(requests.map { ($0.id, mapPaths[key($0)] ?? []) }, uniquingKeysWith: { first, _ in first })
     }
 
+    private var historyStopCoordinates: [String: CLLocationCoordinate2D] = [:]
+    private var lastHistoryStopAttempt: Date?
+    private var historyStopsTask: Task<[String: CLLocationCoordinate2D], Never>?
+
+    /// Road-shape distance when available, otherwise an estimate through served bus stops.
+    func historyBusDistance(legs: [GoViewModel.JourneyLeg]) async -> Double? {
+        let buses = legs.filter { $0.mode == .bus }
+        guard !buses.isEmpty else { return 0 }
+        if historyStopCoordinates.isEmpty {
+            let task: Task<[String: CLLocationCoordinate2D], Never>
+            if let loading = historyStopsTask {
+                task = loading
+            } else {
+                guard lastHistoryStopAttempt.map({ Date().timeIntervalSince($0) > 300 }) ?? true else { return nil }
+                lastHistoryStopAttempt = Date()
+                task = Task {
+                    guard let data = try? await feedData() else { return [:] }
+                    return (try? await Task.detached(priority: .utility) {
+                        try GOBusMapGeometry.stopCoordinates(data: data)
+                    }.value) ?? [:]
+                }
+                historyStopsTask = task
+            }
+            historyStopCoordinates = await task.value
+            historyStopsTask = nil
+        }
+        var metres = 0.0
+        for leg in buses {
+            let codes = [leg.boardStopCode].compactMap { $0 } + leg.intermediateStops.map(\.code)
+                + [leg.alightStopCode].compactMap { $0 }
+            let key = "\(leg.id)|\(Int((leg.departDate ?? .distantPast).timeIntervalSince1970))"
+            let road = mapPaths[key] ?? []
+            if road.count < 2 {
+                guard let from = leg.boardStopCode, let to = leg.alightStopCode,
+                      historyStopCoordinates[from] != nil, historyStopCoordinates[to] != nil else { return nil }
+            }
+            let coordinates = road.count >= 2 ? road : codes.compactMap { historyStopCoordinates[$0] }
+            guard coordinates.count >= 2 else { return nil }
+            metres += zip(coordinates, coordinates.dropFirst()).reduce(0) { sum, pair in
+                sum + CLLocation(latitude: pair.0.latitude, longitude: pair.0.longitude)
+                    .distance(from: CLLocation(latitude: pair.1.latitude, longitude: pair.1.longitude))
+            }
+        }
+        return metres / 1000
+    }
+
     private func feedData() async throws -> Data {
         if let download { return try await download.value }
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

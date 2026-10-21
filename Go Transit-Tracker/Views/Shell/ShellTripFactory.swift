@@ -23,7 +23,11 @@ enum ShellTripFactory {
     /// Rebuilds a `TripReminderPayload` from a durable history entry so Past trips open
     /// the full trip detail (with trip number + stop codes) exactly like a saved trip.
     static func payload(from trip: CompletedTrackedTrip) -> TripReminderPayload {
-        TripReminderPayload(
+        if let legs = trip.journeyLegs, !legs.isEmpty, BusJourneyLegStore.shared.legs(forID: trip.id) != legs {
+            BusJourneyLegStore.shared.store(legs, forID: trip.id)
+        }
+        let served = TripPayloadFactory.servedStopCodes(legs: trip.journeyLegs ?? [])
+        return TripReminderPayload(
             id: trip.id,
             routeLabel: trip.routeLabel,
             fromCode: trip.fromCode,
@@ -39,7 +43,7 @@ enum ShellTripFactory {
             statusLabel: trip.statusLabel ?? "Arrived",
             statusDetail: trip.statusDetail,
             mode: trip.mode ?? "train",
-            stopCodes: trip.stopCodes,
+            stopCodes: served.count >= 2 ? served : trip.stopCodes,
             isExpress: trip.isExpress
         )
     }
