@@ -31,11 +31,12 @@ final class RaptorPlannerTests: XCTestCase {
 
     // MARK: - Rail via Union
 
-    func testKingCityToBramptonChangesAtUnionWithTenMinutes() {
+    func testKingCityToBramptonAllowsFiveMinutesAtUnionButNotFour() {
         let network = Planner.Network(trips: [
             trip("BR", .train, "800", [("KC", "07:00"), ("MP", "07:15"), ("UN", "07:50")], name: "Barrie"),
             trip("BR", .train, "802", [("KC", "07:10"), ("MP", "07:25"), ("UN", "08:00")], name: "Barrie"),
-            // Leaves Union 5 minutes after 800 arrives: too tight for the Union change.
+            // Four minutes is excluded; the next train at exactly five minutes is allowed.
+            trip("GT", .train, "3899", [("UN", "07:54"), ("BL", "08:04"), ("BR", "08:39")], name: "Kitchener"),
             trip("GT", .train, "3900", [("UN", "07:55"), ("BL", "08:05"), ("BR", "08:40")], name: "Kitchener"),
             trip("GT", .train, "3902", [("UN", "08:05"), ("BL", "08:15"), ("BR", "08:50")], name: "Kitchener"),
             trip("GT", .train, "3904", [("UN", "08:35"), ("BL", "08:45"), ("BR", "09:20")], name: "Kitchener"),
@@ -44,14 +45,14 @@ final class RaptorPlannerTests: XCTestCase {
         let options = plan(network, "KC", "BR")
 
         XCTAssertEqual(options.map(\.departDate), [date("07:00"), date("07:10")])
-        XCTAssertEqual(options.map(\.arrivalDate), [date("08:50"), date("09:20")])
+        XCTAssertEqual(options.map(\.arrivalDate), [date("08:40"), date("08:50")])
         let first = options[0]
-        XCTAssertEqual(first.journeyLegs?.map(\.tripNumber), ["800", "3902"])
+        XCTAssertEqual(first.journeyLegs?.map(\.tripNumber), ["800", "3900"])
         XCTAssertEqual(first.journeyLegs?.map(\.lineCode), ["BR", "GT"])
         XCTAssertEqual(first.journeyLegs?.map(\.mode), [.train, .train])
         XCTAssertEqual(first.journeyLegs?[0].alightStopCode, "UN")
         XCTAssertEqual(first.journeyLegs?[1].boardStopCode, "UN")
-        XCTAssertEqual(first.journeyLegs?[1].departDate, date("08:05"))
+        XCTAssertEqual(first.journeyLegs?[1].departDate, date("07:55"))
         XCTAssertEqual(first.journeyLegs?[0].intermediateStops.map(\.code), ["MP"])
         XCTAssertEqual(first.transferCount, 1)
         // Union appears once in the combined timeline.

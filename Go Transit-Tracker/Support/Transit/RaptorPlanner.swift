@@ -51,9 +51,9 @@ nonisolated enum RaptorPlanner {
         var busChange: Int32 = 3 * 60
         /// Same-platform change between two trains away from Union.
         var railChange: Int32 = 5 * 60
-        /// Union rail change: platform change plus the concourse walk. Matches
+        /// Union rail change: GO GTFS UN → UN min_transfer_time is 300 s. Matches
         /// RailTransferPlanner.minimumTransferBuffer (on feat/rail-union-transfer).
-        var unionRailChange: Int32 = 10 * 60
+        var unionRailChange: Int32 = 5 * 60
         var unionStopID = "UN"
         /// Shortest station platform → bus stop walk (GTFS gives 300 s at Union).
         var stationToBusBay: Int32 = 5 * 60

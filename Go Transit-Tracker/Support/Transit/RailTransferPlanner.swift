@@ -8,8 +8,8 @@ import Foundation
 /// Union → destination timetable for the same service day.
 nonisolated enum RailTransferPlanner {
     static let hubStopCode = "UN"
-    /// Shortest connection offered at Union: platform change plus the concourse walk.
-    static let minimumTransferBuffer: TimeInterval = 10 * 60
+    /// Shortest connection offered at Union, matching GO GTFS UN → UN (300 s).
+    static let minimumTransferBuffer: TimeInterval = 5 * 60
     /// Longer waits are not a useful connection; a later first train is offered instead.
     static let maximumTransferWait: TimeInterval = 90 * 60
 

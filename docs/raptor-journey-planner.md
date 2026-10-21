@@ -33,7 +33,7 @@ on a weekday, about 1,800 trips, 885 stops, 245 stop patterns and 33k stop event
   | Kind | Minimum |
   |---|---|
   | Same stop, bus ↔ bus | 3 min (BusConnectionPlanner) |
-  | Same stop, train ↔ train at Union | 10 min (`RailTransferPlanner.minimumTransferBuffer`, duplicated as `Rules.unionRailChange` because that planner is not committed yet) |
+  | Same stop, train ↔ train at Union | 5 min (`RailTransferPlanner.minimumTransferBuffer` and `Rules.unionRailChange`; GO GTFS `UN` → `UN` declares 300 s) |
   | Same stop, train ↔ train elsewhere | 5 min |
   | Station ↔ bus stop ≤ 250 m (e.g. `AL`↔`00180`, `BR`↔`00221`, `KP`↔`02778`) | 5 min, or 2 min + walk at 1.2 m/s if longer |
   | Station ↔ stop ≤ 450 m named after the station (`GL`↔`02518`, `SR`↔`01436`, `UN`↔`02300`) | same |
@@ -81,8 +81,8 @@ Measured on the iPhone 17 simulator (iOS 27, Apple-silicon Mac) against the live
 
 Sample itineraries (06:00–10:00), checked by hand against the timetable:
 
-- KC 07:57 → BR 09:28: Barrie 6808 to Union, then Kitchener 3859. It keeps the 10-minute
-  change at Union.
+- KC 07:57 → BR 09:28: Barrie 6808 to Union, then Kitchener 3859. Its 10-minute
+  change at Union exceeds the current 5-minute minimum.
 - KC 06:17 → BR 08:45: Barrie 6606, then Kitchener 3207 to Bramalea, then bus 31B from the
   `02728` bay to the Brampton bus terminal `00221`.
 - AL 06:33 → 00132 07:52: Lakeshore West 1856 to Oakville, then bus 56 from the `00137` bus

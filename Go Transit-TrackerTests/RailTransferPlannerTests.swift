@@ -47,11 +47,11 @@ final class RailTransferPlannerTests: XCTestCase {
     func testConnectionHonoursMinimumTransferBuffer() throws {
         let first = legs([barrie("6606", kingCity: "2026-10-21 06:17:00", union: "2026-10-21 06:59:00")], from: "KC", to: "UN")
         let second = legs([
-            kitchener("3105", union: "2026-10-21 07:05:00", brampton: "2026-10-21 07:45:00"), // 6 min: too tight
-            kitchener("3107", union: "2026-10-21 07:09:00", brampton: "2026-10-21 07:49:00"), // exactly 10 min
+            kitchener("3105", union: "2026-10-21 07:03:00", brampton: "2026-10-21 07:43:00"), // 4 min: too tight
+            kitchener("3107", union: "2026-10-21 07:04:00", brampton: "2026-10-21 07:44:00"), // exactly 5 min
             kitchener("3109", union: "2026-10-21 07:30:00", brampton: "2026-10-21 08:10:00")
         ], from: "UN", to: "BR")
-        XCTAssertEqual(RailTransferPlanner.minimumTransferBuffer, 10 * 60)
+        XCTAssertEqual(RailTransferPlanner.minimumTransferBuffer, 5 * 60)
 
         let pairs = RailTransferPlanner.pair(first: first, second: second)
         XCTAssertEqual(pairs.map(\.second.tripNumber), ["3107"])
