@@ -1817,7 +1817,7 @@ struct ShellTripDetailView: View {
             hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
         )
         guard let selection = ShellTripFactory.selection(from: payload) else { return }
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .alternateTrip)
     }
 
     // MARK: - Ported live-time logic (mirrors TripDetailView)

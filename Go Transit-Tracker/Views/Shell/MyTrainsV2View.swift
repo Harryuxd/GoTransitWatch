@@ -381,13 +381,13 @@ struct MyTrainsV2View: View {
     private func openDetail(for payload: TripReminderPayload) {
         guard let selection = ShellTripFactory.selection(from: payload, now: now) else { return }
         ShellHaptics.lightImpact()
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .myTrips)
     }
 
     private func openDetail(for trip: CompletedTrackedTrip) {
         guard let selection = ShellTripFactory.selection(from: trip, now: now) else { return }
         ShellHaptics.lightImpact()
-        navigation.presentTripDetail(selection)
+        navigation.presentTripDetail(selection, source: .myTripsPast)
     }
 }
 

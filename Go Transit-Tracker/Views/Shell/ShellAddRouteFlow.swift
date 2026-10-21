@@ -2267,7 +2267,8 @@ struct ShellAddRouteFlow: View {
             to: to,
             navigation: navigation,
             entitlementManager: entitlementManager,
-            settings: settings
+            settings: settings,
+            source: .addRoute
         )
     }
 

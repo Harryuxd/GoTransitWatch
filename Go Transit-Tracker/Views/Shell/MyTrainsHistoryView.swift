@@ -148,7 +148,7 @@ struct MyTrainsHistoryView: View {
         let selection = TripDetailSelection(id: trip.id, trip: goTrip, from: from, to: to)
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            navigation.presentTripDetail(selection)
+            navigation.presentTripDetail(selection, source: .history)
         }
     }
 }

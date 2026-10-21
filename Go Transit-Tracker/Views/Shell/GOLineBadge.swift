@@ -53,6 +53,8 @@ struct GOLineBadge: View {
     var logoHeight: CGFloat = 13
     var fontSize: CGFloat = 13
     var layout: Layout = .inline
+    /// Overrides the line colour (e.g. white on a line-coloured tile).
+    var tint: Color? = nil
 
     private var normalizedCode: String {
         (lineCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -63,7 +65,7 @@ struct GOLineBadge: View {
     }
 
     private var line: GOLine? { GOLine.find(code: lineCode) }
-    private var color: Color { (line?.displayColor ?? Color("TransitGreen")) }
+    private var color: Color { tint ?? line?.displayColor ?? Color("TransitGreen") }
 
     /// GO bus routes are numeric (e.g. 40, 41, 37) and have no `GOLine` match.
     private var isBus: Bool {
@@ -114,10 +116,10 @@ struct GOLineBadge: View {
         let markHeight = max(logoHeight, layout == .stacked ? logoHeight : 14)
         switch layout {
         case .inline:
-            ShellUPExpressLogo(height: markHeight, tint: Color.upBlue)
+            ShellUPExpressLogo(height: markHeight, tint: tint ?? Color.upBlue)
         case .stacked:
             // Trip detail header: wordmark only (no redundant "UP" under the logo).
-            ShellUPExpressLogo(height: markHeight + 2, tint: Color.upBlue)
+            ShellUPExpressLogo(height: markHeight + 2, tint: tint ?? Color.upBlue)
         }
     }
 

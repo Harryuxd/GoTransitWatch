@@ -144,7 +144,8 @@ struct ShellUPExpressView: View {
             to: viewModel.toGOStation,
             navigation: navigation,
             entitlementManager: entitlementManager,
-            settings: settings
+            settings: settings,
+            source: .upExpress
         )
     }
 

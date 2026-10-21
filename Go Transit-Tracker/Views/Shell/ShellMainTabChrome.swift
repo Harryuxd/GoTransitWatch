@@ -55,6 +55,7 @@ struct ShellMainTabChrome: View {
         }
         .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
             TrainWrappedView(year: item.year)
+                .environmentObject(settings)
                 .fontDesign(.rounded)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
@@ -139,7 +140,7 @@ struct ShellMainTabChrome: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let notice = appShellNavigation.myTrainsAddedNotice {
                 ShellAddedToMyTrainsToast {
-                    appShellNavigation.presentTripDetail(notice.tripDetailSelection)
+                    appShellNavigation.presentTripDetail(notice.tripDetailSelection, source: .addedToast)
                     appShellNavigation.dismissMyTrainsAddedNotice()
                 }
                 .padding(.bottom, ShellTheme.chromeInset - 8)
@@ -231,7 +232,7 @@ struct ShellMainTabChrome: View {
             fromStation: from,
             toStation: to
         )
-        appShellNavigation.presentTripDetail(selection)
+        appShellNavigation.presentTripDetail(selection, source: .notification)
     }
 
     @available(iOS 18.0, *)

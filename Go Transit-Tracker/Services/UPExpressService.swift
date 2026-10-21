@@ -303,7 +303,9 @@ final class UPExpressService {
     private func downloadAndParseGTFS() async throws -> UPGTFSSnapshot {
         var request = URLRequest(url: Self.gtfsURL)
         request.timeoutInterval = 60
-        if let etag = loadStoredETag() {
+        // Only ask for "not modified" when the saved snapshot is usable; otherwise a 304
+        // would keep a broken (empty-calendar) snapshot forever.
+        if loadSnapshotFromDisk() != nil, let etag = loadStoredETag() {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
 
@@ -392,8 +394,10 @@ final class UPExpressService {
 
     private func loadSnapshotFromDisk() -> UPGTFSSnapshot? {
         guard let url = try? snapshotURL(),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(UPGTFSSnapshot.self, from: data)
+              let data = try? Data(contentsOf: url),
+              let snapshot = try? JSONDecoder().decode(UPGTFSSnapshot.self, from: data) else { return nil }
+        // Snapshots parsed before the BOM fix have no service days; treat them as missing.
+        return snapshot.serviceIDsByDate.isEmpty ? nil : snapshot
     }
 
     private func saveSnapshotToDisk(_ snapshot: UPGTFSSnapshot) throws {
@@ -582,7 +586,11 @@ final class UPExpressService {
     }
 
     nonisolated private static func readCSV(fileURL: URL) throws -> [[String: String]] {
-        let text = try String(contentsOf: fileURL, encoding: .utf8)
+        var text = try String(contentsOf: fileURL, encoding: .utf8)
+        // Metrolinx feeds can start with a UTF-8 BOM; left in, it corrupts the first
+        // header ("\u{FEFF}service_id") and every lookup on that column fails.
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        text = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)

@@ -118,13 +118,32 @@ enum AppAnalytics {
         case onboardingCompleted(method: String)
         case featureRequestSubmitted
         case featureRequestVoteChanged(action: String)
-        case tripDetailOpened
+        case tripDetailOpened(source: TripDetailSource)
         case tripSaved(source: String)
         case tripRemoved(source: String)
         case tripTrackingStarted
         case tripTrackingPaused
         case tripReminderCreated
         case tripReminderCancelled
+        case wrappedOpened(year: Int, rideCount: Int)
+        case wrappedPeriodChanged(year: Int, period: String)
+        case wrappedShareTapped(period: String)
+        case wrappedTripTapped(rank: Int)
+    }
+
+    /// Where a trip detail was opened from (`trip_detail_opened.source`).
+    enum TripDetailSource: String {
+        case routes
+        case addRoute = "add_route"
+        case union
+        case upExpress = "up_express"
+        case myTrips = "my_trips"
+        case myTripsPast = "my_trips_past"
+        case history
+        case stationSheet = "station_sheet"
+        case addedToast = "added_toast"
+        case notification
+        case alternateTrip = "alternate_trip"
     }
 
     static func logEvent(_ event: Event) {
@@ -159,8 +178,9 @@ enum AppAnalytics {
             name = "feature_request_vote_changed"
             properties["action"] = action
             logMessage = nil
-        case .tripDetailOpened:
+        case .tripDetailOpened(let source):
             name = "trip_detail_opened"
+            properties["source"] = source.rawValue
             logMessage = nil
         case .tripSaved(let source):
             name = "trip_saved"
@@ -181,6 +201,24 @@ enum AppAnalytics {
             logMessage = nil
         case .tripReminderCancelled:
             name = "trip_reminder_cancelled"
+            logMessage = nil
+        case .wrappedOpened(let year, let rideCount):
+            name = "wrapped_opened"
+            properties["year"] = year
+            properties["ride_count"] = rideCount
+            logMessage = nil
+        case .wrappedPeriodChanged(let year, let period):
+            name = "wrapped_period_changed"
+            properties["year"] = year
+            properties["period"] = period
+            logMessage = nil
+        case .wrappedShareTapped(let period):
+            name = "wrapped_share_tapped"
+            properties["period"] = period
+            logMessage = nil
+        case .wrappedTripTapped(let rank):
+            name = "wrapped_trip_tapped"
+            properties["rank"] = rank
             logMessage = nil
         }
 
