@@ -6,9 +6,10 @@ import Foundation
 enum JourneyBoardingPlatforms {
     static func load(
         legs: [GoViewModel.JourneyLeg],
-        service: GOTransitService = .shared,
+        service: GOTransitService? = nil,
         now: Date = Date()
     ) async -> [String: String] {
+        let service = service ?? .shared
         let eligible = legs.filter {
             $0.departDate != nil && !($0.tripNumber?.isEmpty ?? true) && !($0.boardStopCode?.isEmpty ?? true)
         }

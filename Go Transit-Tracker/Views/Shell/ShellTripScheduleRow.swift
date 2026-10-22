@@ -347,7 +347,7 @@ struct ShellTripListRow: View {
 
     private var legColors: [Color] {
         guard let journeyLegs, journeyLegs.count > 1 else { return [] }
-        return journeyLegs.map(ShellTripLineColor.fill(for:))
+        return journeyLegs.map { ShellTripLineColor.fill(for: $0) }
     }
 
     /// Multi-leg rows blend leg colors top to bottom, like their stop spine.

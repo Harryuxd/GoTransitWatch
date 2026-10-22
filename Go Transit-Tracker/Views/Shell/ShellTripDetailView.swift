@@ -780,6 +780,7 @@ struct ShellTripDetailView: View {
             statCard(title: "DURATION", value: displayedDuration)
             statCard(title: "STOPS", value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
+                .shimmering(active: !hasLoadedStops && derivedStops.isEmpty)
             statCard(
                 title: firstServiceMode == .bus ? "GATE" : "PLATFORM",
                 value: ProFeatureGate.platformStatValue(
@@ -2326,6 +2327,7 @@ struct TripDetailLoadingSkeleton: View {
         }
         .foregroundStyle(.quaternary)
         .frame(maxWidth: .infinity)
+        .shimmering()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }

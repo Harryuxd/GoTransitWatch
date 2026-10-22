@@ -1148,8 +1148,14 @@ struct ShellAddRouteFlow: View {
             .onChange(of: model.pickedStop) { _, _ in
                 updateMapForCurrentState()
             }
-            .onChange(of: model.result) { _, _ in
+            .onChange(of: model.result) { oldResult, newResult in
                 displayedTripCount = Self.initialPageSize
+                // Swapping or editing From on the results step changes the route
+                // without changing the step, so reload here. A first commit
+                // (nil → result) is loaded by the step change instead.
+                if model.step == .result, oldResult != nil, newResult != nil {
+                    syncResultsSchedule()
+                }
                 updateMapForCurrentState()
             }
             .onChange(of: model.serviceMode) { _, _ in
@@ -1364,6 +1370,10 @@ struct ShellAddRouteFlow: View {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
         let to = model.resolveStation(forCode: result.toCode)
+        // The step and result changes can both ask for the same route; don't restart its load.
+        if routeViewModel.isLoading,
+           routeViewModel.fromStation.stopCode == from.stopCode,
+           routeViewModel.toStation.stopCode == to.stopCode { return }
         // Keep the complete result set so scope changes are immediate and reversible.
         routeViewModel.configureInitialServiceMode(.both)
         let lineCode: String? = {

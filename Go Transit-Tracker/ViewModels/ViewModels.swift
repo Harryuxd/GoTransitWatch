@@ -536,7 +536,7 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips(forceScheduleRefresh: true) }
     }
 
-    enum ServiceMode: Codable { case train, bus }
+    nonisolated enum ServiceMode: Codable, Hashable, Sendable { case train, bus }
 
     /// One vehicle leg of a journey (a single bus or train). Multi-leg journeys
     /// (bus→train, bus→bus transfers) carry several legs; direct trips carry one.
