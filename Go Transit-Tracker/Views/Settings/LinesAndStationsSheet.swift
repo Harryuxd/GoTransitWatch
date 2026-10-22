@@ -14,7 +14,7 @@ struct LinesAndStationsSheet: View {
                 .environment(\.horizontalSizeClass, .compact)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
+                        Button("Done", systemImage: "checkmark") { dismiss() }
                             .fontWeight(.semibold)
                     }
                 }

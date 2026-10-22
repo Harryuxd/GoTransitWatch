@@ -59,8 +59,8 @@ struct ShellMapLinesSheet: View {
             .navigationTitle("Map Lines")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }
                         .fontWeight(.semibold)
                         .tint(ShellTheme.accent)
                 }

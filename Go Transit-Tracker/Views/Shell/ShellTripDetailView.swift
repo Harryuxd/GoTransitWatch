@@ -343,7 +343,7 @@ struct ShellTripDetailView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isTripMapExpanded = false }
+                            Button("Done", systemImage: "checkmark") { isTripMapExpanded = false }
                         }
                     }
             }

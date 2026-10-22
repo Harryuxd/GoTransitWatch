@@ -57,7 +57,7 @@ struct TransitV2RootView: View {
     @State private var isPadSidePanelVisible = true
 
     private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
+        usesWideShellLayout(horizontalSizeClass)
     }
 
     var body: some View {
@@ -68,6 +68,7 @@ struct TransitV2RootView: View {
                 iPhoneRootLayout
             }
         }
+        .environment(\.shellUsesWideLayout, isPadLayout)
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
             applyMapContext(for: newValue)
@@ -363,7 +364,8 @@ struct TransitV2RootView: View {
         .overlay {
             GeometryReader { geo in
                 mapFloatingControls
-                    .padding(.trailing, 16)
+                    // Clears iPhone Duo's vertical status column; zero on other iPhones.
+                    .padding(.trailing, geo.safeAreaInsets.trailing + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
                     .padding(mapControlsEdgeInsets(in: geo))
             }
@@ -411,14 +413,19 @@ struct TransitV2RootView: View {
         .overlay {
             GeometryReader { geo in
                 mapFloatingControls
-                    .padding(.trailing, 20)
+                    // The trailing inset clears iPhone Duo's vertical status column.
+                    .padding(.trailing, geo.safeAreaInsets.trailing + 20)
                     .padding(.top, geo.safeAreaInsets.top + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
         }
         .overlay {
             GeometryReader { geo in
-                let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40))
+              ShellToolbarVerticalEdgeReader { verticalBarEdge in
+                // Where the tab bar can go vertical (iPhone Duo), it sits inside the
+                // panel, so widen the panel by the bar's column to keep content width.
+                let verticalBarAllowance: CGFloat = verticalBarEdge == nil ? 0 : 56
+                let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40)) + verticalBarAllowance
                 HStack(alignment: .top, spacing: 0) {
                     if isPadSidePanelVisible {
                         VStack(spacing: 0) {
@@ -479,6 +486,7 @@ struct TransitV2RootView: View {
                         .padding(.leading, max(geo.safeAreaInsets.leading, 18))
                         .padding(.bottom, 16)
                 }
+              }
             }
         }
     }
@@ -507,6 +515,30 @@ struct TransitV2RootView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 4)
+    }
+}
+
+// MARK: - Vertical bar edge (iPhone Duo)
+
+/// Hands `content` the edge the system prefers for a vertical bar here (iOS 27.1+),
+/// or nil where bars are always horizontal. Non-nil doesn't mean a bar is showing.
+struct ShellToolbarVerticalEdgeReader<Content: View>: View {
+    @ViewBuilder var content: (HorizontalEdge?) -> Content
+
+    var body: some View {
+        if #available(iOS 27.1, *) {
+            Reader(content: content)
+        } else {
+            content(nil)
+        }
+    }
+
+    @available(iOS 27.1, *)
+    private struct Reader: View {
+        @Environment(\.toolbarVerticalEdge) private var edge
+        let content: (HorizontalEdge?) -> Content
+
+        var body: some View { content(edge) }
     }
 }
 

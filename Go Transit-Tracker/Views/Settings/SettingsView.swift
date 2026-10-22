@@ -41,7 +41,7 @@ struct SettingsView: View {
     #endif
 
     private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
+        usesWideShellLayout(horizontalSizeClass)
     }
 
     private var metrolinxLogoAssetName: String {

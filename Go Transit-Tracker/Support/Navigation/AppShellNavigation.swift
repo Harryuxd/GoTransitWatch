@@ -331,8 +331,23 @@ final class AppShellNavigationModel: ObservableObject {
     }
 }
 
-func isPadRegularLayout(_ horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
-    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+/// The map + side-panel shell runs whenever the window is regular width: iPad,
+/// and the iPhone Duo inner display. Decided by available space, never by device.
+func usesWideShellLayout(_ horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
+    horizontalSizeClass == .regular
+}
+
+private struct ShellUsesWideLayoutKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set by the root shell. The side panel forces a compact size class on its
+    /// content, so views inside it read this to know the window itself is wide.
+    var shellUsesWideLayout: Bool {
+        get { self[ShellUsesWideLayoutKey.self] }
+        set { self[ShellUsesWideLayoutKey.self] = newValue }
+    }
 }
 
 func activeBinding(_ binding: Binding<Bool>, when isActive: Bool) -> Binding<Bool> {

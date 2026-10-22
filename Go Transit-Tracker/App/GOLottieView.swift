@@ -135,11 +135,22 @@ struct GOSplashAnimationView: View {
     private static let canvasSize = CGSize(width: 390, height: 844)
 
     var body: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            padBody
-        } else {
-            phoneBody
+        GeometryReader { geo in
+            if Self.usesWideCanvas(for: geo.size) {
+                padBody
+            } else {
+                phoneBody
+            }
         }
+        .ignoresSafeArea()
+    }
+
+    /// Aspect-fill only suits windows close to the 390x844 canvas. Anything
+    /// noticeably wider (iPad, both iPhone Duo displays) would crop away the
+    /// train, so it uses the width-fitted layout instead.
+    private static func usesWideCanvas(for size: CGSize) -> Bool {
+        guard size.height > 0 else { return false }
+        return size.width / size.height > (canvasSize.width / canvasSize.height) * 1.2
     }
 
     /// iPad: the animation is authored on a 390x844 phone canvas. Scale it to the full
