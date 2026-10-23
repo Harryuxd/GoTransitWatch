@@ -132,6 +132,10 @@ nonisolated enum RaptorPlanner {
                 stopModes.append([])
                 return value
             }
+            // Every stop in the feed, served today or not: a station with no trains
+            // today (Niagara Falls GO on weekdays) must still link to its bus bays,
+            // or a search from it finds nothing and Search shows another day.
+            for stop in stops { _ = intern(stop.id) }
 
             // Group trips into patterns: same route, mode and stop sequence, and no
             // trip overtaking another (RAPTOR's earliest-trip search needs FIFO).
@@ -203,6 +207,11 @@ nonisolated enum RaptorPlanner {
                 guard let from = index[path.from], let to = index[path.to] else { continue }
                 addWalk(from, to, path.seconds, colocated: path.colocated)
             }
+            /// GO rail station IDs are letters (UN, NI, SCTH); bus stops are numeric.
+            /// Checked on the ID too, because a station may have no trains today.
+            func isStation(_ stop: Int) -> Bool {
+                stopModes[stop].contains(.train) || (!ids[stop].isEmpty && ids[stop].allSatisfy(\.isLetter))
+            }
             let located = ids.indices.compactMap { stop -> (Int32, Double, Double)? in
                 guard let info = stopInfo[ids[stop]], let lat = info.latitude, let lon = info.longitude else { return nil }
                 return (Int32(stop), lat, lon)
@@ -215,7 +224,7 @@ nonisolated enum RaptorPlanner {
                     let metres = Self.distance(first.1, first.2, second.1, second.2)
                     guard metres <= rules.namedStationStopRadiusMetres else { continue }
                     let a = first.0, b = second.0
-                    let railA = stopModes[Int(a)].contains(.train), railB = stopModes[Int(b)].contains(.train)
+                    let railA = isStation(Int(a)), railB = isStation(Int(b))
                     if railA != railB {
                         let (station, stop) = railA ? (a, b) : (b, a)
                         guard metres <= rules.busBayRadiusMetres
@@ -245,7 +254,7 @@ nonisolated enum RaptorPlanner {
             self.footpaths = walks.map { $0.map { (to: $0.key, seconds: $0.value) }.sorted { $0.to < $1.to } }
             self.colocated = together.map { $0.sorted() }
             self.changeTime = ids.indices.map { stop in
-                guard stopModes[stop].contains(.train) else { return rules.busChange }
+                guard isStation(stop) else { return rules.busChange }
                 return ids[stop] == rules.unionStopID ? rules.unionRailChange : rules.railChange
             }
             self.rules = rules
