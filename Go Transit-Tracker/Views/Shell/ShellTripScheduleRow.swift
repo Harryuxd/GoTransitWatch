@@ -662,9 +662,22 @@ struct ShellTripListStopsControl: View {
 
 // MARK: - GoTrip schedule row
 
+private struct ShellSelectedTripIDKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// The trip whose details are open, so its row can stay highlighted beside them.
+    var shellSelectedTripID: String? {
+        get { self[ShellSelectedTripIDKey.self] }
+        set { self[ShellSelectedTripIDKey.self] = newValue }
+    }
+}
+
 struct ShellTripScheduleRow: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @Environment(\.shellSelectedTripID) private var selectedTripID
 
     let trip: GoViewModel.GoTrip
     let from: GOStation
@@ -789,6 +802,9 @@ struct ShellTripScheduleRow: View {
             now: now,
             onTap: onTap
         )
+        // Stays light grey while this trip's details are open, to show what was picked.
+        .background(selectedTripID == trip.id ? Color(uiColor: .systemGray6) : Color.clear)
+        .animation(.easeInOut(duration: 0.2), value: selectedTripID == trip.id)
         .task(id: "\(trip.id)|\(from.stopCode)|\(to.stopCode)") {
             loadedStopItems = nil
             // The live board can omit the stopping pattern. Resolve visible rows

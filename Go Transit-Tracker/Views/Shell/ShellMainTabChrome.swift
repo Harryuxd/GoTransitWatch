@@ -34,6 +34,7 @@ struct ShellMainTabChrome: View {
             }
         }
         .accessibilityIdentifier("uitest.mainTabView")
+        .environment(\.shellSelectedTripID, openTripDetailID)
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
         .shellSheet(item: tripDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
@@ -522,6 +523,14 @@ struct ShellMainTabChrome: View {
                 appShellNavigation.isPresentingSettings = newValue
             }
         )
+    }
+
+    /// The trip whose details are showing (sheet or pane), for row highlighting.
+    private var openTripDetailID: String? {
+        if case .tripDetail(let selection) = appShellNavigation.shellOverlays.last {
+            return selection.trip.id
+        }
+        return nil
     }
 
     private var tripDetailOverlayBinding: Binding<TripDetailSelection?> {

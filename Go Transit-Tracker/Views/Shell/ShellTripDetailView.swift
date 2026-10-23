@@ -117,7 +117,56 @@ struct ShellTripDetailView: View {
 
     var body: some View {
         trainTripDetailBody
+            .modifier(VerticalBarActions(isActive: usesVerticalBarClose, actions: { verticalBarActionItems }))
             .supportMailComposer(item: $supportMail)
+    }
+
+    /// Where the close lives in the vertical bar (iPhone Duo, closed), Share · Remind ·
+    /// More join it there, under the close, instead of floating at the bottom.
+    private struct VerticalBarActions<Actions: View>: ViewModifier {
+        let isActive: Bool
+        @ViewBuilder let actions: () -> Actions
+
+        func body(content: Content) -> some View {
+            if #available(iOS 27.1, *), isActive {
+                content.toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        actions()
+                    }
+                    .axisBehavior(.verticalPreferred)
+                }
+            } else {
+                content
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var verticalBarActionItems: some View {
+        TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
+            Label("Share trip", systemImage: "square.and.arrow.up")
+        }
+
+        if let reminder = activeReminder {
+            Button {
+                Task { await cancelActiveReminder(reminder) }
+            } label: {
+                // The countdown can't fit the bar's width; the filled bell marks it set.
+                Label("Cancel departure reminder", systemImage: "bell.fill")
+            }
+        } else if canCreateReminder {
+            Menu {
+                reminderMenuItems
+            } label: {
+                Label("Set a reminder", systemImage: "bell")
+            }
+        }
+
+        Menu {
+            ellipsisMenuItems
+        } label: {
+            Label("More options", systemImage: "ellipsis")
+        }
     }
 
     private var trainTripDetailBody: some View {
@@ -1333,8 +1382,10 @@ struct ShellTripDetailView: View {
 
     private var floatingActionBarContent: some View {
         HStack(spacing: 8) {
-            secondaryActionCluster
-                .fixedSize(horizontal: true, vertical: false)
+            if !usesVerticalBarClose {
+                secondaryActionCluster
+                    .fixedSize(horizontal: true, vertical: false)
+            }
             if !isHistoryTrip {
                 addToMyTripsButton
             } else {
