@@ -314,6 +314,18 @@ final class RaptorPlannerTests: XCTestCase {
         XCTAssertEqual(merged.last?.platform, "4")
     }
 
+    /// Niagara Falls → Union: Journey has one direct train (06:36), which must
+    /// not stop All or Buses from planning the rest of the day.
+    func testOneDirectTrainStillPlansConnectionsUnlessTrainsOnly() {
+        let direct = GoViewModel.GoTrip(tripNumber: "1234", lineCode: "LW", lineName: nil, departDate: date("06:36"),
+            arrivalDate: date("08:30"), duration: "", platform: nil, likelyPlatform: nil, likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil, status: .scheduled, statusDetail: nil, mode: .train, timelineStops: nil)
+        XCTAssertTrue(GoViewModel.plansConnections(around: [direct], mode: .both))
+        XCTAssertTrue(GoViewModel.plansConnections(around: [direct], mode: .buses))
+        XCTAssertFalse(GoViewModel.plansConnections(around: [direct], mode: .trains))
+        XCTAssertTrue(GoViewModel.plansConnections(around: [], mode: .trains))
+    }
+
     // MARK: - Parity with BusConnectionPlanner
 
     func testHolidayFixtureMatchesGOWebsiteThreeBusItinerary() throws {
