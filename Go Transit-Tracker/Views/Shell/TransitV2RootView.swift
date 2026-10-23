@@ -69,6 +69,9 @@ struct TransitV2RootView: View {
             }
         }
         .environment(\.shellUsesWideLayout, isPadLayout)
+        .onChange(of: isPadLayout, initial: true) { _, isWide in
+            appShellNavigation.showsTripDetailAsPane = isWide
+        }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
             applyMapContext(for: newValue)
@@ -395,7 +398,68 @@ struct TransitV2RootView: View {
         }
     }
 
+    /// Wide shell. Where bars run vertically (iPhone Duo) the tab bar sits on the
+    /// window's edge over the map; elsewhere (iPad) it stays inside the panel.
     private var iPadRootLayout: some View {
+        ShellToolbarVerticalEdgeReader { verticalBarEdge in
+            Group {
+                if verticalBarEdge != nil {
+                    verticalBarRootLayout
+                } else {
+                    panelRootLayout
+                }
+            }
+            .overlay {
+                // With vertical bars the pane lives in the tab page beside the panel.
+                if verticalBarEdge == nil {
+                    GeometryReader { geo in
+                        tripDetailPane(in: geo)
+                    }
+                }
+            }
+        }
+    }
+
+    private func widePanelWidth(in geo: GeometryProxy) -> CGFloat {
+        min(420, max(380, geo.size.width * 0.40))
+    }
+
+    /// The TabView spans the window, so the system puts its vertical bar on the
+    /// window's edge. Each tab draws its page as the map with the floating panel.
+    private var verticalBarRootLayout: some View {
+        GeometryReader { geo in
+            // The panel takes the leading half and ends just short of the window's
+            // center: on iPhone Duo that is the hinge, so neither the panel nor the
+            // trip pane beside it ever straddles the fold.
+            let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+            let panelWidth = windowWidth / 2 - 6 - 18 - geo.safeAreaInsets.leading
+            ShellMainTabChrome(selection: $selection)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .environmentObject(mapController)
+                .appPreferredColorScheme()
+                .environment(\.shellTabPanelWidth, panelWidth)
+                .background(alignment: .bottomLeading) {
+                    ShellIPadSheetAnchor()
+                        .frame(width: panelWidth)
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 18))
+                        .padding(.bottom, 16)
+                }
+        }
+        .overlay {
+            GeometryReader { geo in
+                mapFloatingControls
+                    // The trailing inset is the status column; the vertical bar sits below it.
+                    .padding(.trailing, geo.safeAreaInsets.trailing + 20)
+                    .padding(.top, geo.safeAreaInsets.top + 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .opacity(appShellNavigation.paneTripDetail == nil ? 1 : 0)
+            }
+        }
+    }
+
+    private var panelRootLayout: some View {
         ZStack {
             if isMapReady {
                 ShellMapLayer(controller: mapController) { station in
@@ -413,19 +477,15 @@ struct TransitV2RootView: View {
         .overlay {
             GeometryReader { geo in
                 mapFloatingControls
-                    // The trailing inset clears iPhone Duo's vertical status column.
                     .padding(.trailing, geo.safeAreaInsets.trailing + 20)
                     .padding(.top, geo.safeAreaInsets.top + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .opacity(appShellNavigation.paneTripDetail == nil ? 1 : 0)
             }
         }
         .overlay {
             GeometryReader { geo in
-              ShellToolbarVerticalEdgeReader { verticalBarEdge in
-                // Where the tab bar can go vertical (iPhone Duo), it sits inside the
-                // panel, so widen the panel by the bar's column to keep content width.
-                let verticalBarAllowance: CGFloat = verticalBarEdge == nil ? 0 : 56
-                let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40)) + verticalBarAllowance
+                let panelWidth = widePanelWidth(in: geo)
                 HStack(alignment: .top, spacing: 0) {
                     if isPadSidePanelVisible {
                         VStack(spacing: 0) {
@@ -486,9 +546,51 @@ struct TransitV2RootView: View {
                         .padding(.leading, max(geo.safeAreaInsets.leading, 18))
                         .padding(.bottom, 16)
                 }
-              }
             }
         }
+    }
+
+    /// Trip detail as a live second pane on the map side: the panel stays usable,
+    /// and picking another trip there swaps what this pane shows.
+    @ViewBuilder
+    private func tripDetailPane(in geo: GeometryProxy) -> some View {
+        let panelMaxX = max(geo.safeAreaInsets.leading, 18) + widePanelWidth(in: geo)
+        // Asymmetric on iPhone Duo: the trailing inset is the status column and
+        // vertical bar, so the pane stops short of it rather than mirroring the leading side.
+        let trailingInset = geo.safeAreaInsets.trailing + 12
+        let available = geo.size.width - panelMaxX - 12 - trailingInset
+        let paneWidth = min(max(available, 320), 560)
+        ZStack(alignment: .topTrailing) {
+            if let trip = appShellNavigation.paneTripDetail {
+                TripDetailSheet(selection: trip)
+                    .id(trip.id)
+                    .environmentObject(settings)
+                    .environmentObject(entitlementManager)
+                    .environmentObject(appShellNavigation)
+                    .environmentObject(mapController)
+                    .environmentObject(AlertsFeed.shared)
+                    .environment(\.horizontalSizeClass, .compact)
+                    .environment(\.shellTripDetailClose) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            appShellNavigation.closeTripDetailPane()
+                        }
+                    }
+                    .fontDesign(.rounded)
+                    .appPreferredColorScheme()
+                    .shellPaywallHost()
+                    .frame(width: paneWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(ShellTheme.sheetBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
+                    .padding(.trailing, trailingInset)
+                    .padding(.top, geo.safeAreaInsets.top + 12)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.paneTripDetail?.id)
     }
 
     private var iPadPanelTopHeader: some View {

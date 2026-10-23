@@ -36,7 +36,7 @@ struct ShellMainTabChrome: View {
         .accessibilityIdentifier("uitest.mainTabView")
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
-        .shellSheet(item: tripDetailOverlayBinding, side: .secondary, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
+        .shellSheet(item: tripDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
             TripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -256,24 +256,29 @@ struct ShellMainTabChrome: View {
             Tab("Routes", systemImage: "signpost.right.and.left.fill", value: ShellTab.search) {
                 NavigationStack {
                     ShellSearchView()
+                        .shellPanelNavigationContent()
                 }
+                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.search)
             }
             .accessibilityLabel("Routes")
 
             Tab(AppSection.myTrains.v2TabTitle, systemImage: AppSection.myTrains.v2TabSystemImage, value: ShellTab.section(.myTrains)) {
                 tabContent(for: .myTrains)
+                    .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.section(.myTrains))
             }
 
             Tab(AppSection.union.v2TabTitle, image: "UnionTower", value: ShellTab.section(.union)) {
                 ShellDeferredTabContent(tab: ShellTab.section(.union), selection: tabSelection) {
                     tabContent(for: .union)
                 }
+                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.section(.union))
             }
 
             Tab("UP Express", systemImage: "airplane.departure", value: ShellTab.upExpress) {
                 ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
                     upExpressTabRoot
                 }
+                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.upExpress)
             }
             .accessibilityLabel("UP Express")
 
@@ -283,8 +288,10 @@ struct ShellMainTabChrome: View {
                 ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {
                     NavigationStack {
                         ShellAddRouteFlow()
+                            .shellPanelNavigationContent()
                     }
                 }
+                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.find)
             }
             .accessibilityLabel("Search")
         }
@@ -293,6 +300,7 @@ struct ShellMainTabChrome: View {
     private var upExpressTabRoot: some View {
         NavigationStack {
             ShellUPExpressView()
+                .shellPanelNavigationContent()
         }
     }
 
@@ -499,12 +507,17 @@ struct ShellMainTabChrome: View {
     private var tripDetailOverlayBinding: Binding<TripDetailSelection?> {
         Binding(
             get: {
-                if case .tripDetail(let selection) = appShellNavigation.shellOverlays.last {
+                // The wide layout shows trip detail as a pane, not a sheet.
+                if !appShellNavigation.showsTripDetailAsPane,
+                   case .tripDetail(let selection) = appShellNavigation.shellOverlays.last {
                     return selection
                 }
                 return nil
             },
             set: { newValue in
+                // Opening iPhone Duo moves the trip from this sheet into the pane; the
+                // sheet's dismissal then must not clear the trip the pane now shows.
+                guard !appShellNavigation.showsTripDetailAsPane else { return }
                 if newValue == nil, case .tripDetail = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -564,4 +577,146 @@ struct ShellMainTabChrome: View {
 private struct WrappedSheetItem: Identifiable {
     let year: Int
     var id: Int { year }
+}
+
+// MARK: - Window-wide tab bar (vertical bars)
+
+/// Where the tab bar can run vertically (iPhone Duo), the root lets the `TabView`
+/// span the window so its bar sits on the window's edge over the map. Each tab's
+/// content then draws as the floating leading panel and leaves the rest to the map.
+private struct ShellTabPanelWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    var shellTabPanelWidth: CGFloat? {
+        get { self[ShellTabPanelWidthKey.self] }
+        set { self[ShellTabPanelWidthKey.self] = newValue }
+    }
+}
+
+private struct ShellTabPanel: ViewModifier {
+    @Environment(\.shellTabPanelWidth) private var panelWidth
+    let isSelected: Bool
+
+    func body(content: Content) -> some View {
+        if let panelWidth {
+            HStack(spacing: Self.gap) {
+                panel(content, width: panelWidth)
+                if isSelected {
+                    ShellTripDetailPane()
+                }
+            }
+            .padding(.leading, Self.edgeInset)
+            .padding(.trailing, Self.gap)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background { ShellTabMapBackground() }
+        } else {
+            content
+        }
+    }
+
+    static let edgeInset: CGFloat = 18
+    static let gap: CGFloat = 12
+
+    private func panel(_ content: Content, width panelWidth: CGFloat) -> some View {
+        content
+            .environment(\.horizontalSizeClass, .compact)
+            .frame(width: panelWidth)
+            .frame(maxHeight: .infinity)
+            .shellFloatingCard()
+    }
+}
+
+/// Trip detail as a live pane beside the panel: both stay interactive, and picking
+/// another trip in the panel swaps what it shows. Fills the space up to the tab bar.
+private struct ShellTripDetailPane: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+
+    var body: some View {
+        if let trip = appShellNavigation.paneTripDetail {
+            TripDetailSheet(selection: trip)
+                .id(trip.id)
+                .environmentObject(AlertsFeed.shared)
+                .environment(\.shellTripDetailClose) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        appShellNavigation.closeTripDetailPane()
+                    }
+                }
+                .fontDesign(.rounded)
+                .appPreferredColorScheme()
+                .shellPaywallHost()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .shellFloatingCard()
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        }
+    }
+}
+
+extension View {
+    /// The wide shell's floating surface: sheet background, rounded, lifted.
+    func shellFloatingCard() -> some View {
+        background(ShellTheme.sheetBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
+    }
+}
+
+/// The shared network map under a tab's panel. A tab's page owns its map so the
+/// map can run beneath the system's vertical tab bar and still take touches.
+/// Tabs are lazy, so only visited tabs build one; all follow `ShellMapController`.
+private struct ShellTabMapBackground: View {
+    @EnvironmentObject private var mapController: ShellMapController
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+    /// MapKit is expensive on first init; let the panel paint first.
+    @State private var isMapReady = false
+
+    var body: some View {
+        ZStack {
+            if isMapReady {
+                ShellMapLayer(controller: mapController) { station in
+                    ShellHaptics.lightImpact()
+                    appShellNavigation.presentStationDetail(station)
+                }
+            } else {
+                Color("SplashBackground")
+            }
+        }
+        .ignoresSafeArea()
+        .task {
+            await Task.yield()
+            isMapReady = true
+        }
+    }
+}
+
+/// A `NavigationStack` in the panel is handed the tab's full trailing inset (the
+/// vertical bar) even though the panel stops well short of the bar, which leaves a
+/// dead band down the panel's trailing side. Drop it there, and only there.
+private struct ShellPanelNavigationContent: ViewModifier {
+    @Environment(\.shellTabPanelWidth) private var panelWidth
+
+    func body(content: Content) -> some View {
+        if panelWidth != nil {
+            content.ignoresSafeArea(.container, edges: .trailing)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    fileprivate func shellPanelNavigationContent() -> some View {
+        modifier(ShellPanelNavigationContent())
+    }
+
+    fileprivate func shellTabPanel(isSelected: Bool) -> some View {
+        modifier(ShellTabPanel(isSelected: isSelected))
+    }
 }

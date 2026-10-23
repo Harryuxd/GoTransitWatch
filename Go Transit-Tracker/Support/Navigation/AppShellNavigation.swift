@@ -123,6 +123,23 @@ final class AppShellNavigationModel: ObservableObject {
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
 
+    /// Set by the root shell in the wide layout: trip detail shows as a live pane
+    /// beside the panel rather than a sheet, so opening another trip swaps it.
+    @Published var showsTripDetailAsPane = false
+
+    /// The trip shown in the pane (wide layout), even under a sheet stacked on top.
+    var paneTripDetail: TripDetailSelection? {
+        guard showsTripDetailAsPane else { return nil }
+        for overlay in shellOverlays.reversed() {
+            if case .tripDetail(let selection) = overlay { return selection }
+        }
+        return nil
+    }
+
+    func closeTripDetailPane() {
+        shellOverlays.removeAll { if case .tripDetail = $0 { return true } else { return false } }
+    }
+
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
     @Published var isPresentingSearchTab = false
 
@@ -189,6 +206,10 @@ final class AppShellNavigationModel: ObservableObject {
             TripDetailWarmCache.prefetch(selection: selection)
         }
         overlayReturnSection = selectedSection ?? .myTrains
+        if showsTripDetailAsPane {
+            // One pane: replace whatever trip it shows instead of stacking.
+            closeTripDetailPane()
+        }
         pushOverlay(.tripDetail(selection))
     }
 

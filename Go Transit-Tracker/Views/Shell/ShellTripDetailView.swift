@@ -20,6 +20,7 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.shellTripDetailClose) private var paneClose
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -445,7 +446,7 @@ struct ShellTripDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button { dismiss() } label: {
+                Button { close() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(ShellTheme.primaryText)
@@ -1670,13 +1671,18 @@ struct ShellTripDetailView: View {
         }
     }
 
+    /// Closes the pane in the wide layout, or dismisses the sheet.
+    private func close() {
+        if let paneClose { paneClose() } else { dismiss() }
+    }
+
     /// Remove the trip from My Trips (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
             ShellHaptics.trainRemoved()
             await tracker.untrack(trip: trip, from: from, to: to)
             AppAnalytics.logEvent(.tripRemoved(source: "menu"))
-            dismiss()
+            close()
         }
     }
 
@@ -2330,5 +2336,17 @@ struct TripDetailLoadingSkeleton: View {
         .shimmering()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+}
+
+private struct ShellTripDetailCloseKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Set when trip detail is shown as a pane rather than a sheet.
+    var shellTripDetailClose: (() -> Void)? {
+        get { self[ShellTripDetailCloseKey.self] }
+        set { self[ShellTripDetailCloseKey.self] = newValue }
     }
 }
