@@ -30,7 +30,9 @@ enum ShellTheme {
     static let express = Color("ServiceExpress")
 
     // Layout
-    static let sheetCornerRadius: CGFloat = 44
+    /// nil keeps the system sheet radius, which follows the display's own corners
+    /// (iPhone Duo's differ from other iPhones); a fixed value wouldn't match them.
+    static let sheetCornerRadius: CGFloat? = nil
     static let cardRadius: CGFloat = 18
     static let horizontalPadding: CGFloat = 20
     /// Pinned tab titles (Home, My Trips, Union, …) below the sheet grabber.
@@ -167,5 +169,19 @@ extension View {
         safeAreaInset(edge: .top, spacing: 0) {
             header()
         }
+    }
+}
+
+// MARK: - Floating surfaces
+
+/// Shape of the wide shell's floating panel and pane: concentric with the display's
+/// corners (iOS 26+), so with an even gap to the screen edge the curves run parallel.
+/// Falls back to a fixed radius where concentric shapes aren't available.
+struct ShellFloatingCardShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        if #available(iOS 26.0, *) {
+            return ConcentricRectangle(corners: .concentric(minimum: 24), isUniform: true).path(in: rect)
+        }
+        return RoundedRectangle(cornerRadius: 24, style: .continuous).path(in: rect)
     }
 }

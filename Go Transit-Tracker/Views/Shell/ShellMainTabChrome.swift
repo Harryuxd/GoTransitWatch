@@ -622,10 +622,12 @@ private struct ShellTabPanel: ViewModifier {
                     ShellTripDetailPane()
                 }
             }
-            .padding(.leading, Self.edgeInset)
-            .padding(.trailing, Self.gap)
-            .padding(.vertical, 12)
+            .padding(Self.gap)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            // One even gap on every side, matching the top. The bottom inset is the
+            // home indicator, which would otherwise make that gap read much larger;
+            // the panel's own content still keeps clear of it.
+            .ignoresSafeArea(.container, edges: .bottom)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.hasSecondaryPane)
             .background { ShellTabMapBackground() }
         } else {
@@ -633,7 +635,7 @@ private struct ShellTabPanel: ViewModifier {
         }
     }
 
-    static let edgeInset: CGFloat = 18
+    /// The gap between the floating surfaces and between them and the screen edges.
     static let gap: CGFloat = 12
 
     private func panel(_ content: Content, width panelWidth: CGFloat) -> some View {
@@ -694,9 +696,9 @@ extension View {
     /// The wide shell's floating surface: sheet background, rounded, lifted.
     func shellFloatingCard() -> some View {
         background(ShellTheme.sheetBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(ShellFloatingCardShape())
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                ShellFloatingCardShape()
                     .stroke(Color.white.opacity(0.12), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)

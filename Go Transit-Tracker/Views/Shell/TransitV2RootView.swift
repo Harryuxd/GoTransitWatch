@@ -432,7 +432,7 @@ struct TransitV2RootView: View {
             // center: on iPhone Duo that is the hinge, so neither the panel nor the
             // trip pane beside it ever straddles the fold.
             let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
-            let panelWidth = windowWidth / 2 - 6 - 18 - geo.safeAreaInsets.leading
+            let panelWidth = windowWidth / 2 - 6 - 12 - geo.safeAreaInsets.leading
             ShellMainTabChrome(selection: $selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -443,8 +443,8 @@ struct TransitV2RootView: View {
                 .background(alignment: .bottomLeading) {
                     ShellIPadSheetAnchor()
                         .frame(width: panelWidth)
-                        .padding(.leading, max(geo.safeAreaInsets.leading, 18))
-                        .padding(.bottom, 16)
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 12))
+                        .padding(.bottom, 12)
                 }
         }
         .overlay {
@@ -501,9 +501,9 @@ struct TransitV2RootView: View {
                         }
                         .frame(width: panelWidth)
                         .background(ShellTheme.sheetBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .clipShape(ShellFloatingCardShape())
                         .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            ShellFloatingCardShape()
                                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
                         )
                         .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
