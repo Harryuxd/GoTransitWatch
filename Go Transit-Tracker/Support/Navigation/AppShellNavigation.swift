@@ -127,6 +127,14 @@ final class AppShellNavigationModel: ObservableObject {
     /// overlays and Settings show in a live pane beside the panel instead of as
     /// sheets, and opening another one replaces what the pane shows.
     @Published var usesSecondaryPane = false
+    @Published var expandsSecondarySheetAfterClosing = false
+
+    /// Preserve an expanded secondary surface when moving to the outer display.
+    func updateSecondaryPaneLayout(isWide: Bool) {
+        guard usesSecondaryPane != isWide else { return }
+        expandsSecondarySheetAfterClosing = usesSecondaryPane && !isWide && hasSecondaryPane
+        usesSecondaryPane = isWide
+    }
 
     /// What the pane shows (wide layout): the top overlay. Nil in the phone layout.
     var paneOverlay: ShellOverlay? {
@@ -140,6 +148,7 @@ final class AppShellNavigationModel: ObservableObject {
     var hasSecondaryPane: Bool { showsSettingsInPane || paneOverlay != nil }
 
     func closeSecondaryPane() {
+        expandsSecondarySheetAfterClosing = false
         isPresentingSettings = false
         shellOverlays.removeAll()
     }
@@ -239,6 +248,7 @@ final class AppShellNavigationModel: ObservableObject {
 
     func pushOverlay(_ overlay: ShellOverlay) {
         if shellOverlays.last == overlay { return }
+        expandsSecondarySheetAfterClosing = false
         if usesSecondaryPane {
             // One pane: replace whatever it shows (Settings or another overlay).
             isPresentingSettings = false
@@ -250,9 +260,11 @@ final class AppShellNavigationModel: ObservableObject {
     func popOverlay() {
         guard !shellOverlays.isEmpty else { return }
         shellOverlays.removeLast()
+        if shellOverlays.isEmpty { expandsSecondarySheetAfterClosing = false }
     }
 
     func clearOverlays() {
+        expandsSecondarySheetAfterClosing = false
         shellOverlays.removeAll()
     }
 

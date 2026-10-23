@@ -21,13 +21,14 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shellPaneClose) private var paneClose
-    @Environment(\.shellUsesVerticalBarClose) private var usesVerticalBarClose
+    @Environment(\.shellUsesClosedDuoTripControls) private var usesClosedDuoTripControls
     @Environment(\.openURL) private var openURL
     @Environment(\.shellPaneCloseOnLeadingEdge) private var closesOnLeadingEdge
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel: TripDetailViewModel
     @State private var isChangingMyTrips = false
+    @State private var floatingActionBarHeight: CGFloat = 78
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var supportMail: SupportMail?
@@ -118,56 +119,7 @@ struct ShellTripDetailView: View {
 
     var body: some View {
         trainTripDetailBody
-            .modifier(VerticalBarActions(isActive: usesVerticalBarClose, actions: { verticalBarActionItems }))
             .supportMailComposer(item: $supportMail)
-    }
-
-    /// Where the close lives in the vertical bar (iPhone Duo, closed), Share · Remind ·
-    /// More join it there, under the close, instead of floating at the bottom.
-    private struct VerticalBarActions<Actions: View>: ViewModifier {
-        let isActive: Bool
-        @ViewBuilder let actions: () -> Actions
-
-        func body(content: Content) -> some View {
-            if #available(iOS 27.1, *), isActive {
-                content.toolbar {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        actions()
-                    }
-                    .axisBehavior(.verticalPreferred)
-                }
-            } else {
-                content
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var verticalBarActionItems: some View {
-        TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
-            Label("Share trip", systemImage: "square.and.arrow.up")
-        }
-
-        if let reminder = activeReminder {
-            Button {
-                Task { await cancelActiveReminder(reminder) }
-            } label: {
-                // The countdown can't fit the bar's width; the filled bell marks it set.
-                Label("Cancel departure reminder", systemImage: "bell.fill")
-            }
-        } else if canCreateReminder {
-            Menu {
-                reminderMenuItems
-            } label: {
-                Label("Set a reminder", systemImage: "bell")
-            }
-        }
-
-        Menu {
-            ellipsisMenuItems
-        } label: {
-            Label("More options", systemImage: "ellipsis")
-        }
     }
 
     private var trainTripDetailBody: some View {
@@ -284,7 +236,19 @@ struct ShellTripDetailView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { floatingActionBar }
+        .overlay(alignment: .bottom) {
+            floatingActionBar
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    floatingActionBarHeight = $0
+                }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if usesClosedDuoTripControls {
+                actionCluster(vertical: true)
+                    .padding(.trailing, 15)
+                    .padding(.bottom, floatingActionBarHeight + 12)
+            }
+        }
         .shellToast($reminderToast)
         .task(id: trip.id) {
             isStopSpineReady = false
@@ -474,7 +438,7 @@ struct ShellTripDetailView: View {
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                if !usesVerticalBarClose && closesOnLeadingEdge {
+                if !usesClosedDuoTripControls && closesOnLeadingEdge {
                     tripHeaderCloseButton
                 }
                 if firstServiceMode != .bus {
@@ -489,24 +453,25 @@ struct ShellTripDetailView: View {
                     Text(headerMetadataLine)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ShellTheme.secondaryText)
-                        .lineLimit(1)
+                        .lineLimit(usesClosedDuoTripControls ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
 
                     (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(2)
+                        .lineLimit(usesClosedDuoTripControls ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !usesVerticalBarClose && !closesOnLeadingEdge {
+                if !usesClosedDuoTripControls && !closesOnLeadingEdge {
                     tripHeaderCloseButton
                 }
             }
             .padding(.horizontal, 20)
-            // The (empty) navigation bar above already spaces it when close is in the vertical bar.
-            .padding(.top, usesVerticalBarClose ? 4 : ShellTheme.sheetHeaderTopPadding)
+            .padding(.top, ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 14)
         }
         .background {
@@ -1390,7 +1355,7 @@ struct ShellTripDetailView: View {
 
     private var floatingActionBarContent: some View {
         HStack(spacing: 8) {
-            if !usesVerticalBarClose {
+            if !usesClosedDuoTripControls {
                 secondaryActionCluster
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -1398,6 +1363,10 @@ struct ShellTripDetailView: View {
                 addToMyTripsButton
             } else {
                 Spacer(minLength: 0)
+            }
+            if usesClosedDuoTripControls {
+                tripHeaderCloseButton
+                    .frame(height: 56)
             }
         }
         .padding(.horizontal, 20)
@@ -1477,9 +1446,14 @@ struct ShellTripDetailView: View {
 
     /// Glass cluster: Share · Remind · More (floating controls).
     private var secondaryActionCluster: some View {
-        HStack(spacing: 2) {
+        actionCluster(vertical: false)
+    }
+
+    private func actionCluster(vertical: Bool) -> some View {
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
             TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
-                clusterIcon("square.and.arrow.up")
+                clusterIcon("square.and.arrow.up", vertical: vertical)
             }
             .accessibilityLabel("Share trip")
 
@@ -1487,14 +1461,18 @@ struct ShellTripDetailView: View {
                 Button {
                     Task { await cancelActiveReminder(reminder) }
                 } label: {
-                    reminderCountdownCluster(reminder.fireDate)
+                    if vertical {
+                        clusterIcon("bell.fill", vertical: true)
+                    } else {
+                        reminderCountdownCluster(reminder.fireDate)
+                    }
                 }
                 .accessibilityLabel("Cancel departure reminder")
             } else if canCreateReminder {
                 Menu {
                     reminderMenuItems
                 } label: {
-                    clusterIcon("bell")
+                    clusterIcon("bell", vertical: vertical)
                 }
                 .accessibilityLabel("Set a reminder")
             }
@@ -1502,20 +1480,21 @@ struct ShellTripDetailView: View {
             Menu {
                 ellipsisMenuItems
             } label: {
-                clusterIcon("ellipsis")
+                clusterIcon("ellipsis", vertical: vertical)
             }
             .accessibilityLabel("More options")
         }
-        .padding(.horizontal, 6)
-        .frame(height: 56)
+        .padding(.horizontal, vertical ? 0 : 6)
+        .padding(.vertical, vertical ? 6 : 0)
+        .frame(width: vertical ? 56 : nil, height: vertical ? nil : 56)
         .shellDetailGlassCapsule()
     }
 
-    private func clusterIcon(_ systemName: String) -> some View {
+    private func clusterIcon(_ systemName: String, vertical: Bool = false) -> some View {
         Image(systemName: systemName)
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(ShellTheme.primaryText)
-            .frame(width: 44, height: 54)
+            .frame(width: vertical ? 54 : 44, height: vertical ? 44 : 54)
             .contentShape(Rectangle())
     }
 

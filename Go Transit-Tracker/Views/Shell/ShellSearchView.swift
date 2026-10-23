@@ -10,6 +10,7 @@ import SwiftUI
 import Combine
 
 struct ShellSearchView: View {
+    @Environment(\.shellPanelCollapseAction) private var collapsePanel
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
@@ -173,6 +174,9 @@ struct ShellSearchView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 serviceDateMenu
+                if let collapsePanel {
+                    ShellPanelCollapseButton(action: collapsePanel)
+                }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .shellTabHeaderTopPadding()

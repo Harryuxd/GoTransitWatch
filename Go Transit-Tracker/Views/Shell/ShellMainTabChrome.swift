@@ -43,16 +43,19 @@ struct ShellMainTabChrome: View {
                 .environmentObject(entitlementManager)
                 .environmentObject(AlertsFeed.shared)
                 .fontDesign(.rounded)
-                .shellVerticalBarSheetClose()
-                .presentationDetents(Self.tripDetailDetents, selection: $tripDetailDetent)
+                .shellClosedDuoTripControls()
+                .presentationDetents(appShellNavigation.expandsSecondarySheetAfterClosing ? [.large] : Self.tripDetailDetents, selection: $tripDetailDetent)
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
                 .shellPaywallHost()
         }
+        .onChange(of: appShellNavigation.expandsSecondarySheetAfterClosing, initial: true) { _, expanded in
+            if expanded { tripDetailDetent = .large }
+        }
         .onChange(of: tripDetailOverlayBinding.wrappedValue?.id) { _, tripID in
             if tripID != nil {
-                tripDetailDetent = Self.tripDetailMediumDetent
+                tripDetailDetent = appShellNavigation.expandsSecondarySheetAfterClosing ? .large : Self.tripDetailMediumDetent
             }
         }
         // Attached here (always mounted) rather than inside one tab, so the gear on
@@ -80,7 +83,7 @@ struct ShellMainTabChrome: View {
         .shellSheet(item: serviceAlertOverlayBinding) { alert in
             ShellAlertDetailSheet(alert: alert)
                 .fontDesign(.rounded)
-                .presentationDetents([.medium, .large])
+                .presentationDetents(appShellNavigation.expandsSecondarySheetAfterClosing ? [.large] : [.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
