@@ -36,7 +36,7 @@ struct ShellMainTabChrome: View {
         .accessibilityIdentifier("uitest.mainTabView")
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
-        .shellSheet(item: tripDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
+        .shellSheet(item: tripDetailOverlayBinding, side: .secondary, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { selection in
             TripDetailSheet(selection: selection)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)

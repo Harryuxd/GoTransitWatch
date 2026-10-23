@@ -41,6 +41,26 @@ private struct ShellCover<Item: Identifiable, CoverContent: View>: ViewModifier 
     }
 }
 
+enum ShellSheetSide {
+    /// Anchored to the side panel in the wide shell.
+    case panel
+    /// Its own sheet beside the panel, over the map.
+    case secondary
+}
+
+private struct ShellSecondarySheetPlacement: ViewModifier {
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.0, *), isActive, usesWideLayout {
+            content.presentationPlacement(.trailing)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     /// Attach inside a presented feature sheet, above its covered tab presenter.
     func shellPaywallHost() -> some View {
@@ -56,13 +76,18 @@ extension View {
         modifier(ShellCover(item: item, onDismiss: onDismiss, coverContent: content))
     }
 
+    /// `.secondary` sheets open as their own sheet on the map side of the wide shell
+    /// (the trailing half of the iPhone Duo inner display) instead of over the panel.
     func shellSheet<Item: Identifiable, Sheet: View>(
         item: Binding<Item?>,
+        side: ShellSheetSide = .panel,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Sheet
     ) -> some View {
         sheet(item: item, onDismiss: onDismiss) { item in
-            content(item).background(ShellSheetPlacement())
+            content(item)
+                .background(ShellSheetPlacement(anchorsToPanel: side == .panel))
+                .modifier(ShellSecondarySheetPlacement(isActive: side == .secondary))
         }
     }
 
@@ -98,17 +123,23 @@ private final class ShellSheetAnchorView: UIView {
 }
 
 private struct ShellSheetPlacement: UIViewRepresentable {
+    var anchorsToPanel = true
+
     func makeUIView(context: Context) -> ShellSheetPlacementView {
         ShellSheetPlacementView()
     }
 
     func updateUIView(_ uiView: ShellSheetPlacementView, context: Context) {
+        uiView.anchorsToPanel = anchorsToPanel
         uiView.setNeedsLayout()
     }
 }
 
 private final class ShellSheetPlacementView: UIView {
     static let anchorID = "shell.ipadSheetAnchor"
+    /// False for secondary sheets: UIKit ignores `preferredPlacement` once a
+    /// `sourceView` is set. They still host an anchor for sheets they present.
+    var anchorsToPanel = true
     private let nestedAnchor = ShellSheetAnchorView()
 
     override init(frame: CGRect) {
@@ -141,6 +172,10 @@ private final class ShellSheetPlacementView: UIView {
             if let controller = current as? UIViewController,
                controller.presentingViewController != nil,
                let sheet = controller.presentationController as? UISheetPresentationController {
+                guard anchorsToPanel else {
+                    sizeBesidePanel(controller, sheet: sheet, in: window)
+                    return
+                }
                 // Nested sheets use an anchor inside their own presenter, as UIKit
                 // requires, rather than reaching through to an unrelated root view.
                 guard let presenter = controller.presentingViewController,
@@ -159,6 +194,23 @@ private final class ShellSheetPlacementView: UIView {
             }
             responder = current.next
         }
+    }
+
+    /// A secondary sheet takes the map side: as wide as the space trailing the
+    /// panel (the root shell's anchor marks the panel's frame), capped for reading.
+    private func sizeBesidePanel(_ controller: UIViewController, sheet: UISheetPresentationController, in window: UIWindow) {
+        guard let rootView = window.rootViewController?.view,
+              let panel = findAnchor(in: rootView)?.superview else { return }
+        let panelMaxX = panel.convert(panel.bounds, to: window).maxX
+        // A gap after the panel plus the sheet's own inset from the trailing edge.
+        // The sheet sits below the status column, so that inset doesn't apply.
+        let available = window.bounds.width - panelMaxX - 16 - 8
+        let width = min(max(available, 320), 560)
+        if abs(controller.preferredContentSize.width - width) > 1 {
+            controller.preferredContentSize.width = width
+        }
+        sheet.prefersPageSizing = false
+        sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = true
     }
 
     private func findAnchor(in view: UIView) -> UIView? {
