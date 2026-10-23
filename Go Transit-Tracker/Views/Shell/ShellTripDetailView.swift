@@ -21,6 +21,7 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shellPaneClose) private var paneClose
+    @Environment(\.shellUsesVerticalBarClose) private var usesVerticalBarClose
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -446,7 +447,8 @@ struct ShellTripDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button { close() } label: {
+                if !usesVerticalBarClose {
+                    Button { close() } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(ShellTheme.primaryText)
@@ -455,9 +457,11 @@ struct ShellTripDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Close trip details")
+                }
             }
             .padding(.horizontal, 20)
-            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            // The (empty) navigation bar above already spaces it when close is in the vertical bar.
+            .padding(.top, usesVerticalBarClose ? 4 : ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 14)
         }
         .background {

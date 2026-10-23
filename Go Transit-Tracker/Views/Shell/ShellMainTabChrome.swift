@@ -42,6 +42,7 @@ struct ShellMainTabChrome: View {
                 .environmentObject(entitlementManager)
                 .environmentObject(AlertsFeed.shared)
                 .fontDesign(.rounded)
+                .shellVerticalBarSheetClose()
                 .presentationDetents(Self.tripDetailDetents, selection: $tripDetailDetent)
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)

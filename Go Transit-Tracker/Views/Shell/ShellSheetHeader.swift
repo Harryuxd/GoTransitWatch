@@ -185,3 +185,64 @@ extension View {
         modifier(ShellPaneNavigationContent())
     }
 }
+
+// MARK: - Close in the vertical bar (iPhone Duo, closed)
+
+private struct ShellUsesVerticalBarCloseKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True when the sheet's close lives in the system's vertical bar, so in-content
+    /// close buttons should hide to avoid a duplicate.
+    var shellUsesVerticalBarClose: Bool {
+        get { self[ShellUsesVerticalBarCloseKey.self] }
+        set { self[ShellUsesVerticalBarCloseKey.self] = newValue }
+    }
+}
+
+/// Where the system lays bars out vertically (iPhone Duo's outer display), puts the
+/// sheet's close in a real toolbar item so it joins the vertical bar under the status
+/// bar. Elsewhere the sheet is left alone and keeps its own close button.
+private struct ShellVerticalBarSheetClose: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        ShellToolbarVerticalEdgeReader { edge in
+            if edge != nil {
+                NavigationStack {
+                    content
+                        .environment(\.shellUsesVerticalBarClose, true)
+                        .modifier(CloseItem(close: { dismiss() }))
+                        // Items reach the vertical bar only from a visible bar.
+                        .toolbarVisibility(.visible, for: .navigationBar)
+                }
+            } else {
+                content
+            }
+        }
+    }
+
+    private struct CloseItem: ViewModifier {
+        let close: () -> Void
+
+        func body(content: Content) -> some View {
+            if #available(iOS 27.1, *) {
+                content.toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", systemImage: "xmark", action: close)
+                    }
+                    .axisBehavior(.verticalPreferred)
+                }
+            } else {
+                content
+            }
+        }
+    }
+}
+
+extension View {
+    func shellVerticalBarSheetClose() -> some View {
+        modifier(ShellVerticalBarSheetClose())
+    }
+}
