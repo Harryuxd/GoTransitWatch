@@ -632,6 +632,7 @@ extension EnvironmentValues {
 
 private struct ShellTabPanel: ViewModifier {
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
     let isSelected: Bool
 
@@ -653,6 +654,9 @@ private struct ShellTabPanel: ViewModifier {
             .background { ShellTabMapBackground() }
         } else {
             content
+                // Each tab has its own hosting boundary, including deferred tabs.
+                // The floating phone panel already supplies the outer top margin.
+                .ignoresSafeArea(.container, edges: usesWideLayout && UIDevice.current.userInterfaceIdiom == .phone ? .top : [])
         }
     }
 
@@ -774,6 +778,7 @@ private struct ShellTabMapBackground: View {
 /// dead band down the panel's trailing side. Drop it there, and only there.
 private struct ShellPanelNavigationContent: ViewModifier {
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
 
     func body(content: Content) -> some View {
@@ -787,6 +792,8 @@ private struct ShellPanelNavigationContent: ViewModifier {
                 .toolbarVisibility(.visible, for: .navigationBar)
         } else {
             content
+                // The floating phone panel has its own outer margins and no top bar.
+                .ignoresSafeArea(.container, edges: usesWideLayout && UIDevice.current.userInterfaceIdiom == .phone ? .top : [])
         }
     }
 }
@@ -830,7 +837,7 @@ private struct ShellPanelNavigationWrapper: ViewModifier {
                 content.shellPanelNavigationContent()
             }
         } else {
-            content
+            content.shellPanelNavigationContent()
         }
     }
 }

@@ -23,6 +23,7 @@ struct ShellTripDetailView: View {
     @Environment(\.shellPaneClose) private var paneClose
     @Environment(\.shellUsesVerticalBarClose) private var usesVerticalBarClose
     @Environment(\.openURL) private var openURL
+    @Environment(\.shellPaneCloseOnLeadingEdge) private var closesOnLeadingEdge
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel: TripDetailViewModel
@@ -473,6 +474,9 @@ struct ShellTripDetailView: View {
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
+                if !usesVerticalBarClose && closesOnLeadingEdge {
+                    tripHeaderCloseButton
+                }
                 if firstServiceMode != .bus {
                     Group {
                         GOLineBadge(lineCode: busJourneyLegs?.first?.lineCode ?? trip.lineCode, logoHeight: 18, fontSize: 11, layout: .stacked)
@@ -496,16 +500,8 @@ struct ShellTripDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !usesVerticalBarClose {
-                    Button { close() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(ShellTheme.primaryText)
-                            .frame(width: 46, height: 46)
-                            .shellDetailGlassCircle()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close trip details")
+                if !usesVerticalBarClose && !closesOnLeadingEdge {
+                    tripHeaderCloseButton
                 }
             }
             .padding(.horizontal, 20)
@@ -517,6 +513,18 @@ struct ShellTripDetailView: View {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
         }
+    }
+
+    private var tripHeaderCloseButton: some View {
+        Button { close() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 46, height: 46)
+                .shellDetailGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close trip details")
     }
 
     private var headerMetadataLine: String {
@@ -2394,11 +2402,21 @@ struct TripDetailLoadingSkeleton: View {
     }
 }
 
+private struct ShellPaneCloseOnLeadingEdgeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct ShellPaneCloseKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
+    /// The landscape phone pane keeps its close clear of the right status column.
+    var shellPaneCloseOnLeadingEdge: Bool {
+        get { self[ShellPaneCloseOnLeadingEdgeKey.self] }
+        set { self[ShellPaneCloseOnLeadingEdgeKey.self] = newValue }
+    }
+
     /// Set when the view is shown in the wide layout's pane rather than a sheet,
     /// where `dismiss` has nothing to dismiss; close buttons call this instead.
     var shellPaneClose: (() -> Void)? {
