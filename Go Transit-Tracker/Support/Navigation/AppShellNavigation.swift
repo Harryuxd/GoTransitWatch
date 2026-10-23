@@ -123,27 +123,25 @@ final class AppShellNavigationModel: ObservableObject {
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
 
-    /// Set by the root shell in the wide layout: trip detail shows as a live pane
-    /// beside the panel rather than a sheet, so opening another trip swaps it.
-    @Published var showsTripDetailAsPane = false
+    /// Set by the root shell in the wide layout (iPhone Duo inner display, iPad):
+    /// overlays and Settings show in a live pane beside the panel instead of as
+    /// sheets, and opening another one replaces what the pane shows.
+    @Published var usesSecondaryPane = false
 
-    /// The trip shown in the pane (wide layout), even under a sheet stacked on top.
-    var paneTripDetail: TripDetailSelection? {
-        guard showsTripDetailAsPane else { return nil }
-        for overlay in shellOverlays.reversed() {
-            if case .tripDetail(let selection) = overlay { return selection }
-        }
-        return nil
+    /// What the pane shows (wide layout): the top overlay. Nil in the phone layout.
+    var paneOverlay: ShellOverlay? {
+        usesSecondaryPane ? shellOverlays.last : nil
     }
 
-    /// In the wide layout Settings also opens in the pane, ahead of any trip there.
-    var showsSettingsInPane: Bool { showsTripDetailAsPane && isPresentingSettings }
+    /// In the wide layout Settings also opens in the pane, ahead of any overlay.
+    var showsSettingsInPane: Bool { usesSecondaryPane && isPresentingSettings }
 
     /// Whether the wide layout's secondary pane is showing anything.
-    var hasSecondaryPane: Bool { showsSettingsInPane || paneTripDetail != nil }
+    var hasSecondaryPane: Bool { showsSettingsInPane || paneOverlay != nil }
 
-    func closeTripDetailPane() {
-        shellOverlays.removeAll { if case .tripDetail = $0 { return true } else { return false } }
+    func closeSecondaryPane() {
+        isPresentingSettings = false
+        shellOverlays.removeAll()
     }
 
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
@@ -212,11 +210,6 @@ final class AppShellNavigationModel: ObservableObject {
             TripDetailWarmCache.prefetch(selection: selection)
         }
         overlayReturnSection = selectedSection ?? .myTrains
-        if showsTripDetailAsPane {
-            // One pane: replace whatever it shows (Settings or a trip) instead of stacking.
-            isPresentingSettings = false
-            closeTripDetailPane()
-        }
         pushOverlay(.tripDetail(selection))
     }
 
@@ -246,6 +239,11 @@ final class AppShellNavigationModel: ObservableObject {
 
     func pushOverlay(_ overlay: ShellOverlay) {
         if shellOverlays.last == overlay { return }
+        if usesSecondaryPane {
+            // One pane: replace whatever it shows (Settings or another overlay).
+            isPresentingSettings = false
+            shellOverlays.removeAll()
+        }
         shellOverlays.append(overlay)
     }
 

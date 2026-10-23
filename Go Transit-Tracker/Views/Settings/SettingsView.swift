@@ -18,8 +18,6 @@ struct SettingsView: View {
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
-    /// Set when Settings is shown in the wide layout's pane, which has no swipe to dismiss.
-    @Environment(\.shellTripDetailClose) private var paneClose
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -132,24 +130,10 @@ struct SettingsView: View {
             .scrollIndicators(.hidden)
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                ShellSheetHeader(title: sheetTitle) {
-                    if let paneClose {
-                        Button(action: paneClose) {
-                            Label("Close", systemImage: "xmark")
-                                .labelStyle(.iconOnly)
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(ShellTheme.primaryText)
-                                .frame(width: 44, height: 44)
-                                .shellGlassCircle()
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                ShellSheetHeader(title: sheetTitle)
             }
             .toolbar(.hidden, for: .navigationBar)
-            // In the iPhone Duo pane this stack inherits the vertical bar's inset even
-            // though the pane stops short of the bar; don't leave a dead band for it.
-            .ignoresSafeArea(.container, edges: paneClose == nil ? [] : .trailing)
+            .shellPaneNavigationContent()
         }
         .tint(ShellTheme.accent)
     }

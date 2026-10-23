@@ -20,7 +20,7 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.shellTripDetailClose) private var paneClose
+    @Environment(\.shellPaneClose) private var paneClose
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -2339,14 +2339,15 @@ struct TripDetailLoadingSkeleton: View {
     }
 }
 
-private struct ShellTripDetailCloseKey: EnvironmentKey {
+private struct ShellPaneCloseKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    /// Set when trip detail is shown as a pane rather than a sheet.
-    var shellTripDetailClose: (() -> Void)? {
-        get { self[ShellTripDetailCloseKey.self] }
-        set { self[ShellTripDetailCloseKey.self] = newValue }
+    /// Set when the view is shown in the wide layout's pane rather than a sheet,
+    /// where `dismiss` has nothing to dismiss; close buttons call this instead.
+    var shellPaneClose: (() -> Void)? {
+        get { self[ShellPaneCloseKey.self] }
+        set { self[ShellPaneCloseKey.self] = newValue }
     }
 }

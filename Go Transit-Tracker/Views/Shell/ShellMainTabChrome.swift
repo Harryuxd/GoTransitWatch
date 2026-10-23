@@ -485,20 +485,25 @@ struct ShellMainTabChrome: View {
 
     private var alertsInboxBinding: Binding<Bool> {
         Binding(
-            get: { appShellNavigation.shellOverlays.last == .serviceAlertsInbox },
-            set: { if !$0, appShellNavigation.shellOverlays.last == .serviceAlertsInbox { appShellNavigation.popOverlay() } }
+            get: { !appShellNavigation.usesSecondaryPane && appShellNavigation.shellOverlays.last == .serviceAlertsInbox },
+            set: {
+                guard !appShellNavigation.usesSecondaryPane else { return }
+                if !$0, appShellNavigation.shellOverlays.last == .serviceAlertsInbox { appShellNavigation.popOverlay() }
+            }
         )
     }
 
     private var stationDetailOverlayBinding: Binding<MapStationPoint?> {
         Binding(
             get: {
+                guard !appShellNavigation.usesSecondaryPane else { return nil }
                 if case .stationDetail(let station) = appShellNavigation.shellOverlays.last {
                     return station
                 }
                 return nil
             },
             set: { newValue in
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 if newValue == nil, case .stationDetail = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -510,9 +515,9 @@ struct ShellMainTabChrome: View {
     /// sheet dismissed because the device opened mustn't close Settings.
     private var settingsSheetBinding: Binding<Bool> {
         Binding(
-            get: { appShellNavigation.isPresentingSettings && !appShellNavigation.showsTripDetailAsPane },
+            get: { appShellNavigation.isPresentingSettings && !appShellNavigation.usesSecondaryPane },
             set: { newValue in
-                guard !appShellNavigation.showsTripDetailAsPane else { return }
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 appShellNavigation.isPresentingSettings = newValue
             }
         )
@@ -522,7 +527,7 @@ struct ShellMainTabChrome: View {
         Binding(
             get: {
                 // The wide layout shows trip detail as a pane, not a sheet.
-                if !appShellNavigation.showsTripDetailAsPane,
+                if !appShellNavigation.usesSecondaryPane,
                    case .tripDetail(let selection) = appShellNavigation.shellOverlays.last {
                     return selection
                 }
@@ -531,7 +536,7 @@ struct ShellMainTabChrome: View {
             set: { newValue in
                 // Opening iPhone Duo moves the trip from this sheet into the pane; the
                 // sheet's dismissal then must not clear the trip the pane now shows.
-                guard !appShellNavigation.showsTripDetailAsPane else { return }
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 if newValue == nil, case .tripDetail = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -542,12 +547,14 @@ struct ShellMainTabChrome: View {
     private var wrappedOverlayBinding: Binding<WrappedSheetItem?> {
         Binding(
             get: {
+                guard !appShellNavigation.usesSecondaryPane else { return nil }
                 if case .wrapped(let year) = appShellNavigation.shellOverlays.last {
                     return WrappedSheetItem(year: year)
                 }
                 return nil
             },
             set: { newValue in
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 if newValue == nil, case .wrapped = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -558,12 +565,14 @@ struct ShellMainTabChrome: View {
     private var serviceAlertOverlayBinding: Binding<ServiceAlert?> {
         Binding(
             get: {
+                guard !appShellNavigation.usesSecondaryPane else { return nil }
                 if case .serviceAlert(let alert) = appShellNavigation.shellOverlays.last {
                     return alert
                 }
                 return nil
             },
             set: { newValue in
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 if newValue == nil, case .serviceAlert = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -574,12 +583,14 @@ struct ShellMainTabChrome: View {
     private var transitMapOverlayBinding: Binding<TransitMapDocument?> {
         Binding(
             get: {
+                guard !appShellNavigation.usesSecondaryPane else { return nil }
                 if case .transitMap(let map) = appShellNavigation.shellOverlays.last {
                     return map
                 }
                 return nil
             },
             set: { newValue in
+                guard !appShellNavigation.usesSecondaryPane else { return }
                 if newValue == nil, case .transitMap = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
@@ -669,26 +680,41 @@ struct ShellSecondaryPaneContent: View {
         Group {
             if appShellNavigation.showsSettingsInPane {
                 SettingsView(sheetTitle: "Settings")
-                    .environment(\.shellTripDetailClose) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            appShellNavigation.isPresentingSettings = false
-                        }
-                    }
-            } else if let trip = appShellNavigation.paneTripDetail {
-                TripDetailSheet(selection: trip)
-                    .id(trip.id)
-                    .environmentObject(AlertsFeed.shared)
-                    .environment(\.shellTripDetailClose) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            appShellNavigation.closeTripDetailPane()
-                        }
-                    }
-                    .shellPaywallHost()
+            } else if let overlay = appShellNavigation.paneOverlay {
+                overlayContent(overlay)
+                    .id(overlay.id)
+            }
+        }
+        .environment(\.shellPaneClose) {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                appShellNavigation.closeSecondaryPane()
             }
         }
         .environment(\.horizontalSizeClass, .compact)
         .fontDesign(.rounded)
         .appPreferredColorScheme()
+    }
+
+    @ViewBuilder
+    private func overlayContent(_ overlay: ShellOverlay) -> some View {
+        switch overlay {
+        case .tripDetail(let trip):
+            TripDetailSheet(selection: trip)
+                .environmentObject(AlertsFeed.shared)
+                .shellPaywallHost()
+        case .stationDetail(let station):
+            StationDetailSheet(station: station, appearance: .shellLight)
+                .shellPaywallHost()
+        case .wrapped(let year):
+            TrainWrappedView(year: year)
+        case .serviceAlert(let alert):
+            ShellAlertDetailSheet(alert: alert)
+        case .serviceAlertsInbox:
+            ShellAlertsView()
+                .environmentObject(AlertsFeed.shared)
+        case .transitMap(let map):
+            TransitMapPDFView(document: map)
+        }
     }
 }
 

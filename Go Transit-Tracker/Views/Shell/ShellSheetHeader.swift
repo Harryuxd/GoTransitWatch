@@ -15,6 +15,9 @@ struct ShellSheetHeader<Trailing: View>: View {
     let topPadding: CGFloat
     let showsBottomFade: Bool
     private let trailing: Trailing
+    /// In the wide layout's pane there's no swipe to dismiss, so title-only headers
+    /// (Settings, an alert) show a close button there.
+    @Environment(\.shellPaneClose) private var paneClose
 
     init(
         title: String,
@@ -38,7 +41,11 @@ struct ShellSheetHeader<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(1)
                 Spacer(minLength: 8)
-                trailing
+                if Trailing.self == EmptyView.self, let paneClose {
+                    ShellPaneCloseButton(action: paneClose)
+                } else {
+                    trailing
+                }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.top, topPadding)
@@ -142,5 +149,39 @@ struct ShellPinnedChromeFadeFooter: View {
     var body: some View {
         ShellSheetChromeFadeBackground()
             .frame(height: ShellTheme.sheetHeaderFadeHeight)
+    }
+}
+
+/// Close button for views shown in the wide layout's secondary pane.
+struct ShellPaneCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Close", systemImage: "xmark")
+                .labelStyle(.iconOnly)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .shellGlassCircle()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Root content of a `NavigationStack` shown in the wide layout's pane. The stack
+/// inherits the window's trailing inset (iPhone Duo's vertical bar) even though the
+/// pane stops short of the bar, leaving a dead band; drop it there, and only there.
+private struct ShellPaneNavigationContent: ViewModifier {
+    @Environment(\.shellPaneClose) private var paneClose
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(.container, edges: paneClose == nil ? [] : .trailing)
+    }
+}
+
+extension View {
+    func shellPaneNavigationContent() -> some View {
+        modifier(ShellPaneNavigationContent())
     }
 }

@@ -70,7 +70,7 @@ struct TransitV2RootView: View {
         }
         .environment(\.shellUsesWideLayout, isPadLayout)
         .onChange(of: isPadLayout, initial: true) { _, isWide in
-            appShellNavigation.showsTripDetailAsPane = isWide
+            appShellNavigation.usesSecondaryPane = isWide
         }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)

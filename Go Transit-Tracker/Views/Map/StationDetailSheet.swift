@@ -62,6 +62,7 @@ struct StationDetailSheet: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.shellPaneClose) private var paneClose
     let station: MapStationPoint
     var userLocation: CLLocation? = nil
     var appearance: StationDetailAppearance = .mapDark
@@ -149,6 +150,7 @@ struct StationDetailSheet: View {
                 }
             }
             .toolbar(appearance == .shellLight ? .hidden : .automatic, for: .navigationBar)
+            .shellPaneNavigationContent()
         }
     }
 
@@ -244,6 +246,9 @@ struct StationDetailSheet: View {
                             }
                         }
                     }
+                    // Scroll views draw into safe-area space; in the iPhone Duo pane that
+                    // would run the chips under the close button beside them.
+                    .clipped()
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -297,7 +302,7 @@ struct StationDetailSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if appearance == .shellLight {
-                Button { dismiss() } label: {
+                Button { if let paneClose { paneClose() } else { dismiss() } } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
