@@ -55,6 +55,8 @@ struct TransitV2RootView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isPadSidePanelVisible = true
+    /// Window size and safe area, used to find the vertical bar's side column.
+    @State private var windowMetrics: ShellWindowMetrics?
 
     private var isPadLayout: Bool {
         usesWideShellLayout(horizontalSizeClass)
@@ -457,7 +459,43 @@ struct TransitV2RootView: View {
                     .opacity(appShellNavigation.paneTripDetail == nil ? 1 : 0)
             }
         }
+        .overlay {
+            verticalBarSettingsButton
+        }
     }
+
+    /// Settings sits in the vertical bar's column, just under the status bar, so it
+    /// is one tap away from every tab. The column is the window's side safe-area
+    /// inset (the status bar and vertical bar share it), so the button follows the
+    /// bar to whichever edge the system puts it on. `statusBarFrame` can't be used:
+    /// it still reports a thin strip across the top on iPhone Duo.
+    private var verticalBarSettingsButton: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .allowsHitTesting(false)
+                .background(ShellWindowMetricsReader(metrics: $windowMetrics))
+            if let metrics = windowMetrics, let columnX = metrics.sideColumnCenterX {
+                Button {
+                    ShellHaptics.selection()
+                    appShellNavigation.isPresentingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gear")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .frame(width: 44, height: 44)
+                        .shellGlassCircle()
+                }
+                .buttonStyle(.plain)
+                .position(x: columnX, y: Self.verticalStatusClusterHeight + 10 + 22)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// Height of the vertical status cluster (time over Wi-Fi) at the top of the
+    /// column. No API reports it, so this is measured on the iPhone Duo simulator.
+    private static let verticalStatusClusterHeight: CGFloat = 100
 
     private var panelRootLayout: some View {
         ZStack {
@@ -654,5 +692,56 @@ extension EnvironmentValues {
     var shellBottomInset: CGFloat {
         get { self[ShellBottomInsetKey.self] }
         set { self[ShellBottomInsetKey.self] = newValue }
+    }
+}
+
+// MARK: - Window metrics
+
+struct ShellWindowMetrics: Equatable {
+    var size: CGSize
+    var safeAreaInsets: UIEdgeInsets
+
+    /// Center of the side column the status bar and vertical bar share: the wider
+    /// of the two side insets. Nil when neither side has one.
+    var sideColumnCenterX: CGFloat? {
+        let leading = safeAreaInsets.left, trailing = safeAreaInsets.right
+        guard max(leading, trailing) > 0 else { return nil }
+        return trailing >= leading ? size.width - trailing / 2 : leading / 2
+    }
+}
+
+/// Reports the hosting window's size and safe area insets.
+private struct ShellWindowMetricsReader: UIViewRepresentable {
+    @Binding var metrics: ShellWindowMetrics?
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        view.onChange = { newMetrics in
+            if metrics != newMetrics { metrics = newMetrics }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: ReaderView, context: Context) {}
+
+    final class ReaderView: UIView {
+        var onChange: ((ShellWindowMetrics) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        private func report() {
+            guard let window else { return }
+            let metrics = ShellWindowMetrics(size: window.bounds.size, safeAreaInsets: window.safeAreaInsets)
+            DispatchQueue.main.async { [weak self] in self?.onChange?(metrics) }
+        }
     }
 }
