@@ -136,6 +136,12 @@ final class AppShellNavigationModel: ObservableObject {
         return nil
     }
 
+    /// In the wide layout Settings also opens in the pane, ahead of any trip there.
+    var showsSettingsInPane: Bool { showsTripDetailAsPane && isPresentingSettings }
+
+    /// Whether the wide layout's secondary pane is showing anything.
+    var hasSecondaryPane: Bool { showsSettingsInPane || paneTripDetail != nil }
+
     func closeTripDetailPane() {
         shellOverlays.removeAll { if case .tripDetail = $0 { return true } else { return false } }
     }
@@ -207,7 +213,8 @@ final class AppShellNavigationModel: ObservableObject {
         }
         overlayReturnSection = selectedSection ?? .myTrains
         if showsTripDetailAsPane {
-            // One pane: replace whatever trip it shows instead of stacking.
+            // One pane: replace whatever it shows (Settings or a trip) instead of stacking.
+            isPresentingSettings = false
             closeTripDetailPane()
         }
         pushOverlay(.tripDetail(selection))

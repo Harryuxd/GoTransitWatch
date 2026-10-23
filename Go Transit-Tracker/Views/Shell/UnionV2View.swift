@@ -108,7 +108,7 @@ struct UnionV2View: View {
                 headerControls
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            .shellTabHeaderTopPadding()
 
             HStack {
                 directionMenu

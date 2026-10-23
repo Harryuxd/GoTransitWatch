@@ -175,7 +175,7 @@ struct ShellSearchView: View {
                 serviceDateMenu
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.top, ShellTheme.sheetHeaderTopPadding)
+            .shellTabHeaderTopPadding()
             .padding(.bottom, 4)
 
             HStack(alignment: .center, spacing: 12) {

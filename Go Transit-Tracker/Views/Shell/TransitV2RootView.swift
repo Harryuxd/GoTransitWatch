@@ -55,8 +55,6 @@ struct TransitV2RootView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isPadSidePanelVisible = true
-    /// Window size and safe area, used to find the vertical bar's side column.
-    @State private var windowMetrics: ShellWindowMetrics?
 
     private var isPadLayout: Bool {
         usesWideShellLayout(horizontalSizeClass)
@@ -456,46 +454,10 @@ struct TransitV2RootView: View {
                     .padding(.trailing, geo.safeAreaInsets.trailing + 20)
                     .padding(.top, geo.safeAreaInsets.top + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .opacity(appShellNavigation.paneTripDetail == nil ? 1 : 0)
+                    .opacity(appShellNavigation.hasSecondaryPane ? 0 : 1)
             }
         }
-        .overlay {
-            verticalBarSettingsButton
-        }
     }
-
-    /// Settings sits in the vertical bar's column, just under the status bar, so it
-    /// is one tap away from every tab. The column is the window's side safe-area
-    /// inset (the status bar and vertical bar share it), so the button follows the
-    /// bar to whichever edge the system puts it on. `statusBarFrame` can't be used:
-    /// it still reports a thin strip across the top on iPhone Duo.
-    private var verticalBarSettingsButton: some View {
-        ZStack(alignment: .topLeading) {
-            Color.clear
-                .allowsHitTesting(false)
-                .background(ShellWindowMetricsReader(metrics: $windowMetrics))
-            if let metrics = windowMetrics, let columnX = metrics.sideColumnCenterX {
-                Button {
-                    ShellHaptics.selection()
-                    appShellNavigation.isPresentingSettings = true
-                } label: {
-                    Label("Settings", systemImage: "gear")
-                        .labelStyle(.iconOnly)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .frame(width: 44, height: 44)
-                        .shellGlassCircle()
-                }
-                .buttonStyle(.plain)
-                .position(x: columnX, y: Self.verticalStatusClusterHeight + 10 + 22)
-            }
-        }
-        .ignoresSafeArea()
-    }
-
-    /// Height of the vertical status cluster (time over Wi-Fi) at the top of the
-    /// column. No API reports it, so this is measured on the iPhone Duo simulator.
-    private static let verticalStatusClusterHeight: CGFloat = 100
 
     private var panelRootLayout: some View {
         ZStack {
@@ -518,7 +480,7 @@ struct TransitV2RootView: View {
                     .padding(.trailing, geo.safeAreaInsets.trailing + 20)
                     .padding(.top, geo.safeAreaInsets.top + 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .opacity(appShellNavigation.paneTripDetail == nil ? 1 : 0)
+                    .opacity(appShellNavigation.hasSecondaryPane ? 0 : 1)
             }
         }
         .overlay {
@@ -588,39 +550,24 @@ struct TransitV2RootView: View {
         }
     }
 
-    /// Trip detail as a live second pane on the map side: the panel stays usable,
-    /// and picking another trip there swaps what this pane shows.
+    /// The secondary pane (Settings or trip detail) on the map side, iPad layout:
+    /// the panel stays usable, and picking another trip there swaps what it shows.
     @ViewBuilder
     private func tripDetailPane(in geo: GeometryProxy) -> some View {
         let panelMaxX = max(geo.safeAreaInsets.leading, 18) + widePanelWidth(in: geo)
-        // Asymmetric on iPhone Duo: the trailing inset is the status column and
-        // vertical bar, so the pane stops short of it rather than mirroring the leading side.
         let trailingInset = geo.safeAreaInsets.trailing + 12
         let available = geo.size.width - panelMaxX - 12 - trailingInset
         let paneWidth = min(max(available, 320), 560)
         ZStack(alignment: .topTrailing) {
-            if let trip = appShellNavigation.paneTripDetail {
-                TripDetailSheet(selection: trip)
-                    .id(trip.id)
+            if appShellNavigation.hasSecondaryPane {
+                ShellSecondaryPaneContent()
                     .environmentObject(settings)
                     .environmentObject(entitlementManager)
                     .environmentObject(appShellNavigation)
                     .environmentObject(mapController)
-                    .environmentObject(AlertsFeed.shared)
-                    .environment(\.horizontalSizeClass, .compact)
-                    .environment(\.shellTripDetailClose) {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                            appShellNavigation.closeTripDetailPane()
-                        }
-                    }
-                    .fontDesign(.rounded)
-                    .appPreferredColorScheme()
-                    .shellPaywallHost()
                     .frame(width: paneWidth)
                     .frame(maxHeight: .infinity)
-                    .background(ShellTheme.sheetBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
+                    .shellFloatingCard()
                     .padding(.trailing, trailingInset)
                     .padding(.top, geo.safeAreaInsets.top + 12)
                     .padding(.bottom, 12)
@@ -628,7 +575,7 @@ struct TransitV2RootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.paneTripDetail?.id)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.hasSecondaryPane)
     }
 
     private var iPadPanelTopHeader: some View {
@@ -692,56 +639,5 @@ extension EnvironmentValues {
     var shellBottomInset: CGFloat {
         get { self[ShellBottomInsetKey.self] }
         set { self[ShellBottomInsetKey.self] = newValue }
-    }
-}
-
-// MARK: - Window metrics
-
-struct ShellWindowMetrics: Equatable {
-    var size: CGSize
-    var safeAreaInsets: UIEdgeInsets
-
-    /// Center of the side column the status bar and vertical bar share: the wider
-    /// of the two side insets. Nil when neither side has one.
-    var sideColumnCenterX: CGFloat? {
-        let leading = safeAreaInsets.left, trailing = safeAreaInsets.right
-        guard max(leading, trailing) > 0 else { return nil }
-        return trailing >= leading ? size.width - trailing / 2 : leading / 2
-    }
-}
-
-/// Reports the hosting window's size and safe area insets.
-private struct ShellWindowMetricsReader: UIViewRepresentable {
-    @Binding var metrics: ShellWindowMetrics?
-
-    func makeUIView(context: Context) -> ReaderView {
-        let view = ReaderView()
-        view.isUserInteractionEnabled = false
-        view.onChange = { newMetrics in
-            if metrics != newMetrics { metrics = newMetrics }
-        }
-        return view
-    }
-
-    func updateUIView(_ uiView: ReaderView, context: Context) {}
-
-    final class ReaderView: UIView {
-        var onChange: ((ShellWindowMetrics) -> Void)?
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            report()
-        }
-
-        override func safeAreaInsetsDidChange() {
-            super.safeAreaInsetsDidChange()
-            report()
-        }
-
-        private func report() {
-            guard let window else { return }
-            let metrics = ShellWindowMetrics(size: window.bounds.size, safeAreaInsets: window.safeAreaInsets)
-            DispatchQueue.main.async { [weak self] in self?.onChange?(metrics) }
-        }
     }
 }

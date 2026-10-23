@@ -13,6 +13,8 @@ struct ShellUPExpressView: View {
     @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
+    @Environment(\.shellTabPanelWidth) private var panelWidth
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @StateObject private var viewModel = UPExpressViewModel()
 
@@ -104,12 +106,12 @@ struct ShellUPExpressView: View {
         VStack(alignment: .leading, spacing: 12) {
             serviceDateMenu
                 .padding(.horizontal, ShellTheme.horizontalPadding)
-                .padding(.top, ShellTheme.sheetHeaderTopPadding)
+                .shellTabHeaderTopPadding()
 
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                settingsButton
+                if panelWidth == nil { settingsButton }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
 

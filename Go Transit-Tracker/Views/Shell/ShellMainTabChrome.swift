@@ -55,7 +55,7 @@ struct ShellMainTabChrome: View {
         }
         // Attached here (always mounted) rather than inside one tab, so the gear on
         // My Trips, UP Express or Search opens Settings even before Search has loaded.
-        .shellSheet(isPresented: $appShellNavigation.isPresentingSettings,
+        .shellSheet(isPresented: settingsSheetBinding,
                     onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
             SettingsView(sheetTitle: "Settings")
                 .environmentObject(settings)
@@ -264,12 +264,14 @@ struct ShellMainTabChrome: View {
 
             Tab(AppSection.myTrains.v2TabTitle, systemImage: AppSection.myTrains.v2TabSystemImage, value: ShellTab.section(.myTrains)) {
                 tabContent(for: .myTrains)
+                    .shellPanelNavigationWrapper()
                     .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.section(.myTrains))
             }
 
             Tab(AppSection.union.v2TabTitle, image: "UnionTower", value: ShellTab.section(.union)) {
                 ShellDeferredTabContent(tab: ShellTab.section(.union), selection: tabSelection) {
                     tabContent(for: .union)
+                        .shellPanelNavigationWrapper()
                 }
                 .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.section(.union))
             }
@@ -504,6 +506,18 @@ struct ShellMainTabChrome: View {
         )
     }
 
+    /// The wide layout shows Settings in the pane, not a sheet. As with trips, a
+    /// sheet dismissed because the device opened mustn't close Settings.
+    private var settingsSheetBinding: Binding<Bool> {
+        Binding(
+            get: { appShellNavigation.isPresentingSettings && !appShellNavigation.showsTripDetailAsPane },
+            set: { newValue in
+                guard !appShellNavigation.showsTripDetailAsPane else { return }
+                appShellNavigation.isPresentingSettings = newValue
+            }
+        )
+    }
+
     private var tripDetailOverlayBinding: Binding<TripDetailSelection?> {
         Binding(
             get: {
@@ -597,13 +611,14 @@ extension EnvironmentValues {
 
 private struct ShellTabPanel: ViewModifier {
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
     let isSelected: Bool
 
     func body(content: Content) -> some View {
         if let panelWidth {
             HStack(spacing: Self.gap) {
                 panel(content, width: panelWidth)
-                if isSelected {
+                if isSelected && appShellNavigation.hasSecondaryPane {
                     ShellTripDetailPane()
                 }
             }
@@ -611,6 +626,7 @@ private struct ShellTabPanel: ViewModifier {
             .padding(.trailing, Self.gap)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.hasSecondaryPane)
             .background { ShellTabMapBackground() }
         } else {
             content
@@ -629,29 +645,48 @@ private struct ShellTabPanel: ViewModifier {
     }
 }
 
-/// Trip detail as a live pane beside the panel: both stay interactive, and picking
-/// another trip in the panel swaps what it shows. Fills the space up to the tab bar.
+/// The wide layout's secondary pane: Settings when open, else the selected trip.
+/// Both stay interactive beside the panel; choosing another trip there swaps it.
 private struct ShellTripDetailPane: View {
+    var body: some View {
+        ShellSecondaryPaneContent()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .shellFloatingCard()
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+    }
+}
+
+/// What the secondary pane shows. Renders nothing when it's empty, so callers
+/// can wrap it in their own surface only while `hasSecondaryPane` is true.
+struct ShellSecondaryPaneContent: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
 
     var body: some View {
-        if let trip = appShellNavigation.paneTripDetail {
-            TripDetailSheet(selection: trip)
-                .id(trip.id)
-                .environmentObject(AlertsFeed.shared)
-                .environment(\.shellTripDetailClose) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        appShellNavigation.closeTripDetailPane()
+        Group {
+            if appShellNavigation.showsSettingsInPane {
+                SettingsView(sheetTitle: "Settings")
+                    .environment(\.shellTripDetailClose) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            appShellNavigation.isPresentingSettings = false
+                        }
                     }
-                }
-                .fontDesign(.rounded)
-                .appPreferredColorScheme()
-                .shellPaywallHost()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .shellFloatingCard()
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if let trip = appShellNavigation.paneTripDetail {
+                TripDetailSheet(selection: trip)
+                    .id(trip.id)
+                    .environmentObject(AlertsFeed.shared)
+                    .environment(\.shellTripDetailClose) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            appShellNavigation.closeTripDetailPane()
+                        }
+                    }
+                    .shellPaywallHost()
+            }
         }
+        .environment(\.horizontalSizeClass, .compact)
+        .fontDesign(.rounded)
+        .appPreferredColorScheme()
     }
 }
 
@@ -701,17 +736,86 @@ private struct ShellTabMapBackground: View {
 /// dead band down the panel's trailing side. Drop it there, and only there.
 private struct ShellPanelNavigationContent: ViewModifier {
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
 
     func body(content: Content) -> some View {
         if panelWidth != nil {
-            content.ignoresSafeArea(.container, edges: .trailing)
+            content
+                .ignoresSafeArea(.container, edges: .trailing)
+                .modifier(ShellSettingsToolbarItem())
+                // The system lifts toolbar items into the vertical bar only from a
+                // visible bar. Its empty strip sits above the content (never over it,
+                // where it would swallow taps); headers trim their padding to match.
+                .toolbarVisibility(.visible, for: .navigationBar)
         } else {
             content
         }
     }
 }
 
+/// Settings as a real toolbar item, so on iPhone Duo the system lays it out in the
+/// vertical bar under the status bar, one tap from every tab.
+private struct ShellSettingsToolbarItem: ViewModifier {
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.toolbar {
+                settingsItem
+                    // Symbol-only: it belongs in the vertical bar, never pushed out to a
+                    // horizontal one because of its title.
+                    .axisBehavior(.verticalPreferred)
+            }
+        } else {
+            content.toolbar { settingsItem }
+        }
+    }
+
+    private var settingsItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Settings", systemImage: "gear") {
+                ShellHaptics.selection()
+                appShellNavigation.isPresentingSettings = true
+            }
+        }
+    }
+}
+
+/// My Trips and Union have no navigation stack of their own. In the iPhone Duo
+/// panel they get one so the Settings toolbar item reaches the vertical bar there too.
+private struct ShellPanelNavigationWrapper: ViewModifier {
+    @Environment(\.shellTabPanelWidth) private var panelWidth
+
+    func body(content: Content) -> some View {
+        if panelWidth != nil {
+            NavigationStack {
+                content.shellPanelNavigationContent()
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ShellTabHeaderTopPadding: ViewModifier {
+    @Environment(\.shellTabPanelWidth) private var panelWidth
+
+    func body(content: Content) -> some View {
+        // In the iPhone Duo panel the (empty) navigation bar above already spaces it.
+        content.padding(.top, panelWidth == nil ? ShellTheme.sheetHeaderTopPadding : 4)
+    }
+}
+
 extension View {
+    /// Top padding for a tab's pinned header.
+    func shellTabHeaderTopPadding() -> some View {
+        modifier(ShellTabHeaderTopPadding())
+    }
+
+    fileprivate func shellPanelNavigationWrapper() -> some View {
+        modifier(ShellPanelNavigationWrapper())
+    }
+
     fileprivate func shellPanelNavigationContent() -> some View {
         modifier(ShellPanelNavigationContent())
     }
