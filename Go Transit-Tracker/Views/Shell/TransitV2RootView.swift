@@ -437,10 +437,9 @@ struct TransitV2RootView: View {
         panelRootLayout
             .overlay {
                 GeometryReader { geo in
-                    if UIDevice.current.userInterfaceIdiom == .pad {
-                        tripDetailPane(in: geo)
-                    }
+                    tripDetailPane(in: geo)
                 }
+                .ignoresSafeArea(.container, edges: UIDevice.current.userInterfaceIdiom == .phone ? .vertical.union(.trailing) : [])
             }
             // Keep floating surfaces and orientation decisions tied to the window,
             // rather than the smaller area above the software keyboard. The
@@ -450,8 +449,11 @@ struct TransitV2RootView: View {
 
     private func widePanelWidth(in geo: GeometryProxy) -> CGFloat {
         let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
-        let fraction = UIDevice.current.userInterfaceIdiom == .phone && isDuoPartiallyOpen ? 0.50 : 0.60
-        return windowWidth * fraction
+        let sharesSpace = appShellNavigation.hasSecondaryPane
+        let partialPhone = UIDevice.current.userInterfaceIdiom == .phone && isDuoPartiallyOpen
+        let fraction = sharesSpace || partialPhone ? 0.50 : 0.60
+        // Leave a gap between the two half-screen panels and their outer margins.
+        return sharesSpace ? (windowWidth - 48) / 2 : windowWidth * fraction
     }
 
     /// Wide-layout map actions sit above Settings at the bottom-right edge.
@@ -485,11 +487,6 @@ struct TransitV2RootView: View {
         .shellGlassCapsule()
     }
 
-    /// Secondary phone surfaces share the main panel's 60%-width bounds.
-    private func overlaysDetailOnMainPanel(in geo: GeometryProxy) -> Bool {
-        UIDevice.current.userInterfaceIdiom == .phone
-    }
-
     private var panelRootLayout: some View {
         ZStack {
             if isMapReady {
@@ -511,7 +508,7 @@ struct TransitV2RootView: View {
                     .padding(.trailing, 20)
                     .padding(.bottom, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .opacity(appShellNavigation.hasSecondaryPane && !overlaysDetailOnMainPanel(in: geo) ? 0 : 1)
+                    .opacity(appShellNavigation.hasSecondaryPane ? 0 : 1)
             }
             // Match the panel's window-bottom reference instead of stopping
             // above the bottom safe area.
@@ -520,11 +517,10 @@ struct TransitV2RootView: View {
         .overlay {
             GeometryReader { geo in
                 let panelWidth = widePanelWidth(in: geo)
-                let overlaysDetail = overlaysDetailOnMainPanel(in: geo)
                 let isWidePhone = UIDevice.current.userInterfaceIdiom == .phone
                 let panelHeight = max(0, geo.size.height - 28)
-                HStack(alignment: .top, spacing: isWidePhone && !overlaysDetail ? 12 : 0) {
-                    if isPadSidePanelVisible || (overlaysDetail && appShellNavigation.hasSecondaryPane) {
+                HStack(alignment: .top, spacing: 0) {
+                    if isPadSidePanelVisible {
                         VStack(spacing: 0) {
                             if !isWidePhone {
                                 iPadPanelTopHeader
@@ -555,20 +551,10 @@ struct TransitV2RootView: View {
                                     .padding(.top, 8)
                             }
                         }
-                        .accessibilityHidden(overlaysDetail && appShellNavigation.hasSecondaryPane)
-                        .allowsHitTesting(!(overlaysDetail && appShellNavigation.hasSecondaryPane))
-                        .overlay {
-                            if overlaysDetail && appShellNavigation.hasSecondaryPane {
-                                ShellSecondaryPaneContent()
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .shellFloatingCard()
-                                    .transition(.opacity)
-                            }
-                        }
                         .animation(.spring(response: 0.35, dampingFraction: 0.85),
                                    value: appShellNavigation.hasSecondaryPane)
                         .padding(.leading, max(geo.safeAreaInsets.leading, 18))
-                        .padding(.top, overlaysDetail ? 12 : geo.safeAreaInsets.top + 12)
+                        .padding(.top, isWidePhone ? 12 : geo.safeAreaInsets.top + 12)
                         // Keep the surface's bottom margin fixed behind the keyboard.
                         .padding(.bottom, 16)
                         .transition(.move(edge: .leading).combined(with: .opacity))
@@ -594,15 +580,6 @@ struct TransitV2RootView: View {
                         .padding(.top, geo.safeAreaInsets.top + 16)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     }
-                    if isWidePhone && !overlaysDetail && appShellNavigation.hasSecondaryPane {
-                        ShellSecondaryPaneContent()
-                            .environment(\.shellPaneCloseOnLeadingEdge, true)
-                            .frame(width: panelWidth, height: panelHeight)
-                            .shellFloatingCard()
-                            .padding(.top, 12)
-                            .padding(.bottom, 16)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
                     Spacer(minLength: 0)
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.85),
@@ -626,7 +603,8 @@ struct TransitV2RootView: View {
     /// the panel stays usable, and picking another trip there swaps what it shows.
     @ViewBuilder
     private func tripDetailPane(in geo: GeometryProxy) -> some View {
-        let trailingInset = geo.safeAreaInsets.trailing + 12
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        let trailingInset = isPhone ? 18 : geo.safeAreaInsets.trailing + 12
         let paneWidth = widePanelWidth(in: geo)
         ZStack(alignment: .topTrailing) {
             if appShellNavigation.hasSecondaryPane {
@@ -635,12 +613,15 @@ struct TransitV2RootView: View {
                     .environmentObject(entitlementManager)
                     .environmentObject(appShellNavigation)
                     .environmentObject(mapController)
-                    .frame(width: paneWidth)
+                    .environment(\.shellPaneCloseOnLeadingEdge, isPhone)
+                    .environment(\.horizontalSizeClass, .compact)
+                    .ignoresSafeArea(.container, edges: isPhone ? .top : [])
+                    .frame(width: paneWidth, height: isPhone ? max(0, geo.size.height - 28) : nil)
                     .frame(maxHeight: .infinity)
                     .shellFloatingCard()
                     .padding(.trailing, trailingInset)
-                    .padding(.top, geo.safeAreaInsets.top + 12)
-                    .padding(.bottom, 12)
+                    .padding(.top, isPhone ? 12 : geo.safeAreaInsets.top + 12)
+                    .padding(.bottom, isPhone ? 16 : 12)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
@@ -722,7 +703,6 @@ private struct ShellHingeWidthObserver: ViewModifier {
         if #available(iOS 27.1, *) {
             content.onHingeChange { _, context in
                 let partial = context.hinge?.status == .partiallyOpen
-                NSLog("DuoHinge partial=%d full=%d angle=%f", partial ? 1 : 0, context.hinge?.status == .fullyOpen ? 1 : 0, context.hinge?.angle.degrees ?? -1)
                 guard partial != isPartiallyOpen else { return }
                 withAnimation(.easeInOut(duration: 0.3)) {
                     isPartiallyOpen = partial
