@@ -28,6 +28,8 @@ struct GOLottieView: UIViewRepresentable {
             name: name,
             configuration: LottieConfiguration(renderingEngine: .coreAnimation)
         )
+        // The iPhone Duo splashes bake the wordmark in as live text.
+        animationView.fontProvider = GOSplashWordmarkFontProvider()
         animationView.backgroundColor = .clear
         animationView.translatesAutoresizingMaskIntoConstraints = false
         animationView.contentMode = contentMode
@@ -80,6 +82,20 @@ struct GOLottieView: UIViewRepresentable {
 extension GOLottieView {
     /// Filename (in the app bundle) of the branded GO splash/hero animation.
     static let splashAnimationName = "GOSplashAnimation"
+    /// iPhone Duo outer display (closed), authored at 466x678.
+    static let duoClosedSplashAnimationName = "GOSplashAnimationDuoClosed"
+    /// iPhone Duo inner display (open, landscape), authored at 890x626.
+    static let duoOpenSplashAnimationName = "GOSplashAnimationDuoOpen"
+    /// iPhone Duo inner display (open, portrait), authored at 626x890.
+    static let duoOpenPortraitSplashAnimationName = "GOSplashAnimationDuoOpenPortrait"
+}
+
+/// Resolves the Lottie's "SF Compact Rounded-Black" text font, which isn't a
+/// PostScript name UIKit can look up, to the real system face.
+private struct GOSplashWordmarkFontProvider: AnimationFontProvider {
+    func fontFor(family: String, size: CGFloat) -> CTFont? {
+        GOSplashWordmarkTypography.uiFont(size: size) as CTFont
+    }
 }
 
 // MARK: - Splash wordmark (SF Compact Rounded Black — matches Lottie / Figma)
@@ -136,7 +152,9 @@ struct GOSplashAnimationView: View {
 
     var body: some View {
         GeometryReader { geo in
-            if Self.usesWideCanvas(for: geo.size) {
+            if let duoName = Self.duoAnimationName(for: geo.size) {
+                duoBody(name: duoName)
+            } else if Self.usesWideCanvas(for: geo.size) {
                 padBody
             } else {
                 phoneBody
@@ -151,6 +169,39 @@ struct GOSplashAnimationView: View {
     private static func usesWideCanvas(for size: CGSize) -> Bool {
         guard size.height > 0 else { return false }
         return size.width / size.height > (canvasSize.width / canvasSize.height) * 1.2
+    }
+
+    /// iPhone Duo has its own art for each display. No other iPhone window comes
+    /// near these shapes: portrait phones are ~0.46 wide-to-tall, landscape ~2.2.
+    private static func duoAnimationName(for size: CGSize) -> String? {
+        guard UIDevice.current.userInterfaceIdiom == .phone, size.width > 0, size.height > 0 else { return nil }
+        switch size.width / size.height {
+        case 0.6..<0.8:
+            // Closed and open-portrait are nearly the same shape; the inner display is far wider.
+            return size.width < 560
+                ? GOLottieView.duoClosedSplashAnimationName
+                : GOLottieView.duoOpenPortraitSplashAnimationName
+        case 1.2..<1.7: return GOLottieView.duoOpenSplashAnimationName
+        default: return nil
+        }
+    }
+
+    /// The Duo animations include the wordmark, so they fill the display on their own.
+    private func duoBody(name: String) -> some View {
+        ZStack {
+            Color("SplashBackground")
+            GOLottieView(
+                name: name,
+                loopMode: playsOnce ? .playOnce : .loop,
+                contentMode: .scaleAspectFill,
+                onCompletion: onCompletion
+            )
+            // A new file when the Duo opens or closes mid-animation.
+            .id(name)
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(AppBranding.displayName) loading")
     }
 
     /// iPad: the animation is authored on a 390x844 phone canvas. Scale it to the full
