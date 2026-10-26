@@ -303,7 +303,7 @@
 	<key>PostHogProjectToken</key>
 	<string>$(POSTHOG_PROJECT_TOKEN)</string>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>GO Train Watch is free because of ads. Allowing tracking shows you ads that are more relevant, which helps keep the app free. Pro removes ads entirely.</string>
+	<string>Your data will be used to show you more relevant ads. You can change this at any time in Settings.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

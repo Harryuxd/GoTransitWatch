@@ -2,9 +2,23 @@
 
 ## Tracking
 
-- Tracking across apps/websites: **No**
-- ATT prompt: **No** (PostHog analytics are first-party product analytics, not shared with ad networks or data brokers, so ATT does not apply)
-- Advertising SDKs: **No**
+- Tracking across apps/websites: **Yes** — Google AdMob (Google Mobile Ads SDK) for free-tier ads
+- ATT prompt: **Yes** — system prompt once after onboarding for riders without a Pro purchase; no custom pre-prompt (5.1.1(iv)). PostHog stays first-party analytics, not used for tracking.
+- Advertising SDKs: **Yes — Google Mobile Ads (AdMob)**, native ads only, free tier only
+
+### Added for AdMob (declare these in App Store Connect)
+
+Per Google's App Store data disclosure guidance for the Google Mobile Ads SDK:
+
+| Data type | Purposes | Linked to user | Used for tracking |
+|---|---|---|---|
+| Identifiers → **Device ID** (IDFA with permission, IDFV) | Third-Party Advertising, Analytics | No | **Yes** |
+| Location → **Coarse Location** (from IP) | Third-Party Advertising, Analytics | No | **Yes** |
+| Usage Data → **Product Interaction** (ad taps/views) | Third-Party Advertising, Analytics | No | **Yes** |
+| Usage Data → **Advertising Data** | Third-Party Advertising, Analytics | No | **Yes** |
+| Diagnostics → **Crash Data**, **Performance Data**, **Other Diagnostic Data** | Analytics | No | No |
+
+Merge these with the existing rows below (e.g. Device ID and Product Interaction already exist for PostHog/Firebase — add the new purposes and set tracking to Yes). Re-check Google's current list before submitting: https://developers.google.com/admob/ios/privacy/data-disclosure
 - Third-party analytics SDK: **Yes — PostHog** (screen views, feature events, masked session replay; on by default, opt-out via Settings → Share usage analytics; GeoIP disabled)
 
 ## Data categories to declare in App Store Connect
@@ -76,6 +90,7 @@ Use **App Privacy** → **Get Started** → answer for data **linked to the user
 | Permission | When requested | Purpose |
 |------------|----------------|---------|
 | Location (When In Use) | Routes tab (system prompt) or Settings toggle | Nearby stations, optional auto-switch FROM |
+| Tracking (ATT) | Once, right after onboarding, riders without a Pro purchase (system prompt only) | Personalised AdMob ads |
 | Calendar (Write Only, iOS 17+) | Add to Calendar action | Create calendar event for a departure |
 | Notifications | Onboarding opt-in, line/station alerts, or trip reminders | Service alerts and leave-soon alerts |
 | Live Activities | Trip reminder / tracking | Lock Screen & Dynamic Island status |
