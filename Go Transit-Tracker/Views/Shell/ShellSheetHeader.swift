@@ -41,11 +41,14 @@ struct ShellSheetHeader<Trailing: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .layoutPriority(1)
                 Spacer(minLength: 8)
-                if Trailing.self == EmptyView.self, let paneClose {
-                    ShellPaneCloseButton(action: paneClose)
-                } else {
-                    trailing
+                Group {
+                    if Trailing.self == EmptyView.self, let paneClose {
+                        ShellPaneCloseButton(action: paneClose)
+                    } else {
+                        trailing
+                    }
                 }
+                .shellClearsStatusColumn()
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.top, topPadding)
@@ -183,6 +186,37 @@ private struct ShellPaneNavigationContent: ViewModifier {
 extension View {
     func shellPaneNavigationContent() -> some View {
         modifier(ShellPaneNavigationContent())
+    }
+}
+
+// MARK: - iPhone Duo status column
+
+/// Width of iPhone Duo's vertical status column on the closed display (0 elsewhere).
+/// Measured from the root map's trailing safe area, because the home sheet's own
+/// safe area doesn't include it.
+private struct ShellStatusColumnInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var shellStatusColumnInset: CGFloat {
+        get { self[ShellStatusColumnInsetKey.self] }
+        set { self[ShellStatusColumnInsetKey.self] = newValue }
+    }
+}
+
+/// Moves a header's trailing control out from under the status column.
+private struct ShellClearsStatusColumn: ViewModifier {
+    @Environment(\.shellStatusColumnInset) private var inset
+
+    func body(content: Content) -> some View {
+        content.padding(.trailing, inset > 0 ? max(0, inset + 8 - ShellTheme.horizontalPadding) : 0)
+    }
+}
+
+extension View {
+    func shellClearsStatusColumn() -> some View {
+        modifier(ShellClearsStatusColumn())
     }
 }
 

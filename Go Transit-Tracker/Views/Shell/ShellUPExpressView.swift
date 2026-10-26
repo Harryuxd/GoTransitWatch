@@ -111,7 +111,7 @@ struct ShellUPExpressView: View {
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if panelWidth == nil { settingsButton }
+                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
 

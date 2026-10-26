@@ -195,6 +195,7 @@ struct ShellSearchView: View {
                     onSelectLine: selectLineFilter
                 )
                 .equatable()
+                .shellClearsStatusColumn()
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.bottom, 6)

@@ -107,6 +107,7 @@ struct UnionV2View: View {
                     .layoutPriority(1)
                 Spacer(minLength: 8)
                 headerControls
+                    .shellClearsStatusColumn()
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .shellTabHeaderTopPadding()

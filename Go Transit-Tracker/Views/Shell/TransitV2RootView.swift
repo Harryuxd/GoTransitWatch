@@ -56,6 +56,8 @@ struct TransitV2RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isPadSidePanelVisible = true
     @State private var isDuoPartiallyOpen = false
+    /// iPhone Duo's status column on the closed display; zero on other iPhones.
+    @State private var statusColumnInset: CGFloat = 0
 
     private var isPadLayout: Bool {
         usesWideShellLayout(horizontalSizeClass)
@@ -386,6 +388,9 @@ struct TransitV2RootView: View {
         }
         .overlay {
             GeometryReader { geo in
+                Color.clear
+                    .onAppear { statusColumnInset = geo.safeAreaInsets.trailing }
+                    .onChange(of: geo.safeAreaInsets.trailing) { _, inset in statusColumnInset = inset }
                 if selectedDetent != .large {
                     floatingMapControls(horizontal: true)
                         // Clears iPhone Duo's vertical status column; zero on other iPhones.
@@ -401,8 +406,8 @@ struct TransitV2RootView: View {
                 GeometryReader { geo in
                     ShellMapFloatingAd()
                         .padding(.leading, 16)
-                        // Clear the floating map controls on the trailing edge.
-                        .padding(.trailing, 16 + 44 + 12)
+                        // Clear the floating map controls (and Duo's status column).
+                        .padding(.trailing, geo.safeAreaInsets.trailing + 16 + 44 + 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .padding(.bottom, sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet)
                 }
@@ -411,6 +416,7 @@ struct TransitV2RootView: View {
         }
         .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
             phoneHomeTabChrome
+                .environment(\.shellStatusColumnInset, statusColumnInset)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)

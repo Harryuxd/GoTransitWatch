@@ -98,7 +98,7 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                if panelWidth == nil { settingsButton }
+                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
             }
 
             scopeToggle

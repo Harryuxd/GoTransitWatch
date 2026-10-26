@@ -1423,7 +1423,7 @@ struct ShellAddRouteFlow: View {
                 }
 
                 Spacer(minLength: 0)
-                if panelWidth == nil { settingsButton }
+                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
             }
 
             chainedFieldRow
