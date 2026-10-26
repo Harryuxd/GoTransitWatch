@@ -69,6 +69,24 @@ enum AdsConfig {
         return value.hasPrefix("ca-app-pub-") ? value : nil
     }
 
+    /// Google's public test publisher — its IDs must never serve in a release.
+    private static let testPublisherID = "3940256099942544"
+
+    /// Release builds only show ads (and ask for tracking) once real AdMob IDs
+    /// are set in LocalSecrets.xcconfig; otherwise the app ships ad-free rather
+    /// than showing test ads to riders. Debug always uses test ads.
+    static var isServingEnabled: Bool {
+        #if DEBUG
+        return true
+        #else
+        let appID = Bundle.main.object(forInfoDictionaryKey: "GADApplicationIdentifier") as? String ?? ""
+        guard let unit = configuredUnitID(forKey: "GADNativeAdUnitID") else { return false }
+        return appID.hasPrefix("ca-app-pub-")
+            && !appID.contains(testPublisherID)
+            && !unit.contains(testPublisherID)
+        #endif
+    }
+
     /// First ad sits after this many departures, then one every `departuresInterval` rows.
     static let departuresFirstIndex = 3
     static let departuresInterval = 8
@@ -110,7 +128,7 @@ final class AdsManager: ObservableObject {
 
     /// Call once at launch. Waits for entitlements so Pro riders never load the SDK.
     func bootstrap(entitlements: EntitlementManager = .shared) {
-        guard cancellables.isEmpty else { return }
+        guard cancellables.isEmpty, AdsConfig.isServingEnabled else { return }
         entitlements.$hasResolvedEntitlements
             .combineLatest(entitlements.$isProActive)
             .map { resolved, isPro in resolved && !isPro }
