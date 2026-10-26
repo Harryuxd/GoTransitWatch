@@ -17,7 +17,7 @@
   {
     "id": "go-faq-4",
     "question": "Is an account or sign-in required to use the app?",
-    "answer": "No account is ever required. You can search routes, look up platform assignments, view transit maps, and track departures immediately upon downloading. There are no advertising SDKs, no trackers, and no personal data collection."
+    "answer": "No account is ever required. You can search routes, look up platform assignments, view transit maps, and track departures immediately upon downloading. The free tier is supported by ads, and tracking for personalised ads is only ever with your permission. Pro removes ads."
   },
   {
     "id": "go-faq-5",
