@@ -1030,6 +1030,7 @@ struct ShellAddRouteFlow: View {
     @StateObject private var model = ShellAddRouteModel()
     @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true)
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var ads = AdsManager.shared
     @FocusState private var searchFocused: Bool
     @State private var now = Date()
 
@@ -2220,7 +2221,8 @@ struct ShellAddRouteFlow: View {
                     .shellScheduleListRowChrome()
                     .listRowSeparator(.hidden)
                 } else {
-                    ForEach(visibleTrips, id: \.id) { trip in
+                    let rows = visibleTrips
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                         if showsDateHeader(for: trip) {
                             Text(trip.departDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                                 .font(.system(size: 13, weight: .semibold))
@@ -2243,6 +2245,10 @@ struct ShellAddRouteFlow: View {
                             addTrain(trip, from: from, to: to)
                         }
                         .shellScheduleListRowChrome()
+
+                        if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
+                            ShellDepartureAdRow(slot: adSlot)
+                        }
                     }
 
                     if routeViewModel.isLoading || routeViewModel.isLoadingMore {

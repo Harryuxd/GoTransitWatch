@@ -53,6 +53,7 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case appIcons
     case autoStation
     case fullSchedule
+    case removeAds
 
     var id: String { rawValue }
 

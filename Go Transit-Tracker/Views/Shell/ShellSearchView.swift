@@ -495,6 +495,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject var routeViewModel: GoViewModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var ads = AdsManager.shared
 
     let fromStation: GOStation
     let toStation: GOStation
@@ -711,7 +712,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else {
-            ForEach(visibleTrips, id: \.id) { trip in
+            let rows = visibleTrips
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 ShellTripScheduleRow(
                     trip: trip,
                     from: fromStation,
@@ -725,6 +727,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()
+
+                if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
+                    ShellDepartureAdRow(slot: adSlot)
+                }
             }
 
             // The first trains can arrive before the full day's schedule, or more batches

@@ -18,6 +18,7 @@ struct UnionV2View: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var ads = AdsManager.shared
     @Environment(\.shellBottomInset) private var bottomInset
     @StateObject private var viewModel = UnionViewModel()
 
@@ -213,7 +214,8 @@ struct UnionV2View: View {
                 noticeBanner(notice)
             }
 
-            ForEach(boardTrips, id: \.id) { trip in
+            let rows = boardTrips
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 let endpoints = viewModel.rowEndpoints(for: trip)
                 ShellTripScheduleRow(
                     trip: trip,
@@ -244,6 +246,10 @@ struct UnionV2View: View {
                     )
                 }
                 .shellScheduleListRowChrome()
+
+                if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
+                    ShellDepartureAdRow(slot: adSlot)
+                }
             }
         }
         .listStyle(.plain)

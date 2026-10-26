@@ -20,6 +20,8 @@ final class GoTransitAppDelegate: NSObject, UIApplicationDelegate {
         // After launch returns: registration talks to the system push service, and
         // a slow or stuck service must not hold the first frame (watchdog kill).
         Task { @MainActor in FavouriteAlertPushManager.shared.refreshRegistration() }
+        // Starts AdMob only once entitlements resolve to the free tier.
+        Task { @MainActor in AdsManager.shared.bootstrap() }
         return true
     }
 

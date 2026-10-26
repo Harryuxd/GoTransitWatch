@@ -368,6 +368,20 @@ struct TransitV2RootView: View {
                     .padding(mapControlsEdgeInsets(in: geo))
             }
         }
+        .overlay {
+            // Only while the map is showing; the large sheet covers it.
+            if selectedDetent != .large {
+                GeometryReader { geo in
+                    ShellMapFloatingAd()
+                        .padding(.leading, 16)
+                        // Clear the floating map controls on the trailing edge.
+                        .padding(.trailing, 16 + 44 + 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.bottom, sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet)
+                }
+                .animation(.easeInOut(duration: 0.25), value: selectedDetent)
+            }
+        }
         .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
             ShellMainTabChrome(selection: $selection)
                 .environmentObject(settings)

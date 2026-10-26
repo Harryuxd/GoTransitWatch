@@ -86,9 +86,14 @@ final class EntitlementManager: ObservableObject {
     /// overlay. Pro and grace-period users get `nil` (unlimited).
     static let freeTripPreviewLimit = 2
 
+    /// Ad-supported trial: free riders get full-day schedules while native ads
+    /// run. Set to false to bring back the two-departure preview.
+    static let freeTierIncludesFullSchedules = true
+
     /// Cap applied to schedule/departure loads. `nil` means the full board.
     var freeTripLimit: Int? {
-        isProActive ? nil : Self.freeTripPreviewLimit
+        if isProActive || Self.freeTierIncludesFullSchedules { return nil }
+        return Self.freeTripPreviewLimit
     }
 
     #if DEBUG
