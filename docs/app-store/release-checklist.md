@@ -6,7 +6,9 @@
 - Verify Privacy Policy and Terms & Support are visible in Settings and from the paywall.
 - Verify the free experience works without login or purchase.
 - Verify reminder, notification, calendar, widget, and Live Activity flows on a fresh install.
-- Verify the archive contains no advertising SDKs and App Privacy answers match the shipped build.
+- Verify App Privacy answers match the shipped build, including the AdMob rows in `app-privacy-questionnaire.md` (tracking: Yes).
+- Before the ads build goes live: update the public site (privacy page, FAQ, homepage) that still says "no advertising SDKs".
+- Real AdMob IDs set in `Config/LocalSecrets.xcconfig` for the archive (app ID, shared native unit, image-only map unit).
 - Paste the review notes from `docs/app-store/review-notes.md` into App Review Information.
 - Paste the store copy from `docs/app-store/app-store-connect-copy.md` into App Store Connect.
 - Complete App Privacy answers using `docs/app-store/app-privacy-questionnaire.md`.

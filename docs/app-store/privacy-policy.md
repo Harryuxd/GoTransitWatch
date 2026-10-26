@@ -37,11 +37,12 @@ Product analytics are on by default and can be turned off with **Share usage ana
 
 Sharing a trip creates a link containing only public route details (stations, line, time) — never location or identity. Link previews are rendered by our Cloudflare Worker (`workers/trip-og/`) before handing off to the app or web trip page.
 
-## Tracking
+## Advertising and tracking
 
-- The app does not use an advertising SDK.
-- The app does not present an App Tracking Transparency prompt.
-- The app does not intentionally track users across apps or websites for advertising.
+- Free-tier riders see native ads from Google AdMob (Google Mobile Ads SDK). Pro riders never see ads.
+- The SDK collects the advertising identifier (IDFA, only with permission), an app-specific device identifier (IDFV), approximate location from IP address, ad interactions, and basic diagnostics to serve and measure ads.
+- The app shows Apple's App Tracking Transparency prompt once, after onboarding, to riders without a Pro purchase. Declining still shows ads, just not personalised ones; no feature depends on the answer. Users can change it in iOS Settings > Privacy & Security > Tracking.
+- We do not sell personal data or share it with data brokers.
 
 ## Data sharing
 
@@ -51,7 +52,8 @@ Sharing a trip creates a link containing only public route details (stations, li
 - PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
 - Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.
 - Support emails are sent only when the user chooses to contact support.
-- No data is shared with marketing, advertising, or data broker companies.
+- Google AdMob: ad delivery and measurement for free-tier riders, as described above.
+- No data is shared with data brokers.
 
 ## Children's privacy
 

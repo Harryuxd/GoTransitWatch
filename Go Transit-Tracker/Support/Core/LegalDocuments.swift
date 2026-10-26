@@ -141,12 +141,12 @@ private extension LegalDocument {
                     body: "When you share a trip, the app creates a link containing only public route details (stations, line, and time), never your location or identity. Opening that link, or sharing it on social apps that generate link previews, routes through our preview service so the recipient sees a rich card before tapping through to the app."
                 ),
                 LegalSection(
-                    heading: "No Advertising Or Cross-App Tracking",
-                    body: "The app contains no third-party advertising SDKs, does not display an App Tracking Transparency prompt, and never sells, rents, or shares personal data with data brokers or marketing networks."
+                    heading: "Advertising And Tracking",
+                    body: "Free-tier riders see ads from Google AdMob. To serve and measure ads, Google's SDK collects the device's advertising identifier (only if you allow tracking), an app-specific device identifier, approximate location derived from IP address, ad interactions, and basic diagnostics. The app asks for permission with Apple's App Tracking Transparency prompt; if you decline, you still get ads, just not personalised ones, and every feature works the same. You can change this anytime in iOS Settings > Privacy & Security > Tracking. Pro riders never see ads and are never asked. We never sell, rent, or share personal data with data brokers."
                 ),
                 LegalSection(
                     heading: "Who We Share Data With",
-                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.\nWe do not share data with marketing, advertising, or data broker companies."
+                    body: "• Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).\n• Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.\n• Firebase (Google): anonymous Feature Requests board storage only, as described above.\n• PostHog: product analytics and masked session replays as described above, only while Share usage analytics is on.\n• Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.\n• Google AdMob: ad delivery and measurement for free-tier riders, as described above.\nWe do not share data with data brokers."
                 ),
                 LegalSection(
                     heading: "Children's Privacy",

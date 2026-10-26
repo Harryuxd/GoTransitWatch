@@ -121,15 +121,16 @@ final class AdsManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // Riders who finish onboarding mid-session get the tracking prompt then;
-        // later ad requests pick up the answer.
+        // Tracking prompt right after onboarding for everyone who hasn't paid —
+        // preview riders too, since they see ads once the preview ends. Asking
+        // at a fixed, early point also keeps it easy for App Review to find.
         AppSettings.shared.$hasCompletedOnboarding
-            .removeDuplicates()
-            .filter { $0 }
+            .combineLatest(entitlements.$hasResolvedEntitlements)
+            .filter { onboarded, resolved in onboarded && resolved }
+            .first()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, self.isActive else { return }
-                Task { await self.requestTrackingAuthorizationIfNeeded() }
+                Task { await self?.requestTrackingAuthorizationIfNeeded() }
             }
             .store(in: &cancellables)
     }
@@ -229,9 +230,16 @@ final class AdsManager: ObservableObject {
         }
     }
 
-    /// App Tracking Transparency: free tier only, once, never over onboarding.
+    /// App Tracking Transparency: once, after onboarding, only for riders who
+    /// haven't bought Pro (they never see ads). The system prompt is shown
+    /// directly — no custom pre-prompt screen (Guideline 5.1.1(iv)).
     private func requestTrackingAuthorizationIfNeeded() async {
-        guard ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
+        let entitlements = EntitlementManager.shared
+        let hasPaid = entitlements.hasLifetimePurchase
+            || entitlements.subscriptionState == .subscribed
+            || entitlements.subscriptionState == .lifetime
+        guard !hasPaid,
+              ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
               AppSettings.shared.hasCompletedOnboarding else { return }
         // The system only shows the prompt while the app is active.
         if UIApplication.shared.applicationState != .active {
