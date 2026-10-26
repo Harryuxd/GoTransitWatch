@@ -4,7 +4,7 @@
 > Keep this file current whenever features, architecture, or product decisions change.
 
 **Last updated:** 2026-10-21 (night: RAPTOR + Union transfers + bus/mixed get-off alerts folded into 1.0 TestFlight)
-**Branch focus:** `release/testflight-1.0` (version 1.0) now carries `feat/raptor-on-device` + RAPTOR-in-release + get-off/transfer alerts; `release/testflight-1.1` is the same commit (the separate 1.1 plan was dropped).
+**Branch focus:** `release/testflight-1.1` (version **1.1**, 2026-10-26) is the next App Store update: RAPTOR on device, get-off/transfer alerts, Union train-to-train transfers, plus **AdMob native ads** (free tier only, ATT prompt, full-day schedules free; ads stay off in Release until real AdMob IDs are in `Config/LocalSecrets.xcconfig`). Ship it inside riders' 30-day preview so ads are ready when previews end. `main` holds the watchOS app, which is not in 1.1.
 **App Store name:** Go train watch
 
 ## Product summary
