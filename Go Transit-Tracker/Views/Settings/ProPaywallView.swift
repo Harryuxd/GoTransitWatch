@@ -120,7 +120,7 @@ struct ProPaywallView: View {
             let remaining = days == 1 ? "1 day left" : "\(days) days left"
             return "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features."
         }
-        return "Subscribe yearly or monthly, or unlock lifetime for widgets, platform numbers, trip reminders, and train tracking."
+        return "Remove ads and unlock platform numbers, train tracking, widgets, and trip reminders. Subscribe yearly or monthly, or unlock lifetime."
     }
 
     private var comparisonSection: some View {

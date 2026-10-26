@@ -14,6 +14,7 @@ struct SettingsView: View {
 
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
+    @ObservedObject private var ads = AdsManager.shared
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @Environment(\.openURL) private var openURL
@@ -346,6 +347,27 @@ struct SettingsView: View {
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)
+                cardDivider
+                ForEach(AdPlacement.allCases) { placement in
+                    toggleRow(
+                        icon: "megaphone",
+                        title: "Ads: \(placement.title)",
+                        subtitle: placement == .departures ? "Free tier only — use Force free tier to preview" : nil,
+                        isOn: Binding(
+                            get: { ads.binding(for: placement) },
+                            set: { ads.setPlacement(placement, enabled: $0) }
+                        )
+                    )
+                    cardDivider
+                }
+                Button {
+                    ads.presentAdInspector()
+                } label: {
+                    cardRowContent(icon: "magnifyingglass", title: "Ad Inspector", subtitle: "AdMob test-ad debugger") {
+                        chevron
+                    }
+                }
+                .buttonStyle(.plain)
                 cardDivider
                 toggleRow(
                     icon: "wifi.slash",

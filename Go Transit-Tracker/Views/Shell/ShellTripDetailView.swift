@@ -201,6 +201,8 @@ struct ShellTripDetailView: View {
                                 )
                                 .id("alternates")
                             }
+
+                            ShellNativeAdSlot(placement: .tripFooter, style: .card)
                         }
                         }
                         .padding(.horizontal, ShellTheme.horizontalPadding)

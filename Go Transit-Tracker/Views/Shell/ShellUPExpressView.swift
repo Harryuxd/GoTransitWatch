@@ -242,6 +242,7 @@ private struct ShellUPUpcomingTrainsSection: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject var viewModel: UPExpressViewModel
     @ObservedObject private var tracker = TrainTrackingManager.shared
+    @ObservedObject private var ads = AdsManager.shared
 
     let from: GOStation
     let to: GOStation
@@ -361,7 +362,8 @@ private struct ShellUPUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else {
-            ForEach(visibleTrips, id: \.id) { trip in
+            let rows = visibleTrips
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 ShellTripScheduleRow(
                     trip: trip,
                     from: from,
@@ -373,6 +375,10 @@ private struct ShellUPUpcomingTrainsSection: View {
                     onAddTrain(trip)
                 }
                 .shellScheduleListRowChrome()
+
+                if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
+                    ShellDepartureAdRow(slot: adSlot)
+                }
             }
         }
 

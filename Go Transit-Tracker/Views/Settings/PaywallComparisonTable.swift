@@ -28,10 +28,17 @@ struct PaywallComparisonTable: View {
 
     let style: Style
 
+    /// The two-departure row is moot while free riders get full-day schedules.
+    private var visibleRows: [Row] {
+        guard EntitlementManager.freeTierIncludesFullSchedules else { return rows }
+        return rows.filter { $0.title != "Next 2 departures" }
+    }
+
     private let rows: [Row] = [
+        Row(title: "No ads", free: false, pro: true),
         Row(title: "Next 2 departures", free: true, pro: true),
         Row(title: "GO network map", free: true, pro: true),
-        Row(title: "Full-day schedules", free: false, pro: true),
+        Row(title: "Full-day schedules", free: EntitlementManager.freeTierIncludesFullSchedules, pro: true),
         Row(title: "Trip planner & search", free: false, pro: true),
         Row(title: "Union departures", free: false, pro: true),
         Row(title: "Save trips to My Trips", free: false, pro: true),
@@ -52,7 +59,7 @@ struct PaywallComparisonTable: View {
     var body: some View {
         VStack(spacing: 0) {
             headerRow
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            ForEach(Array(visibleRows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 {
                     Rectangle()
                         .fill(style.dividerColor)
