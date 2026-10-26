@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Privacy Policy · GO transit watch</title>
-  <meta name="description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta name="description" content="How GO transit watch handles your data: minimal access, ads on the free tier only, and tracking only with your permission." />
   <meta name="theme-color" content="#111114" />
   <link rel="canonical" href="https://gotrainwatch.ca/legal/privacy" />
 
@@ -12,7 +12,7 @@
   <meta property="og:site_name" content="GO transit watch" />
   <meta property="og:locale" content="en_CA" />
   <meta property="og:title" content="Privacy Policy · GO transit watch" />
-  <meta property="og:description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta property="og:description" content="How GO transit watch handles your data: minimal access, ads on the free tier only, and tracking only with your permission." />
   <meta property="og:url" content="https://gotrainwatch.ca/legal/privacy" />
   <meta property="og:image" content="https://gotrainwatch.ca/assets/og-default.png" />
   <meta property="og:image:width" content="1200" />
@@ -21,7 +21,7 @@
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Privacy Policy · GO transit watch" />
-  <meta name="twitter:description" content="How GO transit watch handles your data: minimal access, no advertising SDKs, no cross-app tracking." />
+  <meta name="twitter:description" content="How GO transit watch handles your data: minimal access, ads on the free tier only, and tracking only with your permission." />
   <meta name="twitter:image" content="https://gotrainwatch.ca/assets/og-default.png" />
   <meta name="twitter:image:alt" content="GO transit watch Privacy Policy" />
 
@@ -69,7 +69,7 @@
   <main class="legal">
     <div class="container legal__inner">
       <h1>Privacy Policy</h1>
-      <p class="legal__updated">Last updated: October 20, 2026</p>
+      <p class="legal__updated">Last updated: October 26, 2026</p>
 
       <div class="legal__card">
         <section>
@@ -105,7 +105,7 @@
           <h2>Product analytics &amp; session replay</h2>
           <p>Product analytics are enabled by default and can be turned off at any time using <strong>Share usage analytics</strong> in Settings. The app sends manually recorded screen views and limited feature events (such as paywall views, selected plans, completed or cancelled purchase attempts, saved trips, train tracking, and reminders) to PostHog so we can understand which features are useful and improve the app. Events use a random installation identifier and may include basic app and device information.</p>
           <p>While analytics are on, we also record anonymized <strong>session replays</strong> to find confusing screens and bugs. A replay is a wireframe of the app's layout with all text and images masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs.</p>
-          <p>We do not send your name, email, precise location, route searches, station choices, or trip identifiers through this analytics integration, and we've turned off PostHog's IP-based location lookup. We do not use analytics for advertising or cross-app tracking, and automatic tap-event capture and automatic error capture are disabled. PostHog retains this data for up to one year on its free plan.</p>
+          <p>We do not send your name, email, precise location, route searches, station choices, or trip identifiers through this analytics integration, and we've turned off PostHog's IP-based location lookup. We do not use these analytics for advertising or cross-app tracking, and automatic tap-event capture and automatic error capture are disabled. PostHog retains this data for up to one year on its free plan.</p>
           <p>To request deletion of analytics data associated with your installation, contact <a href="mailto:harryux@outlook.com">harryux@outlook.com</a> and include the app version and approximate dates when you used the app.</p>
         </section>
         <section>
@@ -113,11 +113,13 @@
           <p>Sharing a trip creates a link containing only public route details (stations, line, and time), never your location or identity. Link previews are rendered by our own preview service before handing off to the app or this website.</p>
         </section>
         <section>
-          <h2>No advertising or cross-app tracking</h2>
+          <h2>Advertising and tracking</h2>
           <ul>
-            <li>The app does not use an advertising SDK.</li>
-            <li>The app does not use data to track you across other companies’ apps or websites for advertising.</li>
-            <li>The app does not intentionally track users across apps or websites for advertising.</li>
+            <li>If you use the free tier, the app shows ads from Google AdMob. Pro riders never see ads.</li>
+            <li>To serve and measure ads, Google's SDK collects your device's advertising identifier (only if you allow tracking), an app-specific device identifier, approximate location based on your IP address, how you interact with ads, and basic diagnostics. See <a href="https://policies.google.com/technologies/ads">how Google uses information from apps that use its services</a>.</li>
+            <li>The app asks once, with Apple's App Tracking Transparency prompt, whether you allow tracking. If you decline, you still see ads, but they aren't personalised, and every feature works the same.</li>
+            <li>You can change your choice at any time in iOS Settings &gt; Privacy &amp; Security &gt; Tracking.</li>
+            <li>We never sell your personal data or share it with data brokers.</li>
           </ul>
         </section>
         <section>
@@ -128,8 +130,9 @@
             <li><strong>Firebase (Google)</strong>: anonymous Feature Requests board storage only, as described above.</li>
             <li><strong>PostHog</strong>: product analytics and masked session replays as described above; you can turn them off in Settings.</li>
             <li><strong>Our own servers and private team Discord</strong>: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.</li>
+            <li><strong>Google AdMob</strong>: ad delivery and measurement for free-tier riders, as described above.</li>
           </ul>
-          <p>We do not share data with advertising or marketing companies. Analytics data is not used to target advertising or identify you by name.</p>
+          <p>We do not share data with data brokers. PostHog analytics data is not used to target advertising or identify you by name.</p>
         </section>
         <section id="android-waitlist">
           <h2>Android waitlist</h2>
