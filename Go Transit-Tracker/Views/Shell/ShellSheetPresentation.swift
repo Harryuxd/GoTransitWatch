@@ -23,27 +23,37 @@ private struct ShellPaywallHost: ViewModifier {
     }
 }
 
+private struct ShellCover<Item: Identifiable, CoverContent: View>: ViewModifier {
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
+    let item: Binding<Item?>
+    let onDismiss: (() -> Void)?
+    let coverContent: (Item) -> CoverContent
+
+    func body(content: Content) -> some View {
+        if usesWideLayout {
+            content.shellSheet(item: item, onDismiss: onDismiss) { item in
+                coverContent(item)
+                    .presentationDetents([.large])
+            }
+        } else {
+            content.fullScreenCover(item: item, onDismiss: onDismiss, content: coverContent)
+        }
+    }
+}
+
 extension View {
     /// Attach inside a presented feature sheet, above its covered tab presenter.
     func shellPaywallHost() -> some View {
         modifier(ShellPaywallHost())
     }
 
-    /// The Pro flow is a panel on iPad and retains its full-screen phone layout.
-    @ViewBuilder
+    /// The Pro flow is a panel in the wide shell and retains its full-screen phone layout.
     func shellCover<Item: Identifiable, Content: View>(
         item: Binding<Item?>,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            shellSheet(item: item, onDismiss: onDismiss) { item in
-                content(item)
-                    .presentationDetents([.large])
-            }
-        } else {
-            fullScreenCover(item: item, onDismiss: onDismiss, content: content)
-        }
+        modifier(ShellCover(item: item, onDismiss: onDismiss, coverContent: content))
     }
 
     func shellSheet<Item: Identifiable, Sheet: View>(
@@ -124,7 +134,8 @@ private final class ShellSheetPlacementView: UIView {
     }
 
     private func applyPlacement() {
-        guard let window, window.traitCollection.userInterfaceIdiom == .pad else { return }
+        // Only the wide shell places an anchor; the phone layout has none to find.
+        guard let window, window.traitCollection.horizontalSizeClass == .regular else { return }
         var responder: UIResponder? = self
         while let current = responder {
             if let controller = current as? UIViewController,

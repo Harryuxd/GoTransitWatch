@@ -5,6 +5,36 @@ import UIKit
 
 @MainActor
 final class ShellSheetPresentationTests: XCTestCase {
+    func testClosingAnOpenSecondaryPanePreservesItsOverlayAtFullHeight() {
+        let navigation = AppShellNavigationModel()
+        navigation.updateSecondaryPaneLayout(isWide: true)
+        navigation.pushOverlay(.serviceAlertsInbox)
+        navigation.updateSecondaryPaneLayout(isWide: false)
+
+        XCTAssertFalse(navigation.usesSecondaryPane)
+        XCTAssertEqual(navigation.shellOverlays.last, .serviceAlertsInbox)
+        XCTAssertTrue(navigation.expandsSecondarySheetAfterClosing)
+        navigation.updateSecondaryPaneLayout(isWide: false)
+        XCTAssertTrue(navigation.expandsSecondarySheetAfterClosing)
+
+        navigation.popOverlay()
+        XCTAssertFalse(navigation.expandsSecondarySheetAfterClosing)
+    }
+
+    func testClosingSettingsExpandsItButAnEmptyPaneDoesNot() {
+        let navigation = AppShellNavigationModel()
+        navigation.updateSecondaryPaneLayout(isWide: true)
+        navigation.isPresentingSettings = true
+        navigation.updateSecondaryPaneLayout(isWide: false)
+        XCTAssertTrue(navigation.isPresentingSettings)
+        XCTAssertTrue(navigation.expandsSecondarySheetAfterClosing)
+
+        navigation.isPresentingSettings = false
+        navigation.updateSecondaryPaneLayout(isWide: true)
+        navigation.updateSecondaryPaneLayout(isWide: false)
+        XCTAssertFalse(navigation.expandsSecondarySheetAfterClosing)
+    }
+
     func testIPadSheetsAndNestedSheetsStayBottomLeft() async throws {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
               scene.traitCollection.userInterfaceIdiom == .pad else {

@@ -123,6 +123,36 @@ final class AppShellNavigationModel: ObservableObject {
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
 
+    /// Set by the root shell in the wide layout (iPhone Duo inner display, iPad):
+    /// overlays and Settings show in a live pane beside the panel instead of as
+    /// sheets, and opening another one replaces what the pane shows.
+    @Published var usesSecondaryPane = false
+    @Published var expandsSecondarySheetAfterClosing = false
+
+    /// Preserve an expanded secondary surface when moving to the outer display.
+    func updateSecondaryPaneLayout(isWide: Bool) {
+        guard usesSecondaryPane != isWide else { return }
+        expandsSecondarySheetAfterClosing = usesSecondaryPane && !isWide && hasSecondaryPane
+        usesSecondaryPane = isWide
+    }
+
+    /// What the pane shows (wide layout): the top overlay. Nil in the phone layout.
+    var paneOverlay: ShellOverlay? {
+        usesSecondaryPane ? shellOverlays.last : nil
+    }
+
+    /// In the wide layout Settings also opens in the pane, ahead of any overlay.
+    var showsSettingsInPane: Bool { usesSecondaryPane && isPresentingSettings }
+
+    /// Whether the wide layout's secondary pane is showing anything.
+    var hasSecondaryPane: Bool { showsSettingsInPane || paneOverlay != nil }
+
+    func closeSecondaryPane() {
+        expandsSecondarySheetAfterClosing = false
+        isPresentingSettings = false
+        shellOverlays.removeAll()
+    }
+
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
     @Published var isPresentingSearchTab = false
 
@@ -218,15 +248,23 @@ final class AppShellNavigationModel: ObservableObject {
 
     func pushOverlay(_ overlay: ShellOverlay) {
         if shellOverlays.last == overlay { return }
+        expandsSecondarySheetAfterClosing = false
+        if usesSecondaryPane {
+            // One pane: replace whatever it shows (Settings or another overlay).
+            isPresentingSettings = false
+            shellOverlays.removeAll()
+        }
         shellOverlays.append(overlay)
     }
 
     func popOverlay() {
         guard !shellOverlays.isEmpty else { return }
         shellOverlays.removeLast()
+        if shellOverlays.isEmpty { expandsSecondarySheetAfterClosing = false }
     }
 
     func clearOverlays() {
+        expandsSecondarySheetAfterClosing = false
         shellOverlays.removeAll()
     }
 
@@ -331,8 +369,23 @@ final class AppShellNavigationModel: ObservableObject {
     }
 }
 
-func isPadRegularLayout(_ horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
-    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+/// The map + side-panel shell runs whenever the window is regular width: iPad,
+/// and the iPhone Duo inner display. Decided by available space, never by device.
+func usesWideShellLayout(_ horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
+    horizontalSizeClass == .regular
+}
+
+private struct ShellUsesWideLayoutKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set by the root shell. The side panel forces a compact size class on its
+    /// content, so views inside it read this to know the window itself is wide.
+    var shellUsesWideLayout: Bool {
+        get { self[ShellUsesWideLayoutKey.self] }
+        set { self[ShellUsesWideLayoutKey.self] = newValue }
+    }
 }
 
 func activeBinding(_ binding: Binding<Bool>, when isActive: Bool) -> Binding<Bool> {

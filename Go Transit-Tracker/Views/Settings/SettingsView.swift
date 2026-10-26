@@ -17,6 +17,8 @@ struct SettingsView: View {
     @ObservedObject private var ads = AdsManager.shared
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
+    @Environment(\.shellPaneClose) private var paneClose
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -42,7 +44,7 @@ struct SettingsView: View {
     #endif
 
     private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
+        usesWideShellLayout(horizontalSizeClass)
     }
 
     private var metrolinxLogoAssetName: String {
@@ -128,14 +130,51 @@ struct SettingsView: View {
                 .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
             }
+            .contentMargins(.top, usesFloatingPhonePane ? 76 : 0, for: .scrollContent)
             .scrollIndicators(.hidden)
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                ShellSheetHeader(title: sheetTitle)
+                if !usesFloatingPhonePane {
+                    ShellSheetHeader(title: sheetTitle)
+                }
             }
+            .shellPaneNavigationContent()
             .toolbar(.hidden, for: .navigationBar)
         }
+        .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
+        .overlay(alignment: .top) {
+            if usesFloatingPhonePane {
+                floatingPaneHeader
+            }
+        }
         .tint(ShellTheme.accent)
+    }
+
+    private var floatingPaneHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let paneClose {
+                    ShellPaneCloseButton(action: paneClose)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 44)
+
+            Text(sheetTitle)
+                .font(.system(size: 32, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
+
+            Color.clear.frame(height: ShellTheme.sheetHeaderFadeHeight)
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, ShellTheme.sheetHeaderTopPadding)
+        .background { ShellSheetChromeFadeBackground() }
+    }
+
+    private var usesFloatingPhonePane: Bool {
+        usesWideLayout && UIDevice.current.userInterfaceIdiom == .phone && paneClose != nil
     }
 
     // MARK: - Sections (Matches reference UI)
@@ -963,4 +1002,3 @@ private struct AppearanceCardButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
-

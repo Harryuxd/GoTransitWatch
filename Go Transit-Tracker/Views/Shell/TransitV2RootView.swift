@@ -55,9 +55,10 @@ struct TransitV2RootView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isPadSidePanelVisible = true
+    @State private var isDuoPartiallyOpen = false
 
     private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
+        usesWideShellLayout(horizontalSizeClass)
     }
 
     var body: some View {
@@ -67,6 +68,12 @@ struct TransitV2RootView: View {
             } else {
                 iPhoneRootLayout
             }
+        }
+        .animation(.easeInOut(duration: 0.3), value: isDuoPartiallyOpen)
+        .modifier(ShellHingeWidthObserver(isPartiallyOpen: $isDuoPartiallyOpen))
+        .environment(\.shellUsesWideLayout, isPadLayout)
+        .onChange(of: isPadLayout, initial: true) { _, isWide in
+            appShellNavigation.updateSecondaryPaneLayout(isWide: isWide)
         }
         .onChange(of: selection) { _, newValue in
             applyDetent(for: newValue)
@@ -216,7 +223,7 @@ struct TransitV2RootView: View {
 
     private static let mapControlsGapAboveSheet: CGFloat = 14
 
-    /// Stack sits just above the sheet for medium/small detents; top-right when the sheet is large.
+    /// Controls sit just above the sheet for medium/small detents; top-right when the sheet is large.
     private var mapControlsAlignment: Alignment {
         selectedDetent == .large ? .topTrailing : .bottomTrailing
     }
@@ -249,7 +256,14 @@ struct TransitV2RootView: View {
     }
 
     private var mapFloatingControls: some View {
-        VStack(spacing: 10) {
+        floatingMapControls(horizontal: false)
+    }
+
+    private func floatingMapControls(horizontal: Bool) -> some View {
+        let layout = horizontal
+            ? AnyLayout(HStackLayout(spacing: 10))
+            : AnyLayout(VStackLayout(spacing: 10))
+        return layout {
             transitMapsControl
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
@@ -261,19 +275,33 @@ struct TransitV2RootView: View {
         }
     }
 
-    private func circleControl(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func circleControl(_ symbol: String, grouped: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .shellGlassCircle()
+            mapControlIcon(symbol, grouped: grouped)
         }
         .buttonStyle(.plain)
     }
 
+    @ViewBuilder
+    private func mapControlIcon(_ symbol: String, grouped: Bool) -> some View {
+        let icon = Image(systemName: symbol)
+            .font(.system(size: grouped ? 18 : 16, weight: .semibold))
+            .foregroundStyle(ShellTheme.primaryText)
+            .frame(width: grouped ? 54 : 44, height: 44)
+            .contentShape(Rectangle())
+        if grouped {
+            icon
+        } else {
+            icon.shellGlassCircle()
+        }
+    }
+
     /// PDF reference maps (presented via appShellNavigation on the chrome sheet).
     private var transitMapsControl: some View {
+        transitMapsMenu(grouped: false)
+    }
+
+    private func transitMapsMenu(grouped: Bool) -> some View {
         Menu {
             Section("Transit maps") {
                 ForEach(TransitMapCatalog.all) { map in
@@ -285,11 +313,7 @@ struct TransitV2RootView: View {
                 }
             }
         } label: {
-            Image(systemName: "map.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .shellGlassCircle()
+            mapControlIcon("map.fill", grouped: grouped)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Transit maps")
@@ -297,6 +321,10 @@ struct TransitV2RootView: View {
 
     /// Floating menu to switch the base map layer (standard / hybrid / satellite).
     private var mapLayerControl: some View {
+        mapLayerMenu(grouped: false)
+    }
+
+    private func mapLayerMenu(grouped: Bool) -> some View {
         Menu {
             Picker("Map layer", selection: $mapController.mapStyleMode) {
                 ForEach(ShellMapStyleMode.allCases) { mode in
@@ -304,11 +332,7 @@ struct TransitV2RootView: View {
                 }
             }
         } label: {
-            Image(systemName: "square.stack.3d.up.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .shellGlassCircle()
+            mapControlIcon("square.stack.3d.up.fill", grouped: grouped)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Change map layer")
@@ -362,10 +386,13 @@ struct TransitV2RootView: View {
         }
         .overlay {
             GeometryReader { geo in
-                mapFloatingControls
-                    .padding(.trailing, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
-                    .padding(mapControlsEdgeInsets(in: geo))
+                if selectedDetent != .large {
+                    floatingMapControls(horizontal: true)
+                        // Clears iPhone Duo's vertical status column; zero on other iPhones.
+                        .padding(.trailing, geo.safeAreaInsets.trailing + 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
+                        .padding(mapControlsEdgeInsets(in: geo))
+                }
             }
         }
         .overlay {
@@ -383,7 +410,7 @@ struct TransitV2RootView: View {
             }
         }
         .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
-            ShellMainTabChrome(selection: $selection)
+            phoneHomeTabChrome
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)
@@ -399,6 +426,18 @@ struct TransitV2RootView: View {
         }
     }
 
+    /// Keep native tabs at the bottom of the main sheet or floating panel.
+    /// Detail sheets retain their own system bar placement.
+    @ViewBuilder
+    private var phoneHomeTabChrome: some View {
+        if #available(iOS 27.1, *) {
+            ShellMainTabChrome(selection: $selection)
+                .toolbarVerticalBehavior(.disabled)
+        } else {
+            ShellMainTabChrome(selection: $selection)
+        }
+    }
+
     private func restoreHomeSheet() {
         // Recover from an unexpected UIKit dismissal during a map/sheet gesture.
         Task { @MainActor in
@@ -407,7 +446,62 @@ struct TransitV2RootView: View {
         }
     }
 
+    /// Wide layouts keep their native tabs inside the floating main panel.
     private var iPadRootLayout: some View {
+        panelRootLayout
+            .overlay {
+                GeometryReader { geo in
+                    tripDetailPane(in: geo)
+                }
+                .ignoresSafeArea(.container, edges: UIDevice.current.userInterfaceIdiom == .phone ? .vertical.union(.trailing) : [])
+            }
+            // Keep floating surfaces and orientation decisions tied to the window,
+            // rather than the smaller area above the software keyboard. The
+            // keyboard overlays the panels instead of lifting their tab bars.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private func widePanelWidth(in geo: GeometryProxy) -> CGFloat {
+        let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        let sharesSpace = appShellNavigation.hasSecondaryPane
+        let partialPhone = UIDevice.current.userInterfaceIdiom == .phone && isDuoPartiallyOpen
+        let fraction = sharesSpace || partialPhone ? 0.50 : 0.60
+        // Leave a gap between the two half-screen panels and their outer margins.
+        return sharesSpace ? (windowWidth - 48) / 2 : windowWidth * fraction
+    }
+
+    /// Wide-layout map actions sit above Settings at the bottom-right edge.
+    private var wideMapControls: some View {
+        VStack(spacing: 12) {
+            groupedMapControls
+
+            Button {
+                ShellHaptics.selection()
+                appShellNavigation.isPresentingSettings = true
+            } label: {
+                mapControlIcon("gear", grouped: true)
+                    .frame(width: 44, height: 44)
+                    .shellGlassCircle()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+
+        }
+    }
+
+    private var groupedMapControls: some View {
+        VStack(spacing: 0) {
+            transitMapsMenu(grouped: true)
+            mapLayerMenu(grouped: true)
+            circleControl("location.fill", grouped: true) { mapController.recenterOnUser() }
+                .accessibilityLabel("Center on your location")
+        }
+        .padding(.vertical, 6)
+        .frame(width: 56)
+        .shellGlassCapsule()
+    }
+
+    private var panelRootLayout: some View {
         ZStack {
             if isMapReady {
                 ShellMapLayer(controller: mapController) { station in
@@ -424,40 +518,58 @@ struct TransitV2RootView: View {
         }
         .overlay {
             GeometryReader { geo in
-                mapFloatingControls
+                wideMapControls
                     .padding(.trailing, 20)
-                    .padding(.top, geo.safeAreaInsets.top + 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .opacity(appShellNavigation.hasSecondaryPane ? 0 : 1)
             }
+            // Match the panel's window-bottom reference instead of stopping
+            // above the bottom safe area.
+            .ignoresSafeArea(.container, edges: UIDevice.current.userInterfaceIdiom == .phone ? [.bottom, .trailing] : .trailing)
         }
         .overlay {
             GeometryReader { geo in
-                let panelWidth: CGFloat = min(420, max(380, geo.size.width * 0.40))
+                let panelWidth = widePanelWidth(in: geo)
+                let isWidePhone = UIDevice.current.userInterfaceIdiom == .phone
+                let panelHeight = max(0, geo.size.height - 28)
                 HStack(alignment: .top, spacing: 0) {
                     if isPadSidePanelVisible {
                         VStack(spacing: 0) {
-                            iPadPanelTopHeader
+                            if !isWidePhone {
+                                iPadPanelTopHeader
+                            }
 
-                            ShellMainTabChrome(selection: $selection)
+                            phoneHomeTabChrome
+                                .environment(\.shellPanelCollapseAction, widePanelCollapseAction)
                                 .environmentObject(settings)
                                 .environmentObject(entitlementManager)
                                 .environmentObject(appShellNavigation)
                                 .environmentObject(mapController)
                                 .appPreferredColorScheme()
                                 .environment(\.horizontalSizeClass, .compact)
+                                .ignoresSafeArea(.container, edges: isWidePhone ? .top : [])
                         }
-                        .frame(width: panelWidth)
+                        .frame(width: panelWidth, height: isWidePhone ? panelHeight : nil)
                         .background(ShellTheme.sheetBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .clipShape(ShellFloatingCardShape())
                         .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            ShellFloatingCardShape()
                                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
                         )
                         .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
+                        .overlay(alignment: .topTrailing) {
+                            if isWidePhone && !appShellNavigation.hasSecondaryPane && !appShellNavigation.isPresentingSearchTab {
+                                panelCollapseButton
+                                    .padding(.trailing, ShellTheme.horizontalPadding)
+                                    .padding(.top, 8)
+                            }
+                        }
+                        .animation(.spring(response: 0.35, dampingFraction: 0.85),
+                                   value: appShellNavigation.hasSecondaryPane)
                         .padding(.leading, max(geo.safeAreaInsets.leading, 18))
-                        .padding(.top, geo.safeAreaInsets.top + 12)
-                        // The overlay already receives the keyboard-reduced height.
-                        // Including its keyboard safe-area inset here subtracts it twice.
+                        .padding(.top, isWidePhone ? 12 : geo.safeAreaInsets.top + 12)
+                        // Keep the surface's bottom margin fixed behind the keyboard.
                         .padding(.bottom, 16)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     } else {
@@ -484,6 +596,8 @@ struct TransitV2RootView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .animation(.spring(response: 0.35, dampingFraction: 0.85),
+                           value: appShellNavigation.hasSecondaryPane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(alignment: .bottomLeading) {
                     // Keep the origin available when the panel is collapsed and
@@ -494,7 +608,54 @@ struct TransitV2RootView: View {
                         .padding(.bottom, 16)
                 }
             }
+            // Both phone panels share this full-window proposal and edge gaps.
+            .ignoresSafeArea(.container, edges: UIDevice.current.userInterfaceIdiom == .phone ? .vertical.union(.trailing) : [])
         }
+    }
+
+    /// The secondary pane (Settings or trip detail) on the map side, iPad layout:
+    /// the panel stays usable, and picking another trip there swaps what it shows.
+    @ViewBuilder
+    private func tripDetailPane(in geo: GeometryProxy) -> some View {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        let trailingInset = isPhone ? 18 : geo.safeAreaInsets.trailing + 12
+        let paneWidth = widePanelWidth(in: geo)
+        ZStack(alignment: .topTrailing) {
+            if appShellNavigation.hasSecondaryPane {
+                ShellSecondaryPaneContent()
+                    .environmentObject(settings)
+                    .environmentObject(entitlementManager)
+                    .environmentObject(appShellNavigation)
+                    .environmentObject(mapController)
+                    .environment(\.shellPaneCloseOnLeadingEdge, isPhone)
+                    .environment(\.horizontalSizeClass, .compact)
+                    .ignoresSafeArea(.container, edges: isPhone ? .top : [])
+                    .frame(width: paneWidth, height: isPhone ? max(0, geo.size.height - 28) : nil)
+                    .frame(maxHeight: .infinity)
+                    .shellFloatingCard()
+                    .padding(.trailing, trailingInset)
+                    .padding(.top, isPhone ? 12 : geo.safeAreaInsets.top + 12)
+                    .padding(.bottom, isPhone ? 16 : 12)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.hasSecondaryPane)
+    }
+
+    private var widePanelCollapseAction: (() -> Void)? {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
+        return { collapsePanel() }
+    }
+
+    private func collapsePanel() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            isPadSidePanelVisible = false
+        }
+    }
+
+    private var panelCollapseButton: some View {
+        ShellPanelCollapseButton(action: collapsePanel)
     }
 
     private var iPadPanelTopHeader: some View {
@@ -503,24 +664,35 @@ struct TransitV2RootView: View {
                 .fill(Color.white.opacity(0.2))
                 .frame(width: 38, height: 4)
             Spacer()
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    isPadSidePanelVisible = false
-                }
-            } label: {
-                Image(systemName: "sidebar.leading")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .frame(width: 28, height: 28)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Hide routes panel")
+            panelCollapseButton
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 4)
+    }
+}
+
+// MARK: - Vertical bar edge (iPhone Duo)
+
+/// Hands `content` the edge the system prefers for a vertical bar here (iOS 27.1+),
+/// or nil where bars are always horizontal. Non-nil doesn't mean a bar is showing.
+struct ShellToolbarVerticalEdgeReader<Content: View>: View {
+    @ViewBuilder var content: (HorizontalEdge?) -> Content
+
+    var body: some View {
+        if #available(iOS 27.1, *) {
+            Reader(content: content)
+        } else {
+            content(nil)
+        }
+    }
+
+    @available(iOS 27.1, *)
+    private struct Reader: View {
+        @Environment(\.toolbarVerticalEdge) private var edge
+        let content: (HorizontalEdge?) -> Content
+
+        var body: some View { content(edge) }
     }
 }
 
@@ -534,5 +706,24 @@ extension EnvironmentValues {
     var shellBottomInset: CGFloat {
         get { self[ShellBottomInsetKey.self] }
         set { self[ShellBottomInsetKey.self] = newValue }
+    }
+}
+
+/// Observe posture changes without resizing for every hinge-angle update.
+private struct ShellHingeWidthObserver: ViewModifier {
+    @Binding var isPartiallyOpen: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.onHingeChange { _, context in
+                let partial = context.hinge?.status == .partiallyOpen
+                guard partial != isPartiallyOpen else { return }
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    isPartiallyOpen = partial
+                }
+            }
+        } else {
+            content
+        }
     }
 }

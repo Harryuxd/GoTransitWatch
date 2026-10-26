@@ -2351,6 +2351,15 @@ class GoViewModel: ObservableObject {
         }
     }
 
+    /// Whether to plan connections beside Journey's trips. With buses allowed,
+    /// always: one direct train must not hide the rest of the day (Niagara Falls
+    /// has a single weekday train to Union, at 06:36). A trains-only search
+    /// needs connections only when no direct train runs.
+    static func plansConnections(around journeyTrips: [GoTrip], mode: RouteServiceMode) -> Bool {
+        mode.includesBuses
+            || !journeyTrips.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.status != .cancelled })
+    }
+
     /// Journey's trips win where both have the same vehicle leaving at the same
     /// time (they carry platforms and live status), unless RAPTOR's itinerary
     /// arrives sooner. Options a later, faster, simpler trip beats are dropped.
@@ -2688,44 +2697,46 @@ class GoViewModel: ObservableObject {
         // Journey's own trips, before any planner fills gaps (RAPTOR replaces those).
         let journeyTrips = finalized
 
-        if plansUnionTransfer, let unionTransfers = await unionTransferTask {
-            railTimetableLoaded = true
-            if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
-                finalized = (finalized + unionTransfers).sorted { $0.departDate < $1.departDate }
-            }
-        }
-
-        if showsUpcomingDepartures, serviceMode.includesBuses,
-           !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
-            let busFrom = BusConnectionPlanner.busEndpoint(for: fromCode)
-            let busTo = BusConnectionPlanner.busEndpoint(for: toCode)
-            let connections = await BusConnectionPlanner.load(service: service, date: serviceDate, from: busFrom, to: busTo)
-            for connection in connections {
-                if let index = finalized.firstIndex(where: {
-                    $0.tripNumber == connection.tripNumber && abs($0.departDate.timeIntervalSince(connection.departDate)) < 60
-                }) {
-                    if connection.arrivalDate < finalized[index].arrivalDate {
-                        finalized[index] = connection
-                    }
-                } else {
-                    finalized.append(connection)
-                }
-            }
-            finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
-            finalized.sort { $0.departDate < $1.departDate }
-        }
-
-        if AppSettings.plansWithRaptor,
-           !journeyTrips.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.status != .cancelled }),
-           let raptorTrips = await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay) {
+        // RAPTOR plans first; the Union and bus planners only run when it can't
+        // (no GTFS feed), since its itineraries replace theirs.
+        let planned = AppSettings.plansWithRaptor && Self.plansConnections(around: journeyTrips, mode: serviceMode)
+            ? await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
+            : nil
+        if let raptorTrips = planned {
             #if DEBUG
-            let legacy = finalized.count - journeyTrips.count
-            NSLog("[RAPTOR] %@→%@: %d options (%@) vs %d from the Union/bus planners", fromCode, toCode, raptorTrips.count,
+            NSLog("[RAPTOR] %@→%@: %d options (%@) beside %d from Journey", fromCode, toCode, raptorTrips.count,
                   Dictionary(grouping: raptorTrips, by: \.transferCount).sorted { $0.key < $1.key }
-                      .map { "\($0.value.count)×\($0.key) changes" }.joined(separator: ", "), legacy)
+                      .map { "\($0.value.count)×\($0.key) changes" }.joined(separator: ", "), journeyTrips.count)
             #endif
             railTimetableLoaded = true
             finalized = Self.merging(raptorTrips, into: journeyTrips)
+        } else {
+            if plansUnionTransfer, let unionTransfers = await unionTransferTask {
+                railTimetableLoaded = true
+                if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
+                    finalized = (finalized + unionTransfers).sorted { $0.departDate < $1.departDate }
+                }
+            }
+
+            if showsUpcomingDepartures, serviceMode.includesBuses,
+               !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
+                let busFrom = BusConnectionPlanner.busEndpoint(for: fromCode)
+                let busTo = BusConnectionPlanner.busEndpoint(for: toCode)
+                let connections = await BusConnectionPlanner.load(service: service, date: serviceDate, from: busFrom, to: busTo)
+                for connection in connections {
+                    if let index = finalized.firstIndex(where: {
+                        $0.tripNumber == connection.tripNumber && abs($0.departDate.timeIntervalSince(connection.departDate)) < 60
+                    }) {
+                        if connection.arrivalDate < finalized[index].arrivalDate {
+                            finalized[index] = connection
+                        }
+                    } else {
+                        finalized.append(connection)
+                    }
+                }
+                finalized = BusConnectionPlanner.removingDominatedConnections(finalized)
+                finalized.sort { $0.departDate < $1.departDate }
+            }
         }
 
         // Free preview: return only the next few departures and never cache the

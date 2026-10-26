@@ -32,7 +32,7 @@ struct OnboardingView: View {
         case welcome, favourites, notifications
     }
 
-    private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
+    private var isPad: Bool { usesWideShellLayout(horizontalSizeClass) }
     /// Keeps buttons and copy at a comfortable reading width on iPad.
     private var chromeMaxWidth: CGFloat { isPad ? 560 : .infinity }
 

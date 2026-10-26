@@ -55,7 +55,7 @@ struct LegalDocumentView: View {
     let document: LegalDocument
 
     private var isPadLayout: Bool {
-        isPadRegularLayout(horizontalSizeClass)
+        usesWideShellLayout(horizontalSizeClass)
     }
 
     var body: some View {

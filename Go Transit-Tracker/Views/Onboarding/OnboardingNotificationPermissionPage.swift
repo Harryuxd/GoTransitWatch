@@ -27,6 +27,16 @@ struct OnboardingNotificationPermissionPage: View {
     /// iPad: a cropped phone peek, headline and copy stacked as one centred column
     /// (the full-bleed phone art would leave a large empty gap on a wide canvas).
     private var padLayout: some View {
+        GeometryReader { geo in
+            // 640pt art on a full-height iPad; shorter wide windows (the iPhone Duo
+            // inner display) scale it down so the copy still clears the footer.
+            let artHeight = min(640, geo.size.height * 0.48)
+            padContent(artSize: CGSize(width: artHeight * 560 / 640, height: artHeight))
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func padContent(artSize: CGSize) -> some View {
         ZStack {
             Color("SplashBackground").ignoresSafeArea()
 
@@ -34,7 +44,7 @@ struct OnboardingNotificationPermissionPage: View {
                 Image("OnboardingSlideNotifications")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 560, height: 640, alignment: .top)
+                    .frame(width: artSize.width, height: artSize.height, alignment: .top)
                     .clipped()
                     .mask(
                         LinearGradient(stops: [

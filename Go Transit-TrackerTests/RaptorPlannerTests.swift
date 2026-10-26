@@ -151,6 +151,34 @@ final class RaptorPlannerTests: XCTestCase {
         XCTAssertEqual(late.first?.journeyLegs?.map(\.lineCode), ["40", "40C"])
     }
 
+    // MARK: - Station with no trains today
+
+    /// Niagara Falls GO has no weekday trains, but bus 12 leaves its bus terminal
+    /// for Burlington GO and the Lakeshore West train (GO's own 12:58 option).
+    /// The station must still be a search origin, linked to the terminal.
+    func testStationWithoutTrainsTodayStillPlansFromItsBusTerminal() {
+        let stops = [
+            Planner.StopInput(id: "NI", name: "Niagara Falls GO", latitude: 43.108879, longitude: -79.063263),
+            Planner.StopInput(id: "02408", name: "Niagara Falls Bus Terminal", latitude: 43.109189, longitude: -79.062989),
+            Planner.StopInput(id: "BU", name: "Burlington GO", latitude: 43.340917, longitude: -79.809319),
+            Planner.StopInput(id: "00177", name: "Burlington GO Bus", latitude: 43.341503, longitude: -79.808435),
+            Planner.StopInput(id: "UN", name: "Union Station GO", latitude: 43.645195, longitude: -79.3806),
+        ]
+        let network = Planner.Network(trips: [
+            trip("12", .bus, "12442", [("02408", "12:58"), ("00177", "13:58")]),
+            trip("LW", .train, "1622", [("BU", "14:10"), ("UN", "15:15")], name: "Lakeshore West"),
+        ], stops: stops, serviceDayStart: dayStart)
+
+        XCTAssertNotNil(network.stopIndex["NI"], "Stations stay in the network on days without trains")
+        XCTAssertEqual(network.stopGroup(for: "NI"), ["NI", "02408"])
+
+        let options = plan(network, "NI", "UN", "12:00", "23:59")
+        XCTAssertEqual(options.map(\.departDate), [date("12:58")])
+        XCTAssertEqual(options.first?.journeyLegs?.map(\.lineCode), ["12", "LW"])
+        XCTAssertEqual(options.first?.journeyLegs?.first?.boardStopCode, "02408")
+        XCTAssertEqual(options.first?.arrivalDate, date("15:15"))
+    }
+
     // MARK: - Dominance
 
     func testTransferOptionBeatenByLaterDirectTripIsRemoved() {
@@ -284,6 +312,18 @@ final class RaptorPlannerTests: XCTestCase {
         ], into: journey)
         XCTAssertEqual(merged.map(\.tripNumber), ["200", "100"])
         XCTAssertEqual(merged.last?.platform, "4")
+    }
+
+    /// Niagara Falls → Union: Journey has one direct train (06:36), which must
+    /// not stop All or Buses from planning the rest of the day.
+    func testOneDirectTrainStillPlansConnectionsUnlessTrainsOnly() {
+        let direct = GoViewModel.GoTrip(tripNumber: "1234", lineCode: "LW", lineName: nil, departDate: date("06:36"),
+            arrivalDate: date("08:30"), duration: "", platform: nil, likelyPlatform: nil, likelyPlatformConfidence: nil,
+            likelyPlatformSampleSize: nil, status: .scheduled, statusDetail: nil, mode: .train, timelineStops: nil)
+        XCTAssertTrue(GoViewModel.plansConnections(around: [direct], mode: .both))
+        XCTAssertTrue(GoViewModel.plansConnections(around: [direct], mode: .buses))
+        XCTAssertFalse(GoViewModel.plansConnections(around: [direct], mode: .trains))
+        XCTAssertTrue(GoViewModel.plansConnections(around: [], mode: .trains))
     }
 
     // MARK: - Parity with BusConnectionPlanner

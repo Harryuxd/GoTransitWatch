@@ -18,6 +18,7 @@ struct ShellSubpageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.shellPaneClose) private var paneClose
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -25,11 +26,14 @@ struct ShellSubpageHeader<Trailing: View>: View {
                 ShellHaptics.heavyImpact()
                 if let onBack {
                     onBack()
+                } else if let paneClose {
+                    paneClose()
                 } else {
                     dismiss()
                 }
             } label: {
-                Image(systemName: backIcon)
+                // In the pane this closes rather than goes back.
+                Image(systemName: onBack == nil && paneClose != nil ? "xmark" : backIcon)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .frame(width: 46, height: 46)
@@ -39,7 +43,7 @@ struct ShellSubpageHeader<Trailing: View>: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Back")
+            .accessibilityLabel(onBack == nil && paneClose != nil ? "Close" : "Back")
 
             Spacer(minLength: 8)
 

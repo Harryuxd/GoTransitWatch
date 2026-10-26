@@ -20,11 +20,15 @@ struct ShellTripDetailView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.shellPaneClose) private var paneClose
+    @Environment(\.shellUsesClosedDuoTripControls) private var usesClosedDuoTripControls
     @Environment(\.openURL) private var openURL
+    @Environment(\.shellPaneCloseOnLeadingEdge) private var closesOnLeadingEdge
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel: TripDetailViewModel
     @State private var isChangingMyTrips = false
+    @State private var floatingActionBarHeight: CGFloat = 78
     @State private var now = Date()
     @State private var reminderToast: ReminderToast?
     @State private var supportMail: SupportMail?
@@ -234,7 +238,19 @@ struct ShellTripDetailView: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { floatingActionBar }
+        .overlay(alignment: .bottom) {
+            floatingActionBar
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    floatingActionBarHeight = $0
+                }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if usesClosedDuoTripControls {
+                actionCluster(vertical: true)
+                    .padding(.trailing, 15)
+                    .padding(.bottom, floatingActionBarHeight + 12)
+            }
+        }
         .shellToast($reminderToast)
         .task(id: trip.id) {
             isStopSpineReady = false
@@ -345,7 +361,7 @@ struct ShellTripDetailView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isTripMapExpanded = false }
+                            Button("Done", systemImage: "checkmark") { isTripMapExpanded = false }
                         }
                     }
             }
@@ -421,9 +437,16 @@ struct ShellTripDetailView: View {
 
     // MARK: - Fixed header
 
+    private var reservesPhoneStatusArea: Bool {
+        paneClose != nil && UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
+                if !usesClosedDuoTripControls && closesOnLeadingEdge {
+                    tripHeaderCloseButton
+                }
                 if firstServiceMode != .bus {
                     Group {
                         GOLineBadge(lineCode: busJourneyLegs?.first?.lineCode ?? trip.lineCode, logoHeight: 18, fontSize: 11, layout: .stacked)
@@ -436,28 +459,26 @@ struct ShellTripDetailView: View {
                     Text(headerMetadataLine)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ShellTheme.secondaryText)
-                        .lineLimit(1)
+                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
 
                     (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(2)
+                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(ShellTheme.primaryText)
-                            .frame(width: 46, height: 46)
-                            .shellDetailGlassCircle()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close trip details")
+                if !usesClosedDuoTripControls && !closesOnLeadingEdge {
+                    tripHeaderCloseButton
+                }
             }
             .padding(.horizontal, 20)
+            // Cap the text's available width before the Duo's status column.
+            .padding(.trailing, reservesPhoneStatusArea ? 52 : 0)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 14)
         }
@@ -465,6 +486,18 @@ struct ShellTripDetailView: View {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
         }
+    }
+
+    private var tripHeaderCloseButton: some View {
+        Button { close() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 46, height: 46)
+                .shellDetailGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close trip details")
     }
 
     private var headerMetadataLine: String {
@@ -1330,12 +1363,18 @@ struct ShellTripDetailView: View {
 
     private var floatingActionBarContent: some View {
         HStack(spacing: 8) {
-            secondaryActionCluster
-                .fixedSize(horizontal: true, vertical: false)
+            if !usesClosedDuoTripControls {
+                secondaryActionCluster
+                    .fixedSize(horizontal: true, vertical: false)
+            }
             if !isHistoryTrip {
                 addToMyTripsButton
             } else {
                 Spacer(minLength: 0)
+            }
+            if usesClosedDuoTripControls {
+                tripHeaderCloseButton
+                    .frame(height: 56)
             }
         }
         .padding(.horizontal, 20)
@@ -1415,9 +1454,14 @@ struct ShellTripDetailView: View {
 
     /// Glass cluster: Share · Remind · More (floating controls).
     private var secondaryActionCluster: some View {
-        HStack(spacing: 2) {
+        actionCluster(vertical: false)
+    }
+
+    private func actionCluster(vertical: Bool) -> some View {
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
             TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
-                clusterIcon("square.and.arrow.up")
+                clusterIcon("square.and.arrow.up", vertical: vertical)
             }
             .accessibilityLabel("Share trip")
 
@@ -1425,14 +1469,18 @@ struct ShellTripDetailView: View {
                 Button {
                     Task { await cancelActiveReminder(reminder) }
                 } label: {
-                    reminderCountdownCluster(reminder.fireDate)
+                    if vertical {
+                        clusterIcon("bell.fill", vertical: true)
+                    } else {
+                        reminderCountdownCluster(reminder.fireDate)
+                    }
                 }
                 .accessibilityLabel("Cancel departure reminder")
             } else if canCreateReminder {
                 Menu {
                     reminderMenuItems
                 } label: {
-                    clusterIcon("bell")
+                    clusterIcon("bell", vertical: vertical)
                 }
                 .accessibilityLabel("Set a reminder")
             }
@@ -1440,20 +1488,21 @@ struct ShellTripDetailView: View {
             Menu {
                 ellipsisMenuItems
             } label: {
-                clusterIcon("ellipsis")
+                clusterIcon("ellipsis", vertical: vertical)
             }
             .accessibilityLabel("More options")
         }
-        .padding(.horizontal, 6)
-        .frame(height: 56)
+        .padding(.horizontal, vertical ? 0 : 6)
+        .padding(.vertical, vertical ? 6 : 0)
+        .frame(width: vertical ? 56 : nil, height: vertical ? nil : 56)
         .shellDetailGlassCapsule()
     }
 
-    private func clusterIcon(_ systemName: String) -> some View {
+    private func clusterIcon(_ systemName: String, vertical: Bool = false) -> some View {
         Image(systemName: systemName)
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(ShellTheme.primaryText)
-            .frame(width: 44, height: 54)
+            .frame(width: vertical ? 54 : 44, height: vertical ? 44 : 54)
             .contentShape(Rectangle())
     }
 
@@ -1672,13 +1721,18 @@ struct ShellTripDetailView: View {
         }
     }
 
+    /// Closes the pane in the wide layout, or dismisses the sheet.
+    private func close() {
+        if let paneClose { paneClose() } else { dismiss() }
+    }
+
     /// Remove the trip from My Trips (ends the Live Activity) and close the sheet.
     private func removeTrip() {
         Task {
             ShellHaptics.trainRemoved()
             await tracker.untrack(trip: trip, from: from, to: to)
             AppAnalytics.logEvent(.tripRemoved(source: "menu"))
-            dismiss()
+            close()
         }
     }
 
@@ -2332,5 +2386,28 @@ struct TripDetailLoadingSkeleton: View {
         .shimmering()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+}
+
+private struct ShellPaneCloseOnLeadingEdgeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct ShellPaneCloseKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// The landscape phone pane keeps its close clear of the right status column.
+    var shellPaneCloseOnLeadingEdge: Bool {
+        get { self[ShellPaneCloseOnLeadingEdgeKey.self] }
+        set { self[ShellPaneCloseOnLeadingEdgeKey.self] = newValue }
+    }
+
+    /// Set when the view is shown in the wide layout's pane rather than a sheet,
+    /// where `dismiss` has nothing to dismiss; close buttons call this instead.
+    var shellPaneClose: (() -> Void)? {
+        get { self[ShellPaneCloseKey.self] }
+        set { self[ShellPaneCloseKey.self] = newValue }
     }
 }

@@ -10,6 +10,8 @@
 import SwiftUI
 
 struct ShellDeferredTabContent<Tab: Hashable, Content: View>: View {
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
+
     let tab: Tab
     @Binding var selection: Tab
     @ViewBuilder var content: () -> Content
@@ -27,6 +29,9 @@ struct ShellDeferredTabContent<Tab: Hashable, Content: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // Match the immediate Routes tab: the deferred host must not restore
+        // the system's top inset inside an already positioned phone panel.
+        .ignoresSafeArea(.container, edges: usesWideLayout && UIDevice.current.userInterfaceIdiom == .phone ? .top : [])
         .onAppear {
             if isSelected { didMount = true }
         }

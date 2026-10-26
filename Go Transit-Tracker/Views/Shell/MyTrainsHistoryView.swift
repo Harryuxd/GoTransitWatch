@@ -61,8 +61,8 @@ struct MyTrainsHistoryView: View {
             .toolbarBackground(ShellTheme.sheetBackground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }
                         .fontWeight(.semibold)
                         .foregroundStyle(ShellTheme.accent)
                 }

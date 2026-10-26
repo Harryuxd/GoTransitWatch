@@ -23,6 +23,8 @@ enum MyTripsScope: CaseIterable {
 
 struct MyTrainsV2View: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
+    @Environment(\.shellTabPanelWidth) private var panelWidth
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var historyStore = TransitHistoryStore.shared
@@ -96,14 +98,14 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                settingsButton
+                if panelWidth == nil { settingsButton }
             }
 
             scopeToggle
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, ShellTheme.sheetHeaderTopPadding)
+        .shellTabHeaderTopPadding()
         .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
         .background {
             ShellSheetChromeFadeBackground()

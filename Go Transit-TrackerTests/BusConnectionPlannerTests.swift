@@ -7,8 +7,13 @@ final class BusConnectionPlannerTests: XCTestCase {
     private var savedPreviewValues: [String: Any] = [:]
     private var savedForceFree = false
     private var savedGrantPro = false
+    private var usedLegacyPlanners = false
 
     override func setUp() async throws {
+        // These fixtures exercise the bus planner; RAPTOR would plan from the
+        // live GTFS feed instead, so switch to the legacy planners while they run.
+        usedLegacyPlanners = AppSettings.shared.debugUseLegacyPlanners
+        AppSettings.shared.debugUseLegacyPlanners = true
         // Search fixtures exercise full timetables, independently of the host
         // app's saved preview state or its asynchronous entitlement startup.
         let store = SharedDefaults.userDefaults()
@@ -26,6 +31,7 @@ final class BusConnectionPlannerTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        AppSettings.shared.debugUseLegacyPlanners = usedLegacyPlanners
         let store = SharedDefaults.userDefaults()
         for key in previewKeys {
             if let value = savedPreviewValues[key] { store.set(value, forKey: key) }

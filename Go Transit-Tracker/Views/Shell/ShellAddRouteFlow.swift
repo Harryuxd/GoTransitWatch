@@ -1050,6 +1050,8 @@ final class ShellAddRouteModel: ObservableObject {
 struct ShellAddRouteFlow: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
+    @Environment(\.shellTabPanelWidth) private var panelWidth
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var mapController: ShellMapController
     @StateObject private var model = ShellAddRouteModel()
@@ -1421,13 +1423,13 @@ struct ShellAddRouteFlow: View {
                 }
 
                 Spacer(minLength: 0)
-                settingsButton
+                if panelWidth == nil { settingsButton }
             }
 
             chainedFieldRow
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, ShellTheme.sheetHeaderTopPadding)
+        .shellTabHeaderTopPadding()
         .padding(.bottom, ShellTheme.sheetHeaderBottomPadding)
         .background {
             ShellSheetChromeFadeBackground()

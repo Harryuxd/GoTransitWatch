@@ -19,7 +19,7 @@ struct OnboardingFavouritesPage: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
 
-    private var isPad: Bool { isPadRegularLayout(horizontalSizeClass) }
+    private var isPad: Bool { usesWideShellLayout(horizontalSizeClass) }
 
     private static let upExpressLine = GOLine(code: "UP", name: "UP Express", color: "#0075D2", shortName: "UP")
     /// The rail catalog tags UP Express stops with their GO line only; Pearson isn't a GO stop.
