@@ -435,6 +435,10 @@ struct ShellTripDetailView: View {
 
     // MARK: - Fixed header
 
+    private var reservesPhoneStatusArea: Bool {
+        paneClose != nil && UIDevice.current.userInterfaceIdiom == .phone
+    }
+
     private var fixedTripHeader: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
@@ -453,14 +457,14 @@ struct ShellTripDetailView: View {
                     Text(headerMetadataLine)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ShellTheme.secondaryText)
-                        .lineLimit(usesClosedDuoTripControls ? nil : 1)
+                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 1)
                         .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
 
                     (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(usesClosedDuoTripControls ? nil : 2)
+                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
                 }
@@ -471,6 +475,8 @@ struct ShellTripDetailView: View {
                 }
             }
             .padding(.horizontal, 20)
+            // Cap the text's available width before the Duo's status column.
+            .padding(.trailing, reservesPhoneStatusArea ? 52 : 0)
             .padding(.top, ShellTheme.sheetHeaderTopPadding)
             .padding(.bottom, 14)
         }
