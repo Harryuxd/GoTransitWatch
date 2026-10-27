@@ -131,7 +131,10 @@ struct SettingsView: View {
                 .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
             }
-            .contentMargins(.top, usesFloatingPhonePane ? 76 : 0, for: .scrollContent)
+            // In the floating pane the list starts right under the header (close button +
+            // title), with no extra status bar inset; the pane has no status bar to clear.
+            .contentMargins(.top, usesFloatingPhonePane ? 118 : 0, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
             .scrollIndicators(.hidden)
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
@@ -143,7 +146,9 @@ struct SettingsView: View {
             // Settings (Transit maps, App icon, …) don't show it on top of their own.
             .overlay(alignment: .top) {
                 if usesFloatingPhonePane {
+                    // The page sits below the status bar inset; the pane's header starts at its top.
                     floatingPaneHeader
+                        .ignoresSafeArea(.container, edges: .top)
                 }
             }
             .shellPaneNavigationContent()
