@@ -615,10 +615,21 @@ struct ShellTripListStopsControl: View {
     let isExpanded: Bool
     let onToggle: () -> Void
 
+    /// Narrow rows (trip details' other trains) drop the word and keep the lightning
+    /// rather than truncating "Express" to "Ex…".
     private var expressContent: some View {
+        ViewThatFits(in: .horizontal) {
+            expressLabel(showsWord: true)
+            expressLabel(showsWord: false)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(["Express", text].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func expressLabel(showsWord: Bool) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold))
-            Text("Express").font(.system(size: 12, weight: .semibold))
+            if showsWord { Text("Express").font(.system(size: 12, weight: .semibold)) }
             if let text { Text("· \(text)").font(.system(size: 12, weight: .medium)) }
             if canExpand {
                 Image(systemName: "chevron.down")

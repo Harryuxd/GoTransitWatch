@@ -228,6 +228,18 @@ final class BusConnectionPlannerTests: XCTestCase {
         XCTAssertEqual(AppTheme.durationLabel(minutes: 72 * 60), "3 days")
     }
 
+    func testDepartureCountdownSaysOneMinuteNotOneMinutes() {
+        let now = Date(timeIntervalSince1970: 0)
+        let oneMinute = ShellListDepartureCountdown.lines(until: now.addingTimeInterval(45), now: now)
+        XCTAssertEqual(oneMinute.primary, "1")
+        XCTAssertEqual(oneMinute.secondary, "MINUTE")
+        XCTAssertEqual(ShellListDepartureCountdown.lines(until: now.addingTimeInterval(5 * 60), now: now).secondary, "MINUTES")
+        let hourAndOne = ShellListDepartureCountdown.lines(until: now.addingTimeInterval(61 * 60), now: now)
+        XCTAssertEqual(hourAndOne.primary, "1h")
+        XCTAssertEqual(hourAndOne.secondary, "1 MINUTE")
+        XCTAssertEqual(ShellListDepartureCountdown.lines(until: now.addingTimeInterval(65 * 60), now: now).secondary, "5 MINUTES")
+    }
+
     private final class BrantfordFixtureService: GOTransitService {
         var requestedDirections: Set<String> = []
         override func getStopDestinations(stopCode: String, from: String, to: String) async throws -> StopDestinationsResponse {

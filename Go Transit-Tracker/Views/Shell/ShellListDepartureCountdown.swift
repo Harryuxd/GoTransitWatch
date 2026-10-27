@@ -45,7 +45,7 @@ enum ShellListDepartureCountdown {
 
         let totalMinutes = max(1, Int(ceil(seconds / 60)))
         if totalMinutes < 60 {
-            return Lines(primary: "\(totalMinutes)", secondary: "MINUTES")
+            return Lines(primary: "\(totalMinutes)", secondary: totalMinutes == 1 ? "MINUTE" : "MINUTES")
         }
 
         if seconds > 24 * 3600 {
@@ -58,7 +58,7 @@ enum ShellListDepartureCountdown {
         if rem == 0 {
             return Lines(primary: "\(hours)h", secondary: hours == 1 ? "HOUR" : "HOURS", isHour: true)
         }
-        return Lines(primary: "\(hours)h", secondary: "\(rem) MINUTES", isHour: true)
+        return Lines(primary: "\(hours)h", secondary: rem == 1 ? "1 MINUTE" : "\(rem) MINUTES", isHour: true)
     }
 }
 
