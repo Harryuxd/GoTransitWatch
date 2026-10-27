@@ -1,12 +1,12 @@
 #!/bin/bash
-# Xcode embeds empty dylib placeholders for these statically linked Firebase
+# Xcode embeds empty dylib placeholders for these statically linked Google
 # packages. Give only those empty placeholders UUID-matched symbol bundles.
 # Their actual library code is linked into the app and covered by the app dSYM.
 set -euo pipefail
 
 archive_path="${1:-${ARCHIVE_PATH:-}}"
 if [[ -z "$archive_path" || ! -d "$archive_path/Products/Applications" ]]; then
-    echo "error: Expected an .xcarchive path for Firebase placeholder symbols." >&2
+    echo "error: Expected an .xcarchive path for Google framework placeholder symbols." >&2
     exit 1
 fi
 
@@ -19,7 +19,7 @@ uuid_list() {
 }
 
 for app_path in "$archive_path"/Products/Applications/*.app; do
-    for framework_name in FirebaseFirestoreInternal absl grpc grpcpp openssl_grpc; do
+    for framework_name in FirebaseFirestoreInternal absl grpc grpcpp openssl_grpc GoogleMobileAds UserMessagingPlatform; do
         binary_path="$app_path/Frameworks/$framework_name.framework/$framework_name"
         [[ -f "$binary_path" ]] || continue
         symbol_path="$archive_path/dSYMs/$framework_name.framework.dSYM"

@@ -64,11 +64,14 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                 }
             } compactLeading: {
                 islandLink(tripURL) {
-                    LiveActivityCompactLeading(
-                        attributes: context.attributes,
-                        state: context.state,
-                        isStale: context.isStale
-                    )
+                    LiveActivityIslandWidthReader { isLimitedInWidth in
+                        LiveActivityCompactLeading(
+                            attributes: context.attributes,
+                            state: context.state,
+                            isStale: context.isStale,
+                            isLimitedInWidth: isLimitedInWidth
+                        )
+                    }
                 }
             } compactTrailing: {
                 // Departure: yellow P#. After leave: white P# = next station platform.
@@ -78,10 +81,14 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                         fromCode: context.attributes.fromCode,
                         toCode: context.attributes.toCode
                     )
-                    LiveActivityPlatformPill(
-                        platformText: display.text,
-                        role: display.role, isBus: context.attributes.isBus
-                    )
+                    LiveActivityIslandWidthReader { isLimitedInWidth in
+                        LiveActivityPlatformPill(
+                            platformText: display.text,
+                            role: display.role,
+                            isBus: context.attributes.isBus,
+                            isLimitedInWidth: isLimitedInWidth
+                        )
+                    }
                 }
             } minimal: {
                 islandLink(tripURL) {
@@ -2927,6 +2934,7 @@ private struct LiveActivityCompactLeading: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
     var isStale = false
+    var isLimitedInWidth = false
 
     /// Outer box for the compact leading slot — stroke sits on an inset path so
     /// half the line width isn't clipped by the Island's tight leading bounds.
@@ -2959,7 +2967,8 @@ private struct LiveActivityCompactLeading: View {
                 LiveActivityCompactDepartureCountdown(
                     now: now,
                     departure: state.departureDate,
-                    isStale: isStale
+                    isStale: isStale,
+                    isLimitedInWidth: isLimitedInWidth
                 )
             } else if let legs = attributes.journeyLegs,
                let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now) {
@@ -3007,11 +3016,15 @@ private struct LiveActivityCompactDepartureCountdown: View {
     let now: Date
     let departure: Date
     var isStale = false
+    var isLimitedInWidth = false
 
     private var label: String {
         let seconds = departure.timeIntervalSince(now)
         if seconds <= 60 { return "Now" }
         let totalMinutes = Int((seconds / 60).rounded(.up))
+        if isLimitedInWidth {
+            return totalMinutes < 60 ? "\(totalMinutes)m" : "\(totalMinutes / 60)hr"
+        }
         if totalMinutes < 60 { return "\(totalMinutes) min" }
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
@@ -3020,13 +3033,13 @@ private struct LiveActivityCompactDepartureCountdown: View {
 
     var body: some View {
         Text(label)
-            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(width: 48, alignment: .leading)
-            .padding(.leading, 2)
+            .frame(width: isLimitedInWidth ? 28 : 48, alignment: isLimitedInWidth ? .center : .leading)
+            .padding(.leading, isLimitedInWidth ? 0 : 2)
             .accessibilityLabel(isStale
                 ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
                 : "Departs at \(departure.formatted(date: .omitted, time: .shortened))")
@@ -3859,12 +3872,35 @@ private func liveActivityStripSecondary(
     return liveActivityStopsLeftSecondary(state: state, fromCode: fromCode, toCode: toCode)
 }
 
+/// The compact Island can become a narrow vertical stack on Duo. Read the
+/// system's constraint inside the region, rather than inferring a device model.
+private struct LiveActivityIslandWidthReader<Content: View>: View {
+    @ViewBuilder var content: (Bool) -> Content
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            WidthReader(content: content)
+        } else {
+            content(false)
+        }
+    }
+
+    @available(iOS 27.0, *)
+    private struct WidthReader: View {
+        @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+        var content: (Bool) -> Content
+
+        var body: some View { content(isLimitedInWidth) }
+    }
+}
+
 /// Platform badge — yellow for departure, white for arrival.
 private struct LiveActivityPlatformPill: View {
     let platformText: String?
     var role: LiveActivityPlatformRole = .departure
     var compact: Bool = true
     var isBus: Bool = false
+    var isLimitedInWidth = false
 
     private var label: String {
         let compact = liveActivityCompactPlatformLabel(platformText)
@@ -3873,6 +3909,14 @@ private struct LiveActivityPlatformPill: View {
 
     private var isKnown: Bool {
         liveActivityHasKnownPlatform(platformText)
+    }
+
+    private var narrowLabel: String {
+        let platforms = label.components(separatedBy: " | ")
+        guard platforms.count > 1 else { return label }
+        return platforms.map { platform in
+            platform.hasPrefix(isBus ? "G" : "P") ? String(platform.dropFirst()) : platform
+        }.joined(separator: "/")
     }
 
     private var fill: Color {
@@ -3885,17 +3929,33 @@ private struct LiveActivityPlatformPill: View {
     }
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "figure.walk")
-                .font(.system(size: compact ? 9 : 10, weight: .bold))
-            Text(label)
-                .font(.system(size: compact ? 11 : 12, weight: .heavy, design: .rounded))
-                .monospacedDigit()
+        Group {
+            if isLimitedInWidth {
+                // Keep the entire platform value within the 28-point compact
+                // region. Shared platforms use numbers only, e.g. 9/10.
+                Text(narrowLabel)
+                    .font(.system(size: narrowLabel.contains("/") ? 10 : 11, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .allowsTightening(true)
+                    .frame(width: 24, height: 22)
+                    .frame(width: 28, height: 28)
+                    .background(fill, in: Circle())
+            } else {
+                HStack(spacing: 3) {
+                    Image(systemName: "figure.walk")
+                        .font(.system(size: compact ? 9 : 10, weight: .bold))
+                    Text(label)
+                        .font(.system(size: compact ? 11 : 12, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                }
+                .padding(.horizontal, compact ? 7 : 8)
+                .padding(.vertical, compact ? 3 : 4)
+                .background(fill, in: Capsule())
+            }
         }
         .foregroundStyle(Color.black.opacity(isKnown ? 1 : 0.55))
-        .padding(.horizontal, compact ? 7 : 8)
-        .padding(.vertical, compact ? 3 : 4)
-        .background(fill, in: Capsule())
         .accessibilityLabel(
             isKnown
                 ? (role == .arrival ? "Arrival platform \(label)" : "Platform \(label)")

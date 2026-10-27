@@ -125,8 +125,8 @@
          <ExecutionAction
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
-               title = "Add Firebase placeholder symbol bundles"
-               scriptText = "&quot;${SRCROOT}/scripts/fill-firebase-placeholder-dsyms.sh&quot; &quot;${ARCHIVE_PATH}&quot;&#10;">
+               title = "Validate production ads and add Google placeholder symbols"
+               scriptText = "set -e&#10;/usr/bin/python3 &quot;${SRCROOT}/scripts/validate-admob-release.py&quot; &quot;${ARCHIVE_PATH}&quot;&#10;&quot;${SRCROOT}/scripts/fill-firebase-placeholder-dsyms.sh&quot; &quot;${ARCHIVE_PATH}&quot;&#10;">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"
