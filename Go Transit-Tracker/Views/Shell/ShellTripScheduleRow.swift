@@ -229,7 +229,9 @@ enum ShellTripListStopData {
         to: GOStation,
         isExpress: Bool
     ) -> Bool {
-        if isExpress { return false }
+        // Express services can have intermediate stops, but corridor geometry
+        // must not stand in for their actual stopping pattern.
+        if isExpress { return (stopCodes ?? []).filter { !$0.isEmpty }.count > 2 }
         return effectiveStopCodes(stopCodes: stopCodes, lineCode: lineCode, from: from, to: to).count > 2
     }
 
@@ -785,7 +787,7 @@ struct ShellTripScheduleRow: View {
             transferDetailLabel: transferDetailLabel,
             isAccessible: trip.isAccessible,
             fasterAlternativeLabel: fasterTrainLabel,
-            canExpandStops: !trip.isExpress && ((loadedStopItems?.count ?? 0) > 2 || ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to)),
+            canExpandStops: (loadedStopItems?.count ?? 0) > 2 || ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
             isBus: isBusRow,
             isExpanded: $isExpanded,
             stopItems: ShellTripListStopData.placeholderStopItems(
