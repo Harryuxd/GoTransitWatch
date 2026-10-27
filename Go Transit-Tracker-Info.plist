@@ -106,10 +106,23 @@
 	<false/>
 	<key>GADApplicationIdentifier</key>
 	<string>$(GAD_APPLICATION_ID)</string>
-	<key>GADNativeAdUnitID</key>
-	<string>$(GAD_NATIVE_AD_UNIT_ID)</string>
 	<key>GADMapNativeAdUnitID</key>
 	<string>$(GAD_MAP_NATIVE_AD_UNIT_ID)</string>
+	<key>GADNativeAdUnitID</key>
+	<string>$(GAD_NATIVE_AD_UNIT_ID)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>waze</string>
+	</array>
+	<key>LiveActivityPushBaseURL</key>
+	<string>https://go-tracker-live-activity.vercel.app</string>
+	<key>LiveActivityPushSecret</key>
+	<string>$(LIVE_ACTIVITY_PUSH_SECRET)</string>
+	<key>PostHogHost</key>
+	<string>$(POSTHOG_HOST)</string>
+	<key>PostHogProjectToken</key>
+	<string>$(POSTHOG_PROJECT_TOKEN)</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
@@ -289,21 +302,6 @@
 			<string>3qcr597p9d.skadnetwork</string>
 		</dict>
 	</array>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>comgooglemaps</string>
-		<string>waze</string>
-	</array>
-	<key>LiveActivityPushBaseURL</key>
-	<string>https://go-tracker-live-activity.vercel.app</string>
-	<key>LiveActivityPushSecret</key>
-	<string>$(LIVE_ACTIVITY_PUSH_SECRET)</string>
-	<key>PostHogHost</key>
-	<string>$(POSTHOG_HOST)</string>
-	<key>PostHogProjectToken</key>
-	<string>$(POSTHOG_PROJECT_TOKEN)</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Your data will be used to show you more relevant ads. You can change this at any time in Settings.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

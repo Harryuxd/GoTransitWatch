@@ -223,7 +223,11 @@ struct TransitV2RootView: View {
         return nil
     }
 
-    private static let mapControlsGapAboveSheet: CGFloat = 14
+    /// Tighter on iPhone Duo's closed display, where the medium sheet leaves
+    /// only just enough room for the stack below the status column.
+    private var mapControlsGapAboveSheet: CGFloat {
+        statusColumnInset > 0 ? 6 : 14
+    }
 
     /// Controls sit just above the sheet for medium/small detents; top-right when the sheet is large.
     private var mapControlsAlignment: Alignment {
@@ -237,7 +241,7 @@ struct TransitV2RootView: View {
         return EdgeInsets(
             top: 0,
             leading: 0,
-            bottom: sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet,
+            bottom: sheetCoverHeight(in: geo) + mapControlsGapAboveSheet,
             trailing: 0
         )
     }
@@ -258,14 +262,8 @@ struct TransitV2RootView: View {
     }
 
     private var mapFloatingControls: some View {
-        floatingMapControls(horizontal: false)
-    }
-
-    private func floatingMapControls(horizontal: Bool) -> some View {
-        let layout = horizontal
-            ? AnyLayout(HStackLayout(spacing: 10))
-            : AnyLayout(VStackLayout(spacing: 10))
-        return layout {
+        // Tighter on iPhone Duo's closed display (see `mapControlsGapAboveSheet`).
+        VStack(spacing: statusColumnInset > 0 ? 4 : 10) {
             transitMapsControl
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
@@ -391,13 +389,20 @@ struct TransitV2RootView: View {
                 Color.clear
                     .onAppear { statusColumnInset = geo.safeAreaInsets.trailing }
                     .onChange(of: geo.safeAreaInsets.trailing) { _, inset in statusColumnInset = inset }
-                if selectedDetent != .large {
-                    floatingMapControls(horizontal: true)
-                        // Clears iPhone Duo's vertical status column; zero on other iPhones.
-                        .padding(.trailing, geo.safeAreaInsets.trailing + 16)
+            }
+        }
+        .overlay {
+            if selectedDetent != .large {
+                GeometryReader { geo in
+                    mapFloatingControls
+                        .padding(.trailing, 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
                         .padding(mapControlsEdgeInsets(in: geo))
                 }
+                // Right edge, as on other iPhones. iPhone Duo's trailing inset runs the
+                // full height for its status column, but the controls sit well below it,
+                // and the large sheet that would reach it hides them.
+                .ignoresSafeArea(.container, edges: .trailing)
             }
         }
         .overlay {
@@ -406,11 +411,13 @@ struct TransitV2RootView: View {
                 GeometryReader { geo in
                     ShellMapFloatingAd()
                         .padding(.leading, 16)
-                        // Clear the floating map controls (and Duo's status column).
-                        .padding(.trailing, geo.safeAreaInsets.trailing + 16 + 44 + 12)
+                        // Clear the floating map controls.
+                        .padding(.trailing, 16 + 44 + 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .padding(.bottom, sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet)
+                        .padding(.bottom, sheetCoverHeight(in: geo) + mapControlsGapAboveSheet)
                 }
+                // Same full-width frame as the controls it sits beside.
+                .ignoresSafeArea(.container, edges: .trailing)
                 .animation(.easeInOut(duration: 0.25), value: selectedDetent)
             }
         }
@@ -471,9 +478,28 @@ struct TransitV2RootView: View {
         let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
         let sharesSpace = appShellNavigation.hasSecondaryPane
         let partialPhone = UIDevice.current.userInterfaceIdiom == .phone && isDuoPartiallyOpen
-        let fraction = sharesSpace || partialPhone ? 0.50 : 0.60
+        if usesSingleDetailPane(in: geo) { return windowWidth - 36 }
         // Leave a gap between the two half-screen panels and their outer margins.
-        return sharesSpace ? (windowWidth - 48) / 2 : windowWidth * fraction
+        if sharesSpace { return (windowWidth - 48) / 2 }
+        let windowHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        // Only the book pose (a wide window) puts the fold down the middle; in
+        // tabletop it runs across, and the scrolling panel can span it.
+        if partialPhone && windowWidth > windowHeight {
+            // Half-open: stop short of the fold rather than straddling it.
+            let leadingMargin = max(geo.safeAreaInsets.leading, 18)
+            return windowWidth / 2 - leadingMargin - 12
+        }
+        return windowWidth * 0.60
+    }
+
+    private func usesSingleDetailPane(in geo: GeometryProxy) -> Bool {
+        let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        // Two readable panels need 356pt each, plus the outer margins and gap.
+        // Keep the routes panel mounted behind details so closing or rotating
+        // back to a wider window preserves its navigation and scroll position.
+        return UIDevice.current.userInterfaceIdiom == .phone
+            && appShellNavigation.hasSecondaryPane
+            && windowWidth < 760
     }
 
     /// Wide-layout map actions sit above Settings at the bottom-right edge.
@@ -605,6 +631,9 @@ struct TransitV2RootView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85),
                            value: appShellNavigation.hasSecondaryPane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(usesSingleDetailPane(in: geo) ? 0 : 1)
+                .allowsHitTesting(!usesSingleDetailPane(in: geo))
+                .accessibilityHidden(usesSingleDetailPane(in: geo))
                 .background(alignment: .bottomLeading) {
                     // Keep the origin available when the panel is collapsed and
                     // a station sheet is opened directly from the map.

@@ -127,8 +127,9 @@ final class AdsManager: ObservableObject {
     }
 
     /// Call once at launch. Waits for entitlements so Pro riders never load the SDK.
-    func bootstrap(entitlements: EntitlementManager = .shared) {
+    func bootstrap(entitlements: EntitlementManager? = nil) {
         guard cancellables.isEmpty, AdsConfig.isServingEnabled else { return }
+        let entitlements = entitlements ?? .shared
         entitlements.$hasResolvedEntitlements
             .combineLatest(entitlements.$isProActive)
             .map { resolved, isPro in resolved && !isPro }
@@ -236,15 +237,12 @@ final class AdsManager: ObservableObject {
             return
         }
         hasStartedSDK = true
-        Task {
+        Task { [weak self] in
             // Ask before the first request so riders who allow tracking get
             // personalised (higher-paying) ads from the start.
-            await requestTrackingAuthorizationIfNeeded()
-            MobileAds.shared.start { [weak self] _ in
-                Task { @MainActor in
-                    AdPlacement.allCases.forEach { self?.ensureLoaded($0) }
-                }
-            }
+            await self?.requestTrackingAuthorizationIfNeeded()
+            _ = await MobileAds.shared.start()
+            AdPlacement.allCases.forEach { self?.ensureLoaded($0) }
         }
     }
 
@@ -259,13 +257,28 @@ final class AdsManager: ObservableObject {
         guard !hasPaid,
               ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
               AppSettings.shared.hasCompletedOnboarding else { return }
+        // Give the post-onboarding paywall a moment to appear before deciding.
+        try? await Task.sleep(for: .seconds(1))
+        // Don't stack the system prompt on the launch paywall; ask once it closes,
+        // after a beat so it doesn't land on top of the location prompt either.
+        if entitlements.presentedPaywallSource != nil {
+            for await source in entitlements.$presentedPaywallSource.values where source == nil {
+                break
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+        }
         // The system only shows the prompt while the app is active.
         if UIApplication.shared.applicationState != .active {
             for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
                 break
             }
         }
-        guard ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { return }
+        // A purchase can complete while the paywall or activation wait is
+        // suspended. Read the current entitlement again before showing ATT.
+        guard !entitlements.hasLifetimePurchase,
+              entitlements.subscriptionState != .subscribed,
+              entitlements.subscriptionState != .lifetime,
+              ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { return }
         _ = await ATTrackingManager.requestTrackingAuthorization()
     }
 }

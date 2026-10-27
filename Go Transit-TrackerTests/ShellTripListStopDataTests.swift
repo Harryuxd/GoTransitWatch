@@ -68,6 +68,17 @@ final class ShellTripListStopDataTests: XCTestCase {
         let from = GOStation.station(forStopCode: "UN")!
         let to = GOStation.station(forStopCode: "BE")!
         XCTAssertEqual(ShellTripListStopData.stopsSummary(stopCodes: ["UN", "BE"], lineCode: "GT", from: from, to: to, isExpress: true), "1 stop")
+        XCTAssertFalse(ShellTripListStopData.canExpandStops(stopCodes: ["UN", "BE"], lineCode: "GT", from: from, to: to, isExpress: true))
+        XCTAssertFalse(ShellTripListStopData.canExpandStops(stopCodes: nil, lineCode: "GT", from: from, to: to, isExpress: true))
+    }
+
+    func testExpressThreeStopPatternCanExpand() {
+        let from = GOStation.station(forStopCode: "UN")!
+        let to = GOStation.station(forStopCode: "BE")!
+        let pattern = ["UN", "BL", "MD", "BE"]
+
+        XCTAssertEqual(ShellTripListStopData.stopsSummary(stopCodes: pattern, lineCode: "GT", from: from, to: to, isExpress: true), "3 stops")
+        XCTAssertTrue(ShellTripListStopData.canExpandStops(stopCodes: pattern, lineCode: "GT", from: from, to: to, isExpress: true))
     }
     func testLoadedUnionBramaleaBramptonPatternOverridesSevenStopEstimate() {
         let stops = ["Union", "Bramalea", "Brampton"].enumerated().map { index, name in

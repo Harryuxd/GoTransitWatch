@@ -17,6 +17,10 @@ struct GOLottieView: UIViewRepresentable {
     var loopMode: LottieLoopMode = .loop
     var contentMode: UIView.ContentMode = .scaleAspectFill
     var speed: CGFloat = 1
+    /// Keep the art inside the horizontal safe area (clear of iPhone Duo's
+    /// vertical-bar edge) and extend its edges underneath. UIKit is used because
+    /// it reports the safe area even when SwiftUI parents ignore it.
+    var extendsUnderVerticalBar = false
     var onCompletion: ((Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> UIView {
@@ -39,13 +43,17 @@ struct GOLottieView: UIViewRepresentable {
         context.coordinator.onCompletion = onCompletion
         context.coordinator.play(animationView)
 
-        container.addSubview(animationView)
-        NSLayoutConstraint.activate([
-            animationView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            animationView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            animationView.topAnchor.constraint(equalTo: container.topAnchor),
-            animationView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-        ])
+        if extendsUnderVerticalBar {
+            Self.placeInsideHorizontalSafeArea(animationView, in: container)
+        } else {
+            container.addSubview(animationView)
+            NSLayoutConstraint.activate([
+                animationView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                animationView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                animationView.topAnchor.constraint(equalTo: container.topAnchor),
+                animationView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+            ])
+        }
 
         context.coordinator.animationView = animationView
         return container
@@ -63,6 +71,36 @@ struct GOLottieView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    private static func placeInsideHorizontalSafeArea(_ animationView: UIView, in container: UIView) {
+        let host: UIView
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let extensionView = UIBackgroundExtensionView()
+            extensionView.automaticallyPlacesContentView = false
+            extensionView.contentView = animationView
+            host = extensionView
+        } else {
+            host = UIView()
+            host.addSubview(animationView)
+        }
+        #else
+        host = UIView()
+        host.addSubview(animationView)
+        #endif
+        host.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(host)
+        NSLayoutConstraint.activate([
+            host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            host.topAnchor.constraint(equalTo: container.topAnchor),
+            host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            animationView.leadingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.leadingAnchor),
+            animationView.trailingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.trailingAnchor),
+            animationView.topAnchor.constraint(equalTo: host.topAnchor),
+            animationView.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+        ])
+    }
 
     final class Coordinator {
         var animationView: LottieAnimationView?
@@ -187,13 +225,18 @@ struct GOSplashAnimationView: View {
     }
 
     /// The Duo animations include the wordmark, so they fill the display on their own.
+    /// They stay inside the horizontal safe area so the wordmark clears the status
+    /// column on the vertical-bar edge; a background extension carries the art
+    /// underneath it.
     private func duoBody(name: String) -> some View {
         ZStack {
             Color("SplashBackground")
+                .ignoresSafeArea()
             GOLottieView(
                 name: name,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
+                extendsUnderVerticalBar: true,
                 onCompletion: onCompletion
             )
             // A new file when the Duo opens or closes mid-animation.

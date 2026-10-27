@@ -25,8 +25,8 @@
                         <viewLayoutGuide key="safeArea" id="wDC-Nt-OrW"/>
                         <color key="backgroundColor" name="SplashBackground"/>
                         <constraints>
-                            <constraint firstItem="LaunchWordmark" firstAttribute="leading" secondItem="LaunchView" secondAttribute="leading" id="WordmarkLeading"/>
-                            <constraint firstItem="LaunchWordmark" firstAttribute="trailing" secondItem="LaunchView" secondAttribute="trailing" id="WordmarkTrailing"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="leading" secondItem="wDC-Nt-OrW" secondAttribute="leading" id="WordmarkLeading"/>
+                            <constraint firstItem="LaunchWordmark" firstAttribute="trailing" secondItem="wDC-Nt-OrW" secondAttribute="trailing" id="WordmarkTrailing"/>
                             <constraint firstItem="LaunchWordmark" firstAttribute="top" secondItem="LaunchView" secondAttribute="bottom" multiplier="0.155" priority="999" id="WordmarkTopFraction"/>
                             <constraint firstItem="LaunchWordmark" firstAttribute="top" relation="greaterThanOrEqual" secondItem="LaunchView" secondAttribute="top" constant="100" id="WordmarkTopMinimum"/>
                         </constraints>

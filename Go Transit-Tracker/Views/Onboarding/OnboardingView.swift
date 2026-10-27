@@ -27,12 +27,20 @@ struct OnboardingView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var page = 0
     @State private var isRequestingNotifications = false
+    /// Full window, including safe areas, for shape decisions.
+    @State private var windowSize: CGSize = .zero
 
     private enum Step: Int, CaseIterable {
         case welcome, favourites, notifications
     }
 
     private var isPad: Bool { usesWideShellLayout(horizontalSizeClass) }
+    /// Short, wide phone windows (iPhone Duo's outer display) crop the tall
+    /// full-bleed slides, so they use the scaled column layout iPad uses.
+    private var isShortPhoneWindow: Bool {
+        !isPad && windowSize.height > 0 && windowSize.width / windowSize.height > 0.6
+    }
+    private var usesColumnNotificationLayout: Bool { isPad || isShortPhoneWindow }
     /// Keeps buttons and copy at a comfortable reading width on iPad.
     private var chromeMaxWidth: CGFloat { isPad ? 560 : .infinity }
 
@@ -72,7 +80,9 @@ struct OnboardingView: View {
                     .allowsHitTesting(false)
             }
             if !isWelcomePage {
-                Color(uiColor: .systemBackground)
+                // Full-bleed page colour, including under iPhone Duo's status
+                // column, which the inset pager no longer covers.
+                (page == notificationsStep ? Color("SplashBackground") : Color(uiColor: .systemBackground))
                     .ignoresSafeArea()
             }
             Color.clear
@@ -87,15 +97,18 @@ struct OnboardingView: View {
                     .padding(.bottom, 164)
                     .tag(Step.favourites.rawValue)
 
-                OnboardingNotificationPermissionPage(isPad: isPad)
-                    // iPad paints its own full-height background under the footer.
-                    .padding(.bottom, isPad ? 0 : 188)
+                OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
+                    // The column layout paints its own full-height background under the footer.
+                    .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
                     .tag(Step.notifications.rawValue)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
+            // Pages stay clear of iPhone Duo's status column; backgrounds above
+            // still run edge to edge. Keeping the pager inside the safe area also
+            // clips the next page so it can't peek in beside the welcome art.
+            .ignoresSafeArea(edges: .vertical)
 
             if showsOnboardingSkipBar {
                 onboardingSkipBar
@@ -115,7 +128,13 @@ struct OnboardingView: View {
                 onboardingWelcomeFloatingCTA
             }
         }
-        .ignoresSafeArea(edges: [.horizontal, .bottom])
+        .ignoresSafeArea(edges: .bottom)
+        .onGeometryChange(for: CGSize.self) { proxy in
+            CGSize(
+                width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
+                height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+            )
+        } action: { windowSize = $0 }
         .preferredColorScheme(.light)
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
@@ -183,8 +202,8 @@ struct OnboardingView: View {
 
     private var footerScrim: some View {
         Group {
-            if page == notificationsStep && isPad {
-                // The iPad notifications page is a solid splash-colour canvas, so a scrim
+            if page == notificationsStep && usesColumnNotificationLayout {
+                // The column notifications page is a solid splash-colour canvas, so a scrim
                 // only shows up as a pale band behind the buttons.
                 Color.clear
             } else if page == notificationsStep {
@@ -261,7 +280,8 @@ struct OnboardingView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: chromeMaxWidth)
             .padding(.horizontal, 24)
-            .padding(.bottom, 156)
+            // Near the bottom edge, just above the home indicator.
+            .padding(.bottom, 52)
             .accessibilityLabel("Get started")
         }
         .allowsHitTesting(true)
