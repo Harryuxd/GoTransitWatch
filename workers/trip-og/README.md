@@ -5,9 +5,11 @@ Dynamic **Open Graph** images and crawler HTML for shared trip URLs, while **Clo
 | Path | Who | Behavior |
 |------|-----|----------|
 | `/trip/preview-v3.png?…` | Crawlers / OG | 1200×630 PNG (Live Activity style) |
-| `/trip?…` | Crawler UA | Minimal HTML + `og:image` → preview URL with same query |
+| `/trip?…` | Crawler UA | Minimal HTML + per-trip `og:image` and landscape animation `og:video` |
 | `/trip?…` | Normal browser | Proxied to `PAGES_ORIGIN` (the `*.pages.dev` site) |
 | `/trip/live.json?…` | Share page JS | Boarding platform JSON (Union → NextService → Schedule/Trip) |
+
+The video is served directly by Pages at `/assets/og-train-v2.mp4`: a 5.02-second, silent 1280×720 H.264 MP4 at 60 fps (1,629,057 bytes), exported from the landscape Lottie animation. The dynamic PNG remains the image fallback and retains the trip details. Playback and repeating are controlled by the messaging client; metadata cannot force looping. The native iOS share sheet still uses its existing generated image preview.
 
 ## Setup
 

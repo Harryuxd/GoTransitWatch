@@ -21,4 +21,10 @@ assert.match(html, /property="og:url" content="https:\/\/gotransitwatch\.ca\/tri
 assert.doesNotMatch(html, /https:\/\/gotrainwatch\.ca/);
 assert.match(html, /GO transit watch/);
 assert.match(html, /\/trip\/preview-v3\.png/);
+assert.ok(html.includes(`property="og:image" content="https://gotransitwatch.ca/trip/preview-v3.png?${trip.url.search.slice(1).replaceAll('&', '&amp;')}"`));
+assert.match(html, /property="og:video" content="https:\/\/gotransitwatch\.ca\/assets\/og-train-v2\.mp4"/);
+assert.match(html, /property="og:video:secure_url" content="https:\/\/gotransitwatch\.ca\/assets\/og-train-v2\.mp4"/);
+assert.match(html, /property="og:video:type" content="video\/mp4"/);
+assert.match(html, /property="og:video:width" content="1280"/);
+assert.match(html, /property="og:video:height" content="720"/);
 assert.doesNotMatch(html, /Go train watch/i);
