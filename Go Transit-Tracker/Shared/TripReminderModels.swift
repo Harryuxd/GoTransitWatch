@@ -1,6 +1,7 @@
 import Foundation
 import ActivityKit
 import CoreGraphics
+import SwiftUI
 
 //
 //  TripReminderModels.swift
@@ -1464,6 +1465,20 @@ nonisolated enum LiveActivityClockPolicy {
 
     static func timerInterval(until target: Date, now: Date = Date()) -> ClosedRange<Date> {
         min(now, target.addingTimeInterval(-1))...target
+    }
+
+    /// "12 minutes" counting down to `target` and stopping at "0 minutes". A stale Live
+    /// Activity is rendered once and not again until the next push, so a format that
+    /// counts past its target would read "Departure in 19 minutes" after the train left.
+    static func minutesCountdown(until target: Date, now: Date = Date()) -> SystemFormatStyle.Timer {
+        // The timer drops partial minutes; ending 59s late rounds up so it never reads 0 early.
+        let end = target.addingTimeInterval(59)
+        return .timer(
+            countingDownIn: min(now, end.addingTimeInterval(-1))..<end,
+            showsHours: true,
+            maxFieldCount: 2,
+            maxPrecision: .seconds(60)
+        )
     }
 
     /// Matches the server's `sessionPollingHasStarted` (departure - 30m).

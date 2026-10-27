@@ -1031,7 +1031,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    (Text("in ") + Text(state.departureDate, style: .relative))
+                    (Text("in ") + Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: state.departureDate)))
                         .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureCountdownSize, weight: .medium, design: .rounded))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
                         .monospacedDigit()
@@ -2170,15 +2170,10 @@ private struct LiveActivityStatusStrip: View {
             (
                 Text(content.primary)
                     .font(.system(size: stripPrimarySize, weight: .semibold))
-                // Minutes only ("18 minutes", "1 hour, 5 minutes"): `.relative` appends
-                // seconds and truncates on the strip, while `.reference` prepends a second
-                // "in " after `content.primary`. Rounded up so it never reads 0 early.
-                + Text(.currentDate, format: .offset(
-                    to: target.addingTimeInterval(59),
-                    allowedFields: [.day, .hour, .minute],
-                    maxFieldCount: 2,
-                    sign: .never
-                ))
+                // Minutes only ("18 minutes", "1 hour, 5 minutes"), stopping at 0: a stale
+                // activity isn't re-rendered, and an offset would count back up after the
+                // train left ("Departure in 19 minutes").
+                + Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: target, now: now))
                     .font(.system(size: stripPrimarySize, weight: .heavy))
             )
             .foregroundStyle(primaryColor)
@@ -2503,7 +2498,7 @@ private struct LiveActivityRouteConnector: View {
     var body: some View {
         VStack(spacing: compact ? 2 : 4) {
             if let centerDurationUntil {
-                Text(centerDurationUntil, style: .timer)
+                liveActivityTimerText(until: centerDurationUntil, now: Date())
                     .font(.system(size: compact ? 11 : 13, weight: .black, design: .rounded))
                     .foregroundStyle(LiveActivityTheme.lime)
                     .monospacedDigit()
@@ -2771,7 +2766,7 @@ private struct LiveActivityFooterRow: View {
             Text("Departure in")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(LiveActivityTheme.muted)
-            Text(state.departureDate, style: .timer)
+            liveActivityTimerText(until: state.departureDate, now: Date())
                 .font(.system(size: 15, weight: .black, design: .rounded))
                 .foregroundStyle(LiveActivityTheme.lime)
                 .monospacedDigit()
