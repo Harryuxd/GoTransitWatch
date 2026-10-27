@@ -223,7 +223,11 @@ struct TransitV2RootView: View {
         return nil
     }
 
-    private static let mapControlsGapAboveSheet: CGFloat = 14
+    /// Tighter on iPhone Duo's closed display, where the medium sheet leaves
+    /// only just enough room for the stack below the status column.
+    private var mapControlsGapAboveSheet: CGFloat {
+        statusColumnInset > 0 ? 6 : 14
+    }
 
     /// Controls sit just above the sheet for medium/small detents; top-right when the sheet is large.
     private var mapControlsAlignment: Alignment {
@@ -237,7 +241,7 @@ struct TransitV2RootView: View {
         return EdgeInsets(
             top: 0,
             leading: 0,
-            bottom: sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet,
+            bottom: sheetCoverHeight(in: geo) + mapControlsGapAboveSheet,
             trailing: 0
         )
     }
@@ -258,14 +262,8 @@ struct TransitV2RootView: View {
     }
 
     private var mapFloatingControls: some View {
-        floatingMapControls(horizontal: false)
-    }
-
-    private func floatingMapControls(horizontal: Bool) -> some View {
-        let layout = horizontal
-            ? AnyLayout(HStackLayout(spacing: 10))
-            : AnyLayout(VStackLayout(spacing: 10))
-        return layout {
+        // Tighter on iPhone Duo's closed display (see `mapControlsGapAboveSheet`).
+        VStack(spacing: statusColumnInset > 0 ? 4 : 10) {
             transitMapsControl
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
@@ -391,13 +389,20 @@ struct TransitV2RootView: View {
                 Color.clear
                     .onAppear { statusColumnInset = geo.safeAreaInsets.trailing }
                     .onChange(of: geo.safeAreaInsets.trailing) { _, inset in statusColumnInset = inset }
-                if selectedDetent != .large {
-                    floatingMapControls(horizontal: true)
-                        // Clears iPhone Duo's vertical status column; zero on other iPhones.
-                        .padding(.trailing, geo.safeAreaInsets.trailing + 16)
+            }
+        }
+        .overlay {
+            if selectedDetent != .large {
+                GeometryReader { geo in
+                    mapFloatingControls
+                        .padding(.trailing, 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
                         .padding(mapControlsEdgeInsets(in: geo))
                 }
+                // Right edge, as on other iPhones. iPhone Duo's trailing inset runs the
+                // full height for its status column, but the controls sit well below it,
+                // and the large sheet that would reach it hides them.
+                .ignoresSafeArea(.container, edges: .trailing)
             }
         }
         .overlay {
@@ -406,11 +411,13 @@ struct TransitV2RootView: View {
                 GeometryReader { geo in
                     ShellMapFloatingAd()
                         .padding(.leading, 16)
-                        // Clear the floating map controls (and Duo's status column).
-                        .padding(.trailing, geo.safeAreaInsets.trailing + 16 + 44 + 12)
+                        // Clear the floating map controls.
+                        .padding(.trailing, 16 + 44 + 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .padding(.bottom, sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet)
+                        .padding(.bottom, sheetCoverHeight(in: geo) + mapControlsGapAboveSheet)
                 }
+                // Same full-width frame as the controls it sits beside.
+                .ignoresSafeArea(.container, edges: .trailing)
                 .animation(.easeInOut(duration: 0.25), value: selectedDetent)
             }
         }

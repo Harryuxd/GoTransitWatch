@@ -205,12 +205,20 @@ extension EnvironmentValues {
     }
 }
 
-/// Moves a header's trailing control out from under the status column.
+/// Moves a header's trailing control out from under the status column, but only
+/// while it's level with it. A lower sheet keeps the control top-right, as on iPhone.
 private struct ShellClearsStatusColumn: ViewModifier {
     @Environment(\.shellStatusColumnInset) private var inset
+    @State private var minY: CGFloat = 0
+
+    /// The column (camera, time, status icons) ends about 150pt down the closed display.
+    private static let statusColumnBottom: CGFloat = 160
 
     func body(content: Content) -> some View {
-        content.padding(.trailing, inset > 0 ? max(0, inset + 8 - ShellTheme.horizontalPadding) : 0)
+        let isBesideColumn = inset > 0 && minY < Self.statusColumnBottom
+        content
+            .padding(.trailing, isBesideColumn ? max(0, inset + 8 - ShellTheme.horizontalPadding) : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { minY = $0 }
     }
 }
 
