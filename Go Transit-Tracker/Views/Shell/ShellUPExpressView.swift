@@ -15,6 +15,8 @@ struct ShellUPExpressView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
+    @Environment(\.shellPanelCollapseAction) private var collapsePanel
     /// Full-height sheet on iPhone Duo's closed display: the header is level with the
     /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
     @State private var headerBesideStatusColumn = false
@@ -121,6 +123,7 @@ struct ShellUPExpressView: View {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if panelWidth == nil && !floatsSettings { settingsButton }
+                if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)
             .padding(.horizontal, ShellTheme.horizontalPadding)

@@ -17,6 +17,8 @@ struct UnionV2View: View {
     /// Full-height sheet on iPhone Duo's closed display: the header is level with the
     /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
     @State private var headerBesideStatusColumn = false
+    /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
+    @Environment(\.shellPanelCollapseAction) private var collapsePanel
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -118,6 +120,7 @@ struct UnionV2View: View {
                     .layoutPriority(1)
                 Spacer(minLength: 8)
                 if !headerBesideStatusColumn { headerControls }
+                if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)
             .padding(.horizontal, ShellTheme.horizontalPadding)

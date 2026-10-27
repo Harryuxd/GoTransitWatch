@@ -1052,6 +1052,8 @@ struct ShellAddRouteFlow: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
+    @Environment(\.shellPanelCollapseAction) private var collapsePanel
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var mapController: ShellMapController
     @StateObject private var model = ShellAddRouteModel()
@@ -1422,6 +1424,7 @@ struct ShellAddRouteFlow: View {
                         serviceModeToggle
                         Spacer(minLength: 0)
                         if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                        if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
                     }
                     .padding(.top, 2)
                 }

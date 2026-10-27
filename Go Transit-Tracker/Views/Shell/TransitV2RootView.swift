@@ -594,12 +594,8 @@ struct TransitV2RootView: View {
                 HStack(alignment: .top, spacing: 0) {
                     if isPadSidePanelVisible {
                         VStack(spacing: 0) {
-                            if !isWidePhone {
-                                iPadPanelTopHeader
-                            }
-
                             phoneHomeTabChrome
-                                .environment(\.shellPanelCollapseAction, widePanelCollapseAction)
+                                .environment(\.shellPanelCollapseAction, collapsePanel)
                                 .environmentObject(settings)
                                 .environmentObject(entitlementManager)
                                 .environmentObject(appShellNavigation)
@@ -616,13 +612,6 @@ struct TransitV2RootView: View {
                                 .stroke(Color.white.opacity(0.12), lineWidth: 1)
                         )
                         .shadow(color: Color.black.opacity(0.24), radius: 22, x: 0, y: 8)
-                        .overlay(alignment: .topTrailing) {
-                            if isWidePhone && !appShellNavigation.hasSecondaryPane && !appShellNavigation.isPresentingSearchTab {
-                                panelCollapseButton
-                                    .padding(.trailing, ShellTheme.horizontalPadding)
-                                    .padding(.top, 8)
-                            }
-                        }
                         .animation(.spring(response: 0.35, dampingFraction: 0.85),
                                    value: appShellNavigation.hasSecondaryPane)
                         .padding(.leading, max(geo.safeAreaInsets.leading, 18))
@@ -704,33 +693,12 @@ struct TransitV2RootView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.hasSecondaryPane)
     }
 
-    private var widePanelCollapseAction: (() -> Void)? {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        return { collapsePanel() }
-    }
-
     private func collapsePanel() {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             isPadSidePanelVisible = false
         }
     }
 
-    private var panelCollapseButton: some View {
-        ShellPanelCollapseButton(action: collapsePanel)
-    }
-
-    private var iPadPanelTopHeader: some View {
-        HStack {
-            Capsule()
-                .fill(Color.white.opacity(0.2))
-                .frame(width: 38, height: 4)
-            Spacer()
-            panelCollapseButton
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
-    }
 }
 
 // MARK: - Vertical bar edge (iPhone Duo)
