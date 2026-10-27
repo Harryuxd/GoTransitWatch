@@ -9,7 +9,6 @@
 //  Styles:
 //  - `.row`      — sits between departures and mirrors `ShellTripScheduleRow`.
 //  - `.card`     — `ShellCard` look with media, for the trip details footer.
-//  - `.floating` — compact glass strip over the map (thumbnail, headline, button).
 //
 //  Every style registers a `MediaView` and an "Ad" badge — AdMob's native ad
 //  validator requires both.
@@ -22,7 +21,6 @@ import GoogleMobileAds
 enum ShellNativeAdStyle {
     case row
     case card
-    case floating
 }
 
 // MARK: - SwiftUI entry points
@@ -47,12 +45,10 @@ struct ShellNativeAdSlot: View {
                 .accessibilityLabel("Advertisement")
 
                 // Outside the ad view so it's never mistaken for part of the ad.
-                if style != .floating {
-                    ShellRemoveAdsLink()
-                        .padding(.horizontal, style == .row ? ShellTheme.horizontalPadding : 0)
-                        .padding(.top, style == .row ? 0 : 8)
-                        .padding(.bottom, style == .row ? 10 : 0)
-                }
+                ShellRemoveAdsLink()
+                    .padding(.horizontal, style == .row ? ShellTheme.horizontalPadding : 0)
+                    .padding(.top, style == .row ? 0 : 8)
+                    .padding(.bottom, style == .row ? 10 : 0)
             }
             // Refreshes a stale pool in the background; the current ad stays up.
             .onAppear { ads.ensureLoaded(placement) }
@@ -100,34 +96,6 @@ extension AdsManager {
     }
 }
 
-/// Floating ad over the map, with a close button that hides it for the session.
-struct ShellMapFloatingAd: View {
-    @ObservedObject private var ads = AdsManager.shared
-
-    var body: some View {
-        if !ads.isMapAdDismissed, ads.ad(for: .mapFloating) != nil {
-            ShellNativeAdSlot(placement: .mapFloating, style: .floating)
-                .frame(maxWidth: 340)
-                .overlay(alignment: .topLeading) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            ads.isMapAdDismissed = true
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(ShellTheme.secondaryText)
-                            .frame(width: 24, height: 24)
-                            .shellGlassCircle()
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: -8, y: -8)
-                    .accessibilityLabel("Hide ad")
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
-}
 
 struct ShellNativeAdRepresentable: UIViewRepresentable {
     let nativeAd: NativeAd
@@ -212,13 +180,11 @@ final class ShellNativeAdUIView: NativeAdView {
         switch style {
         case .row: layoutRow()
         case .card: layoutCard()
-        case .floating: layoutFloating()
         }
         headlineView = headlineLabel
         bodyView = bodyLabel
         advertiserView = advertiserLabel
-        // The floating pill shows the media instead of the icon.
-        if style != .floating { iconView = iconImageView }
+        iconView = iconImageView
         callToActionView = ctaButton
         mediaView = adMediaView
     }
@@ -254,14 +220,12 @@ final class ShellNativeAdUIView: NativeAdView {
         ctaButton.isHidden = ad.callToAction == nil && style != .card
 
         adMediaView.mediaContent = ad.mediaContent
-        if style != .floating {
-            // Floating keeps a fixed square; the others follow the creative.
-            let ratio = ad.mediaContent.aspectRatio > 0 ? ad.mediaContent.aspectRatio : 16.0 / 9.0
-            mediaAspectConstraint?.isActive = false
-            mediaAspectConstraint = adMediaView.heightAnchor.constraint(equalTo: adMediaView.widthAnchor, multiplier: 1 / ratio)
-            mediaAspectConstraint?.priority = .defaultHigh
-            mediaAspectConstraint?.isActive = true
-        }
+        // The media follows the creative's shape.
+        let ratio = ad.mediaContent.aspectRatio > 0 ? ad.mediaContent.aspectRatio : 16.0 / 9.0
+        mediaAspectConstraint?.isActive = false
+        mediaAspectConstraint = adMediaView.heightAnchor.constraint(equalTo: adMediaView.widthAnchor, multiplier: 1 / ratio)
+        mediaAspectConstraint?.priority = .defaultHigh
+        mediaAspectConstraint?.isActive = true
 
         configuredAd = ad
         pendingAd = ad
@@ -332,11 +296,9 @@ final class ShellNativeAdUIView: NativeAdView {
         adMediaView.layer.cornerRadius = 12
         adMediaView.layer.cornerCurve = .continuous
         adMediaView.contentMode = .scaleAspectFill
-        if style != .floating {
-            // Wide creatives and narrow Duo panes must still leave enough
-            // height for video. The preferred aspect ratio can yield to this.
-            adMediaView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
-        }
+        // Wide creatives and narrow Duo panes must still leave enough
+        // height for video. The preferred aspect ratio can yield to this.
+        adMediaView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
     }
 
     private func adAttributionBadge() -> UIView {
@@ -468,64 +430,6 @@ final class ShellNativeAdUIView: NativeAdView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ShellNativeAdUIView, _) in
             view.layer.borderColor = AdPalette.cardBorder.resolvedColor(with: view.traitCollection).cgColor
         }
-    }
-
-    // MARK: Floating (map)
-
-    private func layoutFloating() {
-        backgroundColor = .clear
-        let background: UIVisualEffectView
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            background = UIVisualEffectView(effect: UIGlassEffect())
-        } else {
-            background = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        }
-        #else
-        background = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        #endif
-        background.layer.cornerRadius = 22
-        background.layer.cornerCurve = .continuous
-        background.clipsToBounds = true
-        background.isUserInteractionEnabled = false
-        background.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(background)
-        NSLayoutConstraint.activate([
-            background.topAnchor.constraint(equalTo: topAnchor),
-            background.leadingAnchor.constraint(equalTo: leadingAnchor),
-            background.trailingAnchor.constraint(equalTo: trailingAnchor),
-            background.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-
-        headlineLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        headlineLabel.numberOfLines = 2
-        bodyLabel.isHidden = true
-
-        // Compact thumbnail — fine for images; the map's ad unit is image-only
-        // because video needs a 120pt MediaView.
-        adMediaView.layer.cornerRadius = 10
-        adMediaView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            adMediaView.widthAnchor.constraint(equalToConstant: 56),
-            adMediaView.heightAnchor.constraint(equalToConstant: 56),
-        ])
-
-        let badgeRow = UIStackView(arrangedSubviews: [adAttributionBadge(), advertiserLabel])
-        badgeRow.axis = .horizontal
-        badgeRow.spacing = 6
-        badgeRow.alignment = .center
-
-        let textColumn = UIStackView(arrangedSubviews: [badgeRow, headlineLabel])
-        textColumn.axis = .vertical
-        textColumn.spacing = 3
-
-        let row = UIStackView(arrangedSubviews: [adMediaView, textColumn, ctaButton])
-        row.axis = .horizontal
-        row.spacing = 10
-        row.alignment = .center
-
-        // Trailing room for the AdChoices icon in the top-right corner.
-        pin(row, insets: UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 24))
     }
 }
 

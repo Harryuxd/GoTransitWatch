@@ -19,7 +19,6 @@ import AppTrackingTransparency
 enum AdPlacement: String, CaseIterable, Identifiable {
     case departures
     case tripFooter
-    case mapFloating
 
     var id: String { rawValue }
 
@@ -27,7 +26,6 @@ enum AdPlacement: String, CaseIterable, Identifiable {
         switch self {
         case .departures: return "Departure lists"
         case .tripFooter: return "Trip details footer"
-        case .mapFloating: return "Floating on map"
         }
     }
 
@@ -41,7 +39,6 @@ enum AdPlacement: String, CaseIterable, Identifiable {
         switch self {
         case .departures: return 30 * 60
         case .tripFooter: return 2 * 60
-        case .mapFloating: return 5 * 60
         }
     }
 }
@@ -50,17 +47,12 @@ enum AdsConfig {
     /// Google's public test native unit — used when the build setting is missing.
     static let testNativeAdUnitID = "ca-app-pub-3940256099942544/3986624511"
 
-    /// The map card's media is too small for video (AdMob wants 120pt), so the
-    /// map uses its own image-only Native advanced unit. Without one it falls
-    /// back to the shared unit.
     static func nativeAdUnitID(for placement: AdPlacement) -> String {
         #if DEBUG
         // Never serve live ads from debug builds.
         return testNativeAdUnitID
         #else
-        let shared = configuredUnitID(forKey: "GADNativeAdUnitID") ?? testNativeAdUnitID
-        guard placement == .mapFloating else { return shared }
-        return configuredUnitID(forKey: "GADMapNativeAdUnitID") ?? shared
+        return configuredUnitID(forKey: "GADNativeAdUnitID") ?? testNativeAdUnitID
         #endif
     }
 
@@ -110,8 +102,6 @@ final class AdsManager: ObservableObject {
     @Published private(set) var ads: [AdPlacement: [NativeAd]] = [:]
     @Published private(set) var isActive = false
     @Published private var disabledPlacements: Set<AdPlacement>
-    /// Map ad closed for this session.
-    @Published var isMapAdDismissed = false
 
     private var loaders: [AdPlacement: NativeAdPoolLoader] = [:]
     private var loadedAt: [AdPlacement: Date] = [:]
@@ -177,17 +167,12 @@ final class AdsManager: ObservableObject {
         let loader = NativeAdPoolLoader(
             adUnitID: AdsConfig.nativeAdUnitID(for: placement),
             count: placement.poolSize,
-            aspectRatio: placement == .mapFloating ? .square : .landscape
+            aspectRatio: .landscape
         ) { [weak self] newAds in
             guard let self else { return }
             self.loaders[placement] = nil
-            // The map strip's 56pt media is below AdMob's 120pt minimum for
-            // video, so a video creative never goes there.
-            let usable = placement == .mapFloating
-                ? newAds.filter { !$0.mediaContent.hasVideoContent }
-                : newAds
-            guard !usable.isEmpty else { return }
-            self.ads[placement] = usable
+            guard !newAds.isEmpty else { return }
+            self.ads[placement] = newAds
             self.loadedAt[placement] = Date()
         }
         loaders[placement] = loader
@@ -213,7 +198,6 @@ final class AdsManager: ObservableObject {
     #if DEBUG
     /// Google's on-device debugger for checking fill and test-ad status.
     func presentAdInspector() {
-        isMapAdDismissed = false
         guard let root = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController })
             .first else { return }

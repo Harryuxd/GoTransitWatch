@@ -405,22 +405,6 @@ struct TransitV2RootView: View {
                 .ignoresSafeArea(.container, edges: .trailing)
             }
         }
-        .overlay {
-            // Only while the map is showing; the large sheet covers it.
-            if selectedDetent != .large {
-                GeometryReader { geo in
-                    ShellMapFloatingAd()
-                        .padding(.leading, 16)
-                        // Clear the floating map controls.
-                        .padding(.trailing, 16 + 44 + 12)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .padding(.bottom, sheetCoverHeight(in: geo) + mapControlsGapAboveSheet)
-                }
-                // Same full-width frame as the controls it sits beside.
-                .ignoresSafeArea(.container, edges: .trailing)
-                .animation(.easeInOut(duration: 0.25), value: selectedDetent)
-            }
-        }
         .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
             phoneHomeTabChrome
                 .environment(\.shellStatusColumnInset, statusColumnInset)
