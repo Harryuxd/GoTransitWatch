@@ -110,6 +110,7 @@ private struct ShellSheetPlacement: UIViewRepresentable {
 private final class ShellSheetPlacementView: UIView {
     static let anchorID = "shell.ipadSheetAnchor"
     private let nestedAnchor = ShellSheetAnchorView()
+    private var appliedPanelWidth: CGFloat?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -147,7 +148,11 @@ private final class ShellSheetPlacementView: UIView {
                       let anchor = findAnchor(in: presenter.view) ?? findAnchor(in: window),
                       !anchor.isHidden, anchor.bounds.width > 0 else { return }
                 let panelWidth = anchor.superview?.bounds.width ?? 420
-                if abs(controller.preferredContentSize.width - panelWidth) > 1 {
+                // Apply each panel width once. SwiftUI's hosting controller can write its
+                // own preferred size straight back; comparing against the live value then
+                // re-sets it on every layout pass and hangs the app (open iPhone Duo pane).
+                if abs((appliedPanelWidth ?? -1) - panelWidth) > 1 {
+                    appliedPanelWidth = panelWidth
                     controller.preferredContentSize.width = panelWidth
                 }
                 sheet.prefersPageSizing = false
