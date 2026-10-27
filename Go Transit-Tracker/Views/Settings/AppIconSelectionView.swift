@@ -18,12 +18,9 @@ struct AppIconSelectionView: View {
 
             ScrollView {
                 VStack(spacing: 20) {
-                    notificationPreviewCard
-                        .padding(.horizontal, ShellTheme.horizontalPadding)
-                        .padding(.top, 4)
-
                     autoSeasonalCard
                         .padding(.horizontal, ShellTheme.horizontalPadding)
+                        .padding(.top, 4)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("ALL ICONS")
@@ -44,26 +41,6 @@ struct AppIconSelectionView: View {
         .tint(ShellTheme.accent)
         .onAppear {
             iconManager.refreshCurrentIcon()
-        }
-    }
-
-    // MARK: - Notification preview
-
-    private var notificationPreviewCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("NOTIFICATION PREVIEW")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ShellTheme.secondaryText)
-                .padding(.horizontal, 4)
-
-            AppIconNotificationPreviewBanner()
-                .frame(maxWidth: .infinity)
-
-            Text("Alerts use your active app icon. On some iOS versions, Notification Center may keep showing the previous icon until you send a new alert or restart your iPhone.")
-                .font(.system(size: 12))
-                .foregroundStyle(ShellTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
         }
     }
 
