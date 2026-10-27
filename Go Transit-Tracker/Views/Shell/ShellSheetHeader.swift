@@ -211,20 +211,58 @@ private struct ShellClearsStatusColumn: ViewModifier {
     @Environment(\.shellStatusColumnInset) private var inset
     @State private var minY: CGFloat = 0
 
-    /// The column (camera, time, status icons) ends about 150pt down the closed display.
-    private static let statusColumnBottom: CGFloat = 160
-
     func body(content: Content) -> some View {
-        let isBesideColumn = inset > 0 && minY < Self.statusColumnBottom
+        let isBesideColumn = inset > 0 && minY < ShellStatusColumn.bottom
         content
             .padding(.trailing, isBesideColumn ? max(0, inset + 8 - ShellTheme.horizontalPadding) : 0)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { minY = $0 }
     }
 }
 
+/// Reports whether this view sits level with the status column — on iPhone Duo's closed
+/// display, that's a header in a full-height sheet.
+private struct ShellReportsBesideStatusColumn: ViewModifier {
+    @Environment(\.shellStatusColumnInset) private var inset
+    @Binding var isBeside: Bool
+    @State private var minY: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { minY = $0 }
+            .onChange(of: inset > 0 && minY < ShellStatusColumn.bottom, initial: true) { _, beside in
+                if isBeside != beside { isBeside = beside }
+            }
+    }
+}
+
+enum ShellStatusColumn {
+    /// The column (camera, time, status icons) ends about 150pt down the closed display.
+    static let bottom: CGFloat = 160
+}
+
+/// Header controls floating in the sheet's bottom-trailing corner, used while the
+/// header is level with the status column (as the Routes line filter does).
+struct ShellFloatingHeaderControls<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Spacer(minLength: 0)
+            content
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+}
+
 extension View {
     func shellClearsStatusColumn() -> some View {
         modifier(ShellClearsStatusColumn())
+    }
+
+    func shellReportsBesideStatusColumn(_ isBeside: Binding<Bool>) -> some View {
+        modifier(ShellReportsBesideStatusColumn(isBeside: isBeside))
     }
 }
 

@@ -25,6 +25,11 @@ struct MyTrainsV2View: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    /// Full-height sheet on iPhone Duo's closed display: the header is level with the
+    /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
+    @State private var headerBesideStatusColumn = false
+
+    private var floatsSettings: Bool { panelWidth == nil && headerBesideStatusColumn }
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var historyStore = TransitHistoryStore.shared
@@ -69,6 +74,11 @@ struct MyTrainsV2View: View {
         }
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader { pinnedHeader }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if floatsSettings {
+                ShellFloatingHeaderControls { settingsButton }
+            }
+        }
         .onAppear {
             now = Date()
             Task {
@@ -98,8 +108,9 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                if panelWidth == nil && !floatsSettings { settingsButton }
             }
+            .shellReportsBesideStatusColumn($headerBesideStatusColumn)
 
             scopeToggle
         }

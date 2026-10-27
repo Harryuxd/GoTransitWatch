@@ -15,6 +15,11 @@ struct ShellUPExpressView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
     /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
     @Environment(\.shellTabPanelWidth) private var panelWidth
+    /// Full-height sheet on iPhone Duo's closed display: the header is level with the
+    /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
+    @State private var headerBesideStatusColumn = false
+
+    private var floatsSettings: Bool { panelWidth == nil && headerBesideStatusColumn }
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @StateObject private var viewModel = UPExpressViewModel()
 
@@ -44,7 +49,11 @@ struct ShellUPExpressView: View {
             pinnedChrome
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: ShellTheme.chromeInset)
+            if floatsSettings {
+                ShellFloatingHeaderControls { settingsButton }
+            } else {
+                Color.clear.frame(height: ShellTheme.chromeInset)
+            }
         }
         .refreshable {
             await viewModel.loadBoard(forceScheduleRefresh: true)
@@ -111,8 +120,9 @@ struct ShellUPExpressView: View {
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                if panelWidth == nil && !floatsSettings { settingsButton }
             }
+            .shellReportsBesideStatusColumn($headerBesideStatusColumn)
             .padding(.horizontal, ShellTheme.horizontalPadding)
 
             ShellUPHomeRouteSelectors(

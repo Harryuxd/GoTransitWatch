@@ -14,6 +14,9 @@ import SwiftUI
 import Combine
 
 struct UnionV2View: View {
+    /// Full-height sheet on iPhone Duo's closed display: the header is level with the
+    /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
+    @State private var headerBesideStatusColumn = false
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -69,6 +72,14 @@ struct UnionV2View: View {
         content
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader { unionHeader }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if headerBesideStatusColumn {
+                    ShellFloatingHeaderControls {
+                        lineFilterMenu.shellGlassCapsule()
+                        dateButton
+                    }
+                }
+            }
             .onAppear {
                 now = Date()
                 viewModel.prepareInitialLoad()
@@ -106,9 +117,9 @@ struct UnionV2View: View {
                 unionTitle
                     .layoutPriority(1)
                 Spacer(minLength: 8)
-                headerControls
-                    .shellClearsStatusColumn()
+                if !headerBesideStatusColumn { headerControls }
             }
+            .shellReportsBesideStatusColumn($headerBesideStatusColumn)
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .shellTabHeaderTopPadding()
 
