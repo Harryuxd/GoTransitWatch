@@ -2243,9 +2243,9 @@ struct ShellAddRouteFlow: View {
         .id(model.serviceMode)
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: ShellTheme.chromeInset)
-        }
+        // Scroll room to clear the tab bar. A bottom safe-area inset would take fixed
+        // height instead, and at the medium detent push the pinned header off the top.
+        .contentMargins(.bottom, ShellTheme.chromeInset, for: .scrollContent)
         .refreshable {
             ShellHaptics.lightImpact()
             now = Date()
