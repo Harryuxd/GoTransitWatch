@@ -1418,12 +1418,14 @@ struct ShellAddRouteFlow: View {
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
 
-                    serviceModeToggle
-                        .padding(.top, 2)
+                    HStack(alignment: .center, spacing: 10) {
+                        serviceModeToggle
+                        Spacer(minLength: 0)
+                        if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                    }
+                    .padding(.top, 2)
                 }
-
-                Spacer(minLength: 0)
-                if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             chainedFieldRow
