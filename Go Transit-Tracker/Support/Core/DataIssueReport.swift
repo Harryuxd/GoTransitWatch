@@ -13,10 +13,12 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
     // 1. Platform / gate changes or unconfirmed tracks (most frequent station-board mismatch)
     // 2. Unreported delays / wrong departure or arrival times / cancellations
     // 3. Live GPS position or stop-spine discrepancies
-    // 4. Other
+    // 4. Live Activity, widget or CarPlay showing something the app doesn't
+    // 5. Other
     case platform, departureStatus, arrivalStatus
     case missingDelay, wrongTimes, missingCancellation, wronglyCancelled
     case vehicleLocation, stops
+    case liveActivity, widget, carPlay
     case other
 
     var id: String { rawValue }
@@ -32,6 +34,9 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
         case .wronglyCancelled: return "Incorrectly showing as cancelled"
         case .vehicleLocation: return isBus ? "Bus location is wrong" : "Train location is wrong"
         case .stops: return "Stops are wrong or missing"
+        case .liveActivity: return "Live Activity is wrong or stopped updating"
+        case .widget: return "Widget is wrong or not updating"
+        case .carPlay: return "CarPlay is wrong or not updating"
         case .other: return "Other issue"
         }
     }
@@ -49,6 +54,7 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
             Section(title: "Delay or cancellation",
                     categories: [.missingDelay, .wrongTimes, .missingCancellation, .wronglyCancelled]),
             Section(title: "Live tracking & stops", categories: [.vehicleLocation, .stops]),
+            Section(title: "Live Activity, widgets & CarPlay", categories: [.liveActivity, .widget, .carPlay]),
         ]
     }
 
