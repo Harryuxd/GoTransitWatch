@@ -21,7 +21,7 @@ The local project uses the original bundle ID in Debug and Release, including th
 
 ## Identifiers retained deliberately
 
-The App Group, purchase lookup IDs, domain `gotrainwatch.ca`, server URLs, Xcode project and scheme names, Swift module/type names, source paths, and internal cache keys are retained. These identifiers need not match the app's display name.
+The App Group, purchase lookup IDs, domain `gotransitwatch.ca`, server URLs, Xcode project and scheme names, Swift module/type names, source paths, and internal cache keys are retained. These identifiers need not match the app's display name.
 
 The original record's lifetime product `go_transit_rider_pro_lifetime` is supported by the app's existing fallback list. Local StoreKit files do not change App Store Connect purchase metadata.
 

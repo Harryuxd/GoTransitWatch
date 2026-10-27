@@ -4,7 +4,7 @@ Last updated: October 2026
 
 GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, and CarPlay. No account is required to use the app.
 
-Public web copy: https://gotrainwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
+Public web copy: https://gotransitwatch.ca/legal/privacy (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
 ## What the app accesses
 

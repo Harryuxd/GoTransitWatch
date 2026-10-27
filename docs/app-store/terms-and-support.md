@@ -2,7 +2,7 @@
 
 Last updated: October 2026
 
-Public web copy: https://gotrainwatch.ca/legal/terms (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
+Public web copy: https://gotransitwatch.ca/legal/terms (source of truth: in-app `LegalDocument` copy in `Go Transit-Tracker/Support/LegalDocuments.swift`).
 
 ## Service terms
 
