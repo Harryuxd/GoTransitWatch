@@ -223,11 +223,7 @@ struct TransitV2RootView: View {
         return nil
     }
 
-    /// Tighter on iPhone Duo's closed display, where the medium sheet leaves
-    /// only just enough room for the stack below the status column.
-    private var mapControlsGapAboveSheet: CGFloat {
-        statusColumnInset > 0 ? 6 : 14
-    }
+    private static let mapControlsGapAboveSheet: CGFloat = 14
 
     /// Controls sit just above the sheet for medium/small detents; top-right when the sheet is large.
     private var mapControlsAlignment: Alignment {
@@ -241,7 +237,7 @@ struct TransitV2RootView: View {
         return EdgeInsets(
             top: 0,
             leading: 0,
-            bottom: sheetCoverHeight(in: geo) + mapControlsGapAboveSheet,
+            bottom: sheetCoverHeight(in: geo) + Self.mapControlsGapAboveSheet,
             trailing: 0
         )
     }
@@ -262,8 +258,7 @@ struct TransitV2RootView: View {
     }
 
     private var mapFloatingControls: some View {
-        // Tighter on iPhone Duo's closed display (see `mapControlsGapAboveSheet`).
-        VStack(spacing: statusColumnInset > 0 ? 4 : 10) {
+        VStack(spacing: 10) {
             transitMapsControl
             mapLayerControl
             circleControl("location.fill") { mapController.recenterOnUser() }
@@ -370,6 +365,48 @@ struct TransitV2RootView: View {
     // MARK: - Phone vs iPad layouts
 
     private var iPhoneRootLayout: some View {
+        ShellToolbarVerticalEdgeReader { edge in
+            if edge != nil, #available(iOS 27.1, *) {
+                // iPhone Duo: the map buttons join the system's vertical bar, stacked
+                // under the status column on the display's edge.
+                NavigationStack {
+                    iPhoneMap
+                        .toolbar { mapVerticalBarItems }
+                        .toolbarVisibility(.visible, for: .navigationBar)
+                }
+            } else {
+                iPhoneMap
+                    .overlay {
+                        if selectedDetent != .large {
+                            GeometryReader { geo in
+                                mapFloatingControls
+                                    .padding(.trailing, 16)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
+                                    .padding(mapControlsEdgeInsets(in: geo))
+                            }
+                        }
+                    }
+            }
+        }
+        .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
+            phoneHomeTabChrome
+                .environment(\.shellStatusColumnInset, statusColumnInset)
+                .environmentObject(settings)
+                .environmentObject(entitlementManager)
+                .environmentObject(appShellNavigation)
+                .environmentObject(mapController)
+                .presentationDetents(homeSheetDetents, selection: $selectedDetent)
+                .presentationDragIndicator(.hidden)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationContentInteraction(.resizes)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .interactiveDismissDisabled()
+                .appPreferredColorScheme()
+        }
+    }
+
+    private var iPhoneMap: some View {
         ZStack {
             if isMapReady {
                 ShellMapLayer(controller: mapController) { station in
@@ -391,36 +428,41 @@ struct TransitV2RootView: View {
                     .onChange(of: geo.safeAreaInsets.trailing) { _, inset in statusColumnInset = inset }
             }
         }
-        .overlay {
-            if selectedDetent != .large {
-                GeometryReader { geo in
-                    mapFloatingControls
-                        .padding(.trailing, 16)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
-                        .padding(mapControlsEdgeInsets(in: geo))
+    }
+
+    /// The floating map buttons as bar items, so iPhone Duo stacks them in its vertical bar.
+    @available(iOS 27.1, *)
+    @ToolbarContentBuilder
+    private var mapVerticalBarItems: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu {
+                Section("Transit maps") {
+                    ForEach(TransitMapCatalog.all) { map in
+                        Button(map.title) { appShellNavigation.presentTransitMap(map) }
+                    }
                 }
-                // Right edge, as on other iPhones. iPhone Duo's trailing inset runs the
-                // full height for its status column, but the controls sit well below it,
-                // and the large sheet that would reach it hides them.
-                .ignoresSafeArea(.container, edges: .trailing)
+            } label: {
+                Label("Transit maps", systemImage: "map.fill")
+            }
+            Menu {
+                Picker("Map layer", selection: $mapController.mapStyleMode) {
+                    ForEach(ShellMapStyleMode.allCases) { mode in
+                        Label(mode.title, systemImage: mode.symbolName).tag(mode)
+                    }
+                }
+            } label: {
+                Label("Change map layer", systemImage: "square.stack.3d.up.fill")
+            }
+            Button("Center on your location", systemImage: "location.fill") {
+                mapController.recenterOnUser()
+            }
+            if mapController.isMapForward && selectedDetent == Self.smallDetent {
+                Button("Fit the network", systemImage: "arrow.up.left.and.arrow.down.right") {
+                    mapController.fitNetwork()
+                }
             }
         }
-        .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
-            phoneHomeTabChrome
-                .environment(\.shellStatusColumnInset, statusColumnInset)
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
-                .environmentObject(mapController)
-                .presentationDetents(homeSheetDetents, selection: $selectedDetent)
-                .presentationDragIndicator(.hidden)
-                .presentationBackgroundInteraction(.enabled(upThrough: .large))
-                .presentationBackground(ShellTheme.sheetBackground)
-                .presentationContentInteraction(.resizes)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .interactiveDismissDisabled()
-                .appPreferredColorScheme()
-        }
+        .axisBehavior(.verticalPreferred)
     }
 
     /// Keep native tabs at the bottom of the main sheet or floating panel.
