@@ -1,4 +1,4 @@
-// gotrainwatch.ca/trip · shared trip recipient page.
+// gotransitwatch.ca/trip · shared trip recipient page.
 // Ported from framer-components/TripSharePage.tsx to vanilla JS.
 (function () {
   var LINES = {

@@ -5,4 +5,4 @@ Allow: /
 # Shared trips are private/ephemeral user-generated links; prevent crawl waste
 Disallow: /trip*
 
-Sitemap: https://gotrainwatch.ca/sitemap.xml
+Sitemap: https://gotransitwatch.ca/sitemap.xml
