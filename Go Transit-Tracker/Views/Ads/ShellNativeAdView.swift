@@ -34,14 +34,14 @@ struct ShellNativeAdSlot: View {
     let style: ShellNativeAdStyle
 
     @ObservedObject private var ads = AdsManager.shared
-    /// Height the UIKit layout actually needs at the current width.
-    @State private var measuredHeight: CGFloat?
+    /// A fitting correction belongs to one creative at one available width.
+    @State private var measurement: ShellNativeAdMeasurement?
 
     var body: some View {
         if let ad = ads.ad(for: placement, slot: slot) {
             VStack(alignment: .trailing, spacing: 0) {
-                ShellNativeAdRepresentable(nativeAd: ad, style: style, measuredHeight: measuredHeight) { height in
-                    if measuredHeight != height { measuredHeight = height }
+                ShellNativeAdRepresentable(nativeAd: ad, style: style, measurement: measurement) { updated in
+                    if measurement != updated { measurement = updated }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Advertisement")
@@ -132,17 +132,21 @@ struct ShellMapFloatingAd: View {
 struct ShellNativeAdRepresentable: UIViewRepresentable {
     let nativeAd: NativeAd
     let style: ShellNativeAdStyle
-    var measuredHeight: CGFloat?
-    var onHeightChange: (CGFloat) -> Void = { _ in }
+    var measurement: ShellNativeAdMeasurement?
+    var onMeasurementChange: (ShellNativeAdMeasurement) -> Void = { _ in }
 
     func makeUIView(context: Context) -> ShellNativeAdUIView {
         ShellNativeAdUIView(style: style)
     }
 
     func updateUIView(_ uiView: ShellNativeAdUIView, context: Context) {
-        uiView.onFittingHeightChange = { height in
+        uiView.onFittingSizeChange = { [weak uiView] size in
             // Defer: layout can run inside a SwiftUI update.
-            DispatchQueue.main.async { onHeightChange(height) }
+            DispatchQueue.main.async {
+                // Ignore a queued correction from a creative that was replaced.
+                guard uiView?.configuredAd === nativeAd else { return }
+                onMeasurementChange(ShellNativeAdMeasurement(adID: ObjectIdentifier(nativeAd), size: size))
+            }
         }
         if uiView.configuredAd !== nativeAd {
             uiView.configure(with: nativeAd)
@@ -152,10 +156,23 @@ struct ShellNativeAdRepresentable: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ShellNativeAdUIView, context: Context) -> CGSize? {
         let width = proposal.width ?? uiView.window?.bounds.width ?? 390
         let fitted = uiView.fittingHeight(forWidth: width)
-        // Media can settle after the first pass; trust the laid-out measurement
-        // when it's bigger so assets never spill outside the ad view.
-        return CGSize(width: width, height: max(fitted, measuredHeight ?? 0))
+        // A correction from another width or creative must not keep this view
+        // oversized after a fold, rotation, or ad refresh.
+        let correctedHeight: CGFloat
+        if let measurement,
+           measurement.adID == ObjectIdentifier(nativeAd),
+           abs(measurement.size.width - width) < 0.5 {
+            correctedHeight = measurement.size.height
+        } else {
+            correctedHeight = fitted
+        }
+        return CGSize(width: width, height: max(fitted, correctedHeight))
     }
+}
+
+struct ShellNativeAdMeasurement: Equatable {
+    var adID: ObjectIdentifier
+    var size: CGSize
 }
 
 // MARK: - UIKit layout
@@ -186,7 +203,7 @@ final class ShellNativeAdUIView: NativeAdView {
     /// smaller-than-32pt view as invalid.
     private var pendingAd: NativeAd?
     private(set) var configuredAd: NativeAd?
-    var onFittingHeightChange: ((CGFloat) -> Void)?
+    var onFittingSizeChange: ((CGSize) -> Void)?
 
     init(style: ShellNativeAdStyle) {
         self.style = style
@@ -222,9 +239,10 @@ final class ShellNativeAdUIView: NativeAdView {
         iconImageView.image = ad.icon?.image
         iconImageView.isHidden = ad.icon?.image == nil
         if style == .row {
-            // Keep the countdown column width so the ad lines up with train rows.
+            // Keep the countdown column width so the ad lines up with train rows;
+            // without an icon the column stays empty rather than showing a grey tile.
             iconImageView.isHidden = false
-            iconImageView.backgroundColor = ad.icon?.image == nil ? AdPalette.field : .clear
+            iconImageView.backgroundColor = .clear
         }
 
         var config = ctaButton.configuration
@@ -267,9 +285,10 @@ final class ShellNativeAdUIView: NativeAdView {
         // Content taller than the frame SwiftUI gave us would put assets outside
         // the ad view, which AdMob rejects — ask for the real height first.
         let needed = fittingHeight(forWidth: bounds.width)
-        if needed - bounds.height > 0.5 {
-            onFittingHeightChange?(needed)
-            return
+        if abs(needed - bounds.height) > 0.5 {
+            // Report shrinkage too, so an earlier correction can be released.
+            onFittingSizeChange?(CGSize(width: bounds.width, height: needed))
+            if needed > bounds.height { return }
         }
 
         // Assigning the ad registers the asset views for tracking.
@@ -313,6 +332,11 @@ final class ShellNativeAdUIView: NativeAdView {
         adMediaView.layer.cornerRadius = 12
         adMediaView.layer.cornerCurve = .continuous
         adMediaView.contentMode = .scaleAspectFill
+        if style != .floating {
+            // Wide creatives and narrow Duo panes must still leave enough
+            // height for video. The preferred aspect ratio can yield to this.
+            adMediaView.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        }
     }
 
     private func adAttributionBadge() -> UIView {
@@ -439,12 +463,10 @@ final class ShellNativeAdUIView: NativeAdView {
         stack.setCustomSpacing(14, after: bodyLabel)
 
         pin(stack, insets: UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16))
-    }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if style == .card {
-            layer.borderColor = AdPalette.cardBorder.resolvedColor(with: traitCollection).cgColor
+        // CGColor borders don't follow light/dark on their own.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ShellNativeAdUIView, _) in
+            view.layer.borderColor = AdPalette.cardBorder.resolvedColor(with: view.traitCollection).cgColor
         }
     }
 
