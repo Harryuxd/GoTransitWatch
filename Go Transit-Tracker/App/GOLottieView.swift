@@ -17,10 +17,6 @@ struct GOLottieView: UIViewRepresentable {
     var loopMode: LottieLoopMode = .loop
     var contentMode: UIView.ContentMode = .scaleAspectFill
     var speed: CGFloat = 1
-    /// Keep the art inside the horizontal safe area (clear of iPhone Duo's
-    /// vertical-bar edge) and extend its edges underneath. UIKit is used because
-    /// it reports the safe area even when SwiftUI parents ignore it.
-    var extendsUnderVerticalBar = false
     var onCompletion: ((Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> UIView {
@@ -32,8 +28,6 @@ struct GOLottieView: UIViewRepresentable {
             name: name,
             configuration: LottieConfiguration(renderingEngine: .coreAnimation)
         )
-        // The iPhone Duo splashes bake the wordmark in as live text.
-        animationView.fontProvider = GOSplashWordmarkFontProvider()
         animationView.backgroundColor = .clear
         animationView.translatesAutoresizingMaskIntoConstraints = false
         animationView.contentMode = contentMode
@@ -43,17 +37,13 @@ struct GOLottieView: UIViewRepresentable {
         context.coordinator.onCompletion = onCompletion
         context.coordinator.play(animationView)
 
-        if extendsUnderVerticalBar {
-            Self.placeInsideHorizontalSafeArea(animationView, in: container)
-        } else {
-            container.addSubview(animationView)
-            NSLayoutConstraint.activate([
-                animationView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                animationView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                animationView.topAnchor.constraint(equalTo: container.topAnchor),
-                animationView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-        }
+        container.addSubview(animationView)
+        NSLayoutConstraint.activate([
+            animationView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            animationView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            animationView.topAnchor.constraint(equalTo: container.topAnchor),
+            animationView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
 
         context.coordinator.animationView = animationView
         return container
@@ -71,36 +61,6 @@ struct GOLottieView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-
-    private static func placeInsideHorizontalSafeArea(_ animationView: UIView, in container: UIView) {
-        let host: UIView
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let extensionView = UIBackgroundExtensionView()
-            extensionView.automaticallyPlacesContentView = false
-            extensionView.contentView = animationView
-            host = extensionView
-        } else {
-            host = UIView()
-            host.addSubview(animationView)
-        }
-        #else
-        host = UIView()
-        host.addSubview(animationView)
-        #endif
-        host.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(host)
-        NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            host.topAnchor.constraint(equalTo: container.topAnchor),
-            host.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            animationView.leadingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.leadingAnchor),
-            animationView.trailingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.trailingAnchor),
-            animationView.topAnchor.constraint(equalTo: host.topAnchor),
-            animationView.bottomAnchor.constraint(equalTo: host.bottomAnchor)
-        ])
-    }
 
     final class Coordinator {
         var animationView: LottieAnimationView?
@@ -126,14 +86,6 @@ extension GOLottieView {
     static let duoOpenSplashAnimationName = "GOSplashAnimationDuoOpen"
     /// iPhone Duo inner display (open, portrait), authored at 626x890.
     static let duoOpenPortraitSplashAnimationName = "GOSplashAnimationDuoOpenPortrait"
-}
-
-/// Resolves the Lottie's "SF Compact Rounded-Black" text font, which isn't a
-/// PostScript name UIKit can look up, to the real system face.
-private struct GOSplashWordmarkFontProvider: AnimationFontProvider {
-    func fontFor(family: String, size: CGFloat) -> CTFont? {
-        GOSplashWordmarkTypography.uiFont(size: size) as CTFont
-    }
 }
 
 // MARK: - Splash wordmark (SF Compact Rounded Black — matches Lottie / Figma)
@@ -224,10 +176,8 @@ struct GOSplashAnimationView: View {
         }
     }
 
-    /// The Duo animations include the wordmark, so they fill the display on their own.
-    /// They stay inside the horizontal safe area so the wordmark clears the status
-    /// column on the vertical-bar edge; a background extension carries the art
-    /// underneath it.
+    /// The Duo art fills the display, centered on the same axis as the wordmark. The
+    /// wordmark is the shared native one, so it lands exactly where the launch screen drew it.
     private func duoBody(name: String) -> some View {
         ZStack {
             Color("SplashBackground")
@@ -236,11 +186,15 @@ struct GOSplashAnimationView: View {
                 name: name,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
-                extendsUnderVerticalBar: true,
                 onCompletion: onCompletion
             )
             // A new file when the Duo opens or closes mid-animation.
             .id(name)
+
+            if wordmarkStyle == .centeredNative {
+                centeredWordmark
+                    .zIndex(1)
+            }
         }
         .ignoresSafeArea()
         .accessibilityElement(children: .combine)
@@ -250,7 +204,7 @@ struct GOSplashAnimationView: View {
     /// iPad: the animation is authored on a 390x844 phone canvas. Scale it to the full
     /// screen width (so the platform, train and track run edge to edge) and pin it to the
     /// bottom; the sky above is plain splash colour, so cropping the top is seamless. The
-    /// wordmark is drawn separately near the top at a tablet-appropriate size.
+    /// wordmark matches the launch screen, as on every other device.
     private var padBody: some View {
         GeometryReader { geo in
             let canvas = Self.canvasSize
@@ -270,14 +224,10 @@ struct GOSplashAnimationView: View {
                     )
                     .frame(width: geo.size.width, height: canvasHeight)
                 }
-                .overlay(alignment: .top) {
-                    Text("Go Transit\nWatch")
-                        .font(GOSplashWordmarkTypography.swiftUIFont(size: geo.size.width > geo.size.height ? 84 : 96))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(GOSplashWordmarkTypography.color)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, geo.size.height * (geo.size.width > geo.size.height ? 0.1 : 0.14))
-                        .allowsHitTesting(false)
+                .overlay {
+                    // Same wordmark, size and position as the launch screen, so the
+                    // hand-off from it doesn't jump.
+                    centeredWordmark
                 }
                 .clipped()
         }
@@ -313,7 +263,7 @@ struct GOSplashAnimationView: View {
                 Spacer()
                     .frame(height: max(geo.size.height * 0.155, 100))
 
-                Text("Go Transit\nWatch")
+                Text("GO Transit\nWatch")
                     .font(GOSplashWordmarkTypography.swiftUIFont())
                     .multilineTextAlignment(.center)
                     .foregroundStyle(GOSplashWordmarkTypography.color)
