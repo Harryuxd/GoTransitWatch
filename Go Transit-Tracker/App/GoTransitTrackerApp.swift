@@ -48,11 +48,7 @@ struct GoTransitTrackerApp: App {
         // Must register BG handlers before the app finishes launching.
         TrainTrackingManager.registerBackgroundTasks()
 
-        #if DEBUG
-        let apnsEnv = "sandbox"
-        #else
-        let apnsEnv = "production"
-        #endif
+        let apnsEnv = APNsEnvironment.label
         DiagnosticsContext.publishPushEnvironment(
             host: LiveActivityPushConfig.isConfigured ? LiveActivityPushConfig.baseURL?.host : nil,
             apnsEnvironment: apnsEnv

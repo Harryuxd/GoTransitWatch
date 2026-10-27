@@ -158,11 +158,7 @@ final class FavouriteAlertPushManager {
             requestDeviceRegistration()
             return
         }
-        #if DEBUG
-        let environment = "sandbox"
-        #else
-        let environment = "production"
-        #endif
+        let environment = APNsEnvironment.label
         var body = Subscription(
             installationID: installationID, pushToken: deviceToken ?? "", environment: environment,
             lineCodes: lines, stationCodes: stations, enabled: enabled,

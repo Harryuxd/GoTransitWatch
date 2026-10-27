@@ -252,10 +252,6 @@ enum LiveActivityPushSessionClient {
     }
 
     private static var apnsEnvironmentLabel: String {
-        #if DEBUG
-        return "sandbox"
-        #else
-        return "production"
-        #endif
+        APNsEnvironment.label
     }
 }

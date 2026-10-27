@@ -2093,7 +2093,7 @@ private struct LiveActivityStatusStrip: View {
                     case .chip(let platformText):
                         LiveActivityStatusStripPlatformChip(
                             platformText: platformText,
-                            isOnDelayedBar: content.usesDelayedBarColor,
+                            usesBadgeColors: content.usesDelayedBarColor || content.lightTextOnDarkBar,
                             compact: compact,
                             expandedIsland: expandedIsland
                         )
@@ -2202,11 +2202,12 @@ private struct LiveActivityStatusStrip: View {
     }
 }
 
-/// Walk + P# in a rounded square — colors adapt to lime vs delay-orange bars.
+/// Walk + P# in a rounded square — colors adapt to lime vs delay-orange / dark bars.
 private struct LiveActivityStatusStripPlatformChip: View {
     let platformText: String?
-    /// Delay-orange bar → yellow badge; lime bar → ink chip (same as strip label) + white type.
-    let isOnDelayedBar: Bool
+    /// Delay-orange or dark (stale, scheduled-only) bar → yellow badge with black type;
+    /// lime bar → ink chip (same as strip label) + white type.
+    let usesBadgeColors: Bool
     var compact: Bool = false
     var expandedIsland: Bool = false
 
@@ -2218,16 +2219,16 @@ private struct LiveActivityStatusStripPlatformChip: View {
         hasKnown ? liveActivityCompactPlatformLabel(platformText) : "--"
     }
 
-    /// Lime strip: match “Departure in …” label color (ink). Orange/Delayed: yellow badge.
+    /// Lime strip: match “Departure in …” label color (ink). Orange/dark: yellow badge.
     private var fill: Color {
-        if isOnDelayedBar {
+        if usesBadgeColors {
             return hasKnown ? LiveActivityTheme.platformBadge : Color.black.opacity(0.55)
         }
         return LiveActivityTheme.ink.opacity(hasKnown ? 1 : 0.55)
     }
 
     private var contentColor: Color {
-        if isOnDelayedBar {
+        if usesBadgeColors {
             return hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
         }
         return LiveActivityTheme.paper.opacity(hasKnown ? 1 : 0.75)
