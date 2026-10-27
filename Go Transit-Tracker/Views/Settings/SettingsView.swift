@@ -8,6 +8,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import WidgetKit
 
 struct SettingsView: View {
     var sheetTitle: String = "Settings"
@@ -421,7 +422,7 @@ struct SettingsView: View {
                     cardRowContent(
                         icon: "arrow.counterclockwise",
                         title: "Reset app for testing",
-                        subtitle: "Re-runs onboarding and clears favourites & caches"
+                        subtitle: "Erases all app data, then closes the app"
                     ) {
                         chevron
                     }
@@ -430,26 +431,52 @@ struct SettingsView: View {
             }
         }
         .alert("Reset app for testing?", isPresented: $showResetForTestingConfirm) {
-            Button("Reset", role: .destructive) { resetAppForTesting() }
+            Button("Reset", role: .destructive) { Task { await resetAppForTesting() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Restarts onboarding and clears favourites, the saved route, and cached catalogs/alerts.\n\niOS won't let the app re-ask for Location or Notifications once you've answered. Reset those under Settings → \(AppBranding.displayName), or on Simulator run: xcrun simctl privacy <device> reset all <bundle-id>.")
+            Text("Ends Live Activities, clears notifications, and erases every setting, saved trip, cache and debug override, then closes the app. The next launch is a first run. App Store purchases stay with your Apple Account.\n\niOS won't let the app re-ask for Location or Notifications once you've answered. Reset those under Settings → \(AppBranding.displayName), or on Simulator run: xcrun simctl privacy <device> reset all <bundle-id>.")
         }
     }
 
-    /// DEBUG: wipe onboarding-owned state + data caches so the whole first-run flow
-    /// can be re-tested. System permission prompts can only be re-armed by the user
-    /// (iOS Settings) or via `simctl privacy reset` on Simulator.
-    private func resetAppForTesting() {
-        settings.resetOnboardingForDebug()
-        AppStoreReviewPromptCoordinator.shared.resetForDebug()
-        let defaults = SharedDefaults.userDefaults()
-        defaults.removeObject(forKey: "station.catalog.cache.v1")
-        defaults.removeObject(forKey: SharedDefaults.stopSearchCatalogCacheKey)
-        defaults.removeObject(forKey: "alerts.pushAcknowledged.v1")
-        defaults.removeObject(forKey: "alerts.feedFingerprints.v1")
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+    /// DEBUG: erase everything the app and its extensions persist, so the next launch
+    /// is a true first run. The app closes afterwards because singletons still hold the
+    /// old state in memory and would write it straight back. System permission prompts
+    /// can only be re-armed by the user (iOS Settings) or `simctl privacy reset`.
+    private func resetAppForTesting() async {
+        await TrainTrackingManager.shared.stopTracking()
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
+        URLCache.shared.removeAllCachedResponses()
+
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        }
+        // The App Group suite holds settings, saved trips and entitlement overrides shared with the widgets.
+        SharedDefaults.userDefaults().removePersistentDomain(forName: SharedDefaults.appGroupID)
+        UserDefaults.standard.synchronize()
+        SharedDefaults.userDefaults().synchronize()
+
+        let fileManager = FileManager.default
+        var foldersToEmpty = [URL(fileURLWithPath: NSTemporaryDirectory())]
+        for directory: FileManager.SearchPathDirectory in [.cachesDirectory, .applicationSupportDirectory, .documentDirectory] {
+            foldersToEmpty += fileManager.urls(for: directory, in: .userDomainMask)
+        }
+        if let group = fileManager.containerURL(forSecurityApplicationGroupIdentifier: SharedDefaults.appGroupID) {
+            // Everything except Library/Preferences, which the defaults calls above own.
+            foldersToEmpty.append(group)
+            foldersToEmpty.append(group.appendingPathComponent("Library/Caches"))
+            foldersToEmpty.append(group.appendingPathComponent("Library/Application Support"))
+        }
+        for folder in foldersToEmpty {
+            for item in (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where item.lastPathComponent != "Library" {
+                try? fileManager.removeItem(at: item)
+            }
+        }
+
+        WidgetCenter.shared.reloadAllTimelines()
+        exit(0)
     }
     #endif
 
