@@ -72,6 +72,35 @@ export function isExpiredPushTokenError(error: unknown): boolean {
   );
 }
 
+/** APNs rejects a token sent to the other environment (sandbox vs production) this way. */
+export function isWrongEnvironmentTokenError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("BadDeviceToken");
+}
+
+type ApnsEnvironment = "sandbox" | "production";
+
+/**
+ * Sends to the session's registered environment, then once to the other on BadDeviceToken.
+ * A Release build signed for development (e.g. run from Xcode) registers as production
+ * but holds sandbox tokens, so every update would otherwise fail for the whole trip.
+ * Returns the environment that worked when it differs from the registered one.
+ */
+async function sendWithEnvironmentFallback(
+  send: (environment: ApnsEnvironment) => Promise<void>,
+  registered: ApnsEnvironment
+): Promise<ApnsEnvironment | undefined> {
+  try {
+    await send(registered);
+    return undefined;
+  } catch (error) {
+    if (!isWrongEnvironmentTokenError(error)) throw error;
+    const other: ApnsEnvironment = registered === "production" ? "sandbox" : "production";
+    await send(other);
+    return other;
+  }
+}
+
 const pollDependencies = {
   runFavouriteAlertPoll, runScheduledStarts, listActiveSessions, refreshTripSnapshot,
   sendLiveActivityUpdate, sendTripNotificationPush, deleteSession, updateSessionAfterPush,
@@ -119,13 +148,13 @@ export async function runPollCycle(
 
       if (shouldEndSession(session.payload, snapshot, session.kind)) {
         try {
-          await dependencies.sendLiveActivityUpdate({
+          await sendWithEnvironmentFallback(environment => dependencies.sendLiveActivityUpdate({
             pushToken: session.pushToken,
-            environment: session.environment,
+            environment,
             contentState: nextState,
             event: "end",
             priority: 10,
-          });
+          }), session.environment);
         } catch (error) {
           if (!isExpiredPushTokenError(error)) throw error;
           console.log(
@@ -161,20 +190,25 @@ export async function runPollCycle(
       // the Live Activity alert so a closed-app rider still hears about it.
       const quietToken = attention.alert?.quiet ? session.alertPushToken : null;
       const islandAlert = quietToken ? undefined : attention.alert;
-      await dependencies.sendLiveActivityUpdate({
+      const correctedEnvironment = await sendWithEnvironmentFallback(environment => dependencies.sendLiveActivityUpdate({
         pushToken: session.pushToken,
-        environment: session.environment,
+        environment,
         contentState: nextState,
         event: "update",
         hasLiveUpdate: snapshot.hasLiveUpdate !== false,
         priority: attention.alert || rideInProgress(nextState, nowMs) ? 10 : decision.priority,
         alert: islandAlert ? { title: islandAlert.title, body: islandAlert.body, sound: islandAlert.sound } : undefined,
-      });
+      }), session.environment);
+      if (correctedEnvironment) {
+        console.log(
+          `[cron/poll] ${tripTag(session.payload)} token belongs to ${correctedEnvironment}, not ${session.environment} — switched session=${session.sessionID.slice(0, 12)}`
+        );
+      }
       if (quietToken && attention.alert) {
         try {
           await dependencies.sendTripNotificationPush({
             pushToken: quietToken,
-            environment: session.environment,
+            environment: correctedEnvironment ?? session.environment,
             title: attention.alert.title,
             body: attention.alert.body,
             sound: attention.alert.sound,
@@ -184,7 +218,7 @@ export async function runPollCycle(
           console.error(`[cron/poll] ${tripTag(session.payload)} trip notification push failed`, error);
         }
       }
-      await dependencies.updateSessionAfterPush(session.sessionID, nextState, attention.history);
+      await dependencies.updateSessionAfterPush(session.sessionID, nextState, attention.history, correctedEnvironment);
       logPollDecision(
         attention.alert ? "PUSH+ALERT" : "PUSH",
         session.payload,

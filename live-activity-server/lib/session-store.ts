@@ -84,12 +84,15 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number):
 export async function updateSessionAfterPush(
   sessionID: string,
   contentState: ContentState,
-  attentionHistory?: LiveActivitySession["attentionHistory"]
+  attentionHistory?: LiveActivitySession["attentionHistory"],
+  /** Set when the token only worked in the other APNs environment. */
+  environment?: LiveActivitySession["environment"]
 ): Promise<void> {
   const session = await getSession(sessionID);
   if (!session) return;
   const updated: LiveActivitySession = {
     ...session,
+    environment: environment ?? session.environment,
     lastContentState: contentState,
     lastPushedAt: Date.now(),
     updatedAt: Date.now(),
