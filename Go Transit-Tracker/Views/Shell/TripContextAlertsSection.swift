@@ -29,6 +29,9 @@ struct TripContextAlertsSection: View {
     var layout: TripContextAlertsLayout = .section
     /// Deep link from a digest service-alert notification — expand the banner on open.
     var requestExpandBanner: Bool = false
+    /// Extra trailing room for the banner's header row, so its text and chevron
+    /// stop short of iPhone Duo's status column while the band stays full width.
+    var bannerTrailingInset: CGFloat = 0
 
     @ObservedObject private var alertsViewModel = AlertsFeed.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -248,7 +251,8 @@ struct TripContextAlertsSection: View {
                 .foregroundStyle(bannerText.opacity(0.55))
                 .padding(.top, 3)
         }
-        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.leading, ShellTheme.horizontalPadding)
+        .padding(.trailing, ShellTheme.horizontalPadding + bannerTrailingInset)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }

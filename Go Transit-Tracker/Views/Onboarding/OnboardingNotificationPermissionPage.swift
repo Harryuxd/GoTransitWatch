@@ -24,23 +24,26 @@ struct OnboardingNotificationPermissionPage: View {
         }
     }
 
-    /// iPad: a cropped phone peek, headline and copy stacked as one centred column
-    /// (the full-bleed phone art would leave a large empty gap on a wide canvas).
+    /// iPad and short, wide windows (both iPhone Duo displays): a cropped phone peek,
+    /// headline and copy stacked as one centred column (the full-bleed phone art
+    /// would leave a large empty gap, or crop its headline, on those shapes).
     private var padLayout: some View {
         GeometryReader { geo in
-            // 640pt art on a full-height iPad; shorter wide windows (the iPhone Duo
-            // inner display) scale it down so the copy still clears the footer.
-            let artHeight = min(640, geo.size.height * 0.48)
-            padContent(artSize: CGSize(width: artHeight * 560 / 640, height: artHeight))
+            // Under ~760pt (iPhone Duo's outer display) the column tightens up so
+            // the copy still clears the floating footer.
+            let isShort = geo.size.height < 760
+            // 640pt art on a full-height iPad; shorter windows scale it down.
+            let artHeight = min(640, geo.size.height * (isShort ? 0.34 : 0.48))
+            padContent(artSize: CGSize(width: artHeight * 560 / 640, height: artHeight), isShort: isShort)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    private func padContent(artSize: CGSize) -> some View {
+    private func padContent(artSize: CGSize, isShort: Bool) -> some View {
         ZStack {
             Color("SplashBackground").ignoresSafeArea()
 
-            VStack(spacing: 28) {
+            VStack(spacing: isShort ? 16 : 28) {
                 Image("OnboardingSlideNotifications")
                     .resizable()
                     .scaledToFill()
@@ -57,20 +60,20 @@ struct OnboardingNotificationPermissionPage: View {
                     .accessibilityHidden(true)
 
                 Text("Never miss your train")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(.system(size: isShort ? 30 : 40, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.paper)
                     .multilineTextAlignment(.center)
 
                 Text(bodyCopy)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: isShort ? 17 : 22, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.paper.opacity(0.82))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 620)
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, isShort ? 24 : 32)
             // Clears the floating footer (dots + buttons).
-            .padding(.bottom, 230)
+            .padding(.bottom, isShort ? 210 : 230)
         }
     }
 

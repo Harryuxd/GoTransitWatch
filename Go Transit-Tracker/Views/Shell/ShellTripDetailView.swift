@@ -141,7 +141,8 @@ struct ShellTripDetailView: View {
                                 loadWhenReady: true,
                                 appearance: .shellLight,
                                 layout: .banner,
-                                requestExpandBanner: focusServiceAlerts
+                                requestExpandBanner: focusServiceAlerts,
+                                bannerTrailingInset: reservesPhoneStatusArea ? 32 : 0
                             )
                             .frame(maxWidth: .infinity)
 

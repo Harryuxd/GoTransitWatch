@@ -471,9 +471,28 @@ struct TransitV2RootView: View {
         let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
         let sharesSpace = appShellNavigation.hasSecondaryPane
         let partialPhone = UIDevice.current.userInterfaceIdiom == .phone && isDuoPartiallyOpen
-        let fraction = sharesSpace || partialPhone ? 0.50 : 0.60
+        if usesSingleDetailPane(in: geo) { return windowWidth - 36 }
         // Leave a gap between the two half-screen panels and their outer margins.
-        return sharesSpace ? (windowWidth - 48) / 2 : windowWidth * fraction
+        if sharesSpace { return (windowWidth - 48) / 2 }
+        let windowHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        // Only the book pose (a wide window) puts the fold down the middle; in
+        // tabletop it runs across, and the scrolling panel can span it.
+        if partialPhone && windowWidth > windowHeight {
+            // Half-open: stop short of the fold rather than straddling it.
+            let leadingMargin = max(geo.safeAreaInsets.leading, 18)
+            return windowWidth / 2 - leadingMargin - 12
+        }
+        return windowWidth * 0.60
+    }
+
+    private func usesSingleDetailPane(in geo: GeometryProxy) -> Bool {
+        let windowWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        // Two readable panels need 356pt each, plus the outer margins and gap.
+        // Keep the routes panel mounted behind details so closing or rotating
+        // back to a wider window preserves its navigation and scroll position.
+        return UIDevice.current.userInterfaceIdiom == .phone
+            && appShellNavigation.hasSecondaryPane
+            && windowWidth < 760
     }
 
     /// Wide-layout map actions sit above Settings at the bottom-right edge.
@@ -605,6 +624,9 @@ struct TransitV2RootView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.85),
                            value: appShellNavigation.hasSecondaryPane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(usesSingleDetailPane(in: geo) ? 0 : 1)
+                .allowsHitTesting(!usesSingleDetailPane(in: geo))
+                .accessibilityHidden(usesSingleDetailPane(in: geo))
                 .background(alignment: .bottomLeading) {
                     // Keep the origin available when the panel is collapsed and
                     // a station sheet is opened directly from the map.

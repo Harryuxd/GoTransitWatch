@@ -12,6 +12,8 @@ import Combine
 struct ShellSearchView: View {
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.shellStatusColumnInset) private var statusColumnInset
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
     @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -27,6 +29,10 @@ struct ShellSearchView: View {
     @State private var routesListViewportHeight: CGFloat = 0
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
+
+    private var usesFloatingLineFilter: Bool {
+        statusColumnInset > 0 && !usesWideLayout
+    }
 
     private var viewingToday: Bool {
         Calendar.current.isDateInToday(routeViewModel.selectedServiceDate)
@@ -76,7 +82,18 @@ struct ShellSearchView: View {
             homePinnedChrome
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: ShellTheme.chromeInset)
+            if usesFloatingLineFilter {
+                HStack {
+                    Spacer(minLength: 0)
+                    lineFilterMenu
+                        .shellGlassCapsule()
+                }
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+            } else {
+                Color.clear.frame(height: ShellTheme.chromeInset)
+            }
         }
         .refreshable {
             ShellHaptics.lightImpact()
@@ -189,13 +206,10 @@ struct ShellSearchView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
-                ShellHomeLineFilterMenu(
-                    selectedLineCode: selectedLineCode,
-                    onSelectAll: clearLineFilter,
-                    onSelectLine: selectLineFilter
-                )
-                .equatable()
-                .shellClearsStatusColumn()
+                if !usesFloatingLineFilter {
+                    lineFilterMenu
+                        .shellClearsStatusColumn()
+                }
             }
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.bottom, 6)
@@ -226,6 +240,15 @@ struct ShellSearchView: View {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
         }
+    }
+
+    private var lineFilterMenu: some View {
+        ShellHomeLineFilterMenu(
+            selectedLineCode: selectedLineCode,
+            onSelectAll: clearLineFilter,
+            onSelectLine: selectLineFilter
+        )
+        .equatable()
     }
 
     private var serviceDateMenu: some View {
