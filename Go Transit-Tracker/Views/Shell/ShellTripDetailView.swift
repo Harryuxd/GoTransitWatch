@@ -397,6 +397,11 @@ struct ShellTripDetailView: View {
         }
     }
 
+    /// In the wide layout the station opens on top of this pane, full height; elsewhere as a sheet.
+    private func openStationDetail(_ point: MapStationPoint) {
+        if !navigation.pushOntoPane(.stationDetail(point)) { stationDetailPoint = point }
+    }
+
     private func loadInitialStops() async {
         if firstServiceMode == .train { await viewModel.loadTripStops() }
         if let number = busJourneyLegs?.first?.tripNumber ?? trip.tripNumber, !isHistoryTrip {
@@ -625,7 +630,7 @@ struct ShellTripDetailView: View {
             // open — render the name as plain text without the tappable chevron.
             if station.hasCoordinates {
                 Button {
-                    stationDetailPoint = mapStationPoint(for: station)
+                    openStationDetail(mapStationPoint(for: station))
                 } label: {
                     HStack(spacing: 4) {
                         Text(station.routeHeadlineName)
@@ -1662,12 +1667,12 @@ struct ShellTripDetailView: View {
     @ViewBuilder
     private var stopsInfoMenuButtons: some View {
         Button {
-            stationDetailPoint = mapStationPoint(for: from)
+            openStationDetail(mapStationPoint(for: from))
         } label: {
             Label("Origin · \(from.routeHeadlineName)", systemImage: "tram.fill")
         }
         Button {
-            stationDetailPoint = mapStationPoint(for: to)
+            openStationDetail(mapStationPoint(for: to))
         } label: {
             Label("Destination · \(to.routeHeadlineName)", systemImage: "flag.checkered")
         }
@@ -1675,7 +1680,7 @@ struct ShellTripDetailView: View {
             let stop = derivedStops[index]
             if let station = GOStation.station(forStopCode: stop.code) {
                 Button {
-                    stationDetailPoint = mapStationPoint(for: station)
+                    openStationDetail(mapStationPoint(for: station))
                 } label: {
                     Label(stop.name, systemImage: "circle.fill")
                 }

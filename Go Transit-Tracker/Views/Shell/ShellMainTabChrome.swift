@@ -695,18 +695,33 @@ struct ShellSecondaryPaneContent: View {
 
     var body: some View {
         Group {
-            if appShellNavigation.showsSettingsInPane {
-                SettingsView(sheetTitle: "Settings")
-            } else if let overlay = appShellNavigation.paneOverlay {
-                overlayContent(overlay)
-                    .id(overlay.id)
+            if let stacked = appShellNavigation.paneStack.last {
+                // Opened from the pane's own content; closing returns to it.
+                overlayContent(stacked)
+                    .id("stacked-\(stacked.id)")
+                    .environment(\.shellPaneClose) {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                            appShellNavigation.popPane()
+                        }
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                Group {
+                    if appShellNavigation.showsSettingsInPane {
+                        SettingsView(sheetTitle: "Settings")
+                    } else if let overlay = appShellNavigation.paneOverlay {
+                        overlayContent(overlay)
+                            .id(overlay.id)
+                    }
+                }
+                .environment(\.shellPaneClose) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        appShellNavigation.closeSecondaryPane()
+                    }
+                }
             }
         }
-        .environment(\.shellPaneClose) {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                appShellNavigation.closeSecondaryPane()
-            }
-        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: appShellNavigation.paneStack)
         .environment(\.horizontalSizeClass, .compact)
         .fontDesign(.rounded)
         .appPreferredColorScheme()
@@ -731,6 +746,10 @@ struct ShellSecondaryPaneContent: View {
                 .environmentObject(AlertsFeed.shared)
         case .transitMap(let map):
             TransitMapPDFView(document: map)
+        case .legalDocument(let document):
+            LegalDocumentView(document: document)
+        case .linesAndStations:
+            LinesAndStationsSheet()
         }
     }
 }

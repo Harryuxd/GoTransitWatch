@@ -14,6 +14,7 @@ import SwiftUI
 struct ShellAlertsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var viewModel: AlertsViewModel
+    @EnvironmentObject private var navigation: AppShellNavigationModel
     @State private var selectedAlert: ServiceAlert?
 
     private var lastOpenedAt: Date? { SharedDefaults.lastAlertsOpenedAt }
@@ -61,7 +62,7 @@ struct ShellAlertsView: View {
                         Section {
                             ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
                                 Button {
-                                    selectedAlert = alert
+                                    if !navigation.pushOntoPane(.serviceAlert(alert)) { selectedAlert = alert }
                                 } label: {
                                     alertRow(
                                         alert,

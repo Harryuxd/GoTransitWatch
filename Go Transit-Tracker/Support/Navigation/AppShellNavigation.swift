@@ -98,6 +98,9 @@ enum ShellOverlay: Identifiable, Hashable {
     case serviceAlertsInbox
     case transitMap(TransitMapDocument)
     case stationDetail(MapStationPoint)
+    /// Opened from Settings; shown on top of it in the wide layout's pane.
+    case legalDocument(LegalDocument)
+    case linesAndStations
 
     var id: String {
         switch self {
@@ -107,6 +110,8 @@ enum ShellOverlay: Identifiable, Hashable {
         case .serviceAlertsInbox: return "alerts-inbox"
         case .transitMap(let map): return "map-\(map.id)"
         case .stationDetail(let station): return "station-\(station.id)"
+        case .legalDocument(let document): return "legal-\(document.rawValue)"
+        case .linesAndStations: return "lines-and-stations"
         }
     }
 }
@@ -147,10 +152,29 @@ final class AppShellNavigationModel: ObservableObject {
     /// Whether the wide layout's secondary pane is showing anything.
     var hasSecondaryPane: Bool { showsSettingsInPane || paneOverlay != nil }
 
+    /// Screens opened from inside the pane (a station from trip details, Service alerts
+    /// from Settings) stack on top of it, so they open on the right at full height and
+    /// closing one returns to what opened it. The pane shows the last one.
+    @Published private(set) var paneStack: [ShellOverlay] = []
+
+    /// In the wide layout, opens `overlay` on top of the pane and returns true.
+    /// Elsewhere returns false so the caller presents its own sheet.
+    @discardableResult
+    func pushOntoPane(_ overlay: ShellOverlay) -> Bool {
+        guard usesSecondaryPane, hasSecondaryPane else { return false }
+        if paneStack.last != overlay { paneStack.append(overlay) }
+        return true
+    }
+
+    func popPane() {
+        if !paneStack.isEmpty { paneStack.removeLast() }
+    }
+
     func closeSecondaryPane() {
         expandsSecondarySheetAfterClosing = false
         isPresentingSettings = false
         shellOverlays.removeAll()
+        paneStack.removeAll()
     }
 
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
@@ -163,7 +187,9 @@ final class AppShellNavigationModel: ObservableObject {
     @Published var isPresentingFindTab = false
 
     /// Separates Settings' paywall presenter from the covered tab chrome.
-    @Published var isPresentingSettings = false
+    @Published var isPresentingSettings = false {
+        didSet { if isPresentingSettings != oldValue { paneStack.removeAll() } }
+    }
 
     /// Routes, UP Express, or Find — all use the taller plan-sheet detents.
     var isPresentingExpandedPlanTab: Bool {
@@ -253,6 +279,7 @@ final class AppShellNavigationModel: ObservableObject {
             // One pane: replace whatever it shows (Settings or another overlay).
             isPresentingSettings = false
             shellOverlays.removeAll()
+            paneStack.removeAll()
         }
         shellOverlays.append(overlay)
     }

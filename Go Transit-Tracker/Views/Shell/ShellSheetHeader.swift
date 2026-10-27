@@ -18,6 +18,13 @@ struct ShellSheetHeader<Trailing: View>: View {
     /// In the wide layout's pane there's no swipe to dismiss, so title-only headers
     /// (Settings, an alert) show a close button there.
     @Environment(\.shellPaneClose) private var paneClose
+    /// On iPhone Duo the pane meets the status column on its trailing edge, so the
+    /// close button moves to the leading edge (as trip details does).
+    @Environment(\.shellPaneCloseOnLeadingEdge) private var closesOnLeadingEdge
+
+    private var leadingPaneClose: (() -> Void)? {
+        Trailing.self == EmptyView.self && closesOnLeadingEdge ? paneClose : nil
+    }
 
     init(
         title: String,
@@ -34,6 +41,9 @@ struct ShellSheetHeader<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
+                if let leadingPaneClose {
+                    ShellPaneCloseButton(action: leadingPaneClose)
+                }
                 Text(title)
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
@@ -42,7 +52,7 @@ struct ShellSheetHeader<Trailing: View>: View {
                     .layoutPriority(1)
                 Spacer(minLength: 8)
                 Group {
-                    if Trailing.self == EmptyView.self, let paneClose {
+                    if Trailing.self == EmptyView.self, let paneClose, leadingPaneClose == nil {
                         ShellPaneCloseButton(action: paneClose)
                     } else {
                         trailing

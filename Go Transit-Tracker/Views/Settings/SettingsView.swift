@@ -139,15 +139,17 @@ struct SettingsView: View {
                     ShellSheetHeader(title: sheetTitle)
                 }
             }
+            // On the root page, not over the whole stack, so pages pushed from
+            // Settings (Transit maps, App icon, …) don't show it on top of their own.
+            .overlay(alignment: .top) {
+                if usesFloatingPhonePane {
+                    floatingPaneHeader
+                }
+            }
             .shellPaneNavigationContent()
             .toolbar(.hidden, for: .navigationBar)
         }
         .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
-        .overlay(alignment: .top) {
-            if usesFloatingPhonePane {
-                floatingPaneHeader
-            }
-        }
         .tint(ShellTheme.accent)
     }
 
@@ -198,7 +200,7 @@ struct SettingsView: View {
                 pushNotificationsRow
                 cardDivider
                 actionRow(icon: "tram", title: "Lines & stations") {
-                    showLinesAndStations = true
+                    if !navigation.pushOntoPane(.linesAndStations) { showLinesAndStations = true }
                 }
                 cardDivider
                 navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName) {
@@ -275,7 +277,7 @@ struct SettingsView: View {
             sectionTitle("Transit & travel")
             settingsCard {
                 actionRow(icon: "exclamationmark.triangle", title: "Service alerts") {
-                    showAlertsSheet = true
+                    if !navigation.pushOntoPane(.serviceAlertsInbox) { showAlertsSheet = true }
                 } trailingBadge: {
                     let unreadCount = alertsViewModel.unreadCount()
                     if unreadCount > 0 {
@@ -331,7 +333,7 @@ struct SettingsView: View {
             sectionTitle("Support & feedback")
             settingsCard {
                 actionRow(icon: "questionmark.circle", title: "Terms & Support") {
-                    presentedLegalDocument = .termsAndSupport
+                    openLegalDocument(.termsAndSupport)
                 }
                 cardDivider
                 actionRow(icon: "megaphone", title: "Send us feedback") {
@@ -342,7 +344,7 @@ struct SettingsView: View {
                 }
                 cardDivider
                 actionRow(icon: "hand.raised", title: "Privacy policy") {
-                    presentedLegalDocument = .privacyPolicy
+                    openLegalDocument(.privacyPolicy)
                 }
                 #if DEBUG
                 cardDivider
@@ -613,6 +615,11 @@ struct SettingsView: View {
     }
 
     @MainActor
+    /// In the wide layout, opens on top of Settings in the pane; elsewhere as a sheet.
+    private func openLegalDocument(_ document: LegalDocument) {
+        if !navigation.pushOntoPane(.legalDocument(document)) { presentedLegalDocument = document }
+    }
+
     private func refreshPushNotificationAuthorization() async {
         pushNotificationAuthorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
@@ -639,6 +646,8 @@ struct SettingsView: View {
     ) -> some View {
         NavigationLink {
             destination()
+                // Like Settings' own page in the floating pane: no status bar inset.
+                .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
         } label: {
             cardRowContent(icon: icon, title: title) {
                 HStack(spacing: 6) {

@@ -51,7 +51,7 @@ struct ShellUPExpressView: View {
             pinnedChrome
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if floatsSettings {
+            if floatsSettings && !navigation.isPresentingSettings {
                 ShellFloatingHeaderControls { settingsButton }
             } else {
                 Color.clear.frame(height: ShellTheme.chromeInset)
@@ -122,7 +122,7 @@ struct ShellUPExpressView: View {
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if panelWidth == nil && !floatsSettings { settingsButton }
+                if panelWidth == nil && !floatsSettings && !navigation.isPresentingSettings { settingsButton }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)

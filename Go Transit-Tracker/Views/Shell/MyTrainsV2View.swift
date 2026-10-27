@@ -77,7 +77,7 @@ struct MyTrainsV2View: View {
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader { pinnedHeader }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if floatsSettings {
+            if floatsSettings && !navigation.isPresentingSettings {
                 ShellFloatingHeaderControls { settingsButton }
             }
         }
@@ -110,7 +110,7 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                if panelWidth == nil && !floatsSettings { settingsButton }
+                if panelWidth == nil && !floatsSettings && !navigation.isPresentingSettings { settingsButton }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)

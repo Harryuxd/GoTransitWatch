@@ -19,6 +19,11 @@ struct ShellSubpageHeader<Trailing: View>: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shellPaneClose) private var paneClose
+    /// True on a page pushed in a NavigationStack (e.g. Transit maps from Settings).
+    @Environment(\.isPresented) private var isPushed
+
+    /// The pane's close, only on a pane's first page; a pushed page goes back instead.
+    private var closesPane: Bool { onBack == nil && paneClose != nil && !isPushed }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -26,14 +31,14 @@ struct ShellSubpageHeader<Trailing: View>: View {
                 ShellHaptics.heavyImpact()
                 if let onBack {
                     onBack()
-                } else if let paneClose {
+                } else if closesPane, let paneClose {
                     paneClose()
                 } else {
                     dismiss()
                 }
             } label: {
                 // In the pane this closes rather than goes back.
-                Image(systemName: onBack == nil && paneClose != nil ? "xmark" : backIcon)
+                Image(systemName: closesPane ? "xmark" : backIcon)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .frame(width: 46, height: 46)
@@ -43,7 +48,7 @@ struct ShellSubpageHeader<Trailing: View>: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(onBack == nil && paneClose != nil ? "Close" : "Back")
+            .accessibilityLabel(closesPane ? "Close" : "Back")
 
             Spacer(minLength: 8)
 
@@ -66,7 +71,9 @@ struct ShellSubpageHeader<Trailing: View>: View {
             }
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.top, 14)
+        // In the pane, the same top inset as Settings, so the close button lines up
+        // with the one it replaced and clears the pane's rounded corner.
+        .padding(.top, paneClose == nil ? 14 : ShellTheme.sheetHeaderTopPadding)
         .padding(.bottom, 12)
         .background(ShellTheme.sheetBackground)
     }

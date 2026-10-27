@@ -1423,7 +1423,8 @@ struct ShellAddRouteFlow: View {
                     HStack(alignment: .center, spacing: 10) {
                         serviceModeToggle
                         Spacer(minLength: 0)
-                        if panelWidth == nil { settingsButton.shellClearsStatusColumn() }
+                        // Hidden while Settings is open, so it doesn't read as a second way in.
+                        if panelWidth == nil && !navigation.isPresentingSettings { settingsButton.shellClearsStatusColumn() }
                         if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
                     }
                     .padding(.top, 2)
