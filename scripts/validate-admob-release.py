@@ -24,6 +24,23 @@ def validate(archive: Path) -> None:
         raise ValueError("AdMob app and native ad-unit IDs belong to different publishers")
     if not str(info.get("NSUserTrackingUsageDescription", "")).strip():
         raise ValueError("The archive is missing its ATT usage description")
+    validate_privacy_manifests(apps[0])
+
+
+def validate_privacy_manifests(app: Path) -> None:
+    """App Store Connect rejects (ITMS-91064) a manifest whose NSPrivacyTracking
+    and NSPrivacyTrackingDomains disagree: tracking needs domains, domains need tracking."""
+    for manifest in app.rglob("PrivacyInfo.xcprivacy"):
+        with manifest.open("rb") as source:
+            privacy = plistlib.load(source)
+        tracks = privacy.get("NSPrivacyTracking") is True
+        has_domains = bool(privacy.get("NSPrivacyTrackingDomains"))
+        if tracks != has_domains:
+            raise ValueError(
+                f"{manifest.relative_to(app)}: NSPrivacyTracking is "
+                f"{'true' if tracks else 'false'} but NSPrivacyTrackingDomains is "
+                f"{'not ' if has_domains else ''}empty"
+            )
 
 
 if __name__ == "__main__":
@@ -34,4 +51,4 @@ if __name__ == "__main__":
     except (ValueError, OSError, plistlib.InvalidFileException) as error:
         print(f"error: {error}", file=sys.stderr)
         sys.exit(1)
-    print("Verified production AdMob app/unit IDs, publisher match, and ATT usage text.")
+    print("Verified production AdMob app/unit IDs, publisher match, ATT usage text, and privacy manifests.")
