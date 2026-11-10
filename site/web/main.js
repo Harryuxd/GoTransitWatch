@@ -83,14 +83,14 @@
     loading = true;
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = '/assets/faq-pro.css?v=20261021-faq2';
+    stylesheet.href = '/assets/faq-pro.css?v=20261027-launch1';
     const stylesReady = new Promise((resolve, reject) => {
       stylesheet.onload = resolve;
       stylesheet.onerror = reject;
     });
     document.head.append(stylesheet);
     try {
-      const [component] = await Promise.all([import('/assets/faq-pro.js?v=20261021-faq2'), stylesReady]);
+      const [component] = await Promise.all([import('/assets/faq-pro.js?v=20261027-launch1'), stylesReady]);
       component.mountFAQ(mount);
     } catch {
       // Keep the existing native disclosures usable if loading fails.

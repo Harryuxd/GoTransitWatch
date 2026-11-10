@@ -3,7 +3,7 @@
 This small React island adds the supplied FAQ Pro component to the existing static homepage. The rest of the website continues to use its current HTML/CSS/JS setup.
 
 - Component: `src/components/ui/faq-pro.tsx`
-- Questions: `src/faq-items.json` (the six existing train FAQs)
+- Questions: `src/faq-items.json` (the canonical product, pricing, and compatibility FAQs)
 - Mount: `src/entry.ts`
 - Tailwind styles: `src/styles.css`
 - Aliases and shadcn component paths: `tsconfig.json` and `components.json`

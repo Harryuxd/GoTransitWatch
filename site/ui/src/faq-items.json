@@ -2,7 +2,7 @@
   {
     "id": "go-faq-1",
     "question": "Does GO transit watch show live Union Station platform numbers?",
-    "answer": "Yes. The dedicated Union Station departure board shows live train departures and arrivals alongside track and platform numbers as soon as Metrolinx assigns them, letting you head to the platform without waiting around the departure screens."
+    "answer": "With Pro access, the Union Station board shows departures, arrivals, and platform numbers when available from Metrolinx. Platform information can change or be unavailable; check station displays and announcements before boarding."
   },
   {
     "id": "go-faq-2",
@@ -12,21 +12,36 @@
   {
     "id": "go-faq-3",
     "question": "How does live train tracking and Live Activities work?",
-    "answer": "When you track a departure, GO transit watch creates a Live Activity on your iPhone Lock Screen, Dynamic Island, and CarPlay. Live departure countdowns, delay minutes, and upcoming stops update automatically while the app is closed."
+    "answer": "With Pro access, tracking a departure starts a Live Activity on your iPhone Lock Screen and, on compatible devices, Dynamic Island. Countdown and trip status updates depend on available service data, connectivity, and iOS background delivery."
   },
   {
     "id": "go-faq-4",
     "question": "Is an account or sign-in required to use the app?",
-    "answer": "No account is ever required. You can search routes, look up platform assignments, view transit maps, and track departures immediately upon downloading. The free tier is supported by ads, and tracking for personalised ads is only ever with your permission. Pro removes ads."
+    "answer": "No account or sign-in is required. New installs receive a 30-day Pro preview with no subscription signup or automatic charge. After the preview, full-day Routes and UP Express schedules and the GO network map remain available free with ads. Pro is optional."
   },
   {
     "id": "go-faq-5",
     "question": "Is GO transit watch affiliated with Metrolinx or GO Transit?",
-    "answer": "GO transit watch is an independent third-party transit companion built natively for iOS. Real-time train schedules, bus departures, station alerts, and platform data are sourced directly from Metrolinx Open Data."
+    "answer": "GO transit watch is an independent third-party app, not affiliated with or endorsed by Metrolinx or GO Transit. It uses Metrolinx Open Data for schedules and available real-time information."
   },
   {
     "id": "go-faq-6",
     "question": "How do I search for GO train or bus trips?",
     "answer": "Choose Trains or Buses in Find Route, then select a line or route and your departure and destination stops. Each search stays within the selected service type."
+  },
+  {
+    "id": "go-faq-7",
+    "question": "What is included in free access and Pro?",
+    "answer": "After the 30-day preview, free access includes full-day Routes and UP Express schedules and the GO network map, supported by ads. Pro removes ads and unlocks journey planning, the Union board, saved trips, widgets, platform numbers, reminders, and live tracking."
+  },
+  {
+    "id": "go-faq-8",
+    "question": "How much does GO transit watch Pro cost?",
+    "answer": "Canadian pricing is CAD $1.99 per month or CAD $19.99 per year for an auto-renewing subscription, or CAD $59.99 for a one-time lifetime purchase. The 30-day Pro preview does not start a paid subscription. Confirm the current price in Apple’s purchase sheet before buying; subscriptions can be cancelled in Apple Account settings."
+  },
+  {
+    "id": "go-faq-9",
+    "question": "Which devices are supported, and is there an Android app?",
+    "answer": "GO transit watch supports iPhone with iOS 18 or later and iPad with iPadOS 18 or later. Dynamic Island requires a compatible iPhone. An Android version is not available yet; you can join the Android waitlist at gotransitwatch.ca/android-waitlist. No Android release date is announced."
   }
 ]

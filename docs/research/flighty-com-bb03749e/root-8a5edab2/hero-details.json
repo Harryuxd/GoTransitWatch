@@ -1,0 +1,1576 @@
+[
+  {
+    "scrollY": 0,
+    "heroVariant": null,
+    "heroBg": "rgba(0, 0, 0, 0)",
+    "bottomBarVariant": null,
+    "bottomBarText": "Preflight | At the airport | After landing | Download",
+    "cards": [
+      {
+        "state": "Active",
+        "text": "Mom landed in New York | 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 252.4921875,
+          "y": 496.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 496.5,
+          "right": 592.4921875,
+          "bottom": 575,
+          "left": 252.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Gate changed | Changed to ORD Terminal 2 • Gate 7",
+        "rect": {
+          "x": 782.4921875,
+          "y": 496,
+          "width": 400,
+          "height": 78.5,
+          "top": 496,
+          "right": 1182.4921875,
+          "bottom": 574.5,
+          "left": 782.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Departed Gate | Taxiing for 13m, for take off at 5:34PM.",
+        "rect": {
+          "x": 216.4921875,
+          "y": 595,
+          "width": 384,
+          "height": 78.5,
+          "top": 595,
+          "right": 600.4921875,
+          "bottom": 673.5,
+          "left": 216.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • 70º 🌤️ | Good morning! Your flight today is on time.",
+        "rect": {
+          "x": 830.9921875,
+          "y": 595.5,
+          "width": 400,
+          "height": 78.5,
+          "top": 595.5,
+          "right": 1230.9921875,
+          "bottom": 674,
+          "left": 830.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Check In is now open | You can check-in at delta.com",
+        "rect": {
+          "x": 238.9921875,
+          "y": 694,
+          "width": 400,
+          "height": 78.5,
+          "top": 694,
+          "right": 638.9921875,
+          "bottom": 772.5,
+          "left": 238.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Delayed 45m | ↗ FRA 6:30pm (45m late)",
+        "rect": {
+          "x": 875.9921875,
+          "y": 694.5,
+          "width": 325,
+          "height": 78.5,
+          "top": 694.5,
+          "right": 1200.9921875,
+          "bottom": 773,
+          "left": 875.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Landed | It’s 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 162.4921875,
+          "y": 793,
+          "width": 384,
+          "height": 78.5,
+          "top": 793,
+          "right": 546.4921875,
+          "bottom": 871.5,
+          "left": 162.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Flight changed | New Departure: 8:28pm (was 11:30pm)",
+        "rect": {
+          "x": 893.4921875,
+          "y": 793.5,
+          "width": 384,
+          "height": 78.5,
+          "top": 793.5,
+          "right": 1277.4921875,
+          "bottom": 872,
+          "left": 893.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 260.9921875,
+          "y": 892,
+          "width": 340,
+          "height": 78.5,
+          "top": 892,
+          "right": 600.9921875,
+          "bottom": 970.5,
+          "left": 260.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 838.9921875,
+          "y": 892.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 892.5,
+          "right": 1178.9921875,
+          "bottom": 971,
+          "left": 838.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "imgs": [
+      {
+        "src": "https://framerusercontent.com/images/7BN5rawQjfJ3GqSsT3pOnamq78.png?scale-down-to=512&width=711&height=687",
+        "rect": {
+          "x": 747.828125,
+          "y": 356.40625,
+          "width": 34,
+          "height": 33,
+          "top": 356.40625,
+          "right": 781.828125,
+          "bottom": 389.40625,
+          "left": 747.828125
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/XEJ5xVfgRuIhETa5QIk5IdtR9c.png?width=200&height=200",
+        "rect": {
+          "x": 268.4921875,
+          "y": 512.5,
+          "width": 40,
+          "height": 40,
+          "top": 512.5,
+          "right": 308.4921875,
+          "bottom": 552.5,
+          "left": 268.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/jyGW0teQUcOilWNrVMXoJ5ZBfU.svg?width=43&height=26",
+        "rect": {
+          "x": 798.4921875,
+          "y": 512,
+          "width": 40,
+          "height": 40,
+          "top": 512,
+          "right": 838.4921875,
+          "bottom": 552,
+          "left": 798.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/3UYTL3DqAR92MJxosGT1pGNbAmI.svg?width=32&height=32",
+        "rect": {
+          "x": 232.4921875,
+          "y": 611,
+          "width": 40,
+          "height": 40,
+          "top": 611,
+          "right": 272.4921875,
+          "bottom": 651,
+          "left": 232.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/V0QZAfsbZFk7LkaMBkgdeB934.svg?width=32&height=32",
+        "rect": {
+          "x": 846.9921875,
+          "y": 611.5,
+          "width": 40,
+          "height": 40,
+          "top": 611.5,
+          "right": 886.9921875,
+          "bottom": 651.5,
+          "left": 846.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/wHeT9YruLGJ1tjghxHSau5IRk.svg?width=33&height=26",
+        "rect": {
+          "x": 254.9921875,
+          "y": 710,
+          "width": 40,
+          "height": 40,
+          "top": 710,
+          "right": 294.9921875,
+          "bottom": 750,
+          "left": 254.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/PrZFWKnn9PCvm7lB3qDJzqW1ggk.svg?width=32&height=32",
+        "rect": {
+          "x": 891.9921875,
+          "y": 710.5,
+          "width": 40,
+          "height": 40,
+          "top": 710.5,
+          "right": 931.9921875,
+          "bottom": 750.5,
+          "left": 891.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/u8kkw9IF9ygcXkWtRhKj12H7I.svg?width=32&height=32",
+        "rect": {
+          "x": 178.4921875,
+          "y": 809,
+          "width": 40,
+          "height": 40,
+          "top": 809,
+          "right": 218.4921875,
+          "bottom": 849,
+          "left": 178.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/299iivPGKFomfcR6QEfUjhNzto.svg?width=32&height=32",
+        "rect": {
+          "x": 909.4921875,
+          "y": 809.5,
+          "width": 40,
+          "height": 40,
+          "top": 809.5,
+          "right": 949.4921875,
+          "bottom": 849.5,
+          "left": 909.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 276.9921875,
+          "y": 908,
+          "width": 40,
+          "height": 40,
+          "top": 908,
+          "right": 316.9921875,
+          "bottom": 948,
+          "left": 276.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 854.9921875,
+          "y": 908.5,
+          "width": 40,
+          "height": 40,
+          "top": 908.5,
+          "right": 894.9921875,
+          "bottom": 948.5,
+          "left": 854.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/C0MWhv5yej3iCgBztmyHMad8Tg.webp?width=1023&height=416",
+        "rect": {
+          "x": 208.5,
+          "y": 492,
+          "width": 1023,
+          "height": 416,
+          "top": 492,
+          "right": 1231.5,
+          "bottom": 908,
+          "left": 208.5
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/y9W9YGgxy5FXNg6RqqZ6gYk.png?width=930&height=1260",
+        "rect": {
+          "x": 522.84375,
+          "y": 440,
+          "width": 528.328125,
+          "height": 720,
+          "top": 440,
+          "right": 1051.171875,
+          "bottom": 1160,
+          "left": 522.84375
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vlfE0Wl45bH5wBpr2Wi1iZIvdk4.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 453.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 453.5,
+          "right": 828.5,
+          "bottom": 971,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vKFilLHloGY89ttxCJdrqlhQKRM.webp?width=636&height=1380",
+        "rect": {
+          "x": 590,
+          "y": 975.5,
+          "width": 238.5,
+          "height": 522,
+          "top": 975.5,
+          "right": 828.5,
+          "bottom": 1497.5,
+          "left": 590
+        },
+        "opacity": "1"
+      }
+    ]
+  },
+  {
+    "scrollY": 300,
+    "heroVariant": null,
+    "heroBg": "rgba(0, 0, 0, 0)",
+    "bottomBarVariant": null,
+    "bottomBarText": "Preflight | At the airport | After landing | Download",
+    "cards": [
+      {
+        "state": "Active",
+        "text": "Mom landed in New York | 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 252.4921875,
+          "y": 236.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 236.5,
+          "right": 592.4921875,
+          "bottom": 315,
+          "left": 252.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Gate changed | Changed to ORD Terminal 2 • Gate 7",
+        "rect": {
+          "x": 782.4921875,
+          "y": 236,
+          "width": 400,
+          "height": 78.5,
+          "top": 236,
+          "right": 1182.4921875,
+          "bottom": 314.5,
+          "left": 782.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Departed Gate | Taxiing for 13m, for take off at 5:34PM.",
+        "rect": {
+          "x": 216.4921875,
+          "y": 335,
+          "width": 384,
+          "height": 78.5,
+          "top": 335,
+          "right": 600.4921875,
+          "bottom": 413.5,
+          "left": 216.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • 70º 🌤️ | Good morning! Your flight today is on time.",
+        "rect": {
+          "x": 830.9921875,
+          "y": 335.5,
+          "width": 400,
+          "height": 78.5,
+          "top": 335.5,
+          "right": 1230.9921875,
+          "bottom": 414,
+          "left": 830.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Check In is now open | You can check-in at delta.com",
+        "rect": {
+          "x": 238.9921875,
+          "y": 434,
+          "width": 400,
+          "height": 78.5,
+          "top": 434,
+          "right": 638.9921875,
+          "bottom": 512.5,
+          "left": 238.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Delayed 45m | ↗ FRA 6:30pm (45m late)",
+        "rect": {
+          "x": 875.9921875,
+          "y": 434.5,
+          "width": 325,
+          "height": 78.5,
+          "top": 434.5,
+          "right": 1200.9921875,
+          "bottom": 513,
+          "left": 875.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Landed | It’s 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 162.4921875,
+          "y": 533,
+          "width": 384,
+          "height": 78.5,
+          "top": 533,
+          "right": 546.4921875,
+          "bottom": 611.5,
+          "left": 162.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Flight changed | New Departure: 8:28pm (was 11:30pm)",
+        "rect": {
+          "x": 893.4921875,
+          "y": 533.5,
+          "width": 384,
+          "height": 78.5,
+          "top": 533.5,
+          "right": 1277.4921875,
+          "bottom": 612,
+          "left": 893.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 260.9921875,
+          "y": 632,
+          "width": 340,
+          "height": 78.5,
+          "top": 632,
+          "right": 600.9921875,
+          "bottom": 710.5,
+          "left": 260.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 838.9921875,
+          "y": 632.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 632.5,
+          "right": 1178.9921875,
+          "bottom": 711,
+          "left": 838.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "imgs": [
+      {
+        "src": "https://framerusercontent.com/images/7BN5rawQjfJ3GqSsT3pOnamq78.png?scale-down-to=512&width=711&height=687",
+        "rect": {
+          "x": 747.828125,
+          "y": 56.40625,
+          "width": 34,
+          "height": 33,
+          "top": 56.40625,
+          "right": 781.828125,
+          "bottom": 89.40625,
+          "left": 747.828125
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/XEJ5xVfgRuIhETa5QIk5IdtR9c.png?width=200&height=200",
+        "rect": {
+          "x": 268.4921875,
+          "y": 252.5,
+          "width": 40,
+          "height": 40,
+          "top": 252.5,
+          "right": 308.4921875,
+          "bottom": 292.5,
+          "left": 268.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/jyGW0teQUcOilWNrVMXoJ5ZBfU.svg?width=43&height=26",
+        "rect": {
+          "x": 798.4921875,
+          "y": 252,
+          "width": 40,
+          "height": 40,
+          "top": 252,
+          "right": 838.4921875,
+          "bottom": 292,
+          "left": 798.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/3UYTL3DqAR92MJxosGT1pGNbAmI.svg?width=32&height=32",
+        "rect": {
+          "x": 232.4921875,
+          "y": 351,
+          "width": 40,
+          "height": 40,
+          "top": 351,
+          "right": 272.4921875,
+          "bottom": 391,
+          "left": 232.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/V0QZAfsbZFk7LkaMBkgdeB934.svg?width=32&height=32",
+        "rect": {
+          "x": 846.9921875,
+          "y": 351.5,
+          "width": 40,
+          "height": 40,
+          "top": 351.5,
+          "right": 886.9921875,
+          "bottom": 391.5,
+          "left": 846.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/wHeT9YruLGJ1tjghxHSau5IRk.svg?width=33&height=26",
+        "rect": {
+          "x": 254.9921875,
+          "y": 450,
+          "width": 40,
+          "height": 40,
+          "top": 450,
+          "right": 294.9921875,
+          "bottom": 490,
+          "left": 254.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/PrZFWKnn9PCvm7lB3qDJzqW1ggk.svg?width=32&height=32",
+        "rect": {
+          "x": 891.9921875,
+          "y": 450.5,
+          "width": 40,
+          "height": 40,
+          "top": 450.5,
+          "right": 931.9921875,
+          "bottom": 490.5,
+          "left": 891.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/u8kkw9IF9ygcXkWtRhKj12H7I.svg?width=32&height=32",
+        "rect": {
+          "x": 178.4921875,
+          "y": 549,
+          "width": 40,
+          "height": 40,
+          "top": 549,
+          "right": 218.4921875,
+          "bottom": 589,
+          "left": 178.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/299iivPGKFomfcR6QEfUjhNzto.svg?width=32&height=32",
+        "rect": {
+          "x": 909.4921875,
+          "y": 549.5,
+          "width": 40,
+          "height": 40,
+          "top": 549.5,
+          "right": 949.4921875,
+          "bottom": 589.5,
+          "left": 909.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 276.9921875,
+          "y": 648,
+          "width": 40,
+          "height": 40,
+          "top": 648,
+          "right": 316.9921875,
+          "bottom": 688,
+          "left": 276.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 854.9921875,
+          "y": 648.5,
+          "width": 40,
+          "height": 40,
+          "top": 648.5,
+          "right": 894.9921875,
+          "bottom": 688.5,
+          "left": 854.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/C0MWhv5yej3iCgBztmyHMad8Tg.webp?width=1023&height=416",
+        "rect": {
+          "x": 208.5,
+          "y": 232,
+          "width": 1023,
+          "height": 416,
+          "top": 232,
+          "right": 1231.5,
+          "bottom": 648,
+          "left": 208.5
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/y9W9YGgxy5FXNg6RqqZ6gYk.png?width=930&height=1260",
+        "rect": {
+          "x": 522.84375,
+          "y": 180,
+          "width": 528.328125,
+          "height": 720,
+          "top": 180,
+          "right": 1051.171875,
+          "bottom": 900,
+          "left": 522.84375
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vlfE0Wl45bH5wBpr2Wi1iZIvdk4.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 193.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 193.5,
+          "right": 828.5,
+          "bottom": 711,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/IQ3yn2qPDgkt7e5UB1uhTjZMSSk.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 193.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 193.5,
+          "right": 828.5,
+          "bottom": 711,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vKFilLHloGY89ttxCJdrqlhQKRM.webp?width=636&height=1380",
+        "rect": {
+          "x": 590,
+          "y": 715.5,
+          "width": 238.5,
+          "height": 522,
+          "top": 715.5,
+          "right": 828.5,
+          "bottom": 1237.5,
+          "left": 590
+        },
+        "opacity": "1"
+      }
+    ]
+  },
+  {
+    "scrollY": 700,
+    "heroVariant": null,
+    "heroBg": "rgba(0, 0, 0, 0)",
+    "bottomBarVariant": null,
+    "bottomBarText": "Preflight | At the airport | After landing | Download",
+    "cards": [
+      {
+        "state": "Active",
+        "text": "Mom landed in New York | 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 252.4921875,
+          "y": 236.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 236.5,
+          "right": 592.4921875,
+          "bottom": 315,
+          "left": 252.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Gate changed | Changed to ORD Terminal 2 • Gate 7",
+        "rect": {
+          "x": 782.4921875,
+          "y": 236,
+          "width": 400,
+          "height": 78.5,
+          "top": 236,
+          "right": 1182.4921875,
+          "bottom": 314.5,
+          "left": 782.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Departed Gate | Taxiing for 13m, for take off at 5:34PM.",
+        "rect": {
+          "x": 216.4921875,
+          "y": 335,
+          "width": 384,
+          "height": 78.5,
+          "top": 335,
+          "right": 600.4921875,
+          "bottom": 413.5,
+          "left": 216.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • 70º 🌤️ | Good morning! Your flight today is on time.",
+        "rect": {
+          "x": 830.9921875,
+          "y": 335.5,
+          "width": 400,
+          "height": 78.5,
+          "top": 335.5,
+          "right": 1230.9921875,
+          "bottom": 414,
+          "left": 830.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Check In is now open | You can check-in at delta.com",
+        "rect": {
+          "x": 238.9921875,
+          "y": 434,
+          "width": 400,
+          "height": 78.5,
+          "top": 434,
+          "right": 638.9921875,
+          "bottom": 512.5,
+          "left": 238.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Delayed 45m | ↗ FRA 6:30pm (45m late)",
+        "rect": {
+          "x": 875.9921875,
+          "y": 434.5,
+          "width": 325,
+          "height": 78.5,
+          "top": 434.5,
+          "right": 1200.9921875,
+          "bottom": 513,
+          "left": 875.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Landed | It’s 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 162.4921875,
+          "y": 533,
+          "width": 384,
+          "height": 78.5,
+          "top": 533,
+          "right": 546.4921875,
+          "bottom": 611.5,
+          "left": 162.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Flight changed | New Departure: 8:28pm (was 11:30pm)",
+        "rect": {
+          "x": 893.4921875,
+          "y": 533.5,
+          "width": 384,
+          "height": 78.5,
+          "top": 533.5,
+          "right": 1277.4921875,
+          "bottom": 612,
+          "left": 893.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 260.9921875,
+          "y": 632,
+          "width": 340,
+          "height": 78.5,
+          "top": 632,
+          "right": 600.9921875,
+          "bottom": 710.5,
+          "left": 260.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 838.9921875,
+          "y": 632.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 632.5,
+          "right": 1178.9921875,
+          "bottom": 711,
+          "left": 838.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "imgs": [
+      {
+        "src": "https://framerusercontent.com/images/7BN5rawQjfJ3GqSsT3pOnamq78.png?scale-down-to=512&width=711&height=687",
+        "rect": {
+          "x": 747.828125,
+          "y": -343.59375,
+          "width": 34,
+          "height": 33,
+          "top": -343.59375,
+          "right": 781.828125,
+          "bottom": -310.59375,
+          "left": 747.828125
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/XEJ5xVfgRuIhETa5QIk5IdtR9c.png?width=200&height=200",
+        "rect": {
+          "x": 268.4921875,
+          "y": 252.5,
+          "width": 40,
+          "height": 40,
+          "top": 252.5,
+          "right": 308.4921875,
+          "bottom": 292.5,
+          "left": 268.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/jyGW0teQUcOilWNrVMXoJ5ZBfU.svg?width=43&height=26",
+        "rect": {
+          "x": 798.4921875,
+          "y": 252,
+          "width": 40,
+          "height": 40,
+          "top": 252,
+          "right": 838.4921875,
+          "bottom": 292,
+          "left": 798.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/3UYTL3DqAR92MJxosGT1pGNbAmI.svg?width=32&height=32",
+        "rect": {
+          "x": 232.4921875,
+          "y": 351,
+          "width": 40,
+          "height": 40,
+          "top": 351,
+          "right": 272.4921875,
+          "bottom": 391,
+          "left": 232.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/V0QZAfsbZFk7LkaMBkgdeB934.svg?width=32&height=32",
+        "rect": {
+          "x": 846.9921875,
+          "y": 351.5,
+          "width": 40,
+          "height": 40,
+          "top": 351.5,
+          "right": 886.9921875,
+          "bottom": 391.5,
+          "left": 846.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/wHeT9YruLGJ1tjghxHSau5IRk.svg?width=33&height=26",
+        "rect": {
+          "x": 254.9921875,
+          "y": 450,
+          "width": 40,
+          "height": 40,
+          "top": 450,
+          "right": 294.9921875,
+          "bottom": 490,
+          "left": 254.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/PrZFWKnn9PCvm7lB3qDJzqW1ggk.svg?width=32&height=32",
+        "rect": {
+          "x": 891.9921875,
+          "y": 450.5,
+          "width": 40,
+          "height": 40,
+          "top": 450.5,
+          "right": 931.9921875,
+          "bottom": 490.5,
+          "left": 891.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/u8kkw9IF9ygcXkWtRhKj12H7I.svg?width=32&height=32",
+        "rect": {
+          "x": 178.4921875,
+          "y": 549,
+          "width": 40,
+          "height": 40,
+          "top": 549,
+          "right": 218.4921875,
+          "bottom": 589,
+          "left": 178.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/299iivPGKFomfcR6QEfUjhNzto.svg?width=32&height=32",
+        "rect": {
+          "x": 909.4921875,
+          "y": 549.5,
+          "width": 40,
+          "height": 40,
+          "top": 549.5,
+          "right": 949.4921875,
+          "bottom": 589.5,
+          "left": 909.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 276.9921875,
+          "y": 648,
+          "width": 40,
+          "height": 40,
+          "top": 648,
+          "right": 316.9921875,
+          "bottom": 688,
+          "left": 276.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 854.9921875,
+          "y": 648.5,
+          "width": 40,
+          "height": 40,
+          "top": 648.5,
+          "right": 894.9921875,
+          "bottom": 688.5,
+          "left": 854.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/C0MWhv5yej3iCgBztmyHMad8Tg.webp?width=1023&height=416",
+        "rect": {
+          "x": 208.5,
+          "y": 232,
+          "width": 1023,
+          "height": 416,
+          "top": 232,
+          "right": 1231.5,
+          "bottom": 648,
+          "left": 208.5
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/y9W9YGgxy5FXNg6RqqZ6gYk.png?width=930&height=1260",
+        "rect": {
+          "x": 522.84375,
+          "y": 180,
+          "width": 528.328125,
+          "height": 720,
+          "top": 180,
+          "right": 1051.171875,
+          "bottom": 900,
+          "left": 522.84375
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vlfE0Wl45bH5wBpr2Wi1iZIvdk4.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 193.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 193.5,
+          "right": 828.5,
+          "bottom": 711,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/IQ3yn2qPDgkt7e5UB1uhTjZMSSk.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 193.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 193.5,
+          "right": 828.5,
+          "bottom": 711,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vKFilLHloGY89ttxCJdrqlhQKRM.webp?width=636&height=1380",
+        "rect": {
+          "x": 590,
+          "y": 193.5,
+          "width": 238.5,
+          "height": 522,
+          "top": 193.5,
+          "right": 828.5,
+          "bottom": 715.5,
+          "left": 590
+        },
+        "opacity": "1"
+      }
+    ]
+  },
+  {
+    "scrollY": 950,
+    "heroVariant": null,
+    "heroBg": "rgba(0, 0, 0, 0)",
+    "bottomBarVariant": null,
+    "bottomBarText": "Preflight | At the airport | After landing | Download",
+    "cards": [
+      {
+        "state": "Active",
+        "text": "Mom landed in New York | 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 252.4921875,
+          "y": 148.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 148.5,
+          "right": 592.4921875,
+          "bottom": 227,
+          "left": 252.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Gate changed | Changed to ORD Terminal 2 • Gate 7",
+        "rect": {
+          "x": 782.4921875,
+          "y": 148,
+          "width": 400,
+          "height": 78.5,
+          "top": 148,
+          "right": 1182.4921875,
+          "bottom": 226.5,
+          "left": 782.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Departed Gate | Taxiing for 13m, for take off at 5:34PM.",
+        "rect": {
+          "x": 216.4921875,
+          "y": 247,
+          "width": 384,
+          "height": 78.5,
+          "top": 247,
+          "right": 600.4921875,
+          "bottom": 325.5,
+          "left": 216.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • 70º 🌤️ | Good morning! Your flight today is on time.",
+        "rect": {
+          "x": 830.9921875,
+          "y": 247.5,
+          "width": 400,
+          "height": 78.5,
+          "top": 247.5,
+          "right": 1230.9921875,
+          "bottom": 326,
+          "left": 830.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Check In is now open | You can check-in at delta.com",
+        "rect": {
+          "x": 238.9921875,
+          "y": 346,
+          "width": 400,
+          "height": 78.5,
+          "top": 346,
+          "right": 638.9921875,
+          "bottom": 424.5,
+          "left": 238.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Delayed 45m | ↗ FRA 6:30pm (45m late)",
+        "rect": {
+          "x": 875.9921875,
+          "y": 346.5,
+          "width": 325,
+          "height": 78.5,
+          "top": 346.5,
+          "right": 1200.9921875,
+          "bottom": 425,
+          "left": 875.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Landed | It’s 6:32am (22m early) and ☀️ 88º",
+        "rect": {
+          "x": 162.4921875,
+          "y": 445,
+          "width": 384,
+          "height": 78.5,
+          "top": 445,
+          "right": 546.4921875,
+          "bottom": 523.5,
+          "left": 162.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "AUS ✈️ JFK • Flight changed | New Departure: 8:28pm (was 11:30pm)",
+        "rect": {
+          "x": 893.4921875,
+          "y": 445.5,
+          "width": 384,
+          "height": 78.5,
+          "top": 445.5,
+          "right": 1277.4921875,
+          "bottom": 524,
+          "left": 893.4921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 260.9921875,
+          "y": 544,
+          "width": 340,
+          "height": 78.5,
+          "top": 544,
+          "right": 600.9921875,
+          "bottom": 622.5,
+          "left": 260.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "state": "Active",
+        "text": "Baggage Claim | Assigned to Belt 6",
+        "rect": {
+          "x": 838.9921875,
+          "y": 544.5,
+          "width": 340,
+          "height": 78.5,
+          "top": 544.5,
+          "right": 1178.9921875,
+          "bottom": 623,
+          "left": 838.9921875
+        },
+        "opacity": "1",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "imgs": [
+      {
+        "src": "https://framerusercontent.com/images/7BN5rawQjfJ3GqSsT3pOnamq78.png?scale-down-to=512&width=711&height=687",
+        "rect": {
+          "x": 747.828125,
+          "y": -593.59375,
+          "width": 34,
+          "height": 33,
+          "top": -593.59375,
+          "right": 781.828125,
+          "bottom": -560.59375,
+          "left": 747.828125
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/XEJ5xVfgRuIhETa5QIk5IdtR9c.png?width=200&height=200",
+        "rect": {
+          "x": 268.4921875,
+          "y": 164.5,
+          "width": 40,
+          "height": 40,
+          "top": 164.5,
+          "right": 308.4921875,
+          "bottom": 204.5,
+          "left": 268.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/jyGW0teQUcOilWNrVMXoJ5ZBfU.svg?width=43&height=26",
+        "rect": {
+          "x": 798.4921875,
+          "y": 164,
+          "width": 40,
+          "height": 40,
+          "top": 164,
+          "right": 838.4921875,
+          "bottom": 204,
+          "left": 798.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/3UYTL3DqAR92MJxosGT1pGNbAmI.svg?width=32&height=32",
+        "rect": {
+          "x": 232.4921875,
+          "y": 263,
+          "width": 40,
+          "height": 40,
+          "top": 263,
+          "right": 272.4921875,
+          "bottom": 303,
+          "left": 232.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/V0QZAfsbZFk7LkaMBkgdeB934.svg?width=32&height=32",
+        "rect": {
+          "x": 846.9921875,
+          "y": 263.5,
+          "width": 40,
+          "height": 40,
+          "top": 263.5,
+          "right": 886.9921875,
+          "bottom": 303.5,
+          "left": 846.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/wHeT9YruLGJ1tjghxHSau5IRk.svg?width=33&height=26",
+        "rect": {
+          "x": 254.9921875,
+          "y": 362,
+          "width": 40,
+          "height": 40,
+          "top": 362,
+          "right": 294.9921875,
+          "bottom": 402,
+          "left": 254.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/PrZFWKnn9PCvm7lB3qDJzqW1ggk.svg?width=32&height=32",
+        "rect": {
+          "x": 891.9921875,
+          "y": 362.5,
+          "width": 40,
+          "height": 40,
+          "top": 362.5,
+          "right": 931.9921875,
+          "bottom": 402.5,
+          "left": 891.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/u8kkw9IF9ygcXkWtRhKj12H7I.svg?width=32&height=32",
+        "rect": {
+          "x": 178.4921875,
+          "y": 461,
+          "width": 40,
+          "height": 40,
+          "top": 461,
+          "right": 218.4921875,
+          "bottom": 501,
+          "left": 178.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/299iivPGKFomfcR6QEfUjhNzto.svg?width=32&height=32",
+        "rect": {
+          "x": 909.4921875,
+          "y": 461.5,
+          "width": 40,
+          "height": 40,
+          "top": 461.5,
+          "right": 949.4921875,
+          "bottom": 501.5,
+          "left": 909.4921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 276.9921875,
+          "y": 560,
+          "width": 40,
+          "height": 40,
+          "top": 560,
+          "right": 316.9921875,
+          "bottom": 600,
+          "left": 276.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/Yj2JXyvd8YvoULImEGxi6XcG0Rw.svg?width=43&height=38",
+        "rect": {
+          "x": 854.9921875,
+          "y": 560.5,
+          "width": 40,
+          "height": 40,
+          "top": 560.5,
+          "right": 894.9921875,
+          "bottom": 600.5,
+          "left": 854.9921875
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/C0MWhv5yej3iCgBztmyHMad8Tg.webp?width=1023&height=416",
+        "rect": {
+          "x": 208.5,
+          "y": 144,
+          "width": 1023,
+          "height": 416,
+          "top": 144,
+          "right": 1231.5,
+          "bottom": 560,
+          "left": 208.5
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/y9W9YGgxy5FXNg6RqqZ6gYk.png?width=930&height=1260",
+        "rect": {
+          "x": 522.84375,
+          "y": 92,
+          "width": 528.328125,
+          "height": 720,
+          "top": 92,
+          "right": 1051.171875,
+          "bottom": 812,
+          "left": 522.84375
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vlfE0Wl45bH5wBpr2Wi1iZIvdk4.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 105.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 105.5,
+          "right": 828.5,
+          "bottom": 623,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/IQ3yn2qPDgkt7e5UB1uhTjZMSSk.webp?width=636&height=1378",
+        "rect": {
+          "x": 590,
+          "y": 105.5,
+          "width": 238.5,
+          "height": 517.5,
+          "top": 105.5,
+          "right": 828.5,
+          "bottom": 623,
+          "left": 590
+        },
+        "opacity": "1"
+      },
+      {
+        "src": "https://framerusercontent.com/images/vKFilLHloGY89ttxCJdrqlhQKRM.webp?width=636&height=1380",
+        "rect": {
+          "x": 590,
+          "y": 105.5,
+          "width": 238.5,
+          "height": 522,
+          "top": 105.5,
+          "right": 828.5,
+          "bottom": 627.5,
+          "left": 590
+        },
+        "opacity": "1"
+      }
+    ]
+  },
+  {
+    "clickedDownload": {
+      "scrollY": 0,
+      "heroVariant": null,
+      "bottomBarVariant": null,
+      "text": "Get the truth when you travel\n\nThe only app that tells you everything about your flight. Get real-time updates, the fastest alerts, and delay predictions so you're always the first to know and rebook—all in a sleek, easy-to-use app. Perfect for frequent flyers and simple enough for everyone.\n\nApple Design Award\n\nWinner 2023\n\nApp of the Year\n\nFinalist 2023\n\nMom landed in New York\n\n6:32am (22m early) and ☀️ 88º\n\nGate changed\n\nChanged to ORD Terminal 2 • Gate 7\n\nAUS ✈️ JFK • Departed Gate\n\nTaxiing for 13m, for take off at 5:34PM.\n\nAUS ✈️ JFK • 70º 🌤️\n\nGood morning! Your flight today is on time.\n\nCheck In is now open\n\nYou can check-in at delta.com\n\nAUS ✈️ JFK • Delayed 45m\n\n↗ FRA 6:30pm (45m late)\n\nAUS ✈️ JFK • Landed\n\nIt’s 6:32am (22m early) and ☀️ 88º\n\nAUS ✈️ JFK • Flight changed\n\nNew Depar"
+    }
+  }
+]
