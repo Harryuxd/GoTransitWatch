@@ -11,16 +11,26 @@ export interface StopObservation {
   serviceDay: string;
   observedAt: string;
   delaySeconds: number;
+  lineCode?: string;
 }
 export interface ObservedTrip {
   stationCode: string;
   tripNumber: string;
   startTime: string;
   serviceDay: string;
+  lineCode?: string;
   samples: Array<{ at: string; delaySeconds: number }>;
 }
 const DAY = 86_400_000;
 export const DELAY_THRESHOLD_SECONDS = 180;
+const LINE_CODES = new Set(["BR", "KI", "LE", "LW", "MI", "RH", "ST"]);
+
+/** GO's feed names the Kitchener line GT; the app and site use KI. Unknown codes are dropped. */
+function normalizeLineCode(value: unknown): string | undefined {
+  const code = typeof value === "string" ? value.trim().toUpperCase() : "";
+  const line = code === "GT" ? "KI" : code;
+  return LINE_CODES.has(line) ? line : undefined;
+}
 
 /** Service-day rollover is 04:00 Toronto; use civil arithmetic across DST. */
 export function observationServiceDay(date: Date): string {
@@ -53,6 +63,8 @@ export function extractStopObservations(feed: unknown, stations: Station[], now 
       stationCode, tripNumber, startTime, serviceDay: observationServiceDay(observed),
       observedAt: observed.toISOString(), delaySeconds: Math.max(0, Math.round(raw.DelaySeconds)),
     };
+    const lineCode = normalizeLineCode(raw.LineCode);
+    if (lineCode) observation.lineCode = lineCode;
     const key = observationKey(observation);
     const previous = observations.get(key);
     if (!previous || previous.observedAt < observation.observedAt) observations.set(key, observation);
@@ -68,9 +80,58 @@ export function mergeObservation(previous: ObservedTrip | null, next: StopObserv
   const samples = new Map((previous?.samples ?? []).map(s => [s.at, s.delaySeconds]));
   samples.set(next.observedAt, Math.max(samples.get(next.observedAt) ?? 0, next.delaySeconds));
   const { stationCode, tripNumber, startTime, serviceDay } = next;
-  return { stationCode, tripNumber, startTime, serviceDay,
+  const lineCode = next.lineCode ?? previous?.lineCode;
+  return { stationCode, tripNumber, startTime, serviceDay, ...(lineCode ? { lineCode } : {}),
     samples: [...samples].map(([at, delaySeconds]) => ({ at, delaySeconds })).sort((a, b) => a.at.localeCompare(b.at)),
   };
+}
+
+export interface RollupTotals { trips: number; delayed: number; totalDelaySeconds: number; maxDelaySeconds: number }
+export interface DailyRollup {
+  version: 1;
+  day: string;
+  generatedAt: string;
+  /** Each trip observed at a station counts once, using its highest sampled delay there. */
+  stations: Record<string, RollupTotals>;
+  /** Each trip counts once per line, using its highest delay at any observed station. */
+  lines: Record<string, RollupTotals>;
+  trips: Record<string, { startTime: string; lineCode?: string; stationsObserved: number; maxDelaySeconds: number }>;
+}
+
+function addTotal(totals: Record<string, RollupTotals>, key: string, delaySeconds: number) {
+  const row = totals[key] ??= { trips: 0, delayed: 0, totalDelaySeconds: 0, maxDelaySeconds: 0 };
+  row.trips += 1;
+  if (delaySeconds >= DELAY_THRESHOLD_SECONDS) row.delayed += 1;
+  row.totalDelaySeconds += delaySeconds;
+  row.maxDelaySeconds = Math.max(row.maxDelaySeconds, delaySeconds);
+}
+
+/** Compact, permanent summary of one completed service day; raw per-sample records expire separately. */
+export function summarizeServiceDay(records: ObservedTrip[], day: string, now = new Date()): DailyRollup {
+  const stations: Record<string, RollupTotals> = {};
+  const trips = new Map<string, { tripNumber: string; startTime: string; lineCode?: string; stations: Set<string>; maxDelaySeconds: number }>();
+  for (const record of records) {
+    if (record.serviceDay !== day || !record.samples.length) continue;
+    const delaySeconds = Math.max(...record.samples.map(sample => sample.delaySeconds));
+    addTotal(stations, record.stationCode, delaySeconds);
+    const key = `${record.tripNumber}|${record.startTime}`;
+    const trip = trips.get(key) ?? { tripNumber: record.tripNumber, startTime: record.startTime, stations: new Set<string>(), maxDelaySeconds: 0 };
+    trip.stations.add(record.stationCode);
+    trip.maxDelaySeconds = Math.max(trip.maxDelaySeconds, delaySeconds);
+    trip.lineCode ??= record.lineCode;
+    trips.set(key, trip);
+  }
+  const lines: Record<string, RollupTotals> = {};
+  const tripSummaries: DailyRollup["trips"] = {};
+  for (const trip of trips.values()) {
+    if (trip.lineCode) addTotal(lines, trip.lineCode, trip.maxDelaySeconds);
+    const summary = { startTime: trip.startTime, ...(trip.lineCode ? { lineCode: trip.lineCode } : {}),
+      stationsObserved: trip.stations.size, maxDelaySeconds: trip.maxDelaySeconds };
+    const existing = tripSummaries[trip.tripNumber];
+    // Trip numbers are unique within a service day in practice; keep the worse record if one repeats.
+    if (!existing || existing.maxDelaySeconds < summary.maxDelaySeconds) tripSummaries[trip.tripNumber] = summary;
+  }
+  return { version: 1, day, generatedAt: now.toISOString(), stations, lines, trips: tripSummaries };
 }
 
 export function stationHistory(records: ObservedTrip[], code: string, now = new Date()) {

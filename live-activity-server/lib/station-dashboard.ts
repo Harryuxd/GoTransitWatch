@@ -4,7 +4,7 @@ import catalog from "../fixtures/station-catalog.json" with { type: "json" };
 import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchFavouriteAlertFeeds, fetchNextService, resolvedPlatformFromTrip, tripPlatformIsActual } from "./go-transit.js";
 import { parseFavouriteAlerts } from "./favourite-alerts.js";
 import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
-import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
+import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, summarizeServiceDay, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
 
 export const stationCatalog: Station[] = catalog;
 interface PublicAlert { id: string; title: string; detail: string; lineCodes: string[]; stationCodes: string[] }
@@ -25,6 +25,28 @@ function sourceTimestamp(feed: unknown): string | null {
   if (!raw) return null;
   const swift = dateFromTransitTime(raw, encodeSwiftDate(new Date()));
   return swift == null ? null : decodeSwiftDate(swift).toISOString();
+}
+
+/**
+ * Raw day records expire after RETENTION_SECONDS; each completed service day is first
+ * summarized into a permanent rollup so long-term station, line and trip history survives.
+ */
+export async function rollupCompletedDays(client: Pick<Redis, "get" | "set" | "exists" | "hgetall">, now = new Date()): Promise<string[]> {
+  const started = await client.get<string>(`${PREFIX}started-at`);
+  if (!started) return [];
+  const firstDay = observationServiceDay(new Date(started));
+  const today = observationServiceDay(now);
+  const days = [...new Set(Array.from({ length: 9 }, (_, index) => observationServiceDay(new Date(now.getTime() - index * DAY))))]
+    .filter(day => day !== today && day >= firstDay);
+  const written: string[] = [];
+  for (const day of days) {
+    const key = `${PREFIX}rollup:${day}`;
+    if (await client.exists(key)) continue;
+    const records = Object.values(await client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`) ?? {});
+    if (await client.set(key, summarizeServiceDay(records, day, now), { nx: true })) written.push(day);
+  }
+  if (written.length) console.log(`[station-dashboard] rolled up days=${written.join(",")}`);
+  return written;
 }
 
 /** Runs independently of saved trips. Only public operational feed fields are retained. */
@@ -63,6 +85,8 @@ export async function collectStationObservations(now = new Date()): Promise<void
     await client.set(`${PREFIX}started-at`, now.toISOString(), { nx: true });
     await client.set(`${PREFIX}snapshot`, { updatedAt: sourceAt, observations, alerts: alertsResult } satisfies PublicSnapshot, { ex: RETENTION_SECONDS });
     console.log(`[station-dashboard] collected stops=${observations.length}`);
+    try { if (await client.set(`${PREFIX}rollup-cadence`, "1", { nx: true, ex: 3600 })) await rollupCompletedDays(client, now); }
+    catch (error) { console.error("[station-dashboard] rollup failed", error); }
   } finally {
     await client.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end", [lock], [owner]);
   }
