@@ -109,7 +109,7 @@ function renderLive() {
     text('live-status-title', 'Train observed at station');
     text('live-status-copy', 'The latest stopped-train sample has no reported delay of 3 minutes or more. Coverage is partial.');
   }
-  text('live-observation-note', observed ? 'Fresh stopped-train samples only. A reported delay means 3 minutes or more.' : 'No recent stopped-train sample. Missing data means unknown, not on time.');
+  text('live-observation-note', observed ? 'Based on trains GO reported stopped here in the last few minutes. A train counts as delayed when GO reports it 3 or more minutes late.' : 'No recent stopped-train sample. Missing data means unknown, not on time.');
   if (map && station) map.update([{ ...station, live: observed ? live : { trains: 0, delayed: 0, maxDelayMinutes: null } }], { selectedCode: code });
 }
 function renderHistory() {
