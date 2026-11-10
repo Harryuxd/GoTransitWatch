@@ -43,3 +43,13 @@ body { font-size: 1rem; line-height: 1.6; }
 .line-select-wrap { color: #626b61; }
 
 @media(max-width:47.9375rem) { .map-caption { display: none; } }
+
+/* Six columns: Station, Lines, Today, Stopped now, Reported delay, Notices. */
+.station-table { min-width: 72rem; }
+.station-table th:first-child { width: 24%; }
+.station-table th:nth-child(2) { width: 18%; }
+.station-table th:nth-child(3) { width: 16%; }
+.station-table th:nth-child(4) { width: 12%; }
+.station-table th:nth-child(5) { width: 15%; }
+.station-table th:last-child { width: 15%; }
+@media(max-width:47.9375rem) { .station-table th:first-child { width: 24%; } .station-table th:nth-child(2) { width: 18%; } }

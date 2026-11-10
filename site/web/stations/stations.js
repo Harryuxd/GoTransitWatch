@@ -72,6 +72,7 @@ function filteredStations() {
   return stations.filter(station => (!refs.filter.value || station.lines.includes(refs.filter.value)) && (!query || `${station.code} ${station.name} ${station.lines.map(code => lines[code]?.name || code).join(' ')}`.toLocaleLowerCase().includes(query))).sort((a, b) => {
     if (refs.sort.value === 'name') return a.name.localeCompare(b.name);
     const ma = stationMetrics(a), mb = stationMetrics(b);
+    if (refs.sort.value === 'scheduled') return (numeric(b.today?.scheduled) ?? -1) - (numeric(a.today?.scheduled) ?? -1) || a.name.localeCompare(b.name);
     const delta = refs.sort.value === 'trips' ? (mb.count ?? -1) - (ma.count ?? -1) : (mb.delay ?? -1) - (ma.delay ?? -1);
     return delta || a.name.localeCompare(b.name);
   });
@@ -92,6 +93,12 @@ function renderRows(visible) {
     link.addEventListener('click', event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openStation(station.code); } });
     nameCell.append(link);
     const lineCell = node('td'); lineCell.append(lineBadges(station.lines));
+    const todayCell = node('td'), scheduled = numeric(station.today?.scheduled);
+    if (scheduled == null) todayCell.append(node('span', '—', 'metric-value muted'));
+    else {
+      todayCell.append(node('span', `${(numeric(station.today.observed) ?? 0).toLocaleString()} seen`, 'metric-value'));
+      todayCell.append(node('span', `of ${(numeric(station.today.scheduledSoFar) ?? 0).toLocaleString()} due · ${scheduled.toLocaleString()} today`, 'metric-description'));
+    }
     const tripsCell = node('td'); tripsCell.append(node('span', m.count > 0 ? m.count.toLocaleString() : '—', `metric-value ${m.count > 0 ? '' : 'muted'}`));
     if (period === 'week' && m.count > 0) tripsCell.append(node('span', `${m.delayed ?? 0} delayed 3+ min`, 'metric-description'));
     const delayCell = node('td');
@@ -103,7 +110,7 @@ function renderRows(visible) {
     const notice = node('span', alerts.length ? `${alerts.length} service notice${alerts.length === 1 ? '' : 's'}` : '—', `notice ${alerts.length ? '' : 'none'}`);
     if (alerts.length) notice.title = alerts.map(alert => alert.title).join('\n');
     noticesCell.append(notice);
-    row.append(nameCell, lineCell, tripsCell, delayCell, noticesCell);
+    row.append(nameCell, lineCell, todayCell, tripsCell, delayCell, noticesCell);
     fragment.append(row);
   }
   refs.rows.replaceChildren(fragment);
@@ -118,11 +125,12 @@ function render() {
   $('summary-stations').textContent = hasCurrentData ? observed.length.toLocaleString() : '—';
   $('summary-trips').textContent = hasCurrentData ? observed.reduce((sum, station) => sum + (stationMetrics(station).count || 0), 0).toLocaleString() : '—';
   $('summary-delays').textContent = hasCurrentData ? observed.reduce((sum, station) => sum + (stationMetrics(station).delayed || 0), 0).toLocaleString() : '—';
-  $('summary-trips-label').textContent = period === 'live' ? 'Trains at stations' : 'Station-trip observations';
+  $('summary-trips-label').textContent = period === 'live' ? 'Stopped now' : 'Station-trip observations';
   $('summary-delays-label').textContent = period === 'live' ? 'Reporting a delay' : 'With a reported delay';
-  $('trips-column').textContent = period === 'live' ? 'Observed trains' : 'Observed trips';
+  $('trips-column').textContent = period === 'live' ? 'Stopped now' : 'Observed trips';
+  refs.sort.querySelector('option[value="trips"]').textContent = period === 'live' ? 'Stopped now' : 'Observed trips';
   $('delay-column').textContent = period === 'live' ? 'Reported delay' : 'Average reported delay';
-  $('coverage-note').textContent = period === 'live' ? 'A current snapshot, not every train on the network.' : 'Unique trip observations at each station. Coverage is partial.';
+  $('coverage-note').textContent = period === 'live' ? '“Stopped now” is trains standing at a platform this minute. “Today” compares GO’s timetable with trains we saw.' : 'Unique trip observations at each station. Coverage is partial.';
   $('history-start').textContent = snapshot?.historyStartedAt ? `History collection began ${formatDate(snapshot.historyStartedAt)}.` : 'History begins when this dashboard first observes service.';
   if (map) {
     const mapStations = visible.map(station => period === 'week' ? { ...station, live: { trains: station.history?.observedTrips || 0, delayed: station.history?.delayedTrips || 0, maxDelayMinutes: station.history?.averageDelayMinutes ?? null } } : liveIsStale() ? { ...station, live: { trains: 0, delayed: 0, maxDelayMinutes: null, updatedAt: null } } : station);
