@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
 import { test } from "node:test";
-import { assertCronAuthorized } from "../lib/auth.js";
+import { assertCronAuthorized, handleError } from "../lib/auth.js";
 
 const request = (authorization?: string) => ({ headers: { authorization } }) as IncomingMessage;
 
@@ -25,4 +25,19 @@ test("cron requires its dedicated secret and fails closed without configuration"
     if (oldPush === undefined) delete process.env.LIVE_ACTIVITY_PUSH_SECRET;
     else process.env.LIVE_ACTIVITY_PUSH_SECRET = oldPush;
   }
+});
+
+test("server errors hide internal messages while client errors keep theirs", () => {
+  const respond = (error: unknown) => {
+    const res = { statusCode: 0, body: "", setHeader() {}, end(body?: string) { this.body = body ?? ""; } };
+    handleError(res, error);
+    return { status: res.statusCode, error: JSON.parse(res.body).error };
+  };
+  const original = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(respond(new Error("redis://user:secret@host refused")), { status: 500, error: "Internal error" });
+    assert.deepEqual(respond(Object.assign(new Error("Upstream down"), { statusCode: 503 })), { status: 503, error: "Internal error" });
+    assert.deepEqual(respond(Object.assign(new Error("Invalid campaign"), { statusCode: 400 })), { status: 400, error: "Invalid campaign" });
+  } finally { console.error = original; }
 });

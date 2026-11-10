@@ -1,4 +1,12 @@
 import type { IncomingMessage } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
+
+/** Constant-time comparison so response timing cannot reveal how much of a secret matched. */
+function secretsMatch(provided: string | null, expected: string): boolean {
+  if (!provided) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(provided), digest(expected));
+}
 
 export function readBearerToken(req: IncomingMessage): string | null {
   const header = req.headers.authorization;
@@ -12,7 +20,7 @@ export function assertAuthorized(req: IncomingMessage): void {
     throw new Error("LIVE_ACTIVITY_PUSH_SECRET is not configured");
   }
   const token = readBearerToken(req);
-  if (!token || token !== secret) {
+  if (!secretsMatch(token, secret)) {
     const err = new Error("Unauthorized");
     (err as Error & { statusCode?: number }).statusCode = 401;
     throw err;
@@ -25,7 +33,7 @@ export function assertCronAuthorized(req: IncomingMessage): void {
     throw new Error("CRON_SECRET is not configured");
   }
   const token = readBearerToken(req);
-  if (!token || token !== cronSecret) {
+  if (!secretsMatch(token, cronSecret)) {
     const err = new Error("Unauthorized cron");
     (err as Error & { statusCode?: number }).statusCode = 401;
     throw err;
@@ -62,6 +70,12 @@ export function handleError(
     typeof error === "object" && error !== null && "statusCode" in error
       ? Number((error as { statusCode?: number }).statusCode) || 500
       : 500;
-  const message = error instanceof Error ? error.message : "Internal error";
+  // 5xx details can include upstream (Redis, APNs, Metrolinx) internals; log them, return a generic message.
+  if (status >= 500) {
+    console.error("[ERROR]", error);
+    sendJson(res, status, { error: "Internal error" });
+    return;
+  }
+  const message = error instanceof Error ? error.message : "Request failed";
   sendJson(res, status, { error: message });
 }

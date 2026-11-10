@@ -13,11 +13,11 @@ import {
 const BASE_URL =
   process.env.METROLINX_BASE_URL?.trim() ||
   "https://api.openmetrolinx.com/OpenDataAPI/api/V1";
-const API_KEY = process.env.METROLINX_API_KEY?.trim() || "30027226";
-
 async function metrolinxFetch(path: string): Promise<unknown> {
+  const apiKey = process.env.METROLINX_API_KEY?.trim();
+  if (!apiKey) throw new Error("METROLINX_API_KEY is not configured");
   const url = new URL(BASE_URL + path);
-  url.searchParams.set("key", API_KEY);
+  url.searchParams.set("key", apiKey);
   const response = await fetch(url.toString(), {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(15_000),
