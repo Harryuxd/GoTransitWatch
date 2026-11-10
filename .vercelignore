@@ -1,0 +1,6 @@
+# The Vercel project builds only live-activity-server; never upload the rest of the repo or local env files.
+/*
+!/live-activity-server
+/live-activity-server/node_modules
+/live-activity-server/.env*
+/live-activity-server/.vercel
