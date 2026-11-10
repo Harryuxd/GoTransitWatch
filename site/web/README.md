@@ -8,6 +8,7 @@ Public website for **GO transit watch**. Plain static HTML/CSS/JS (no build step
 | `/legal/privacy` | `legal/privacy/index.html` |
 | `/legal/terms` | `legal/terms/index.html` |
 | `/android-waitlist` | `android-waitlist/index.html` + scoped CSS/JS (Android signup) |
+| `/stations/` | `stations/index.html` + scoped map, table and public operational data |
 | `/trip` | `trip/index.html` + `trip/trip.js` (shared-trip recipient page) |
 | `/.well-known/apple-app-site-association` | universal links (served as JSON via `_headers`) |
 

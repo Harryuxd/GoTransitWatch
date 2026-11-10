@@ -1,0 +1,2 @@
+.fa-icon { display:inline-block; width:1em; height:1em; flex-shrink:0; fill:currentColor; stroke:none; overflow:visible; vertical-align:-.125em; }
+svg.fa-icon, .topbar svg.fa-icon, .detail-card svg.fa-icon, .detail-share svg.fa-icon, .detail-status-label svg.fa-icon, .detail-live-context svg.fa-icon { fill:currentColor; stroke:none; }

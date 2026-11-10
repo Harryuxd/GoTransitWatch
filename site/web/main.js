@@ -90,7 +90,7 @@
     });
     document.head.append(stylesheet);
     try {
-      const [component] = await Promise.all([import('/assets/faq-pro.js?v=20261027-launch1'), stylesReady]);
+      const [component] = await Promise.all([import('/assets/faq-pro.js?v=20261110-fa1'), stylesReady]);
       component.mountFAQ(mount);
     } catch {
       // Keep the existing native disclosures usable if loading fails.

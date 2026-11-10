@@ -1,0 +1,88 @@
+/* Shared with AppTheme/ShellTheme asset tokens in Media.xcassets/Colors/Theme.
+   Official GO line colors come from Models.swift; badge text uses ink for contrast. */
+:root {
+ --app-canvas:#f2f4f7;
+ --app-sheet:#ffffff;
+ --app-ink:#111114;
+ --app-charcoal:#231f20;
+ --app-secondary:#6c6c70;
+ --app-accent:#3e8314;
+ --app-lime:#b6dc79;
+ --app-accent-soft:#e8f0e3;
+ --app-border:#e9e9ee;
+ --app-late:#d2453a;
+ --forest:var(--app-accent);
+ --lime:var(--app-lime);
+ --ink:var(--app-ink);
+ --muted:var(--app-secondary);
+ --line:var(--app-border);
+ color:var(--app-ink);
+ background:var(--app-canvas);
+}
+body, .station-detail-page { color:var(--app-ink); }
+.station-detail-page, .directory { background:var(--app-sheet); }
+.topbar.scrolled, .station-detail-page .topbar { background:#fffffff2; border-color:var(--app-border); }
+.brand b, .freshness, .summary span, .summary p, .directory-toolbar, .station-table th, .metric-description,
+.page-footer, .methodology p, .line-select-wrap, .detail-back, .detail-station-clock, .detail-source-status,
+.detail-status-section p, .detail-notice-count, .detail-metric-label, .detail-metric small, .detail-live-context p,
+.detail-card-footnote, .detail-chart-title h3, .detail-chart-key, .detail-day, .detail-history-breakdown>p,
+.detail-section-hint, .detail-board-updated, .detail-section-note, .detail-empty, .detail-notice p,
+.detail-about p, .detail-methodology p, .detail-footer p, .detail-footer nav, .detail-weather-content p,
+.detail-departure-times del, .detail-departure-route small, .detail-departure-route>span,
+.detail-departure-platform small, .detail-departure-platform>span { color:var(--app-secondary); }
+.detail-station-code, .detail-metric strong { color:var(--app-charcoal); }
+.app-button, .detail-share { background:var(--app-lime); color:var(--app-charcoal); box-shadow:none; font-weight:650; }
+.app-button:hover, .detail-share:hover { background:#a8d165; }
+.period-control button[aria-pressed=true], .detail-tabs a.active, .detail-tabs a[aria-current=location] {
+ background:var(--app-lime); color:var(--app-charcoal);
+}
+.period-control { background:var(--app-canvas); }
+.detail-tabs a { color:var(--app-secondary); }
+.detail-tabs a:hover, .station-table tbody tr:hover td, .detail-search-option:hover, .detail-search-option:focus-visible { background:var(--app-accent-soft); color:var(--app-ink); }
+.search-box, .station-detail-page .search-box, .detail-card, .detail-card-status, .detail-notice,
+.detail-about, .detail-weather { background:var(--app-canvas); }
+.detail-card-footer { background:var(--app-accent-soft); color:var(--app-accent); }
+.detail-card-footer:hover { background:#dae8d1; }
+.detail-section-heading a, .detail-about a, .detail-notice a, .detail-more-notices, .detail-footer nav a:first-child { color:var(--app-accent); }
+.detail-more-notices, .detail-live-context-icon { background:var(--app-accent-soft); }
+.detail-live-context-icon { color:var(--app-accent); border-color:var(--app-border); }
+.detail-departure:nth-child(even), .station-table tbody tr:nth-child(even) td { background:var(--app-canvas); }
+.line-badge { color:var(--app-ink); border-inline-start:3px solid var(--line-color); }
+.detail-day-observed, .detail-chart-key span:first-child i, .detail-history-breakdown>.detail-breakdown-track { background:var(--app-accent); }
+.detail-day-delayed, .detail-chart-key span:last-child i, .detail-breakdown-delayed { background:var(--app-late); }
+.detail-label-delayed::before { background:var(--app-late); }
+.detail-metric-label:not(.detail-label-delayed)::before { background:var(--app-accent); }
+.detail-history-chart { border-color:var(--app-border); background:repeating-linear-gradient(to top,transparent 0,transparent 40px,var(--app-border) 41px,transparent 42px); }
+.detail-status-section, .detail-toolbar, .detail-location-section, .detail-methodology, .detail-footer { border-color:var(--app-border); }
+.search-box:focus-within, :focus-visible { outline-color:var(--app-accent); }
+.station-map { --map-observed:var(--app-accent); --map-disrupted:var(--app-late); }
+.station-map__apple-pin--observed { --marker-color:var(--app-accent); }
+.station-map__apple-pin--disrupted { --marker-color:var(--app-late); }
+.station-map__apple-pin.is-selected .station-map__apple-code { background:var(--app-lime); color:var(--app-charcoal); box-shadow:0 0 0 2px var(--app-charcoal); }
+@media(prefers-contrast:more) { :root { --app-secondary:#3c3c43; --app-border:#6c6c70; } }
+
+/* GO template mark and inline code mirror the app's GOLineBadge. */
+.app-line-badge { display:inline-flex; align-items:center; gap:.3125rem; padding:.25rem 0; border:0; border-radius:0; background:none; font-size:1rem; font-weight:750; line-height:1.3; white-space:nowrap; }
+.app-line-mark { display:block; width:1.9rem; height:1rem; background:var(--line-color); -webkit-mask:url('/stations/assets/go-line-mark.png') center/contain no-repeat; mask:url('/stations/assets/go-line-mark.png') center/contain no-repeat; }
+.line-badges { gap:.5rem .875rem; }
+.detail-departure-metadata { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .625rem; margin-top:.25rem; }
+.detail-departure-metadata small { color:var(--app-secondary); font-size:.9375rem; line-height:1.6; }
+/* ShellPlatformChip: yellow + walking glyph for assigned, sparkle and
+   the app's amber/coral/pink/purple capsule outline for scheduled. */
+.app-platform-chip { display:inline-flex; align-items:center; justify-content:center; gap:.3125rem; padding:.375rem .625rem; border:1.5px solid transparent; border-radius:999px; font-family:var(--round); font-weight:750; font-size:.9375rem; font-variant-numeric:tabular-nums; line-height:1.3; white-space:nowrap; color:var(--app-charcoal); }
+.app-platform-chip svg { width:1rem; height:1rem; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.app-platform-chip.is-assigned { background:#f5c518; }
+.app-platform-chip.is-scheduled { background:linear-gradient(var(--app-sheet),var(--app-sheet)) padding-box,linear-gradient(110deg,#ffb300,#ff5e3a,#ff2d55,#af52de) border-box; }
+.app-platform-chip.is-pending { background:#e9e9ee; color:var(--app-secondary); }
+.detail-departure-platform { display:flex; align-items:flex-end; flex-direction:column; gap:.25rem; }
+.detail-departure-platform>small { margin:0; }
+@media(max-width:47.9375rem) { .detail-departure-platform { align-items:flex-start; } .detail-departure-platform>small { display:block; margin:0; } }
+.detail-departure-platform>.app-platform-chip { display:inline-flex; color:var(--app-charcoal); line-height:1.3; }
+.detail-departure-platform>.app-platform-chip.is-pending { color:var(--app-secondary); }
+@media(max-width:47.9375rem) { .detail-departure-platform { grid-column:1 / -1; } }
+/* Darker shades retain the app's gradient hues while keeping small text legible. */
+.app-platform-chip.is-scheduled>span { background:linear-gradient(110deg,#a35f00,#c23520,#c31645,#8534af); background-clip:text; -webkit-background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }
+.app-platform-chip svg.fa-icon { stroke:none; }
+@media(forced-colors:active) { .app-platform-chip.is-scheduled>span { background:none; color:CanvasText; -webkit-text-fill-color:CanvasText; } }
+#weather-brand { display:inline-flex; align-items:center; gap:.25rem; font-size:1.125rem; font-weight:600; color:var(--app-charcoal); }
+#weather-attribution { flex-wrap:wrap; }

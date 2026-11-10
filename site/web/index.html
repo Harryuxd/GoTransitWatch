@@ -17,9 +17,9 @@
   <meta property="og:title" content="GO transit watch · Live GO Transit Schedules, Platforms &amp; Train Tracker" />
   <meta property="og:description" content="Live departures, Union Station platform numbers, trip planning, Live Activities and train tracking for GO Transit and UP Express riders." />
   <meta property="og:url" content="https://gotransitwatch.ca/" />
-  <meta property="og:image" content="https://gotransitwatch.ca/assets/og-default.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
+  <meta property="og:image" content="https://gotransitwatch.ca/assets/og-default.png?v=20261110" />
+  <meta property="og:image:width" content="1024" />
+  <meta property="og:image:height" content="576" />
   <meta property="og:image:alt" content="GO transit watch app preview showing routes, network map, and Union Station platform boards" />
   <meta property="og:video" content="https://gotransitwatch.ca/assets/og-site-v1.mp4" />
   <meta property="og:video:secure_url" content="https://gotransitwatch.ca/assets/og-site-v1.mp4" />
@@ -31,7 +31,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="GO transit watch · Live GO Transit Schedules, Platforms &amp; Train Tracker" />
   <meta name="twitter:description" content="Live departures, Union Station platform numbers, trip planning, Live Activities and train tracking for GO Transit and UP Express riders." />
-  <meta name="twitter:image" content="https://gotransitwatch.ca/assets/og-default.png" />
+  <meta name="twitter:image" content="https://gotransitwatch.ca/assets/og-default.png?v=20261110" />
   <meta name="twitter:image:alt" content="GO transit watch app preview showing routes, network map, and Union Station platform boards" />
 
   <link rel="icon" type="image/png" href="/assets/app-logo.png" />
@@ -54,7 +54,7 @@
     "inLanguage": "en-CA",
     "description": "Native iPhone, iPad, and CarPlay companion for GO Transit: live train and bus schedules, Union Station platforms, trip planning, Live Activities and train tracking across the GTHA.",
     "url": "https://gotransitwatch.ca/",
-    "image": "https://gotransitwatch.ca/assets/og-default.png",
+    "image": "https://gotransitwatch.ca/assets/og-default.png?v=20261110",
     "screenshot": [
       "https://gotransitwatch.ca/assets/screens/figma/routes-map-union-kitchener-light-trimmed.png",
       "https://gotransitwatch.ca/assets/screens/figma/union-departures-light-trimmed.png",
@@ -201,6 +201,7 @@
   <link rel="stylesheet" href="/navigation.css?v=20261109-glass1">
   <link rel="stylesheet" href="/flighty.css?v=20261109-fl13">
   <script src="/navigation.js?v=20261109-glass2" defer></script>
+<link rel="stylesheet" href="/assets/fontawesome/icons.css?v=20261110-fa1">
 </head>
 <body class="page-home page-fl">
   <header class="gtw-nav">
@@ -214,19 +215,21 @@
       <a href="/#how">How it works</a>
       <a href="/#features">Features</a>
       <a href="/#faq">FAQ</a>
+      <a href="/stations/">Live stations</a>
       <a href="/android-waitlist">Android waitlist</a>
       <a href="mailto:harryux@outlook.com">Contact</a>
     </nav>
     <a class="gtw-nav-cta" href="https://apps.apple.com/ca/app/go-transit-watch/id6761866826"><img src="/assets/brand/app-store-badge.svg" alt="Download on the App Store"></a>
     <button class="gtw-nav-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="gtw-mobile-navigation">
-      <svg class="gtw-nav-hamburger" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <svg class="gtw-nav-close" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg class="fa-icon gtw-nav-hamburger" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/></svg>
+      <svg class="fa-icon gtw-nav-close" aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/></svg>
     </button>
     <nav class="gtw-nav-menu" id="gtw-mobile-navigation" aria-label="Mobile primary" hidden>
       <a href="/#about">About</a>
       <a href="/#how">How it works</a>
       <a href="/#features">Features</a>
       <a href="/#faq">FAQ</a>
+      <a href="/stations/">Live stations</a>
       <a href="/android-waitlist">Android waitlist</a>
       <a href="mailto:harryux@outlook.com">Contact</a>
     </nav>
@@ -259,15 +262,15 @@
           <div class="fl-hero-stage">
             <div class="fl-notes" aria-hidden="true">
               <div class="fl-note" data-on="0" style="--x:-536px;--y:40px;--w:408px"><span class="fl-note-ic"><img src="/assets/brand/app-icons/default.png" alt=""></span><div><b>Time to leave</b><span>Kitchener train leaves Union in 25m</span></div></div>
-              <div class="fl-note" data-on="1" style="--x:62px;--y:40px;--w:480px"><span class="fl-note-ic fl-note-ic--chip"><span class="fl-chip"><svg><use href="#fl-walk"/></svg>9 | 10</span></span><div><b>Platform posted</b><span>Kitchener 5:42 PM • Platforms 9 &amp; 10</span></div></div>
+              <div class="fl-note" data-on="1" style="--x:62px;--y:40px;--w:480px"><span class="fl-note-ic fl-note-ic--chip"><span class="fl-chip"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>9 | 10</span></span><div><b>Platform posted</b><span>Kitchener 5:42 PM • Platforms 9 &amp; 10</span></div></div>
 
-              <div class="fl-note" data-on="2" style="--x:-581px;--y:158px;--w:461px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fl-note-train" aria-label="to"><use href="#fl-train"/></svg> KI • Departed</b><span>Left Union at 5:42 PM. Next stop Bloor.</span></div></div>
-              <div class="fl-note" data-on="0" style="--x:111px;--y:158px;--w:480px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fl-note-train" aria-label="to"><use href="#fl-train"/></svg> KI • On time</b><span>Good evening! Your train home is on time.</span></div></div>
+              <div class="fl-note" data-on="2" style="--x:-581px;--y:158px;--w:461px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fa-icon fl-note-train" aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M0 96C0 43 43 0 96 0L288 0c53 0 96 43 96 96l0 256c0 40.1-24.6 74.5-59.5 88.8l53.9 63.7c8.6 10.1 7.3 25.3-2.8 33.8s-25.3 7.3-33.8-2.8l-74-87.5-151.3 0-74 87.5c-8.6 10.1-23.7 11.4-33.8 2.8s-11.4-23.7-2.8-33.8l53.9-63.7C24.6 426.5 0 392.1 0 352L0 96zm64 32l0 96c0 17.7 14.3 32 32 32l72 0 0-160-72 0c-17.7 0-32 14.3-32 32zM216 256l72 0c17.7 0 32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-72 0 0 160zM96 384a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm224-32a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg> KI • Departed</b><span>Left Union at 5:42 PM. Next stop Bloor.</span></div></div>
+              <div class="fl-note" data-on="0" style="--x:111px;--y:158px;--w:480px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fa-icon fl-note-train" aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M0 96C0 43 43 0 96 0L288 0c53 0 96 43 96 96l0 256c0 40.1-24.6 74.5-59.5 88.8l53.9 63.7c8.6 10.1 7.3 25.3-2.8 33.8s-25.3 7.3-33.8-2.8l-74-87.5-151.3 0-74 87.5c-8.6 10.1-23.7 11.4-33.8 2.8s-11.4-23.7-2.8-33.8l53.9-63.7C24.6 426.5 0 392.1 0 352L0 96zm64 32l0 96c0 17.7 14.3 32 32 32l72 0 0-160-72 0c-17.7 0-32 14.3-32 32zM216 256l72 0c17.7 0 32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-72 0 0 160zM96 384a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm224-32a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg> KI • On time</b><span>Good evening! Your train home is on time.</span></div></div>
 
               <div class="fl-note" data-on="0" style="--x:-561px;--y:276px;--w:480px"><span class="fl-note-ic" style="background:#98002E"><span class="fl-go fl-go--stacked fl-go--white">LW</span></span><div><b>Lakeshore West • Delayed 15m</b><span>Running late between Union and Oakville</span></div></div>
-              <div class="fl-note" data-on="1" style="--x:156px;--y:276px;--w:390px"><span class="fl-note-ic fl-note-ic--chip"><span class="fl-chip"><svg><use href="#fl-walk"/></svg>11</span></span><div><b>Platform changed</b><span>Now Platform 11 (was 9 &amp; 10)</span></div></div>
+              <div class="fl-note" data-on="1" style="--x:156px;--y:276px;--w:390px"><span class="fl-note-ic fl-note-ic--chip"><span class="fl-chip"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>11</span></span><div><b>Platform changed</b><span>Now Platform 11 (was 9 &amp; 10)</span></div></div>
 
-              <div class="fl-note" data-on="2" style="--x:-635px;--y:394px;--w:461px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fl-note-train" aria-label="to"><use href="#fl-train"/></svg> KI • Arrived</b><span>Arrived at Kitchener 7:02 PM, on time</span></div></div>
+              <div class="fl-note" data-on="2" style="--x:-635px;--y:394px;--w:461px"><span class="fl-note-ic" style="background:#008652"><span class="fl-go fl-go--stacked fl-go--white">KI</span></span><div><b>UN <svg class="fa-icon fl-note-train" aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M0 96C0 43 43 0 96 0L288 0c53 0 96 43 96 96l0 256c0 40.1-24.6 74.5-59.5 88.8l53.9 63.7c8.6 10.1 7.3 25.3-2.8 33.8s-25.3 7.3-33.8-2.8l-74-87.5-151.3 0-74 87.5c-8.6 10.1-23.7 11.4-33.8 2.8s-11.4-23.7-2.8-33.8l53.9-63.7C24.6 426.5 0 392.1 0 352L0 96zm64 32l0 96c0 17.7 14.3 32 32 32l72 0 0-160-72 0c-17.7 0-32 14.3-32 32zM216 256l72 0c17.7 0 32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-72 0 0 160zM96 384a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm224-32a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg> KI • Arrived</b><span>Arrived at Kitchener 7:02 PM, on time</span></div></div>
               <div class="fl-note" data-on="0" style="--x:173px;--y:394px;--w:461px"><span class="fl-note-ic" style="background:#0075D2"><span class="fl-go fl-go--up fl-go--white"></span></span><div><b>UP Express • Every 15m</b><span>Next Pearson train leaves at 5:30 PM</span></div></div>
 
               <div class="fl-note" data-on="2" style="--x:-527px;--y:512px;--w:408px"><span class="fl-note-ic fl-note-ic--card"><img src="/assets/flighty/presto-card.webp" alt=""></span><div><b>Tap off your PRESTO</b><span>Welcome to Kitchener GO</span></div></div>
@@ -299,10 +302,10 @@
           </div>
 
           <div class="fl-dock" role="group" aria-label="Jump to a moment in your commute">
-            <button type="button" aria-pressed="true" aria-label="Before you leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Before you leave</span></button>
-            <button type="button" aria-pressed="false" aria-label="At the station"><svg aria-hidden="true"><use href="#fl-walk"/></svg><span>At the station</span></button>
-            <button type="button" aria-pressed="false" aria-label="On the ride"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2 0M8 17l-2 4M16 17l2 4"/><circle cx="9" cy="14" r=".6" fill="currentColor"/><circle cx="15" cy="14" r=".6" fill="currentColor"/></svg><span>On the ride</span></button>
-            <button type="button" aria-pressed="false" aria-label="Download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><span>Download</span></button>
+            <button type="button" aria-pressed="true" aria-label="Before you leave"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 512 512"><path d="M256 0a256 256 0 1 1 0 512 256 256 0 1 1 0-512zM232 120l0 136c0 8 4 15.5 10.7 20l96 64c11 7.4 25.9 4.4 33.3-6.7s4.4-25.9-6.7-33.3L280 243.2 280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24z"/></svg><span>Before you leave</span></button>
+            <button type="button" aria-pressed="false" aria-label="At the station"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg><span>At the station</span></button>
+            <button type="button" aria-pressed="false" aria-label="On the ride"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M0 96C0 43 43 0 96 0L288 0c53 0 96 43 96 96l0 256c0 40.1-24.6 74.5-59.5 88.8l53.9 63.7c8.6 10.1 7.3 25.3-2.8 33.8s-25.3 7.3-33.8-2.8l-74-87.5-151.3 0-74 87.5c-8.6 10.1-23.7 11.4-33.8 2.8s-11.4-23.7-2.8-33.8l53.9-63.7C24.6 426.5 0 392.1 0 352L0 96zm64 32l0 96c0 17.7 14.3 32 32 32l72 0 0-160-72 0c-17.7 0-32 14.3-32 32zM216 256l72 0c17.7 0 32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-72 0 0 160zM96 384a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm224-32a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg><span>On the ride</span></button>
+            <button type="button" aria-pressed="false" aria-label="Download"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M64 160l64 0 0-64-64 0 0 64zM0 80C0 53.5 21.5 32 48 32l96 0c26.5 0 48 21.5 48 48l0 96c0 26.5-21.5 48-48 48l-96 0c-26.5 0-48-21.5-48-48L0 80zM64 416l64 0 0-64-64 0 0 64zM0 336c0-26.5 21.5-48 48-48l96 0c26.5 0 48 21.5 48 48l0 96c0 26.5-21.5 48-48 48l-96 0c-26.5 0-48-21.5-48-48l0-96zM320 96l0 64 64 0 0-64-64 0zM304 32l96 0c26.5 0 48 21.5 48 48l0 96c0 26.5-21.5 48-48 48l-96 0c-26.5 0-48-21.5-48-48l0-96c0-26.5 21.5-48 48-48zM288 352a32 32 0 1 1 0-64 32 32 0 1 1 0 64zm0 64c17.7 0 32 14.3 32 32s-14.3 32-32 32-32-14.3-32-32 14.3-32 32-32zm96 32c0-17.7 14.3-32 32-32s32 14.3 32 32-14.3 32-32 32-32-14.3-32-32zm32-96a32 32 0 1 1 0-64 32 32 0 1 1 0 64zm-32 32a32 32 0 1 1 -64 0 32 32 0 1 1 64 0z"/></svg><span>Download</span></button>
           </div>
         </div>
       </div>
@@ -431,13 +434,13 @@
           <p class="fl-lead">Every departure carries a chip that tells you where to board and how sure that information is.</p>
         </header>
         <div class="fl-chip-grid">
-          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg><use href="#fl-walk"/></svg>Platform 5</span><div><h3>Platform confirmed</h3><p>Metrolinx has posted it. Head there.</p></div></article>
-          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg><use href="#fl-walk"/></svg>Platform 5 | 6</span><div><h3>Platform pair</h3><p>Posted as a pair. You can board from either platform listed.</p></div></article>
+          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>Platform 5</span><div><h3>Platform confirmed</h3><p>Metrolinx has posted it. Head there.</p></div></article>
+          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>Platform 5 | 6</span><div><h3>Platform pair</h3><p>Posted as a pair. You can board from either platform listed.</p></div></article>
           <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--sched"><i class="fl-sched-ic" aria-hidden="true"></i><span>Platform 3</span></span><div><h3>Scheduled or predicted</h3><p>The planned platform, not confirmed yet. It can still change, so check before you board.</p></div></article>
-          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--muted"><svg><use href="#fl-walk"/></svg>Platform --</span><div><h3>Not posted yet</h3><p>The chip fills in as soon as the platform is announced.</p></div></article>
-          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--muted"><svg><use href="#fl-walk"/></svg>Platform<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><div><h3>Included with Pro</h3><p>Platform numbers are a Pro feature. Every new install gets them free for 30 days.</p></div></article>
+          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--muted"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>Platform --</span><div><h3>Not posted yet</h3><p>The chip fills in as soon as the platform is announced.</p></div></article>
+          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--muted"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M192 80a56 56 0 1 0 0-112 56 56 0 1 0 0 112zM105.4 227.9l22.6-22.6 0 69.3c0 28 12.2 54.7 33.5 72.9l71.4 61.2c5.9 5.1 9.8 12.1 10.9 19.8l12.6 88.1c2.5 17.5 18.7 29.7 36.2 27.2s29.7-18.7 27.2-36.2l-12.6-88.1c-3.3-23.1-14.9-44.1-32.6-59.3l-34.5-29.6 0-115.2 3.8 4.7c18.2 22.8 45.8 36 75 36l33.2 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-33.2 0c-9.7 0-18.9-4.4-25-12l-17.9-22.4c-23-28.8-57.9-45.6-94.8-45.6-32.2 0-63.1 12.8-85.8 35.6L60.1 182.6C42.1 200.6 32 225 32 250.5L32 288c0 17.7 14.3 32 32 32s32-14.3 32-32l0-37.5c0-8.5 3.4-16.6 9.4-22.6zm12.4 179.4c-1.5 5.2-4.3 10-8.1 13.8L41.4 489.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0l68.3-68.3c11.5-11.5 19.9-25.8 24.4-41.5l2.2-7.6-46-39.4c-2.5-2.2-5-4.4-7.4-6.8l-10.4 36.2z"/></svg>Platform<svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 384 512"><path d="M128 96l0 64 128 0 0-64c0-35.3-28.7-64-64-64s-64 28.7-64 64zM64 160l0-64C64 25.3 121.3-32 192-32S320 25.3 320 96l0 64c35.3 0 64 28.7 64 64l0 224c0 35.3-28.7 64-64 64L64 512c-35.3 0-64-28.7-64-64L0 224c0-35.3 28.7-64 64-64z"/></svg></span><div><h3>Included with Pro</h3><p>Platform numbers are a Pro feature. Every new install gets them free for 30 days.</p></div></article>
           <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg fl-chip--muted">No platform info</span><div><h3>Not published</h3><p>Some services, like UP Express, never publish a platform.</p></div></article>
-          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h12a3 3 0 0 1 3 3v10a2 2 0 0 1-1 1.7V20a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-1.5h-9V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.3A2 2 0 0 1 3 16V6a3 3 0 0 1 3-3zm0 3v6h12V6zm1.5 8.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm9 0a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>Gate 5</span><div><h3>Bus gate</h3><p>For GO buses, the chip shows the gate or bay to board from.</p></div></article>
+          <article class="fl-chip-row fl-reveal"><span class="fl-chip fl-chip--lg"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M96 0C43 0 0 43 0 96L0 384c0 29.8 20.4 54.9 48 62l0 34c0 17.7 14.3 32 32 32l16 0c17.7 0 32-14.3 32-32l0-32 192 0 0 32c0 17.7 14.3 32 32 32l16 0c17.7 0 32-14.3 32-32l0-34c27.6-7.1 48-32.2 48-62l0-288c0-53-43-96-96-96L96 0zM64 128c0-17.7 14.3-32 32-32l256 0c17.7 0 32 14.3 32 32l0 96c0 17.7-14.3 32-32 32L96 256c-17.7 0-32-14.3-32-32l0-96zM96 320a32 32 0 1 1 0 64 32 32 0 1 1 0-64zm256 0a32 32 0 1 1 0 64 32 32 0 1 1 0-64z"/></svg>Gate 5</span><div><h3>Bus gate</h3><p>For GO buses, the chip shows the gate or bay to board from.</p></div></article>
         </div>
         <p class="fl-chips-note">Platforms can change at short notice. Always check station screens and announcements.</p>
       </div>
@@ -610,63 +613,63 @@
         <details class="tp-faq-item" open>
           <summary>
             <span>Does GO transit watch show live Union Station platform numbers?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>With Pro access, the Union Station board shows departures, arrivals, and platform numbers when available from Metrolinx. Platform information can change or be unavailable; check station displays and announcements before boarding.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>Which GO Transit lines and services are supported?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>All 7 GO rail corridors (Lakeshore West, Lakeshore East, Kitchener, Barrie, Richmond Hill, Stouffville, Milton), the UP Express airport link between Union and Pearson, and all regional GO bus lines and express routes across the GTHA.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>How does live train tracking and Live Activities work?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>With Pro access, tracking a departure starts a Live Activity on your iPhone Lock Screen and, on compatible devices, Dynamic Island. Countdown and trip status updates depend on available service data, connectivity, and iOS background delivery.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>Is an account or sign-in required to use the app?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>No account or sign-in is required. New installs receive a 30-day Pro preview with no subscription signup or automatic charge. After the preview, full-day Routes and UP Express schedules and the GO network map remain available free with ads. Pro is optional.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>Is GO transit watch affiliated with Metrolinx or GO Transit?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>GO transit watch is an independent third-party app, not affiliated with or endorsed by Metrolinx or GO Transit. It uses Metrolinx Open Data for schedules and available real-time information.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>How do I search for GO train or bus trips?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>Choose Trains or Buses in Find Route, then select a line or route and your departure and destination stops. Each search stays within the selected service type.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>What is included in free access and Pro?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>After the 30-day preview, free access includes full-day Routes and UP Express schedules and the GO network map, supported by ads. Pro removes ads and unlocks journey planning, the Union board, saved trips, widgets, platform numbers, reminders, and live tracking.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>How much does GO transit watch Pro cost?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>Canadian pricing is CAD $1.99 per month or CAD $19.99 per year for an auto-renewing subscription, or CAD $59.99 for a one-time lifetime purchase. The 30-day Pro preview does not start a paid subscription. Confirm the current price in Apple’s purchase sheet before buying; subscriptions can be cancelled in Apple Account settings.</p>
         </details>
         <details class="tp-faq-item">
           <summary>
             <span>Which devices are supported, and is there an Android app?</span>
-            <svg class="tp-faq-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            <svg class="fa-icon tp-faq-icon" aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/></svg>
           </summary>
           <p>GO transit watch supports iPhone with iOS 18 or later and iPad with iPadOS 18 or later. Dynamic Island requires a compatible iPhone. An Android version is not available yet; you can join <a href="/android-waitlist">the Android waitlist</a>. No Android release date is announced.</p>
         </details>
@@ -717,6 +720,6 @@
     </div>
   </footer>
   <script src="/flighty.js?v=20261109-fl3" defer></script>
-  <script src="/main.js?v=20261027-launch1" defer></script>
+  <script src="/main.js?v=20261110-fa1" defer></script>
 </body>
 </html>
