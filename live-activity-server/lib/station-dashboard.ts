@@ -4,6 +4,7 @@ import catalog from "../fixtures/station-catalog.json" with { type: "json" };
 import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchFavouriteAlertFeeds, fetchNextService, resolvedPlatformFromTrip, tripPlatformIsActual } from "./go-transit.js";
 import { parseFavouriteAlerts } from "./favourite-alerts.js";
 import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
+import { fetchScheduledDay, stationToday, type ScheduledStationDay } from "./station-schedule.js";
 import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, summarizeServiceDay, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
 
 export const stationCatalog: Station[] = catalog;
@@ -43,10 +44,21 @@ export async function rollupCompletedDays(client: Pick<Redis, "get" | "set" | "e
     const key = `${PREFIX}rollup:${day}`;
     if (await client.exists(key)) continue;
     const records = Object.values(await client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`) ?? {});
-    if (await client.set(key, summarizeServiceDay(records, day, now), { nx: true })) written.push(day);
+    const schedule = await client.get<ScheduledStationDay>(`${PREFIX}schedule:${day}`);
+    if (await client.set(key, summarizeServiceDay(records, day, now, schedule), { nx: true })) written.push(day);
   }
   if (written.length) console.log(`[station-dashboard] rolled up days=${written.join(",")}`);
   return written;
+}
+
+/** Once per service day; a failed fetch retries after ten minutes rather than every poll. */
+export async function storeTodaySchedule(client: Pick<Redis, "set" | "exists">, now = new Date()): Promise<boolean> {
+  const day = observationServiceDay(now), key = `${PREFIX}schedule:${day}`;
+  if (await client.exists(key) || !await client.set(`${PREFIX}schedule-cadence`, "1", { nx: true, ex: 600 })) return false;
+  const schedule = await fetchScheduledDay(day, new Set(stationCatalog.map(s => s.code)), now);
+  await client.set(key, schedule, { ex: RETENTION_SECONDS });
+  console.log(`[station-dashboard] scheduled day=${day} stations=${Object.keys(schedule.stations).length}`);
+  return true;
 }
 
 /** Runs independently of saved trips. Only public operational feed fields are retained. */
@@ -87,22 +99,26 @@ export async function collectStationObservations(now = new Date()): Promise<void
     console.log(`[station-dashboard] collected stops=${observations.length}`);
     try { if (await client.set(`${PREFIX}rollup-cadence`, "1", { nx: true, ex: 3600 })) await rollupCompletedDays(client, now); }
     catch (error) { console.error("[station-dashboard] rollup failed", error); }
+    try { await storeTodaySchedule(client, now); }
+    catch (error) { console.error("[station-dashboard] schedule failed", error); }
   } finally {
     await client.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end", [lock], [owner]);
   }
 }
 
 async function readStationDashboardUncached(now: Date) {
-  let current = EMPTY, historyStartedAt: string | null = null, records: ObservedTrip[] = [];
+  let current = EMPTY, historyStartedAt: string | null = null, records: ObservedTrip[] = [], schedule: ScheduledStationDay | null = null;
   try {
     const client = redis();
     const days = [...new Set(Array.from({ length: 9 }, (_, index) => observationServiceDay(new Date(now.getTime() - index * DAY))))];
-    const [stored, started, ...buckets] = await Promise.all([
+    const [stored, started, todaySchedule, ...buckets] = await Promise.all([
       client.get<PublicSnapshot>(`${PREFIX}snapshot`), client.get<string>(`${PREFIX}started-at`),
+      client.get<ScheduledStationDay>(`${PREFIX}schedule:${observationServiceDay(now)}`),
       ...days.map(day => client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`)),
     ]);
     current = stored as PublicSnapshot ?? EMPTY;
     historyStartedAt = started as string | null;
+    schedule = todaySchedule as ScheduledStationDay | null;
     records = buckets.flatMap(bucket => Object.values(bucket ?? {})) as ObservedTrip[];
   } catch {
     // Catalog remains useful when no collection has run or storage is unavailable.
@@ -110,10 +126,13 @@ async function readStationDashboardUncached(now: Date) {
   return {
     source: "Metrolinx" as const, updatedAt: current.updatedAt, historyStartedAt,
     stale: !current.updatedAt || now.getTime() - Date.parse(current.updatedAt) > 180_000,
-    stations: stationCatalog.map(station => ({ ...station,
-      live: stationLive(current.observations, station.code, now), history: stationHistory(records, station.code, now),
-      historyDaily: stationHistoryDaily(records, station.code, now),
-    })), alerts: current.alerts,
+    stations: stationCatalog.map(station => {
+      const historyDaily = stationHistoryDaily(records, station.code, now);
+      return { ...station,
+        live: stationLive(current.observations, station.code, now), history: stationHistory(records, station.code, now),
+        historyDaily, today: stationToday(schedule, station.code, historyDaily.at(-1)?.observedTrips ?? 0, now),
+      };
+    }), alerts: current.alerts,
   };
 }
 

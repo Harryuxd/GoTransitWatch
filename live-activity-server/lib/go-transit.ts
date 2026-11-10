@@ -32,6 +32,14 @@ export async function fetchNextService(stopCode: string): Promise<unknown> {
   return metrolinxFetch(`/Stop/NextService/${encodeURIComponent(stopCode)}`);
 }
 
+export async function fetchAllLines(date: string): Promise<unknown> {
+  return metrolinxFetch(`/Schedule/Line/All/${encodeURIComponent(date)}`);
+}
+
+export async function fetchLineSchedule(date: string, lineCode: string, direction: string): Promise<unknown> {
+  return metrolinxFetch(`/Schedule/Line/${encodeURIComponent(date)}/${encodeURIComponent(lineCode)}/${encodeURIComponent(direction)}`);
+}
+
 export async function fetchTripSchedule(date: string, tripNumber: string): Promise<unknown> {
   return metrolinxFetch(
     `/Schedule/Trip/${encodeURIComponent(date)}/${encodeURIComponent(tripNumber)}`

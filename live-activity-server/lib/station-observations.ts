@@ -26,7 +26,7 @@ export const DELAY_THRESHOLD_SECONDS = 180;
 const LINE_CODES = new Set(["BR", "KI", "LE", "LW", "MI", "RH", "ST"]);
 
 /** GO's feed names the Kitchener line GT; the app and site use KI. Unknown codes are dropped. */
-function normalizeLineCode(value: unknown): string | undefined {
+export function normalizeLineCode(value: unknown): string | undefined {
   const code = typeof value === "string" ? value.trim().toUpperCase() : "";
   const line = code === "GT" ? "KI" : code;
   return LINE_CODES.has(line) ? line : undefined;
@@ -96,6 +96,8 @@ export interface DailyRollup {
   /** Each trip counts once per line, using its highest delay at any observed station. */
   lines: Record<string, RollupTotals>;
   trips: Record<string, { startTime: string; lineCode?: string; stationsObserved: number; maxDelaySeconds: number }>;
+  /** GO's published timetable for the day; absent when it could not be fetched. */
+  scheduled?: Record<string, { trips: number; lines: Record<string, number> }>;
 }
 
 function addTotal(totals: Record<string, RollupTotals>, key: string, delaySeconds: number) {
@@ -107,7 +109,8 @@ function addTotal(totals: Record<string, RollupTotals>, key: string, delaySecond
 }
 
 /** Compact, permanent summary of one completed service day; raw per-sample records expire separately. */
-export function summarizeServiceDay(records: ObservedTrip[], day: string, now = new Date()): DailyRollup {
+export function summarizeServiceDay(records: ObservedTrip[], day: string, now = new Date(),
+  schedule?: { stations: Record<string, { times: number[]; lines: Record<string, number> }> } | null): DailyRollup {
   const stations: Record<string, RollupTotals> = {};
   const trips = new Map<string, { tripNumber: string; startTime: string; lineCode?: string; stations: Set<string>; maxDelaySeconds: number }>();
   for (const record of records) {
@@ -131,7 +134,10 @@ export function summarizeServiceDay(records: ObservedTrip[], day: string, now = 
     // Trip numbers are unique within a service day in practice; keep the worse record if one repeats.
     if (!existing || existing.maxDelaySeconds < summary.maxDelaySeconds) tripSummaries[trip.tripNumber] = summary;
   }
-  return { version: 1, day, generatedAt: now.toISOString(), stations, lines, trips: tripSummaries };
+  const rollup: DailyRollup = { version: 1, day, generatedAt: now.toISOString(), stations, lines, trips: tripSummaries };
+  if (schedule) rollup.scheduled = Object.fromEntries(Object.entries(schedule.stations)
+    .map(([code, row]) => [code, { trips: row.times.length, lines: row.lines }]));
+  return rollup;
 }
 
 export function stationHistory(records: ObservedTrip[], code: string, now = new Date()) {
