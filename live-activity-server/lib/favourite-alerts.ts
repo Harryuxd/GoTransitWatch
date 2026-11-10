@@ -7,6 +7,7 @@ export interface AlertSubscription {
   lineCodes: string[];
   stationCodes: string[];
   enabled: boolean;
+  announcementsEnabled?: boolean;
   deliveredFingerprints: string[];
   updatedAt?: number;
   revision: number;
@@ -77,13 +78,15 @@ export function validateSubscription(raw: unknown): AlertSubscription {
   if (typeof b.installationID !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(b.installationID)) throw Object.assign(new Error("Invalid installationID"), { statusCode: 400 });
   if (!Number.isSafeInteger(b.revision) || Number(b.revision) <= 0) throw Object.assign(new Error("Invalid revision"), { statusCode: 400 });
   if (typeof b.enabled !== "boolean" || !["sandbox", "production"].includes(String(b.environment))) throw Object.assign(new Error("Invalid subscription settings"), { statusCode: 400 });
-  if (b.enabled && (typeof b.pushToken !== "string" || !/^[a-f0-9]{32,512}$/i.test(b.pushToken))) throw Object.assign(new Error("Invalid APNs device token"), { statusCode: 400 });
+  if (b.announcementsEnabled !== undefined && typeof b.announcementsEnabled !== "boolean") throw Object.assign(new Error("Invalid announcements setting"), { statusCode: 400 });
+  if ((b.enabled || b.announcementsEnabled) && (typeof b.pushToken !== "string" || !/^[a-f0-9]{32,512}$/i.test(b.pushToken))) throw Object.assign(new Error("Invalid APNs device token"), { statusCode: 400 });
   for (const key of ["lineCodes", "stationCodes", "deliveredFingerprints"]) {
     if (!Array.isArray(b[key]) || (b[key] as unknown[]).length > (key === "deliveredFingerprints" ? 500 : 100) || !(b[key] as unknown[]).every(v => typeof v === "string" && v.length <= 128)) throw Object.assign(new Error(`Invalid ${key}`), { statusCode: 400 });
   }
   return {
     installationID: b.installationID, pushToken: typeof b.pushToken === "string" ? b.pushToken : "",
     environment: b.environment as AlertSubscription["environment"], enabled: b.enabled,
+    ...(b.announcementsEnabled !== undefined ? { announcementsEnabled: b.announcementsEnabled as boolean } : {}),
     lineCodes: [...new Set((b.lineCodes as string[]).map(normalizeLine))],
     stationCodes: [...new Set((b.stationCodes as string[]).map(c => c.trim().toUpperCase()))],
     deliveredFingerprints: b.deliveredFingerprints as string[], revision: Number(b.revision),

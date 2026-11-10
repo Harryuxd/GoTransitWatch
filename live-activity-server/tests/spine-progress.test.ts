@@ -6,6 +6,8 @@ import { rideInProgress } from "../lib/push-policy.js";
 import { nowSwiftDate } from "../lib/swift-date.js";
 import type { ContentState, TripReminderPayload, TripSnapshot } from "../lib/types.js";
 
+process.env.METROLINX_API_KEY ??= "test-key";
+
 const spine = ["BR", "BE", "MA", "WE", "MD", "BL", "UN"];
 const now = nowSwiftDate();
 
@@ -78,4 +80,66 @@ test("every push during the ride is high priority; before departure it isn't", (
   assert.equal(rideInProgress({ departureDate: now - 60, arrivalDate: now + 600 }, nowMs), true);
   assert.equal(rideInProgress({ departureDate: now + 300, arrivalDate: now + 1800 }, nowMs), false);
   assert.equal(rideInProgress({ departureDate: now - 1800, arrivalDate: now - 300 }, nowMs), false);
+});
+
+test("1239: moving at stale Union advances departure on the first delayed poll", () => {
+  const trip = { ...payload, fromCode: "UN", toCode: "AL", stopCodes: ["UN", "EX", "MI", "AL"],
+    departureDate: now - 36, arrivalDate: now + 4200 };
+  const next = buildContentState(snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
+    corridorStopCodes: trip.stopCodes, atStationCode: "UN", prevStopCode: "UN", nextStopCode: null,
+    statusDetail: "+1m", trainDistanceToOriginKm: 0 }), trip, "tracking");
+  assert.equal(next.lastPassedIndex, 0);
+  assert.equal(next.statusDetail, "+1m");
+  assert.equal(next.departureDate, trip.departureDate);
+  assert.equal(next.arrivalDate, trip.arrivalDate);
+  assert.doesNotMatch(attentionUpdate(next, next, trip, {}, now).alert?.title ?? "", /Arrived at Union/);
+});
+
+test("motion at origin several minutes early is positioning, not departure", () => {
+  const trip = { ...payload, departureDate: now + 300 };
+  const next = buildContentState(snapshot({ departureDate: trip.departureDate, atStationCode: "BR",
+    prevStopCode: "BR", nextStopCode: "BE", trainDistanceToOriginKm: 0 }), trip, "tracking");
+  assert.equal(next.lastPassedIndex, -1);
+});
+
+test("a delayed train confirmed stopped at origin stays boarding after scheduled departure", () => {
+  const next = buildContentState(snapshot({ atStationCode: "BR", prevStopCode: "BR",
+    nextStopCode: "BE", isInMotion: false, trainDistanceToOriginKm: 0 }), payload, "tracking");
+  assert.equal(next.lastPassedIndex, -1);
+});
+
+test("once departed, a stale origin report cannot return the train to boarding", () => {
+  const next = buildContentState(snapshot({ atStationCode: "BR", prevStopCode: "BR",
+    isInMotion: false, trainDistanceToOriginKm: 0 }), payload, "tracking", 0);
+  assert.ok(next.lastPassedIndex >= 0);
+});
+
+test("moving away after departure is not blocked by distance from the origin", () => {
+  const next = buildContentState(snapshot({ prevStopCode: "BR", trainDistanceToOriginKm: 1.2 }), payload, "tracking");
+  assert.ok(next.lastPassedIndex >= 0);
+});
+
+test("3539: early staging never pulls boarding times forward, including after a bad push", async (t) => {
+  const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
+  const trip = { ...payload, tripNumber: "3539", fromCode: "UN", toCode: "MO",
+    stopCodes: ["UN", "BL", "MD", "WE", "ET", "MA", "BE", "BR", "MO"],
+    departureDate: now + 550, arrivalDate: now + 3610 };
+  let delay = -569;
+  t.mock.method(globalThis, "fetch", async (input: string) => new Response(JSON.stringify(
+    String(input).includes("ServiceataGlance")
+      ? { ServiceataGlance: { Trains: [{ TripNumber: "3539", AtStationCode: "UN",
+          PrevStopCode: "UN", NextStopCode: "JOHN", IsInMotion: false, DelaySeconds: delay }] } }
+      : { Trips: [] }
+  ), { status: 200, headers: { "Content-Type": "application/json" } }));
+  for (delay of [-569, -330, 0, 89]) {
+    const previous = { ...buildContentState(snapshot({}), trip, "tracking"),
+      statusLabel: "Early", statusDetail: "−5m", departureDate: trip.departureDate - 330,
+      arrivalDate: trip.arrivalDate - 330 };
+    const next = await refreshTripSnapshot(trip, previous);
+    assert.equal(next.departureDate, trip.departureDate + Math.max(0, delay >= 60 ? delay : 0));
+    assert.equal(next.arrivalDate, trip.arrivalDate + Math.max(0, delay >= 60 ? delay : 0));
+    assert.equal(next.statusLabel, "Boarding");
+    assert.equal(next.statusDetail, null);
+    assert.equal(buildContentState(next, trip, "tracking").lastPassedIndex, -1);
+  }
 });

@@ -4,9 +4,13 @@
  */
 
 import http from "node:http";
+import announcementsHandler from "./api/announcements/index.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import alertSubscriptionsHandler from "./api/alert-subscriptions/index.js";
 import dataIssuesHandler from "./api/data-issues/index.js";
+import stationWeatherHandler from "./api/station-weather/index.js";
+import mapsTokenHandler from "./api/maps-token/index.js";
+import stationsHandler from "./api/stations/index.js";
 import sessionsHandler from "./api/sessions/index.js";
 import scheduledStartsHandler from "./api/scheduled-starts/index.js";
 import pollHandler from "./api/cron/poll.js";
@@ -30,9 +34,13 @@ function route(
   if (pathname === "/api/alert-subscriptions") {
     return alertSubscriptionsHandler(req, res);
   }
+  if (pathname === "/api/announcements") return announcementsHandler(req, res);
   if (pathname === "/api/data-issues") {
     return dataIssuesHandler(req, res);
   }
+  if (pathname === "/api/station-weather") return stationWeatherHandler(req, res);
+  if (pathname === "/api/maps-token") return mapsTokenHandler(req, res);
+  if (pathname === "/api/stations") { return stationsHandler(req, res); }
   if (pathname === "/api/sessions") {
     return sessionsHandler(req, res);
   }

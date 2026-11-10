@@ -10,8 +10,28 @@ import { liveActivityStaleDate } from "./live-activity-clock.js";
 import http2 from "node:http2";
 import { SignJWT, importPKCS8 } from "jose";
 import type { ContentState } from "./types.js";
+import { announcementPayload, type Announcement } from "./announcements.js";
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
+
+export async function sendAnnouncementPush(a: Announcement, pushToken: string, campaignID: string): Promise<void> {
+  const payload = announcementPayload(a, campaignID);
+  if (Buffer.byteLength(payload) > 4096) throw new Error("Announcement exceeds Apple's 4KB limit");
+  const { status, body } = await http2PostJSON({
+    authority: apnsAuthority(a.environment), path: `/3/device/${pushToken}`,
+    headers: {
+      authorization: `bearer ${await apnsAuthToken()}`, "apns-push-type": "alert",
+      "apns-topic": bundleId(), "apns-priority": "10", "apns-collapse-id": campaignID,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
+      "content-type": "application/json", "content-length": Buffer.byteLength(payload),
+    }, body: payload,
+  });
+  if (status !== 200) {
+    let reason = body;
+    try { reason = JSON.parse(body).reason ?? body; } catch { /* Preserve transport response. */ }
+    throw new APNsAlertError(status, reason);
+  }
+}
 
 function apnsAuthority(environment: "sandbox" | "production"): string {
   return environment === "production"

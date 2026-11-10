@@ -81,6 +81,18 @@ test("inside-window saves start immediately while early saves stay deferred", as
   assert.equal(calls.push, 1);
 });
 
+/** Trip 15570 (Nov 10): tracked at 11:06 for 12:51, the card still read "Leaves in 1h 44 min" at 12:00. */
+test("a bus trip saved two hours early is kept fresh so its countdown redraws", async () => {
+  const now = Date.now();
+  const session = savedTrip(105, now);
+  session.payload = { ...session.payload, mode: "bus", stopCodes: ["02617", "02616", "00180"] };
+  session.lastPushedAt = now - 61_000;
+  const { calls, dependencies } = pollHarness([session]);
+  const result = await runPollCycle(dependencies, now);
+  assert.equal(result.deferred, 0);
+  assert.equal(calls.push, 1);
+});
+
 test("a later delay does not put an already-due trip back to sleep", () => {
   const now = Date.now();
   const session = savedTrip(-5, now);

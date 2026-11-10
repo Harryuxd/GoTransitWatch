@@ -17,6 +17,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { waitUntil } from "@vercel/functions";
 import { assertCronAuthorized, handleError, sendJson } from "../../lib/auth.js";
 import { runPollCycle } from "../../lib/poll-runner.js";
+import { collectStationObservations } from "../../lib/station-dashboard.js";
 import { cronUsesAggressiveFollowUps } from "../../lib/cron-mode.js";
 
 /** Offsets from handler start for in-invocation follow-up polls (Pro / aggressive mode only). */
@@ -33,6 +34,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   try {
     assertCronAuthorized(req);
 
+    // Independent public-feed archive. It must never delay or fail a rider's push.
+    waitUntil(collectStationObservations().catch(error => {
+      console.error("[station-dashboard] collection failed", error instanceof Error ? error.message : "Unknown error");
+    }));
     const startedAt = Date.now();
     const first = await runPollCycle();
     const shouldRunFollowUps = first.sessions > 0 && cronUsesAggressiveFollowUps();

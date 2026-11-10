@@ -1,0 +1,174 @@
+import { randomUUID } from "node:crypto";
+import { Redis } from "@upstash/redis";
+import catalog from "../fixtures/station-catalog.json" with { type: "json" };
+import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchFavouriteAlertFeeds, fetchNextService, resolvedPlatformFromTrip, tripPlatformIsActual } from "./go-transit.js";
+import { parseFavouriteAlerts } from "./favourite-alerts.js";
+import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
+import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
+
+export const stationCatalog: Station[] = catalog;
+interface PublicAlert { id: string; title: string; detail: string; lineCodes: string[]; stationCodes: string[] }
+interface PublicSnapshot { updatedAt: string | null; observations: StopObservation[]; alerts: PublicAlert[] }
+const PREFIX = "station-dashboard:v1:";
+const DAY = 86_400_000;
+const RETENTION_SECONDS = 9 * 86400;
+const EMPTY: PublicSnapshot = { updatedAt: null, observations: [], alerts: [] };
+
+function redis(): Redis {
+  const url = process.env.UPSTASH_REDIS_REST_URL, token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url?.startsWith("https://") || !token) throw new Error("Station data store unavailable");
+  return new Redis({ url, token });
+}
+function sourceTimestamp(feed: unknown): string | null {
+  const meta = (feed as { Metadata?: { TimeStamp?: string; Timestamp?: string } })?.Metadata;
+  const raw = meta?.TimeStamp ?? meta?.Timestamp;
+  if (!raw) return null;
+  const swift = dateFromTransitTime(raw, encodeSwiftDate(new Date()));
+  return swift == null ? null : decodeSwiftDate(swift).toISOString();
+}
+
+/** Runs independently of saved trips. Only public operational feed fields are retained. */
+export async function collectStationObservations(now = new Date()): Promise<void> {
+  const client = redis();
+  const owner = randomUUID(), lock = `${PREFIX}lock`;
+  if (!await client.set(lock, owner, { nx: true, ex: 50 })) return;
+  try {
+    if (!await client.set(`${PREFIX}cadence`, "1", { nx: true, ex: 50 })) return;
+    const previous = await client.get<PublicSnapshot>(`${PREFIX}snapshot`) ?? EMPTY;
+    const [feed, alertsResult] = await Promise.all([
+      fetchActiveTrains(),
+      fetchFavouriteAlertFeeds().then(feeds => {
+        const alerts = feeds.flatMap(parseFavouriteAlerts);
+        return [...new Map(alerts.map(a => [a.fingerprint, {
+          id: a.id, title: a.title, detail: a.detail ?? a.body,
+          lineCodes: a.lineCodes, stationCodes: a.stationCodes,
+        }])).values()];
+      }).catch(() => previous.alerts),
+    ]);
+    const root = feed as { ServiceataGlance?: { Trains?: unknown }; Trips?: { Trip?: unknown }; Metadata?: { ErrorCode?: string } };
+    if ((!Array.isArray(root?.ServiceataGlance?.Trains) && !Array.isArray(root?.Trips?.Trip)) ||
+      (root.Metadata?.ErrorCode && !["200", "204"].includes(String(root.Metadata.ErrorCode)))) throw new Error("Invalid public train feed");
+    const observations = extractStopObservations(feed, stationCatalog, now);
+    const sourceAt = sourceTimestamp(feed) ?? observations.map(o => o.observedAt).sort().at(-1) ?? null;
+    // A successful HTTP request is not proof that the source data is current.
+    const fresh = sourceAt != null && now.getTime() - Date.parse(sourceAt) <= 180_000 && Date.parse(sourceAt) - now.getTime() <= 60_000;
+    if (!fresh) throw new Error("Public train feed is stale");
+    for (const next of observations) {
+      const key = `${PREFIX}day:${next.serviceDay}`;
+      const field = observationKey(next);
+      const prior = await client.hget<ObservedTrip>(key, field);
+      await client.hset(key, { [field]: mergeObservation(prior, next) });
+      await client.expire(key, RETENTION_SECONDS);
+    }
+    await client.set(`${PREFIX}started-at`, now.toISOString(), { nx: true });
+    await client.set(`${PREFIX}snapshot`, { updatedAt: sourceAt, observations, alerts: alertsResult } satisfies PublicSnapshot, { ex: RETENTION_SECONDS });
+    console.log(`[station-dashboard] collected stops=${observations.length}`);
+  } finally {
+    await client.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end", [lock], [owner]);
+  }
+}
+
+async function readStationDashboardUncached(now: Date) {
+  let current = EMPTY, historyStartedAt: string | null = null, records: ObservedTrip[] = [];
+  try {
+    const client = redis();
+    const days = [...new Set(Array.from({ length: 9 }, (_, index) => observationServiceDay(new Date(now.getTime() - index * DAY))))];
+    const [stored, started, ...buckets] = await Promise.all([
+      client.get<PublicSnapshot>(`${PREFIX}snapshot`), client.get<string>(`${PREFIX}started-at`),
+      ...days.map(day => client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`)),
+    ]);
+    current = stored as PublicSnapshot ?? EMPTY;
+    historyStartedAt = started as string | null;
+    records = buckets.flatMap(bucket => Object.values(bucket ?? {})) as ObservedTrip[];
+  } catch {
+    // Catalog remains useful when no collection has run or storage is unavailable.
+  }
+  return {
+    source: "Metrolinx" as const, updatedAt: current.updatedAt, historyStartedAt,
+    stale: !current.updatedAt || now.getTime() - Date.parse(current.updatedAt) > 180_000,
+    stations: stationCatalog.map(station => ({ ...station,
+      live: stationLive(current.observations, station.code, now), history: stationHistory(records, station.code, now),
+      historyDaily: stationHistoryDaily(records, station.code, now),
+    })), alerts: current.alerts,
+  };
+}
+
+type Dashboard = Awaited<ReturnType<typeof readStationDashboardUncached>>;
+let dashboardCache: { at: number; credentials: string; value: Dashboard } | null = null;
+let dashboardPending: { credentials: string; task: Promise<Dashboard> } | null = null;
+
+/** Bound Redis fan-out across directory and different station detail URLs in one isolate. */
+export async function readStationDashboard(now = new Date()): Promise<Dashboard> {
+  // Configuration changes and tests without a store must never reuse a configured snapshot.
+  const credentials = `${process.env.UPSTASH_REDIS_REST_URL ?? ""}|${process.env.UPSTASH_REDIS_REST_TOKEN ?? ""}`;
+  const age = dashboardCache ? now.getTime() - dashboardCache.at : Infinity;
+  if (dashboardCache?.credentials === credentials && age >= 0 && age < 15_000) return dashboardCache.value;
+  if (dashboardPending?.credentials === credentials) return dashboardPending.task;
+  const task = readStationDashboardUncached(now);
+  const pending = { credentials, task };
+  dashboardPending = pending;
+  try {
+    const value = await task;
+    dashboardCache = { at: now.getTime(), credentials, value };
+    return value;
+  } finally {
+    if (dashboardPending === pending) dashboardPending = null;
+  }
+}
+
+export interface PublicDeparture {
+  tripNumber: string; lineCode: string; destination: string; scheduledAt: string | null;
+  expectedAt: string | null; status: string; platform: string | null; platformConfirmed: boolean;
+}
+const departureMemory = new Map<string, { at: number; value: { departures: PublicDeparture[]; departuresUpdatedAt: string | null } }>();
+const pendingDepartures = new Map<string, Promise<{ departures: PublicDeparture[]; departuresUpdatedAt: string | null }>>();
+
+export function parseStationDepartures(feed: unknown, now = new Date()): PublicDeparture[] {
+  const reference = encodeSwiftDate(now);
+  const lines = (feed as { NextService?: { Lines?: unknown[] } })?.NextService?.Lines;
+  const nested = extractNextServiceTrips(feed);
+  const trips = nested.length ? nested : (Array.isArray(lines) ? lines.filter(v => v && typeof v === "object" && "TripNumber" in v) as Record<string, unknown>[] : []);
+  const parsed = trips.map(trip => {
+    const string = (field: string) => typeof trip[field] === "string" ? String(trip[field]).trim() : "";
+    const scheduled = dateFromTransitTime(string("ScheduledDepartureTime") || string("ScheduledTime"), reference);
+    const computed = dateFromTransitTime(string("ComputedDepartureTime") || string("EstimatedTime"), reference);
+    // The public prediction must not advertise leaving earlier than the timetable.
+    const expected = scheduled == null ? computed : Math.max(scheduled, computed ?? scheduled);
+    const statusCode = string("DepartureStatus") || string("Status");
+    const status = statusCode === "C" ? "Cancelled" : statusCode === "B" ? "Boarding" :
+      scheduled != null && expected != null && expected - scheduled >= 60 ? "Delayed" : "Scheduled";
+    const line = string("LineCode");
+    return { tripNumber: string("TripNumber"), lineCode: line === "GT" ? "KI" : line,
+      destination: string("DirectionName") || string("DestinationName") || string("LineName") || "GO train",
+      scheduledAt: scheduled == null ? null : decodeSwiftDate(scheduled).toISOString(),
+      expectedAt: expected == null ? null : decodeSwiftDate(expected).toISOString(), status,
+      platform: resolvedPlatformFromTrip(trip), platformConfirmed: tripPlatformIsActual(trip),
+    };
+  });
+  return [...new Map(parsed.filter(d => d.tripNumber).map(d => [`${d.tripNumber}|${d.scheduledAt}`, d])).values()]
+    .sort((a, b) => (a.expectedAt ?? a.scheduledAt ?? "").localeCompare(b.expectedAt ?? b.scheduledAt ?? "")).slice(0, 30);
+}
+
+export async function stationDepartures(code: string, now = new Date()) {
+  if (!stationCatalog.some(s => s.code === code)) throw Object.assign(new Error("Unknown station"), { statusCode: 404 });
+  const memory = departureMemory.get(code);
+  if (memory && now.getTime() - memory.at < 30_000) return memory.value;
+  const pending = pendingDepartures.get(code);
+  if (pending) return pending;
+  const task = (async () => {
+    let cached: { departures: PublicDeparture[]; departuresUpdatedAt: string | null } | null = null;
+    try { cached = await redis().get(`${PREFIX}departures:${code}`); } catch { /* dev without Redis */ }
+    if (cached) { departureMemory.set(code, { at: now.getTime(), value: cached }); return cached; }
+    const feed = await fetchNextService(code);
+    const metadata = (feed as { Metadata?: { ErrorCode?: string } }).Metadata;
+    if (metadata?.ErrorCode && !["200", "204"].includes(String(metadata.ErrorCode))) throw new Error("Station departure feed unavailable");
+    const nextService = (feed as { NextService?: { Lines?: unknown } }).NextService;
+    if (!Array.isArray(nextService?.Lines) && String(metadata?.ErrorCode) !== "204") throw new Error("Malformed station departure feed");
+    const value = { departures: parseStationDepartures(feed, now), departuresUpdatedAt: sourceTimestamp(feed) };
+    departureMemory.set(code, { at: now.getTime(), value });
+    try { await redis().set(`${PREFIX}departures:${code}`, value, { ex: 30 }); } catch { /* cache optional */ }
+    return value;
+  })();
+  pendingDepartures.set(code, task);
+  try { return await task; } finally { pendingDepartures.delete(code); }
+}

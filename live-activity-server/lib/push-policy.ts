@@ -123,13 +123,21 @@ export function rideInProgress(
   return now >= state.departureDate && now <= state.arrivalDate + 120;
 }
 
+/** GO publishes no live bus positions, so these trips run on timetable times only. */
+export function isScheduledOnlyTrip(payload: Pick<LiveActivitySession["payload"], "mode" | "stopCodes">): boolean {
+  return payload.mode === "bus" || (payload.stopCodes?.some(code => /^\d+$/.test(code)) ?? false);
+}
+
 /** Keep early saves registered, but do no live-trip polling until 30m before departure.
  * An earlier known departure wins; a later delay must not suspend an active trip.
+ * Bus cards (app 1.1) print "Leaves in 1h 44 min" as fixed text that only redraws on a
+ * push, so they poll from registration; their snapshot needs no network fetch.
  */
 export function sessionPollingHasStarted(
   session: Pick<LiveActivitySession, "payload" | "lastContentState">,
   nowMs = Date.now()
 ): boolean {
+  if (isScheduledOnlyTrip(session.payload)) return true;
   const departure = Math.min(session.payload.departureDate,
     session.lastContentState?.departureDate ?? session.payload.departureDate);
   return swiftReferenceNow(nowMs) >= departure - 30 * 60;

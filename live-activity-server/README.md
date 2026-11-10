@@ -24,6 +24,8 @@ favourite-alert polling still incur baseline usage.
 
 ## Deploy (Vercel)
 
+Manual app announcements use the private `/api/announcements` page and a separate `ANNOUNCEMENT_ADMIN_SECRET` password. See [the operator guide](../docs/manual-app-announcements.md) for setup, audiences, and sending instructions.
+
 The Vercel project uses **Root Directory** `live-activity-server` (for GitHub). Run the CLI from the **repo root**, not from inside `live-activity-server/` — otherwise you get *Root Directory "live-activity-server" does not exist*.
 
 ```bash

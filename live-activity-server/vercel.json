@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
+    "api/announcements/index.ts": {
+      "maxDuration": 60
+    },
     "api/cron/poll.ts": {
       "maxDuration": 60
     }

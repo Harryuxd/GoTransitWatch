@@ -29,6 +29,7 @@ import {
   tripDestinationArrivalTimes,
   tripOriginDepartureTimes,
 } from "./go-transit.js";
+import { isScheduledOnlyTrip } from "./push-policy.js";
 import { trainDistanceToOriginKm } from "./station-coords.js";
 import { decodeSwiftDate, encodeSwiftDate, nowSwiftDate } from "./swift-date.js";
 import type { ContentState, TripReminderPayload, TripSnapshot } from "./types.js";
@@ -236,12 +237,13 @@ function hasEvidenceLeftBoardingOrigin(
     return false;
   }
 
-  if (
-    trainDistanceToOriginKm != null &&
-    trainDistanceToOriginKm > TRAIN_AT_ORIGIN_THRESHOLD_KM
-  ) {
-    return false;
-  }
+  // Motion well before departure is positioning for boarding. Once due, stale
+  // origin GPS/distance must not hide the train rolling away (trip 1239).
+  const preDeparture = now < departureDate - 60;
+  if (preDeparture && (
+    canonicalPassengerCode(atStationCode ?? "") === canonicalPassengerCode(fromCode) ||
+    (trainDistanceToOriginKm != null && trainDistanceToOriginKm > TRAIN_AT_ORIGIN_THRESHOLD_KM)
+  )) return false;
 
   const at = (() => {
     const code = canonicalPassengerCode(atStationCode ?? "");
@@ -257,6 +259,8 @@ function hasEvidenceLeftBoardingOrigin(
     if (at < fromIndex) return false;
   }
 
+  if (preDeparture) return false;
+
   if (
     isInMotion === true &&
     canonicalPassengerCode(prevStopCode ?? "") ===
@@ -266,8 +270,7 @@ function hasEvidenceLeftBoardingOrigin(
   }
   if (
     isInMotion === true &&
-    canonicalPassengerCode(atStationCode ?? "") ===
-      canonicalPassengerCode(fromCode)
+    now >= departureDate - 30
   ) {
     return true;
   }
@@ -303,7 +306,9 @@ function clampLastPassedBeforeLeave(
       previousLastPassedIndex
     )
   ) {
-    return lastPassed;
+    // Leave evidence must advance past the origin even while GO keeps At=origin.
+    // Otherwise the clamp permits departure but leaves the boarding index at -1.
+    return Math.max(lastPassed, fromIndex);
   }
   return Math.min(lastPassed, fromIndex - 1);
 }
@@ -448,7 +453,7 @@ export async function refreshTripSnapshot(
   payload: TripReminderPayload,
   previous: ContentState | null = null
 ): Promise<TripSnapshot> {
-  if (payload.mode === "bus" || payload.stopCodes?.some(code => /^\d+$/.test(code))) {
+  if (isScheduledOnlyTrip(payload)) {
     return {
       departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
       statusLabel: "Live tracking unavailable", statusDetail: "Scheduled times",
@@ -665,31 +670,22 @@ async function refreshGO(
       snapshot.statusLabel = "Arrived";
       snapshot.statusDetail = null;
       snapshot.isInMotion = false;
-    } else if (typeof train.DelaySeconds === "number" && Math.abs(train.DelaySeconds) >= 60) {
-      const minutes = Math.max(1, Math.round(Math.abs(train.DelaySeconds) / 60));
+    } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds >= 60) {
+      const minutes = Math.max(1, Math.round(train.DelaySeconds / 60));
       snapshot.arrivalDate = scheduledArrival + train.DelaySeconds;
-      if (train.DelaySeconds > 0) {
-        if (preDeparture) {
-          snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
-          snapshot.statusLabel = DEPARTURE.delayed;
-          snapshot.statusDetail = `+${minutes}m`;
-        } else {
-          snapshot.statusLabel = DEPARTURE.delayed;
-          snapshot.statusDetail = `+${minutes}m`;
-        }
-      } else {
-        if (preDeparture) {
-          snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
-        }
-        snapshot.statusLabel = DEPARTURE.early;
-        snapshot.statusDetail = `−${minutes}m`;
-      }
-    } else if (typeof train.DelaySeconds === "number" && Math.abs(train.DelaySeconds) < 60) {
+      if (preDeparture) snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
+      snapshot.statusLabel = DEPARTURE.delayed;
+      snapshot.statusDetail = `+${minutes}m`;
+    } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds < 60) {
+      // GO reports negative delay while a train is staging at its origin (3539).
+      // Match iOS: early boarding must not pull the departure or arrival earlier.
+      // Reset both dates from the timetable, including a previously pushed bad ETA.
       snapshot.arrivalDate = scheduledArrival;
       if (preDeparture) {
-        if (nextDepartureDate === null) {
-          snapshot.departureDate = scheduledDeparture;
-        }
+        snapshot.departureDate = scheduledDeparture;
+        snapshot.statusLabel = DEPARTURE.onTime;
+        snapshot.statusDetail = null;
+      } else if (snapshot.statusLabel === DEPARTURE.early) {
         snapshot.statusLabel = DEPARTURE.onTime;
         snapshot.statusDetail = null;
       }
@@ -723,7 +719,7 @@ async function refreshGO(
   const glanceDelaySignificant =
     train != null &&
     typeof train.DelaySeconds === "number" &&
-    Math.abs(train.DelaySeconds) >= 60;
+    train.DelaySeconds >= 60;
   if (!glanceDelaySignificant) {
     const showsDelay =
       snapshot.statusLabel === DEPARTURE.delayed ||
@@ -736,6 +732,14 @@ async function refreshGO(
         snapshot.arrivalDate = computedArrival;
       }
     }
+  }
+
+  if (preDeparture &&
+      snapshot.statusLabel !== DEPARTURE.cancelled &&
+      snapshot.statusLabel !== DEPARTURE.departed &&
+      isStoppedAtOrigin(payload.fromCode, snapshot.atStationCode, snapshot.isInMotion)) {
+    snapshot.statusLabel = DEPARTURE.boarding;
+    snapshot.statusDetail = null;
   }
 
   // Before departure the origin board is the live source; a train that hasn't started
