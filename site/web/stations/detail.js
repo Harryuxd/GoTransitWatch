@@ -86,6 +86,15 @@ function renderLive() {
   text('live-trains', observed ? count(live.trains) : '—');
   text('live-delayed', observed ? count(live.delayed) : '—');
   text('live-max-delay', observed ? minutes(live.maxDelayMinutes) : '—');
+  const today = station?.today;
+  const scheduled = number(today?.scheduled);
+  text('today-scheduled', Number.isFinite(scheduled) ? count(scheduled) : '—');
+  if (!Number.isFinite(scheduled)) text('today-summary', snapshot ? 'GO’s timetable for today isn’t available yet.' : 'Checking GO’s timetable for today.');
+  else if (scheduled === 0) text('today-summary', 'No trains are scheduled to stop here today.');
+  else {
+    const due = Math.max(0, number(today.scheduledSoFar) || 0), seen = Math.max(0, number(today.observed) || 0);
+    text('today-summary', `${count(scheduled)} train${scheduled === 1 ? '' : 's'} scheduled today, ${count(due)} due by now. We saw ${count(seen)} stopped here; we don’t catch every train.`);
+  }
   const notices = stationNotices();
   text('notice-count', String(notices.length));
   text('notice-summary', notices.length ? `${notices.length} relevant service notice${notices.length === 1 ? '' : 's'}, including any planned works.` : 'No matching notices were returned by the feed.');
