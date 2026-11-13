@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-11-12 (version bumped to 1.2; App Store review prompt expansion + Settings Rate row; posthog-ios 3.94.4 + ShellMapLayer replay mask fix + trip_saved/trip_removed analytics; server Trip cancelled alert; QA notification checks; QA morning window to 09:30; server NextService flat-shape fix + QA harness deployed/enabled; app polish: Routes spotlight tour, 2.8s splash, trip detail status box, minimal Island countdown, Settings alerts perf, share preview still; earlier: train tracking fixes)
+**Last updated:** 2026-11-13 (Routes midnight rollover fix; earlier: version bumped to 1.2; App Store review prompt expansion + Settings Rate row; posthog-ios 3.94.4 + ShellMapLayer replay mask fix + trip_saved/trip_removed analytics; server Trip cancelled alert; QA notification checks; QA morning window to 09:30; server NextService flat-shape fix + QA harness deployed/enabled; app polish: Routes spotlight tour, 2.8s splash, trip detail status box, minimal Island countdown, Settings alerts perf, share preview still; earlier: train tracking fixes)
 **Branch focus:** `release/testflight-1.2` (version **1.2**, 2026-11-12) is the next App Store update: RAPTOR on device, get-off/transfer alerts, Union train-to-train transfers, plus **AdMob native ads** (free tier only, ATT prompt, full-day schedules free; ads stay off in Release until real AdMob IDs are in `Config/LocalSecrets.xcconfig`). Ship it inside riders' 30-day preview so ads are ready when previews end. `main` holds the watchOS app, which is not in 1.2.
 **App Store name:** Go train watch
 
@@ -118,6 +118,29 @@ Launch: **splash** (`GOSplashAnimationView(playsOnce:maxDuration: 2.8)`, sped up
 - Trip Schedule stops may arrive as a top-level `Stops` array
 
 ## Recent change log
+
+- **2026-11-13:** **Station detail Alerts tab cleanup + filtering fix (`StationDetailSheet.swift`, `ServiceAlertRow.swift`).**
+  - Removed the gray `Color.ink` / `Color.elevatedInk` background fills from `ServiceAlertRow` and `AlertsSectionHeader` so station alerts sit directly on the sheet background.
+  - Fixed `StationDetailViewModel.filterAlerts` so it only shows alerts for that station or its served train lines: previously it searched the alert body text for 2-letter `stopCode` and `lineCode` substrings (e.g. `"ac"` for Acton GO matched `"replace"` and `"track"`, and `"ki"` matched `"looking"`), pulling in unrelated UP Express, Lakeshore West, and Lakeshore East alerts. Now matches explicit `stops` codes/names and explicit `lines` / `affectedLines` codes first, and only falls back to full station title / full line name text matching when the alert has no explicit line or stop tags. Added unit test `testStationDetailFilterAlertsOnlyMatchesStationOrServedTrainLine` in `AlertsPreparationTests.swift`.
+
+- **2026-11-13:** **Shadow QA morning results (10 pass / 10 warn / 8 fail) and fixes.** Not deployed yet.
+  - **Departed early:** 7 trains showed "Departed" 1–4 min early because GO reports a dwelling late train at the origin as "in motion". There is now a 2-min grace past the expected departure while GO still says the train is at the origin. It's applied in the server `hasEvidenceLeftBoardingOrigin`, the app `LiveActivityContentStateBuilder`, and `ContentState.hasPassedBoardingOrigin` (`originDwellGraceSeconds`). Trade-off: a 1239-style stale At=Union now flips up to 2 min late.
+  - **Next stop:** a train GO reports stopped at an intermediate stop caps the timetable floor, so Next stays on that stop (case 1605).
+  - **QA grader:** `monotonicPositions` drops Milton's stuck Prev=ME readings.
+  - **Coverage:** all 7 train lines; no UP Express; 4 bus routes only (16/40/47/96).
+  - **Midday rerun (deployed ~11:25):**
+    - Morning keys archived to `qa:v1:archive:2026-11-13-am:*`.
+    - Prod env set to `QA_WINDOW_END=15:30`, `QA_MAX_ACTIVE=32` (code cap raised 20 → 40), and `QA_BUS_ROUTES=12,16,18,19,21,25,27,29,31,40,41,47,52,65,96`.
+    - Plan: 42 trips; the summary posts to Discord about 15:30.
+    - Milton and Richmond Hill have no midday trips, so they aren't in this run.
+  - **Midday result: 35 pass / 3 warn / 4 fail.** Next-stop failures dropped from 15 to 1.
+    - The 4 departed-early failures (6316, 9021, 7421, 3022) were trains still about a minute short of the boarding stop at departure time.
+    - Fix (deployed about 15:45): the "moving after departure time" and distance fallbacks now wait for the same 2-min grace in the server, the builder and `ContentState`. Prev=origin plus moving still flips immediately.
+
+- **2026-11-13:** **Routes board now rolls to the new day after midnight.** Bug: reopening at 1 AM showed yesterday's departed trains ("16h AGO") under a stale "Today" chip. The resume hook relied on `scenePhase`, which missed this resume. Fixes:
+  - `ScheduleResumeModifier` now listens to UIApplication background/active notifications plus `significantTimeChangeNotification`.
+  - `GoViewModel.serviceDateFollowsToday` and `needsServiceDayRollover()` force Today in `refreshAfterResume`.
+  - The Routes 1-second tick triggers a rollover refresh when the day changes.
 
 - **2026-11-12:** **App Store review triggers expanded + Settings "Rate GO transit watch" row.**
   - **`AppStoreReviewPromptCoordinator.swift`:**

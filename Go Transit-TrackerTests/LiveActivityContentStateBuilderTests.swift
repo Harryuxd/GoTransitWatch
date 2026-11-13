@@ -144,8 +144,26 @@ final class LiveActivityContentStateBuilderTests: XCTestCase {
         XCTAssertEqual(heading, "UN")
     }
 
+    /// Nov 13 QA (1007, 1110): GO reports a late train at the origin "in motion" while it
+    /// dwells, so motion at the origin only counts once the departure is 2+ min overdue.
+    func testTracking_atOriginInMotionJustPastDeparture_staysBoarding() {
+        let snap = snapshot(
+            at: "UN",
+            prev: nil,
+            next: "ET",
+            inMotion: true,
+            departure: Date().addingTimeInterval(-60),
+            corridor: ["UN", "ET", "BR"]
+        )
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snap,
+            payload: samplePayload()
+        )
+        XCTAssertFalse(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
+    }
+
     func testTracking_atOriginInMotionPastDeparture_departsOrigin() {
-        let depart = Date().addingTimeInterval(-60)
+        let depart = Date().addingTimeInterval(-180)
         let snap = snapshot(
             at: "UN",
             prev: nil,

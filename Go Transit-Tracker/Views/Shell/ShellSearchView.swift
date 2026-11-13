@@ -686,7 +686,11 @@ private struct ShellHomeUpcomingTrainsSection: View {
         .onAppear { now = Date() }
         .onScheduleResume { _, current in now = current }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+            let previous = now
             now = tick
+            if routeViewModel.needsServiceDayRollover(now: tick) {
+                Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: tick) }
+            }
         }
         .onChange(of: "\(fromStation.stopCode)|\(toStation.stopCode)|\(routeViewModel.selectedServiceDate.timeIntervalSince1970)") { _, _ in
             displayedTripCount = Self.initialPageSize

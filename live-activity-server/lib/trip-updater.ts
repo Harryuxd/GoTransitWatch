@@ -239,6 +239,7 @@ export function timeProgressFloor(
 }
 
 const TRAIN_AT_ORIGIN_THRESHOLD_KM = 0.3;
+const ORIGIN_DWELL_GRACE_SECONDS = 120;
 
 function isStoppedAtOrigin(
   fromCode: string,
@@ -285,6 +286,15 @@ function hasEvidenceLeftBoardingOrigin(
   if (isStoppedAtOrigin(fromCode, atStationCode, isInMotion)) {
     return false;
   }
+  // GO keeps At=origin with IsInMotion=true while a late train dwells at the platform
+  // (Nov 13 QA: 1007 at Union, 1110 at Clarkson, 9009 at Pickering). Only trust motion
+  // at the origin once the departure is clearly overdue.
+  if (
+    canonicalPassengerCode(atStationCode ?? "") === canonicalPassengerCode(fromCode) &&
+    now < departureDate + ORIGIN_DWELL_GRACE_SECONDS
+  ) {
+    return false;
+  }
 
   // Motion well before departure is positioning for boarding. Once due, stale
   // origin GPS/distance must not hide the train rolling away (trip 1239).
@@ -307,7 +317,6 @@ function hasEvidenceLeftBoardingOrigin(
     if (at > fromIndex) return true;
     if (at < fromIndex) return false;
   }
-
   if (preDeparture) return false;
 
   if (
@@ -317,9 +326,12 @@ function hasEvidenceLeftBoardingOrigin(
   ) {
     return true;
   }
+  // Motion alone can't tell a train approaching the stop from one leaving it (Nov 13 QA:
+  // 6316, 9021, 7421, 3022 a minute short of the stop at departure time), so the clock
+  // needs the dwell grace. Prev=origin above still catches a real leave immediately.
   if (
     isInMotion === true &&
-    now >= departureDate - 30
+    now >= departureDate + ORIGIN_DWELL_GRACE_SECONDS
   ) {
     return true;
   }
@@ -530,6 +542,14 @@ export function buildContentState(
       lastPassed,
       timeProgressFloor(stopCodes.length, snapshot.departureDate, snapshot.arrivalDate, now, stopTimes)
     );
+    // A train GO reports stopped at a stop is still there, whatever the timetable says
+    // (Nov 13 QA: 1605 dwelling at Clarkson while the card said Next Oakville).
+    const atIndex = snapshot.isInMotion === false && snapshot.atStationCode
+      ? stopCodes.findIndex((code) => canonicalPassengerCode(code) === canonicalPassengerCode(snapshot.atStationCode!))
+      : -1;
+    if (atIndex > fromIndex && atIndex < stopCodes.length - 1) {
+      lastPassed = Math.min(lastPassed, atIndex - 1);
+    }
   }
 
   const displayStatus = normalizedTrackingStatusLabel(snapshot);

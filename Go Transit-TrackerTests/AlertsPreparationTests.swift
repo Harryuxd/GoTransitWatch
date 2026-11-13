@@ -58,4 +58,45 @@ final class AlertsPreparationTests: XCTestCase {
         XCTAssertEqual(alertWithAffectedLines.primaryLine?.code, "KI")
         XCTAssertEqual(alertWithAffectedLines.affectedChipLabels, ["Kitchener"])
     }
+
+    func testStationDetailFilterAlertsOnlyMatchesStationOrServedTrainLine() {
+        let kitchenerLineAlert = ServiceAlert(
+            code: "ki-br",
+            lines: [AlertLine(code: "BR"), AlertLine(code: "KI")],
+            alertTitle: "Kitchener and Barrie line service adjustments.",
+            alertDescription: "Tonight, there are some late-evening service adjustments on the Kitchener line."
+        )
+        let actonStopAlert = ServiceAlert(
+            code: "acton-stop",
+            stops: [AlertStop(name: "Acton GO", code: "AC")],
+            alertTitle: "Elevator maintenance at Acton GO"
+        )
+        let upExpressAlert = ServiceAlert(
+            code: "up-alert",
+            lines: [AlertLine(code: "UP")],
+            alertTitle: "Tonight, there are some late-evening service adjustments.",
+            alertDescription: "This weekend, GO buses replace UP Express trains due to planned construction."
+        )
+        let lakeshoreWestAlert = ServiceAlert(
+            code: "lw-alert",
+            lines: [AlertLine(code: "LW")],
+            alertTitle: "Lakeshore West - Track speed reductions",
+            alertDescription: "Ongoing track conditions between Confederation GO and Niagara Falls GO."
+        )
+        let lakeshoreEastAlert = ServiceAlert(
+            code: "le-alert",
+            lines: [AlertLine(code: "LE")],
+            alertTitle: "Nov. 28-29: Service adjustments",
+            alertDescription: "Looking for alternative options while track work is underway."
+        )
+
+        let filtered = StationDetailViewModel.filterAlerts(
+            [kitchenerLineAlert, actonStopAlert, upExpressAlert, lakeshoreWestAlert, lakeshoreEastAlert],
+            stopCode: "AC",
+            stationName: "Acton GO",
+            servedLines: ["KI"]
+        )
+
+        XCTAssertEqual(filtered.map(\.code), ["ki-br", "acton-stop"])
+    }
 }

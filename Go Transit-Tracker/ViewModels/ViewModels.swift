@@ -487,8 +487,18 @@ class GoViewModel: ObservableObject {
     @Published var routeFare: FareQuote?
     @Published var routeFareDual: RouteFareDual?
     @Published var nextAvailableTrip: GoTrip?
-    @Published var selectedServiceDate: Date = Date()
+    @Published var selectedServiceDate: Date = Date() {
+        didSet { serviceDateFollowsToday = Calendar.current.isDateInToday(selectedServiceDate) }
+    }
     @Published var serviceDateNotice: String?
+    /// True while the board shows Today; an explicitly picked other day stays put.
+    private(set) var serviceDateFollowsToday = true
+
+    /// The board was on Today but the calendar day has since changed (e.g. midnight passed
+    /// while suspended), so it is now showing yesterday's departed trains.
+    func needsServiceDayRollover(now: Date = Date()) -> Bool {
+        serviceDateFollowsToday && !Calendar.current.isDate(selectedServiceDate, inSameDayAs: now)
+    }
 
     @Published var showFromPicker = false
     @Published var showToPicker = false
@@ -1900,8 +1910,12 @@ class GoViewModel: ObservableObject {
     /// of the user's periodic-refresh setting and the suspended polling timer.
     func refreshAfterResume(previouslyActiveAt: Date, now: Date = Date()) async {
         stopAutoRefresh()
-        selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
-            previouslyActiveAt: previouslyActiveAt, now: now)
+        if needsServiceDayRollover(now: now) {
+            selectedServiceDate = Calendar.current.startOfDay(for: now)
+        } else {
+            selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
+                previouslyActiveAt: previouslyActiveAt, now: now)
+        }
         if Calendar.current.isDate(selectedServiceDate, inSameDayAs: now) {
             trips.removeAll { $0.arrivalDate <= now }
         }

@@ -1399,43 +1399,66 @@ final class StationDetailViewModel: ObservableObject {
         return sections
     }
 
-    private static func filterAlerts(
+    static func filterAlerts(
         _ alerts: [ServiceAlert],
         stopCode: String,
         stationName: String,
         servedLines: [String]
     ) -> [ServiceAlert] {
-        let lineTokens = Set(
-            servedLines.flatMap { code -> [String] in
-                var tokens = [code.lowercased()]
-                if let name = GOLine.find(code: code)?.name {
-                    tokens.append(name.lowercased())
-                }
-                return tokens
-            }
+        let stationStopCodes = Set([
+            stopCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+            GOStation.scheduleStopCode(for: stopCode).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        ].filter { !$0.isEmpty })
+
+        let stationLineCodes = Set(
+            servedLines.compactMap { GOLine.find(code: $0)?.code }
         )
-        let stop = stopCode.lowercased()
-        let name = stationName.lowercased()
+        let stationLineNames = Set(
+            servedLines.compactMap { GOLine.find(code: $0)?.name.lowercased() }
+        )
+        let trimmedStationName = stationName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         return alerts.filter { alert in
-            if let stops = alert.stops, stops.contains(where: {
-                ($0.code ?? "").lowercased() == stop
-                    || ($0.name ?? "").lowercased().contains(name)
-            }) {
+            if !alert.indexedStopCodes().isDisjoint(with: stationStopCodes) {
+                return true
+            }
+            if !trimmedStationName.isEmpty,
+               let stops = alert.stops,
+               stops.contains(where: {
+                   let stopName = ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                   return !stopName.isEmpty && (stopName == trimmedStationName || stopName.contains(trimmedStationName))
+               }) {
                 return true
             }
 
+            var explicitLineCodes = Set<String>()
+            var hasExplicitLineTags = false
+
             if let lines = alert.lines {
-                let alertCodes = lines.compactMap { $0.code?.lowercased() }
-                if !Set(alertCodes).isDisjoint(with: lineTokens) {
-                    return true
+                for raw in lines.compactMap({ $0.code?.trimmingCharacters(in: .whitespacesAndNewlines) }) where !raw.isEmpty {
+                    hasExplicitLineTags = true
+                    if let goLine = GOLine.find(code: raw) ?? GOLine.match(text: raw) {
+                        explicitLineCodes.insert(goLine.code)
+                    }
                 }
             }
 
-            if let affected = alert.affectedLines?.lowercased() {
-                if lineTokens.contains(where: { affected.contains($0) }) {
-                    return true
+            if let affected = alert.affectedLines {
+                for raw in affected.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !raw.isEmpty {
+                    hasExplicitLineTags = true
+                    if let goLine = GOLine.find(code: raw) ?? GOLine.match(text: raw) {
+                        explicitLineCodes.insert(goLine.code)
+                    }
                 }
+            }
+
+            if !explicitLineCodes.isDisjoint(with: stationLineCodes) {
+                return true
+            }
+
+            let hasExplicitStops = !(alert.stops?.isEmpty ?? true)
+            if hasExplicitLineTags || hasExplicitStops {
+                return false
             }
 
             let haystack = [
@@ -1447,11 +1470,11 @@ final class StationDetailViewModel: ObservableObject {
             .compactMap { $0?.lowercased() }
             .joined(separator: " ")
 
-            if haystack.contains(stop) || (!name.isEmpty && haystack.contains(name)) {
+            if !trimmedStationName.isEmpty && haystack.contains(trimmedStationName) {
                 return true
             }
 
-            return lineTokens.contains(where: { haystack.contains($0) })
+            return stationLineNames.contains(where: { haystack.contains($0) })
         }
     }
 

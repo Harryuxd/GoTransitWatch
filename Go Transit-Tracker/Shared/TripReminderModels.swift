@@ -745,6 +745,14 @@ extension TripReminderActivityAttributes.ContentState {
             return false
         }
 
+        // A spine already past the origin wins; otherwise GO's "in motion" at the origin
+        // is a late train dwelling until the departure is 2+ min overdue (Nov 13 QA: 1007).
+        if lastPassedIndex < originIndex,
+           LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode),
+           now < departureDate.addingTimeInterval(Self.originDwellGraceSeconds) {
+            return false
+        }
+
         if let at = atStationCode,
            let atIndex = codes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }) {
             if atIndex > originIndex { return true }
@@ -772,19 +780,18 @@ extension TripReminderActivityAttributes.ContentState {
             return true
         }
 
-        // Train is in motion at or past departure time
-        if isInMotion == true, now >= departureDate.addingTimeInterval(-30) {
-            return true
-        }
-
-        // Train GPS distance shows train has rolled away from origin
-        if let km = trainDistanceToOriginKm, km > Self.trainAtOriginDistanceThresholdKm,
-           now >= departureDate.addingTimeInterval(-60) {
-            return true
-        }
-
         // Spine index is clamped upstream until leave evidence — safe to trust here.
         if lastPassedIndex >= originIndex {
+            return true
+        }
+
+        // Motion or distance alone can't tell a train approaching the stop from one leaving
+        // it (Nov 13 QA: 6316, 9021, 7421, 3022), so the clock needs the dwell grace.
+        let graceEnded = now >= departureDate.addingTimeInterval(Self.originDwellGraceSeconds)
+        if isInMotion == true, graceEnded {
+            return true
+        }
+        if let km = trainDistanceToOriginKm, km > Self.trainAtOriginDistanceThresholdKm, graceEnded {
             return true
         }
 
@@ -960,6 +967,7 @@ extension TripReminderActivityAttributes.ContentState {
 extension TripReminderActivityAttributes.ContentState {
     /// Within ~300 m of the boarding station — treat as at-platform, not upstream.
     static let trainAtOriginDistanceThresholdKm = 0.3
+    static let originDwellGraceSeconds: TimeInterval = 120
 
     /// Max corridor distance used to place the CarPlay approach arc dot.
     static let trainApproachArcMaxDistanceKm = 25.0

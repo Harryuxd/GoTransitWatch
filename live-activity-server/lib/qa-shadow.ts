@@ -56,7 +56,7 @@ export function qaConfigFromEnv(env: Record<string, string | undefined> = proces
       ? env.QA_BUS_ROUTES.split(",").map(r => r.trim()).filter(Boolean)
       : DEFAULT_QA_CONFIG.busRoutes,
     busTripsPerRoute: int(env.QA_BUS_TRIPS_PER_ROUTE, DEFAULT_QA_CONFIG.busTripsPerRoute, 3),
-    maxActive: int(env.QA_MAX_ACTIVE, DEFAULT_QA_CONFIG.maxActive, 20) || 1,
+    maxActive: int(env.QA_MAX_ACTIVE, DEFAULT_QA_CONFIG.maxActive, 40) || 1,
     seed: env.QA_SEED?.trim() ?? "",
     window: start != null || end != null ? { start, end: end != null && (start == null || end > start) ? end : null } : null,
   };
@@ -401,6 +401,23 @@ export function glancePosition(stops: string[], glance: QAGlance | null): number
   return null;
 }
 
+/**
+ * Trains don't reverse. GO's Milton glance keeps Prev=ME for the whole run between stops
+ * (Nov 13: 2712/2724 "between ME and SR" at Kipling), so a Prev-only position behind a
+ * stop GO already placed the train at is dropped.
+ */
+export function monotonicPositions(positions: Array<number | null>): Array<number | null> {
+  let furthestAt = -Infinity;
+  return positions.map(p => {
+    if (p == null) return null;
+    if (Number.isInteger(p)) {
+      furthestAt = Math.max(furthestAt, p);
+      return p;
+    }
+    return p < furthestAt ? null : p;
+  });
+}
+
 const departedShown = (tick: QATick) => tick.phase !== "pre" || tick.status.toLowerCase() === "departed";
 const minutes = (seconds: number) => Math.round(seconds / 60);
 
@@ -411,7 +428,7 @@ export function evaluateTrip(trip: QATripPlan, ticks: QATick[], now = new Date()
   const shown = sorted.filter(t => !t.ended);
   const board = trip.boardIndex, dest = trip.stops.length - 1;
   const boardCode = trip.stops[board], destCode = trip.stops[dest];
-  const pos = sorted.map(t => glancePosition(trip.stops, t.glance));
+  const pos = monotonicPositions(sorted.map(t => glancePosition(trip.stops, t.glance)));
   const posAt = new Map(sorted.map((t, i) => [t, pos[i]]));
   const stillAtOrBefore = (t: QATick) => {
     const p = posAt.get(t);

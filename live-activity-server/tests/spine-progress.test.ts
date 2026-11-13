@@ -82,9 +82,36 @@ test("every push during the ride is high priority; before departure it isn't", (
   assert.equal(rideInProgress({ departureDate: now - 1800, arrivalDate: now - 300 }, nowMs), false);
 });
 
-test("1239: moving at stale Union advances departure on the first delayed poll", () => {
+test("Nov 13 QA (1007): moving at Union right at departure is still dwelling, not departed", () => {
   const trip = { ...payload, fromCode: "UN", toCode: "AL", stopCodes: ["UN", "EX", "MI", "AL"],
     departureDate: now - 36, arrivalDate: now + 4200 };
+  const next = buildContentState(snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
+    corridorStopCodes: trip.stopCodes, atStationCode: "UN", prevStopCode: "UN", nextStopCode: null,
+    statusDetail: "+1m", trainDistanceToOriginKm: 0 }), trip, "tracking");
+  assert.equal(next.lastPassedIndex, -1);
+});
+
+test("Nov 13 QA (9021): moving a minute short of the stop at departure time is not departed", () => {
+  const trip = { ...payload, departureDate: now - 20, arrivalDate: now + 2400 };
+  const approaching = snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
+    statusLabel: "On Time", statusDetail: null, prevStopCode: "AJ", nextStopCode: "BR" });
+  assert.equal(buildContentState(approaching, trip, "tracking").lastPassedIndex, -1);
+  const leaving = { ...approaching, prevStopCode: "BR", nextStopCode: "BE" };
+  assert.ok(buildContentState(leaving, trip, "tracking").lastPassedIndex >= 0);
+});
+
+test("Nov 13 QA (1605): stopped at an intermediate stop keeps Next on that stop despite the timetable", () => {
+  const trip = { ...payload, departureDate: now - 30 * 60, arrivalDate: now + 10 * 60 };
+  const times = [0, 5, 10, 15, 20, 30, 40].map((m) => trip.departureDate + m * 60);
+  const next = buildContentState(snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
+    corridorStopTimes: times, atStationCode: "WE", isInMotion: false, statusLabel: "Departed", statusDetail: null }),
+    trip, "tracking", 3);
+  assert.equal(next.lastPassedIndex, 2);
+});
+
+test("1239: moving at stale Union advances departure once the grace has passed", () => {
+  const trip = { ...payload, fromCode: "UN", toCode: "AL", stopCodes: ["UN", "EX", "MI", "AL"],
+    departureDate: now - 150, arrivalDate: now + 4200 };
   const next = buildContentState(snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
     corridorStopCodes: trip.stopCodes, atStationCode: "UN", prevStopCode: "UN", nextStopCode: null,
     statusDetail: "+1m", trainDistanceToOriginKm: 0 }), trip, "tracking");

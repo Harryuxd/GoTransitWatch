@@ -7,6 +7,7 @@ import {
   discordSummary,
   evaluateTrip,
   glancePosition,
+  monotonicPositions,
   platformTokens,
   qaConfigFromEnv,
   qaLineVariants,
@@ -189,6 +190,11 @@ test("a train GO never published is inconclusive, not a pass", () => {
   assert.equal(glancePosition(["UN", "BL", "MD"], glance(null, "UN", "MD")), 0.5);
   assert.equal(glancePosition(["UN", "BL", "MD"], glance(null, "BATH", "MD")), null);
   assert.deepEqual(nextServiceRows({ NextService: { Lines: [{ StopCode: "UN", TripNumber: "1031" }] } }).map(r => r.TripNumber), ["1031"]);
+});
+
+test("Milton's stuck Prev=ME is not read as the train going backwards (2724, Nov 13)", () => {
+  // ML LI ME SR ER: at SR (3), then a Prev-only "between ME and SR" (2.5) is stale.
+  assert.deepEqual(monotonicPositions([2.5, 3, 2.5, null, 4, 2.5, 4.5]), [2.5, 3, null, null, 4, null, 4.5]);
 });
 
 const linesFixture = { AllLines: { Line: [

@@ -188,6 +188,14 @@ enum LiveActivityContentStateBuilder {
                 lastPassed = min(lastPassed, fromIndex - 1)
             } else {
                 lastPassed = max(lastPassed, fromIndex)
+                // A train GO reports stopped at a stop is still there, whatever the
+                // timetable floor says (Nov 13 QA: 1605 at Clarkson showed Next Oakville).
+                if snapshot.isInMotion == false,
+                   let at = snapshot.atStationCode,
+                   let atIndex = stopCodes.firstIndex(where: { LiveActivityStopProgress.passengerCodesMatch($0, at) }),
+                   atIndex > fromIndex, atIndex < stopCodes.count - 1 {
+                    lastPassed = min(lastPassed, atIndex - 1)
+                }
             }
         }
 
@@ -260,6 +268,14 @@ enum LiveActivityContentStateBuilder {
             return true
         }
 
+        // GO keeps At=origin with isInMotion=true while a late train dwells at the platform
+        // (Nov 13 QA: 1007 at Union, 1110 at Clarkson). Only trust motion at the origin once
+        // the departure is clearly overdue.
+        if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode),
+           now < departureDate.addingTimeInterval(TripReminderActivityAttributes.ContentState.originDwellGraceSeconds) {
+            return false
+        }
+
         let isPreDeparture = now < departureDate.addingTimeInterval(-60)
 
         // Pre-departure: if train is at or approaching origin, it has NOT left yet.
@@ -310,13 +326,14 @@ enum LiveActivityContentStateBuilder {
             return true
         }
 
-        // Train is in motion at or past departure time (even if Metrolinx still reports atStationCode == fromCode in the terminal corridor)
-        if isInMotion == true, now >= departureDate.addingTimeInterval(-30) {
+        // Motion or distance alone can't tell a train approaching the stop from one leaving it
+        // (Nov 13 QA: 6316, 9021, 7421, 3022 a minute short of the stop at departure time),
+        // so the clock needs the dwell grace. Prev=origin above still catches a real leave.
+        let graceEnded = now >= departureDate.addingTimeInterval(TripReminderActivityAttributes.ContentState.originDwellGraceSeconds)
+        if isInMotion == true, graceEnded {
             return true
         }
-
-        // GPS distance shows train has rolled away from origin station
-        if let km = trainDistanceToOriginKm, km > 0.8, now >= departureDate.addingTimeInterval(-60) {
+        if let km = trainDistanceToOriginKm, km > 0.8, graceEnded {
             return true
         }
 

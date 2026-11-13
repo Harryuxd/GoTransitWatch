@@ -26,7 +26,6 @@ struct AlertsSectionHeader: View {
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .background(Color.elevatedInk)
     }
 }
 
@@ -78,7 +77,6 @@ struct ServiceAlertRow: View {
                     .frame(height: 1)
             }
         }
-        .background(Color.ink)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
     }
