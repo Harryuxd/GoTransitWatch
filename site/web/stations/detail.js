@@ -1,3 +1,5 @@
+import {mountExternalHistory} from '/stations/external-history.js?v=20261112-1';
+import { noticesForStation, stationServiceStatus } from '/stations/service-notices.js?v=20261112-1';
 import { mountStationSearch } from '/stations/search-modal.js?v=20261110-qa1';
 import { mountStationWeather } from '/stations/station-weather.js?v=20261110-interactions1';
 import { mountScrollEffects } from '/stations/scroll-effects.js?v=20261110-interactions1';
@@ -8,6 +10,7 @@ import { stationPath } from '/stations/station-routes.js';
 const API = 'https://go-tracker-live-activity.vercel.app/api/stations';
 const code = (document.body.dataset.stationCode || new URLSearchParams(location.search).get('code') || '').toUpperCase();
 const $ = id => document.getElementById(id);
+const externalHistory = mountExternalHistory($('external-history'),{code});
 const lineNames = { LW: 'Lakeshore West', LE: 'Lakeshore East', KI: 'Kitchener', MI: 'Milton', BR: 'Barrie', RH: 'Richmond Hill', ST: 'Stouffville' };
 const lineColors = { LW: '#98002E', LE: '#EE3124', KI: '#008652', MI: '#F58220', BR: '#003768', RH: '#0097A9', ST: '#7C4D25' };
 let catalog = [];
@@ -47,19 +50,9 @@ function sourceIsStale() {
   return failed || !date || Boolean(snapshot?.stale) || Date.now() - date.getTime() > 180000;
 }
 function stationNotices() {
-  if (!station) return [];
-  const found = new Map();
-  for (const notice of Array.isArray(snapshot?.alerts) ? snapshot.alerts : []) {
-    const explicit = Array.isArray(notice.stationCodes) ? notice.stationCodes : [];
-    const lines = Array.isArray(notice.lineCodes) ? notice.lineCodes : [];
-    if (!(explicit.length ? explicit.includes(code) : lines.some(line => station.lines.includes(line)))) continue;
-    const title = typeof notice.title === 'string' ? notice.title : 'Service notice';
-    const detail = typeof notice.detail === 'string' ? notice.detail.replace(/([A-Za-z0-9]{2}[.!?])(?=[A-Z][a-z])/g, '$1 ') : '';
-    const key = `${title}|${detail}`.toLowerCase().replace(/[^a-z0-9|]+/g, '');
-    if (!found.has(key)) found.set(key, { title, detail });
-  }
-  return [...found.values()];
+  return noticesForStation(snapshot, station);
 }
+
 function renderHeader() {
   if (!station) return;
   text('station-code', station.code);
@@ -102,6 +95,14 @@ function renderLive() {
   text('source-status', sourceDate ? `${stale ? 'Last available' : 'Updated'} ${time(snapshot.updatedAt, true)} · Toronto` : 'Waiting for live observations');
   $('source-status')?.classList.toggle('is-stale', stale);
   text('source-summary', sourceDate ? `Metrolinx feed ${stale ? 'last available' : 'updated'} at ${time(snapshot.updatedAt)}` : 'Live feed freshness is not yet available.');
+  const service = stationServiceStatus(snapshot, station, new Date(), failed);
+  const banner = $('service-impact');
+  if (banner) {
+    banner.hidden = !service;
+    banner.className = `station-service-banner ${service?.tone || ''}`;
+    text('service-impact-title', service?.title || '');
+    text('service-impact-copy', service?.detail || '');
+  }
   if (!snapshot) {
     text('live-status-title', failed ? 'Live data unavailable' : 'Checking station status');
     text('live-status-copy', 'Station information remains available while we check GO’s public feed.');
@@ -172,7 +173,7 @@ function renderNotices() {
   const fragment = document.createDocumentFragment();
   for (const notice of notices.slice(0, expandedNotices ? notices.length : 3)) {
     const card = element('article', null, 'detail-notice');
-    card.append(element('h3', notice.title), element('p', notice.detail || 'Check GO Transit for the latest information.'));
+    card.append(element('span', notice.label, `station-service-chip ${notice.closure ? 'suspension-notice' : 'maintenance'}`), element('h3', notice.title), element('p', notice.detail || 'Check GO Transit for the latest information.'));
     fragment.append(card);
   }
   if (!notices.length) fragment.append(element('p', snapshot ? 'No matching service notices were returned by GO’s feed. Check station displays and announcements for your journey.' : 'Checking service notices…', 'detail-empty'));
@@ -184,6 +185,7 @@ function renderNotices() {
   }
 }
 function renderDepartures() {
+  externalHistory.setDepartures(snapshot?.departures);
   const updated = validDate(snapshot?.departuresUpdatedAt);
   const stale = failed || !updated || Date.now() - updated.getTime() > 180000;
   text('departure-updated', updated ? `${stale ? 'Last available' : 'Updated'} ${time(snapshot.departuresUpdatedAt)} · Toronto time${stale ? ' · Predictions may have changed' : ''}` : 'Departure source time unavailable · Toronto time');

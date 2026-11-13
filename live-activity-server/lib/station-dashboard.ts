@@ -9,6 +9,7 @@ import { extractStopObservations, mergeObservation, observationKey, observationS
 
 export const stationCatalog: Station[] = catalog;
 interface PublicAlert { id: string; title: string; detail: string; lineCodes: string[]; stationCodes: string[] }
+interface AlertSnapshot { updatedAt: string; alerts: PublicAlert[] }
 interface PublicSnapshot { updatedAt: string | null; observations: StopObservation[]; alerts: PublicAlert[] }
 const PREFIX = "station-dashboard:v1:";
 const DAY = 86_400_000;
@@ -26,6 +27,18 @@ function sourceTimestamp(feed: unknown): string | null {
   if (!raw) return null;
   const swift = dateFromTransitTime(raw, encodeSwiftDate(new Date()));
   return swift == null ? null : decodeSwiftDate(swift).toISOString();
+}
+
+/** A successful request alone does not establish that the notice source is fresh. */
+export function publicNoticeSnapshot(feeds: unknown[], now = new Date()): AlertSnapshot {
+  if (!feeds.length) throw new Error("Public notice feeds unavailable");
+  const times = feeds.map(sourceTimestamp);
+  if (times.some(time => !time || now.getTime() - Date.parse(time) > 180_000 || Date.parse(time) - now.getTime() > 60_000)) throw new Error("Public notice feed is stale");
+  const alerts = feeds.flatMap(parseFavouriteAlerts);
+  return { updatedAt: (times as string[]).sort()[0], alerts: [...new Map(alerts.map(a => [a.fingerprint, {
+    id: a.id, title: a.title, detail: a.detail ?? a.body,
+    lineCodes: a.lineCodes, stationCodes: a.stationCodes,
+  }])).values()] };
 }
 
 /**
@@ -70,15 +83,14 @@ export async function collectStationObservations(now = new Date()): Promise<void
     if (!await client.set(`${PREFIX}cadence`, "1", { nx: true, ex: 50 })) return;
     const previous = await client.get<PublicSnapshot>(`${PREFIX}snapshot`) ?? EMPTY;
     const [feed, alertsResult] = await Promise.all([
-      fetchActiveTrains(),
-      fetchFavouriteAlertFeeds().then(feeds => {
-        const alerts = feeds.flatMap(parseFavouriteAlerts);
-        return [...new Map(alerts.map(a => [a.fingerprint, {
-          id: a.id, title: a.title, detail: a.detail ?? a.body,
-          lineCodes: a.lineCodes, stationCodes: a.stationCodes,
-        }])).values()];
+      fetchActiveTrains().catch(() => null),
+      fetchFavouriteAlertFeeds().then(async feeds => {
+        const notices = publicNoticeSnapshot(feeds, now);
+        await client.set(`${PREFIX}alerts`, notices, { ex: RETENTION_SECONDS });
+        return notices.alerts;
       }).catch(() => previous.alerts),
     ]);
+    if (!feed) throw new Error("Public train feed unavailable");
     const root = feed as { ServiceataGlance?: { Trains?: unknown }; Trips?: { Trip?: unknown }; Metadata?: { ErrorCode?: string } };
     if ((!Array.isArray(root?.ServiceataGlance?.Trains) && !Array.isArray(root?.Trips?.Trip)) ||
       (root.Metadata?.ErrorCode && !["200", "204"].includes(String(root.Metadata.ErrorCode)))) throw new Error("Invalid public train feed");
@@ -107,16 +119,18 @@ export async function collectStationObservations(now = new Date()): Promise<void
 }
 
 async function readStationDashboardUncached(now: Date) {
+  let alertSnapshot: AlertSnapshot | null = null;
   let current = EMPTY, historyStartedAt: string | null = null, records: ObservedTrip[] = [], schedule: ScheduledStationDay | null = null;
   try {
     const client = redis();
     const days = [...new Set(Array.from({ length: 9 }, (_, index) => observationServiceDay(new Date(now.getTime() - index * DAY))))];
-    const [stored, started, todaySchedule, ...buckets] = await Promise.all([
-      client.get<PublicSnapshot>(`${PREFIX}snapshot`), client.get<string>(`${PREFIX}started-at`),
+    const [stored, storedAlerts, started, todaySchedule, ...buckets] = await Promise.all([
+      client.get<PublicSnapshot>(`${PREFIX}snapshot`), client.get<AlertSnapshot>(`${PREFIX}alerts`), client.get<string>(`${PREFIX}started-at`),
       client.get<ScheduledStationDay>(`${PREFIX}schedule:${observationServiceDay(now)}`),
       ...days.map(day => client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`)),
     ]);
     current = stored as PublicSnapshot ?? EMPTY;
+    alertSnapshot = storedAlerts as AlertSnapshot | null;
     historyStartedAt = started as string | null;
     schedule = todaySchedule as ScheduledStationDay | null;
     records = buckets.flatMap(bucket => Object.values(bucket ?? {})) as ObservedTrip[];
@@ -132,7 +146,7 @@ async function readStationDashboardUncached(now: Date) {
         live: stationLive(current.observations, station.code, now), history: stationHistory(records, station.code, now),
         historyDaily, today: stationToday(schedule, station.code, historyDaily.at(-1)?.observedTrips ?? 0, now),
       };
-    }), alerts: current.alerts,
+    }), alerts: alertSnapshot?.alerts ?? current.alerts, alertsUpdatedAt: alertSnapshot?.updatedAt ?? null,
   };
 }
 
@@ -168,10 +182,7 @@ const pendingDepartures = new Map<string, Promise<{ departures: PublicDeparture[
 
 export function parseStationDepartures(feed: unknown, now = new Date()): PublicDeparture[] {
   const reference = encodeSwiftDate(now);
-  const lines = (feed as { NextService?: { Lines?: unknown[] } })?.NextService?.Lines;
-  const nested = extractNextServiceTrips(feed);
-  const trips = nested.length ? nested : (Array.isArray(lines) ? lines.filter(v => v && typeof v === "object" && "TripNumber" in v) as Record<string, unknown>[] : []);
-  const parsed = trips.map(trip => {
+  const parsed = extractNextServiceTrips(feed).map(trip => {
     const string = (field: string) => typeof trip[field] === "string" ? String(trip[field]).trim() : "";
     const scheduled = dateFromTransitTime(string("ScheduledDepartureTime") || string("ScheduledTime"), reference);
     const computed = dateFromTransitTime(string("ComputedDepartureTime") || string("EstimatedTime"), reference);

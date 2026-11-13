@@ -1,0 +1,39 @@
+# External train history
+
+The website now imports the public historical tables at https://data.gotrain.cc/ and https://data.gotrain.cc/otp.html. The publisher is credited beside the history section, with a source link and per-train links back to the original table. It supplies factual train records; source descriptions, branding and dashboard UI are not copied. No documented export API or reuse licence was found during the bounded inspection. Integration uses the currently public HTML tables, which can change.
+
+## What riders see
+
+- Station directory: recent line performance across all seven GO rail corridors; its existing live and seven-day station observations stay separate.
+- Station detail: searchable whole-trip history for trains on the station's lines, prioritising train numbers from upcoming departures; line summaries can be expanded.
+- Union detail only: most-used historical platform with its observation count. This never fills a live platform field or changes a rider's app/Live Activity.
+
+Historical tables may include trains that pass through or terminate short of an individual station; this is labelled *whole-trip history on the station's lines*, not station arrival performance. Train variants and schedule groups remain separate.
+
+## Collection and reliability
+
+`lib/external-history.ts` parses the tables with parse5. `api/cron/poll.ts` launches collection separately from rider push work. A shared Redis lock and six-hour cadence limit requests to two source pages per refresh, regardless of visitor count. Requests identify GOTransitWatch and use fixed source URLs, request timeouts and a 4 MB size limit per page. There are no browser cookies, access-control workarounds or user-supplied fetch URLs.
+
+The last successful validated aggregate is cached under `external-history:gotrain-cc:v1` for eight days. The public read-only `GET /api/stations/history` returns line summaries; `?code=UN` or another valid station adds train summaries on its lines. Requests do not fetch the publisher. Stale imports are labelled after 12 hours; missing data remains unavailable. Failures preserve the prior snapshot and retry no more than hourly.
+
+Source timestamp, actual table month/day headers and current Toronto date establish the window. Only completed source days within the past 30 calendar days are used, so a source table containing today and 29 prior days currently contributes 29 completed days. No backdated data is invented. Store source timestamps separately for performance and platform tables.
+
+Schema, dates, values, duplicates and seven-line coverage are validated before replacing the cached snapshot. If the publisher changes these, collection fails closed rather than silently showing zeros. The public HTML endpoint is not a guaranteed API; monitor collection failures before extending this into critical trip decisions.
+
+## Metrics
+
+- Timed trips: numeric `minutes:seconds` values, including negative/early values.
+- Within 5 min: values at or below 300 seconds divided by timed trips. Explicit cancellations are listed separately; this isn't an official GO on-time rate.
+- Average delay: `mean(max(reportedSeconds, 0))`, excluding cancellations and missing records. This matches the source's published average-delay dashboard's treatment of early running.
+- Cancellations: explicit `CNCL` only. Dashes and blanks are unknown, never cancelled or on time.
+- Platform pattern: numeric recorded platforms on matching Union-origin rows only. Line, exact train variant, schedule group, timetable start time and destination must match. Cancelled/missing platform cells don't contribute. Historical platform labels never mean confirmed or scheduled today.
+
+The source public Grafana dashboard at https://grafana.jeremy.click/public-dashboards/313d04bc852e4a3882457597261dcb48 exposed the definitions `delay_seconds <= 300` and clamping negative delay to zero. Its JSON was read anonymously at the public dashboard endpoint; no database connection or private credentials were used.
+
+## Validation
+
+`npm run typecheck` and `npm run test:notifications` in `live-activity-server`; the latter includes the history parser/metric tests. Tests cover signed seconds, missing/cancelled samples, current-day exclusion, variant and inbound-platform separation, changed schemas, malformed dates/values, duplicate rows, source staleness and December/January rollover. Browser QA covers source attribution, train search, line filtering, historical chips and responsive overflow.
+
+Initial import on November 12, 2026: 579 train variants across seven lines, October 14–November 11. For weekday trip 3539: 21 timed records, 2.8 min average reported delay, 20 at or below five minutes; Union platform 5/6 on 19 of 19 recorded platform observations.
+
+Published November 12, 2026: backend `dpl_hmxkRnCmQtYGuuw4YADZ29FYvmUU`, Cloudflare Pages `83bf13a0`. Verified live API responses for network, Union, Brampton and unknown station; browser-tested search, no results, pagination, line filters, source links and 390 px mobile overflow. All 124 backend tests and 10 notice UI logic tests pass, alongside TypeScript and syntax checks. Production screenshot: `docs/design-references/external-train-history.png`.

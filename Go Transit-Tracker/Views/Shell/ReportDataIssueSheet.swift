@@ -3,9 +3,10 @@
 //  Go Transit-Tracker
 //
 //  Multi-select "what's wrong with this trip" form. Send stays disabled until
-//  at least one issue is picked.
+//  at least one issue is picked. Riders can attach a few screenshots.
 //
 
+import PhotosUI
 import SwiftUI
 
 struct ReportDataIssueSheet: View {
@@ -18,9 +19,14 @@ struct ReportDataIssueSheet: View {
     @State private var details = ""
     @State private var isSending = false
     @State private var errorMessage: String?
+    @State private var attachments: [DataIssueImageAttachment] = []
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var isProcessingImages = false
+    @State private var imageErrorMessage: String?
     @FocusState private var isDetailsFocused: Bool
 
-    private var canSend: Bool { !selected.isEmpty }
+    private var canSend: Bool { !selected.isEmpty && !isProcessingImages }
+    private var remainingImageSlots: Int { DataIssueImageProcessor.maxImages - attachments.count }
 
     var body: some View {
         ZStack {
@@ -44,7 +50,9 @@ struct ReportDataIssueSheet: View {
 
                         detailsField
 
-                        Text("Your report includes this trip's details and the app's diagnostics log so we can trace what went wrong. It doesn't include your name or email.")
+                        screenshotsField
+
+                        Text("Your report includes this trip's details, the app's diagnostics log and any screenshots you add so we can trace what went wrong. It doesn't include your name or email, and photo location and camera details are removed.")
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.tertiaryText)
                             .padding(.horizontal, 4)
@@ -62,6 +70,9 @@ struct ReportDataIssueSheet: View {
             set: { if !$0 { errorMessage = nil } }
         )) {
             Button("Try Again") { submit() }
+            if !attachments.isEmpty {
+                Button("Send Without Screenshots") { submit(includeImages: false) }
+            }
             Button("Email Instead") {
                 dismiss()
                 onEmailInstead(context.fallbackMail)
@@ -89,7 +100,7 @@ struct ReportDataIssueSheet: View {
 
             Spacer()
 
-            Button(action: submit) {
+            Button { submit() } label: {
                 ZStack {
                     if isSending {
                         ProgressView().tint(ShellTheme.onAccent)
@@ -220,16 +231,126 @@ struct ReportDataIssueSheet: View {
         }
     }
 
+    // MARK: - Screenshots
+
+    private var screenshotsField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("Screenshots")
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(attachments.enumerated()), id: \.element.id) { index, attachment in
+                        screenshotThumbnail(attachment, number: index + 1)
+                    }
+                    if isProcessingImages {
+                        thumbnailTile { ProgressView().tint(ShellTheme.secondaryText) }
+                            .accessibilityLabel("Adding screenshots")
+                    } else if remainingImageSlots > 0 {
+                        PhotosPicker(selection: $pickerItems,
+                                     maxSelectionCount: remainingImageSlots,
+                                     selectionBehavior: .ordered,
+                                     matching: .images) {
+                            thumbnailTile {
+                                VStack(spacing: 6) {
+                                    Image(systemName: "photo.badge.plus")
+                                        .font(.system(size: 22))
+                                    Text("Add")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundStyle(ShellTheme.secondaryText)
+                            }
+                        }
+                        .disabled(isSending)
+                        .accessibilityLabel("Add screenshots")
+                        .accessibilityHint("Up to \(remainingImageSlots) more")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Text(imageErrorMessage ?? "Optional. Add up to \(DataIssueImageProcessor.maxImages), like a photo of the station board.")
+                .font(.system(size: 13))
+                .foregroundStyle(imageErrorMessage == nil ? ShellTheme.tertiaryText : Color.red)
+                .padding(.horizontal, 4)
+        }
+        .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            pickerItems = []
+            addImages(from: items)
+        }
+    }
+
+    private func thumbnailTile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(ShellTheme.fieldBackground)
+            .frame(width: 76, height: 104)
+            .overlay(content())
+    }
+
+    private func screenshotThumbnail(_ attachment: DataIssueImageAttachment, number: Int) -> some View {
+        Image(uiImage: attachment.preview)
+            .resizable()
+            .scaledToFill()
+            .frame(width: 76, height: 104)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    ShellHaptics.selection()
+                    attachments.removeAll { $0.id == attachment.id }
+                    imageErrorMessage = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.6))
+                        .frame(width: 44, height: 44, alignment: .topTrailing)
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+                .disabled(isSending)
+                .accessibilityLabel("Remove screenshot \(number)")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Screenshot \(number)")
+    }
+
+    private func addImages(from items: [PhotosPickerItem]) {
+        isProcessingImages = true
+        imageErrorMessage = nil
+        Task {
+            var failed = 0
+            for item in items.prefix(remainingImageSlots) {
+                guard let raw = try? await item.loadTransferable(type: Data.self),
+                      let jpeg = await Task.detached(priority: .userInitiated, operation: {
+                          DataIssueImageProcessor.jpeg(from: raw)
+                      }).value,
+                      let preview = UIImage(data: jpeg) else {
+                    failed += 1
+                    continue
+                }
+                attachments.append(DataIssueImageAttachment(jpegData: jpeg, preview: preview))
+            }
+            if failed > 0 {
+                imageErrorMessage = failed == 1
+                    ? "Couldn't add one of those photos. Try a different one."
+                    : "Couldn't add \(failed) of those photos. Try different ones."
+            }
+            isProcessingImages = false
+        }
+    }
+
     // MARK: - Send
 
-    private func submit() {
+    private func submit(includeImages: Bool = true) {
         guard canSend, !isSending else { return }
         isDetailsFocused = false
         isSending = true
         let categories = DataIssueCategory.allCases.filter(selected.contains)
+        let images = includeImages ? attachments.map(\.jpegData) : []
         Task {
             do {
-                try await DataIssueReportClient.send(context: context, categories: categories, details: details)
+                try await DataIssueReportClient.send(context: context, categories: categories,
+                                                     details: details, images: images)
                 ShellHaptics.success()
                 onSent()
                 dismiss()

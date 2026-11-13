@@ -93,8 +93,9 @@ struct OnboardingView: View {
                     .tag(Step.welcome.rawValue)
 
                 OnboardingFavouritesPage()
-                    .padding(.top, 48)
-                    .padding(.bottom, 164)
+                    .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
+                    // Ends just above the page dots.
+                    .padding(.bottom, 128)
                     .tag(Step.favourites.rawValue)
 
                 OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)

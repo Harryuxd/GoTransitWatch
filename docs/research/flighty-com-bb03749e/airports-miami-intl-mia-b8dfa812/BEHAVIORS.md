@@ -1,0 +1,6 @@
+# Behaviors
+
+## November 10 interaction update
+Source browser inspection used the requested in-app Browser. Search is a modal opened by a button/keyboard shortcut. Desktop dialog outer max580px/padding24; inner532px and radius20. Mobile390 inner342px. Scale .9 + opacity0 enter/exit to1/1,150ms cubic-bezier(.4,0,.2,1). White faded backdrop. Search result station adaptation retains own branded GO marks.
+Directory source fixed map stays behind the moving content sheet; sticky column heading top72. A background sheet scale1.07 was observed after scrolling. Precise scroll interpolation and JS library could not be confirmed; no Lenis root class present, script extraction returned403. Our equivalent uses passive native scroll +requestAnimationFrame, background-only scale1–1.07, reduced-motion alternative, 200ms header color transition and native smooth anchors. No wheel interception.
+Miami weather: local time + inline small weather icon/temperature in identity. Current Weather lower card has Metric/Imperial switching, large temp,72px icon and weather detail rows. Source aviation-specific VFR/cloud ceiling/METAR content is intentionally replaced with real station current weather (humidity, feels-like, wind/gusts, visibility, UV). Meteocons native animated SVGs, static alternative for reduced motion.

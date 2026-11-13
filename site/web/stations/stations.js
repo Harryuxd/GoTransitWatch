@@ -1,3 +1,5 @@
+import {mountExternalHistory} from './external-history.js?v=20261112-1';
+import { noticesForStation, stationServiceStatus } from './service-notices.js?v=20261112-1';
 import { mountStationSearch } from './search-modal.js?v=20261110-qa1';
 import { mountScrollEffects } from './scroll-effects.js?v=20261110-interactions1';
 import { createLineBadge } from './app-chips.js?v=20261110-fa1';
@@ -65,7 +67,7 @@ function lineBadges(codes) {
   return group;
 }
 function matchingAlerts(station) {
-  return (Array.isArray(snapshot?.alerts) ? snapshot.alerts : []).filter(alert => (alert.stationCodes || []).length ? alert.stationCodes.includes(station.code) : (alert.lineCodes || []).some(code => station.lines.includes(code)));
+  return noticesForStation(snapshot, station);
 }
 function filteredStations() {
   const query = '';
@@ -87,7 +89,8 @@ function renderRows(visible) {
     const link = node('a', null, 'station-link');
     link.href = stationPath(station);
     link.setAttribute('aria-label', `${station.name}, view station details`);
-    const dot = node('span', null, `status-dot ${m.count > 0 ? delayTone(m.delay) : ''}`);
+    const service = stationServiceStatus(snapshot, station, new Date(), hasError);
+    const dot = node('span', null, `status-dot ${service?.tone === 'suspended' ? 'red' : service ? 'amber' : m.count > 0 ? delayTone(m.delay) : ''}`);
     dot.setAttribute('aria-hidden', 'true');
     link.append(dot, node('span', station.code, 'station-code'), node('span', station.name.replace(/ GO$/, ''), 'station-name'));
     link.addEventListener('click', event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openStation(station.code); } });
@@ -109,6 +112,11 @@ function renderRows(visible) {
     const alerts = matchingAlerts(station);
     const notice = node('span', alerts.length ? `${alerts.length} service notice${alerts.length === 1 ? '' : 's'}` : '—', `notice ${alerts.length ? '' : 'none'}`);
     if (alerts.length) notice.title = alerts.map(alert => alert.title).join('\n');
+    if (service) {
+      const status = node('a', service.title, `station-service-chip ${service.tone}`);
+      status.href = `${stationPath(station)}#notices`;
+      noticesCell.append(status);
+    }
     noticesCell.append(notice);
     row.append(nameCell, lineCell, todayCell, tripsCell, delayCell, noticesCell);
     fragment.append(row);
@@ -213,3 +221,6 @@ let searchController;
 const scrollController=mountScrollEffects();
 fetchJson('./catalog.json').then(values=>{searchController=mountStationSearch(refs.search,values);}).catch(()=>{searchController=mountStationSearch(refs.search,stations);});
 window.addEventListener('pagehide',event=>{if(!event.persisted){searchController?.destroy();scrollController.destroy();}});
+
+const externalHistory = mountExternalHistory($('external-history'));
+refs.filter.addEventListener('change',()=>externalHistory.setLine(refs.filter.value));

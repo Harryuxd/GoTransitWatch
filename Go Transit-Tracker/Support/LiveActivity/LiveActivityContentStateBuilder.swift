@@ -100,6 +100,11 @@ enum LiveActivityContentStateBuilder {
             payloadCodes: payload.resolvedStopCodes,
             scheduleCodes: snapshot.corridorStopCodes
         )
+        let stopTimes = alignedStopTimes(
+            stopCodes: stopCodes,
+            corridorCodes: snapshot.corridorStopCodes,
+            corridorTimes: snapshot.corridorStopTimes
+        )
         let glanceProgress = LiveActivityStopProgress.spineProgress(
             stopCodes: stopCodes,
             atStationCode: snapshot.atStationCode,
@@ -170,6 +175,7 @@ enum LiveActivityContentStateBuilder {
             computed: lastPassed,
             previous: previousLastPassedIndex,
             stopCount: stopCodes.count,
+            stopTimes: stopTimes,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
             glanceMatchedPassengerStop: glanceMatchedPassengerStop,
@@ -210,6 +216,7 @@ enum LiveActivityContentStateBuilder {
             trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm
         )
         state.fromPlatformConfirmed = snapshot.fromPlatformConfirmed
+        state.stopTimes = stopTimes
 
         // App-logic decision trail: the exact inputs → resolved next stop. This is
         // the smoking-gun line for wrong-next-stop bugs (e.g. trip 3818 surfacing a
@@ -322,6 +329,7 @@ enum LiveActivityContentStateBuilder {
         computed: Int,
         previous: Int,
         stopCount: Int,
+        stopTimes: [Date]?,
         departureDate: Date,
         arrivalDate: Date,
         glanceMatchedPassengerStop: Bool,
@@ -336,6 +344,7 @@ enum LiveActivityContentStateBuilder {
         if hasLeftOrigin, stopCount >= 2 {
             let floor = timeProgressFloor(
                 stopCount: stopCount,
+                stopTimes: stopTimes,
                 departureDate: departureDate,
                 arrivalDate: arrivalDate,
                 now: now
@@ -346,9 +355,22 @@ enum LiveActivityContentStateBuilder {
         return result
     }
 
+    /// Timetable times for `stopCodes`, or nil unless every stop has one.
+    static func alignedStopTimes(stopCodes: [String], corridorCodes: [String], corridorTimes: [Date]) -> [Date]? {
+        guard stopCodes.count >= 2, corridorCodes.count == corridorTimes.count else { return nil }
+        let times = stopCodes.compactMap { code -> Date? in
+            guard let index = corridorCodes.firstIndex(where: {
+                LiveActivityStopProgress.passengerCodesMatch($0, code)
+            }) else { return nil }
+            return corridorTimes[index]
+        }
+        return times.count == stopCodes.count ? times : nil
+    }
+
     /// Timetable-based floor for passed stations when glance is absent, dropped, or lagging.
     static func timeProgressFloor(
         stopCount: Int,
+        stopTimes: [Date]? = nil,
         departureDate: Date,
         arrivalDate: Date,
         now: Date = Date()
@@ -360,6 +382,12 @@ enum LiveActivityContentStateBuilder {
         guard elapsed > 0 else { return -1 }
         if now >= arrivalDate {
             return stopCount - 1
+        }
+        if let stopTimes, stopTimes.count == stopCount,
+           let floor = TripReminderActivityAttributes.ContentState.scheduledStopFloorIndex(
+               stopTimes: stopTimes, arrivalDate: arrivalDate, now: now
+           ) {
+            return floor
         }
         let fraction = min(max(elapsed / total, 0.0), 0.99)
         let floorIdx = Int(floor(fraction * Double(stopCount - 1)))

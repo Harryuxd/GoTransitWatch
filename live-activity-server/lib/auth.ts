@@ -40,10 +40,16 @@ export function assertCronAuthorized(req: IncomingMessage): void {
   }
 }
 
-export async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
+export async function readJsonBody<T>(req: IncomingMessage, maxBytes = Infinity): Promise<T> {
   const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    size += buffer.length;
+    if (size > maxBytes) {
+      throw Object.assign(new Error("Request body too large"), { statusCode: 413 });
+    }
+    chunks.push(buffer);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
   if (!raw.trim()) {

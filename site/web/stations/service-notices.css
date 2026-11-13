@@ -1,0 +1,10 @@
+.station-service-chip { display:block; width:fit-content; max-width:28rem; padding:.4rem .7rem; border-radius:.75rem; background:#fff3dc; color:#714700; font-size:.95rem; font-weight:650; line-height:1.45; text-decoration:none; margin-bottom:.4rem; white-space:normal; }
+.station-service-chip.suspended { background:#fbe9e7; color:#a72e26; }
+.station-service-banner { margin:1.5rem 0; padding:1.5rem 1.75rem; background:#fff8e9; border:1px solid #e9c77e; border-radius:1.5rem; color:#231f20; }
+.station-service-banner[hidden] { display:none; }
+.station-service-banner strong { display:block; font-size:clamp(1.2rem,2vw,1.6rem); line-height:1.35; }
+.station-service-banner p { font-size:1.05rem; line-height:1.65; margin:.65rem 0; max-width:75ch; }
+.station-service-banner a { color:#3e8314; font-size:1rem; font-weight:650; text-underline-offset:3px; }
+.station-service-banner.suspended { background:#fbe9e7; border-color:#d2453a; }
+.detail-notice .station-service-chip { margin-bottom:.85rem; }
+@media(max-width:600px) { .station-service-banner { padding:1.25rem; } }

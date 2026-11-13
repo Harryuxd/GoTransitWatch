@@ -16,6 +16,30 @@ final class APIDecodingTests: XCTestCase {
         XCTAssertEqual(response.nextService?.lines?.first?.extractedTrips.first?.tripNumber, "7432")
     }
 
+    /// Live Stop/NextService/OA on 2026-11-12: flat `Lines` rows, StopCode on each row, none on the envelope.
+    func testDecode_nextService_currentFlatRows() throws {
+        let response = try TestFixtures.decodeJSON(NextServiceResponse.self, named: "nextservice_flat_oakville")
+        XCTAssertNil(response.nextService?.stopCode)
+        let trips = JourneyBoardingPlatforms.boardingTrips(in: response.nextService, stopCode: "OA")
+        XCTAssertEqual(trips.map(\.tripNumber), ["1031", "1032", "1033", "1729"])
+        XCTAssertTrue(JourneyBoardingPlatforms.boardingTrips(in: response.nextService, stopCode: "BO").isEmpty)
+
+        let trip = try XCTUnwrap(trips.first)
+        XCTAssertEqual(trip.scheduledDepartureTime, "2026-11-12 20:00:00")
+        XCTAssertEqual(trip.computedDepartureTime, "2026-11-12 20:00:54")
+        XCTAssertEqual(trip.resolvedPlatform, "2 · was 1")
+        XCTAssertEqual(trip.destinationName, "LW - Aldershot GO")
+        XCTAssertEqual(trips.map { DepartureStatus(fromString: $0.status) }, [.onTime, .onTime, .onTime, .onTime])
+    }
+
+    func testNextServiceDelay_requiresAFullMinute() {
+        let scheduled = Date(timeIntervalSince1970: 0)
+        XCTAssertNil(LiveActivityTripUpdater.nextServiceDelayMinutes(scheduled: scheduled, computed: scheduled.addingTimeInterval(54)))
+        XCTAssertEqual(LiveActivityTripUpdater.nextServiceDelayMinutes(scheduled: scheduled, computed: scheduled.addingTimeInterval(78)), 1)
+        XCTAssertEqual(LiveActivityTripUpdater.nextServiceDelayMinutes(scheduled: scheduled, computed: scheduled.addingTimeInterval(240)), 4)
+        XCTAssertNil(LiveActivityTripUpdater.nextServiceDelayMinutes(scheduled: scheduled, computed: scheduled.addingTimeInterval(-120)))
+    }
+
     func testDecode_stops_list_flat() throws {
         let response = try TestFixtures.decodeJSON(StopListResponse.self, named: "stops_list_minimal")
         XCTAssertEqual(response.stops?.count, 1)

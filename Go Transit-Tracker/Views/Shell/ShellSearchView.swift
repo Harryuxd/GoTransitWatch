@@ -27,6 +27,8 @@ struct ShellSearchView: View {
     @State private var selectedLineCode: String?
     @State private var hasManuallyChangedFromThisSession: Bool = false
     @State private var routesListViewportHeight: CGFloat = 0
+    @AppStorage(ShellSpotlightTour.seenKey) private var hasSeenSpotlight = false
+    @State private var isShowingSpotlight = false
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
 
@@ -185,6 +187,48 @@ struct ShellSearchView: View {
             // board immediately so the full schedule appears right after purchase.
             Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
         }
+        .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
+        .fullScreenCover(isPresented: $isShowingSpotlight) {
+            ShellSpotlightTourView { completed in
+                if completed { hasSeenSpotlight = true }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { isShowingSpotlight = false }
+            }
+            .presentationBackground(.clear)
+        }
+        .onChange(of: entitlementManager.presentedPaywallSource == nil) { _, noPaywall in
+            guard !noPaywall, isShowingSpotlight else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isShowingSpotlight = false }
+        }
+    }
+
+    /// Changes whenever the board might newly be ready for the one-time tour.
+    private var spotlightTrigger: String {
+        guard !hasSeenSpotlight, settings.hasCompletedOnboarding else { return "off" }
+        return [
+            routeViewModel.trips.isEmpty ? "empty" : "trips",
+            routeViewModel.isLoading ? "loading" : "idle",
+            navigation.isPresentingSearchTab ? "routes" : "away",
+            navigation.shellOverlays.isEmpty ? "clear" : "covered",
+            entitlementManager.presentedPaywallSource == nil ? "free" : "paywall",
+            scenePhase == .active ? "active" : "inactive"
+        ].joined(separator: "|")
+    }
+
+    private func presentSpotlightIfReady() async {
+        guard !hasSeenSpotlight, settings.hasCompletedOnboarding,
+              !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
+              navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
+              entitlementManager.presentedPaywallSource == nil, scenePhase == .active else { return }
+        // Let rows settle and the launch sheet finish animating.
+        try? await Task.sleep(for: .seconds(1.2))
+        guard !Task.isCancelled, !isShowingSpotlight, ShellSpotlightTargets.shared.isReady else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isShowingSpotlight = true }
     }
 
     private var homePinnedChrome: some View {
@@ -258,6 +302,7 @@ struct ShellSearchView: View {
             onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
         ) {
             ShellServiceDateChevronLabel(date: routeViewModel.selectedServiceDate)
+                .shellSpotlightTarget(.serviceDate)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -748,6 +793,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     now: now,
                     onTap: { onRowTap(trip) }
                 )
+                .environment(\.shellSpotlightPlatformChip, index == 0)
+                .shellSpotlightTarget(.saveTrip, isActive: index == 0)
                 .onAppear { handleRowAppear(for: trip) }
                 .shellSwipeAddToMyTrains(trip: trip, from: fromStation, to: toStation, isSaved: tracker.isSaved(trip: trip, from: fromStation, to: toStation)) {
                     onAddTrain(trip)

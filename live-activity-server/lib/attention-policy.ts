@@ -1,6 +1,7 @@
 import type { ContentState, TripReminderPayload, NotificationPreferences } from "./types.js";
 import { canonicalPassengerCode } from "./trip-updater.js";
 import { STATION_NAMES } from "./station-names.js";
+import { decodeSwiftDate, TRANSIT_TIME_ZONE } from "./swift-date.js";
 
 export interface AttentionHistory {
   platform?: string;
@@ -9,9 +10,17 @@ export interface AttentionHistory {
   approaching?: boolean;
   arrived?: boolean;
   unverified?: boolean;
+  /** The hedged "Can't confirm" alert went out; unlike `unverified` it never re-arms. */
+  unverifiedNotified?: boolean;
+  /** The card has shown Cancelled; sticky so a flapping status can't alert twice. */
+  cancelled?: boolean;
   approachingStops?: string[];
   arrivedStops?: string[];
 }
+
+const departureClock = (swift: number) => new Intl.DateTimeFormat("en-US", {
+  timeZone: TRANSIT_TIME_ZONE, hour: "numeric", minute: "2-digit",
+}).format(decodeSwiftDate(swift));
 /** `quiet` alerts go out as ordinary notifications so they don't expand the Dynamic Island. */
 export interface AttentionAlert { title: string; body: string; sound: string; quiet?: boolean }
 
@@ -31,7 +40,9 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   if (isUnverifiedGhost) {
     if (!history.unverified) {
       updated.unverified = true;
-      if (preferences.milestones) {
+      // A trip already reported cancelled doesn't also get the hedged warning.
+      if (preferences.milestones && !history.cancelled) {
+        updated.unverifiedNotified = true;
         alert = {
           title: "Can't confirm your train",
           body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
@@ -54,6 +65,20 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     alert = { title, body, sound: "announcement-chime.caf", ...(quiet ? { quiet } : {}) };
     return true;
   };
+  // Confirmed cancellation (NextService status C, UP trip update): alert once, under Delay updates.
+  // Riders who already got "Can't confirm" for this trip don't get a second alert. While the card
+  // shows Cancelled, platform/boarding/arrival alerts would be noise, so nothing else fires.
+  if (/cancel/i.test(next.statusLabel)) {
+    if (!history.cancelled) {
+      updated.cancelled = true;
+      if (!history.unverifiedNotified && !history.unverified) {
+        const vehicle = payload.mode === "bus" ? "bus" : "train";
+        offer("delays", "Trip cancelled",
+          `GO has cancelled the ${departureClock(payload.departureDate)} ${payload.lineName} ${vehicle} from ${payload.fromName} to ${payload.toName}. Check the next departure.`);
+      }
+    }
+    return { alert, history: updated };
+  }
   const originIndex = next.stopCodes.indexOf(payload.fromCode);
   const departed = /departed/i.test(next.statusLabel) || (originIndex >= 0 && next.lastPassedIndex >= originIndex);
   const platform = next.fromPlatformText?.trim();

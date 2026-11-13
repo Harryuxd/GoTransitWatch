@@ -161,3 +161,55 @@ test("bus push refresh preserves the whole saved journey without consulting the 
   assert.equal(snapshot.atStationCode, null);
   assert.deepEqual(snapshot.corridorStopCodes, busPayload.stopCodes);
 });
+
+test("a confirmed cancellation alerts once, loudly, and stays quiet if the status flaps", () => {
+  const cancelled = state({ statusLabel: "Cancelled", lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null });
+  const first = attentionUpdate(cancelled, cancelled, payload, {}, 9000);
+  assert.equal(first.alert?.title, "Trip cancelled");
+  assert.match(first.alert!.body, /^GO has cancelled the \d{1,2}:\d{2} [AP]M Lakeshore West train from Union Station to Niagara Falls\. Check the next departure\.$/);
+  assert.equal(first.alert?.quiet, undefined, "delivered as a Live Activity alert like platform and delay changes");
+  assert.equal(first.history.cancelled, true);
+  assert.equal(attentionUpdate(cancelled, cancelled, payload, first.history, 9060).alert, undefined);
+  const reinstated = state({ statusLabel: "On Time", lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null });
+  const back = attentionUpdate(cancelled, reinstated, payload, first.history, 9120);
+  assert.equal(back.history.cancelled, true);
+  assert.equal(attentionUpdate(reinstated, cancelled, payload, back.history, 9180).alert, undefined);
+
+  // Nothing else fires on a cancelled card, even with the train sitting at the origin.
+  const atOrigin = state({ statusLabel: "Cancelled", lastPassedIndex: -1, isInMotion: false, atStationCode: "UN", prevStopCode: null });
+  assert.equal(attentionUpdate(atOrigin, atOrigin, payload, first.history, 9200).alert, undefined);
+  assert.equal(attentionUpdate(atOrigin, atOrigin, { ...payload, mode: "bus" }, {}, 9200).alert?.body.includes(" bus from "), true);
+});
+
+test("cancellation and the hedged Can't-confirm warning never both fire for one trip", () => {
+  const pre = { lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null } as const;
+  const cancelled = state({ statusLabel: "Cancelled", ...pre });
+  const ghost = state({ statusLabel: "Live tracking unavailable", ...pre });
+
+  const told = attentionUpdate(cancelled, cancelled, payload, {}, 9000);
+  assert.equal(attentionUpdate(cancelled, ghost, payload, told.history, 9060, undefined, true).alert, undefined);
+
+  const warned = attentionUpdate(ghost, ghost, payload, {}, 9000, undefined, true);
+  assert.equal(warned.alert?.title, "Can't confirm your train");
+  assert.equal(warned.history.unverifiedNotified, true);
+  const reappeared = attentionUpdate(ghost, cancelled, payload, warned.history, 9060);
+  assert.equal(reappeared.alert, undefined);
+  assert.equal(reappeared.history.cancelled, true);
+  // Sessions warned before the sticky flag existed still carry unverified: true.
+  assert.equal(attentionUpdate(ghost, cancelled, payload, { unverified: true }, 9060).alert, undefined);
+});
+
+test("the cancellation alert follows the Delay updates preference", () => {
+  const cancelled = state({ statusLabel: "Cancelled", lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null });
+  const off = attentionUpdate(cancelled, cancelled, payload, {}, 9000, { platforms: true, delays: false, milestones: true });
+  assert.equal(off.alert, undefined);
+  assert.equal(off.history.cancelled, true, "turning the toggle back on later doesn't replay it");
+  const milestonesOff = attentionUpdate(cancelled, cancelled, payload, {}, 9000, { platforms: false, delays: true, milestones: false });
+  assert.equal(milestonesOff.alert?.title, "Trip cancelled");
+  // A Can't-confirm warning muted by the milestones toggle never reached the rider, so cancellation still does.
+  const ghost = state({ statusLabel: "Live tracking unavailable", lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null });
+  const muted = attentionUpdate(ghost, ghost, payload, {}, 9000, { platforms: true, delays: true, milestones: false }, true);
+  assert.equal(muted.alert, undefined);
+  const after = attentionUpdate(ghost, cancelled, payload, { ...muted.history, unverified: false }, 9060);
+  assert.equal(after.alert?.title, "Trip cancelled");
+});

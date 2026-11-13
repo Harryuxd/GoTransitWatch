@@ -97,6 +97,44 @@ final class JourneyBoardingPlatformsTests: XCTestCase {
         XCTAssertEqual(service.unionRequests, 0)
     }
 
+    private func nextService(_ json: String) throws -> NextServiceData? {
+        try JSONDecoder().decode(NextServiceResponse.self, from: Data(json.utf8)).nextService
+    }
+
+    private func busLeg(_ number: String = "16381", stop: String = "02300") -> GoViewModel.JourneyLeg {
+        let depart = TransitDateParser.parseAPIDateTime("2026-11-12 08:00:00")!
+        return .init(mode: .bus, lineCode: "16", lineName: "Hamilton / Toronto", tripNumber: number,
+                     boardStopCode: stop, boardStopName: "Union Bus Terminal", alightStopCode: "02055",
+                     alightStopName: "Hamilton", departDate: depart, arriveDate: depart.addingTimeInterval(3600))
+    }
+
+    func testFlatBusRowsCarryTheirOwnStopCodeAndKeepTheirGate() throws {
+        let data = try nextService(#"{"NextService":{"Lines":[{"StopCode":"02300","LineCode":"16","TripNumber":"16381","ScheduledDepartureTime":"2026-11-12 08:00:00","ScheduledPlatform":"9","ActualPlatform":"11"}]}}"#)
+        let trips = JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "02300")
+        XCTAssertEqual(trips.count, 1)
+        XCTAssertEqual(JourneyBoardingPlatforms.resolve(leg: busLeg(), nextServices: trips, unionDepartures: []), "11 · was 9")
+        XCTAssertEqual(JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "2300").count, 1)
+    }
+
+    func testNestedRowsRelyOnTheEnvelopeStopCode() throws {
+        let data = try nextService(#"{"NextService":{"StopCode":"KC","Lines":[{"LineCode":"BR","Trips":[{"TripNumber":"800","ScheduledDepartureTime":"2026-10-21 08:00:00","ActualPlatform":"1"}]}]}}"#)
+        XCTAssertEqual(JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "KC").count, 1)
+        XCTAssertTrue(JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "UN").isEmpty)
+    }
+
+    func testRowsForAnotherStopOrNoStopAreNeverBorrowed() throws {
+        let data = try nextService(#"{"NextService":{"StopCode":"02300","Lines":[{"StopCode":"00221","TripNumber":"16381","ScheduledDepartureTime":"2026-11-12 08:00:00","ActualPlatform":"4"}]}}"#)
+        XCTAssertTrue(JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "02300").isEmpty)
+        let unidentified = try nextService(#"{"NextService":{"Lines":[{"TripNumber":"16381","ScheduledDepartureTime":"2026-11-12 08:00:00","ActualPlatform":"4"}]}}"#)
+        XCTAssertTrue(JourneyBoardingPlatforms.boardingTrips(in: unidentified, stopCode: "02300").isEmpty)
+    }
+
+    func testBlankAndUnknownBusGatesStayUnknown() throws {
+        let data = try nextService(#"{"NextService":{"Lines":[{"StopCode":"00221","TripNumber":"16381","ScheduledDepartureTime":"2026-11-12 08:00:00","ScheduledPlatform":"*","ActualPlatform":""}]}}"#)
+        let trips = JourneyBoardingPlatforms.boardingTrips(in: data, stopCode: "00221")
+        XCTAssertNil(JourneyBoardingPlatforms.resolve(leg: busLeg(stop: "00221"), nextServices: trips, unionDepartures: []))
+    }
+
     func testLocationCardOnlyAppliesToOneTrain() {
         XCTAssertTrue(TripDetailJourney.showsTrainPosition(firstLegMode: .train, legCount: 1))
         XCTAssertFalse(TripDetailJourney.showsTrainPosition(firstLegMode: .train, legCount: 2))

@@ -203,4 +203,58 @@ final class LiveActivityContentStateBuilderTests: XCTestCase {
         )
         XCTAssertFalse(state.hasPassedBoardingOrigin(fromCode: "UN", toCode: "BR"))
     }
+
+    func testExpectedDeparture_followsLiveDelayButNeverLeavesEarly() {
+        let scheduled = Date(timeIntervalSince1970: 1_900_000_000)
+        XCTAssertEqual(
+            LiveActivityTripUpdater.expectedDeparture(scheduled: scheduled, glanceDelaySeconds: 240, nextServiceDeparture: nil),
+            scheduled.addingTimeInterval(240)
+        )
+        XCTAssertEqual(
+            LiveActivityTripUpdater.expectedDeparture(scheduled: scheduled, glanceDelaySeconds: 30, nextServiceDeparture: nil),
+            scheduled
+        )
+        XCTAssertEqual(
+            LiveActivityTripUpdater.expectedDeparture(
+                scheduled: scheduled, glanceDelaySeconds: 240, nextServiceDeparture: scheduled.addingTimeInterval(360)),
+            scheduled.addingTimeInterval(360)
+        )
+        XCTAssertEqual(
+            LiveActivityTripUpdater.expectedDeparture(
+                scheduled: scheduled, glanceDelaySeconds: -300, nextServiceDeparture: scheduled.addingTimeInterval(-120)),
+            scheduled
+        )
+        XCTAssertEqual(
+            LiveActivityTripUpdater.expectedDeparture(
+                scheduled: scheduled, glanceDelaySeconds: nil, nextServiceDeparture: scheduled.addingTimeInterval(3 * 3600)),
+            scheduled,
+            "A wrong-trip NextService match must not hold the train before departure for hours"
+        )
+    }
+
+    func testTracking_lateTrainShortOfOriginAfterTimetableTime_isNotDeparted_trip3760() {
+        // 8:43:39 — 100 s past the 8:42 timetable time, +4 min late, still >0.8 km out.
+        var snap = snapshot(at: nil, inMotion: true, departure: Date().addingTimeInterval(140),
+                            corridor: ["BR", "BE", "UN"])
+        snap.trainDistanceToOriginKm = 1.6
+        let state = LiveActivityContentStateBuilder.trackingState(
+            snapshot: snap,
+            payload: samplePayload(from: "BR", to: "UN", stopCodes: ["BR", "BE", "UN"])
+        )
+        XCTAssertEqual(state.lastPassedIndex, -1)
+        XCTAssertFalse(state.hasPassedBoardingOrigin(fromCode: "BR", toCode: "UN"))
+    }
+
+    func testTracking_carriesTimetableStopTimesAlignedToTheSpine() {
+        let dep = Date(timeIntervalSince1970: 1_900_000_000)
+        var snap = snapshot(corridor: ["UN", "ET", "BR"])
+        snap.corridorStopTimes = [dep, dep.addingTimeInterval(1200), dep.addingTimeInterval(2200)]
+        let state = LiveActivityContentStateBuilder.trackingState(snapshot: snap, payload: samplePayload())
+        XCTAssertEqual(state.stopTimes, snap.corridorStopTimes)
+
+        var partial = snapshot(corridor: ["UN", "BR"])
+        partial.corridorStopTimes = [dep, dep.addingTimeInterval(2200)]
+        let fallback = LiveActivityContentStateBuilder.trackingState(snapshot: partial, payload: samplePayload())
+        XCTAssertNil(fallback.stopTimes, "A spine stop without a timetable time falls back to even spacing")
+    }
 }

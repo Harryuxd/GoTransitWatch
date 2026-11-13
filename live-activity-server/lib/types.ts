@@ -65,6 +65,8 @@ export interface ContentState {
   observedAt?: number | null;
   /** GO assigned the boarding platform (Track.Actual / ActualPlatform), not just scheduled. Sticky once true. */
   fromPlatformConfirmed?: boolean | null;
+  /** Timetable time (Swift reference date) per `stopCodes` entry; omitted when unknown. */
+  stopTimes?: number[] | null;
 }
 
 export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean; stopAnnouncements?: boolean }
@@ -95,6 +97,8 @@ export interface LiveActivitySession extends RegisterSessionBody {
     approaching?: boolean;
     arrived?: boolean;
     unverified?: boolean;
+    unverifiedNotified?: boolean;
+    cancelled?: boolean;
     approachingStops?: string[];
     arrivedStops?: string[];
   };
@@ -117,6 +121,8 @@ export interface TripSnapshot {
   nextStopCode: string | null;
   /** From→to stops from Schedule/Trip when richer than the payload fallback. */
   corridorStopCodes?: string[];
+  /** Timetable time per `corridorStopCodes` entry. */
+  corridorStopTimes?: number[];
   trainLatitude?: number | null;
   trainLongitude?: number | null;
   trainDistanceToOriginKm?: number | null;

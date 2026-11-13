@@ -1,6 +1,6 @@
 # GO transit watch Privacy Policy
 
-Last updated: October 2026
+Last updated: November 2026
 
 GO transit watch is a transit companion app for GO train and GO bus schedules, Find Route planning, Union and UP Express departures, the GO network map, trip sharing, Live Activities, and widgets — on iPhone, iPad, and CarPlay. No account is required to use the app.
 
@@ -19,7 +19,7 @@ When a user tracks a train, the app registers a single-use Apple push token for 
 
 ## Data issue reports
 
-Reporting a data issue from trip detail (`ReportDataIssueSheet.swift` → `POST /api/data-issues`) sends the selected issues, optional rider notes, the trip snapshot (schedule, live status, platform, stops), app/iOS version, device model and the diagnostics log to our Vercel server, which forwards it to a private team Discord webhook held only on the server. Sent only when the rider taps send; no name, email or location.
+Reporting a data issue from trip detail (`ReportDataIssueSheet.swift` → `POST /api/data-issues`) sends the selected issues, optional rider notes, the trip snapshot (schedule, live status, platform, stops), app/iOS version, device model, the diagnostics log and up to 4 optional rider-picked screenshots/photos to our Vercel server, which forwards it to a private team Discord webhook held only on the server. Photos come from the system `PhotosPicker` (no photo library permission; the app only sees picked images), are downscaled to ≤1600px and re-encoded as JPEG on device (drops EXIF/GPS/camera metadata), and the server strips JPEG metadata segments again before forwarding. Sent only when the rider taps send; no name, email or location. App Privacy label: consider declaring **User Content → Photos or Videos** (not linked to identity, not used for tracking, purpose App Functionality) alongside the existing Customer Support / Other User Content entries.
 
 ## Feature Requests board
 
@@ -31,7 +31,7 @@ When you opt into line or station service alerts, the app sends an APNs device t
 
 ## Product analytics & session replay
 
-Product analytics are on by default and can be turned off with **Share usage analytics** in Settings (`AppAnalytics.swift`). When on, the app sends named screen views and a small set of feature events (paywall views, selected plans, purchase outcomes, saved trips, train tracking, reminders) to PostHog, tied to a random installation identifier. It also records anonymized session replays: a wireframe of the app layout with all text and images masked, plus touch positions. Replays do not capture typed text, readable screen text, photos, network requests, or console logs. PostHog's IP-based location lookup is disabled. Analytics are never used for advertising or cross-app tracking; PostHog retains data for up to one year. Deletion requests: `harryux@outlook.com`.
+Product analytics are on by default and can be turned off with **Share usage analytics** in Settings (`AppAnalytics.swift`). When on, the app sends named screen views and a small set of feature events (paywall views, selected plans, purchase outcomes, saved trips, train tracking, reminders) to PostHog, tied to a random installation identifier. It also records anonymized session replays: screen captures with all text, images, and maps masked, plus touch positions. Replays do not capture typed text, readable screen text, photos, network requests, or console logs. PostHog's IP-based location lookup is disabled. Analytics are never used for advertising or cross-app tracking; PostHog retains data for up to one year. Deletion requests: `harryux@outlook.com`.
 
 ## Sharing a trip
 

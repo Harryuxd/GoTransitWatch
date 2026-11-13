@@ -4,6 +4,11 @@ import { fetchFavouriteAlertFeeds } from "./go-transit.js";
 import { matchingNewAlerts, parseFavouriteAlerts, type AlertSubscription, type FavouriteAlert } from "./favourite-alerts.js";
 import { alertRedis, listAlertSubscriptions, getAlertSubscription, deleteAlertSubscription, deliveredAlerts, recordDeliveredAlerts } from "./alert-subscription-store.js";
 
+/** Alerts from GO's service + information feeds, one per fingerprint. */
+export function currentFavouriteAlerts(feeds: unknown[]): FavouriteAlert[] {
+  return [...new Map(feeds.flatMap(parseFavouriteAlerts).map(a => [a.fingerprint, a])).values()];
+}
+
 /** Record delivery only after APNs accepts; failures remain eligible for retry. */
 export async function deliverSubscriptionAlerts(
   subscription: AlertSubscription,
@@ -59,7 +64,7 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
       return { subscriptions: 0, pushed: 0, errors: 0 };
     }
     const feeds = await fetchFavouriteAlertFeeds();
-    const alerts = [...new Map(feeds.flatMap(parseFavouriteAlerts).map(a => [a.fingerprint, a])).values()];
+    const alerts = currentFavouriteAlerts(feeds);
     let pushed = 0;
     let errors = 0;
     const current = (await Promise.all(subscriptions.map(s => getAlertSubscription(s.installationID))))

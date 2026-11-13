@@ -13,10 +13,13 @@ import {
   fetchActiveTrains,
   fetchNextService,
   fetchTripScheduleForServiceDay,
+  fetchUnionDepartures,
+  unionBoardPlatforms,
   fetchUPTripUpdates,
   fetchUPVehiclePositions,
   findTripStopDictionaries,
   matchActiveTrain,
+  type ActiveTrainRecord,
   platformLabel,
   preferredPlatformText,
   resolvedPlatformFromTrip,
@@ -94,7 +97,18 @@ export function corridorStopCodesFromStops(
   toCode: string,
   referenceSwift: number
 ): string[] {
+  return corridorFromStops(stops, fromCode, toCode, referenceSwift).codes;
+}
+
+/** `times` is empty unless every corridor stop has a timetable time. */
+export function corridorFromStops(
+  stops: Array<Record<string, unknown>>,
+  fromCode: string,
+  toCode: string,
+  referenceSwift: number
+): { codes: string[]; times: number[] } {
   const codes: string[] = [];
+  const times: Array<number | null> = [];
   const seen = new Set<string>();
   const ordered = stops.map(stop => {
     let time = tripOriginDepartureTimes(stop, referenceSwift).scheduled
@@ -103,7 +117,7 @@ export function corridorStopCodesFromStops(
     if (time !== null && time < referenceSwift - 12 * 3600) time += 86400;
     return { stop, time };
   }).sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
-  for (const { stop } of ordered) {
+  for (const { stop, time } of ordered) {
     const raw = String(
       (stop.Code as string | undefined) ?? (stop.StopCode as string | undefined) ?? ""
     );
@@ -111,13 +125,43 @@ export function corridorStopCodesFromStops(
     if (!key || seen.has(key)) continue;
     seen.add(key);
     codes.push(key);
+    times.push(time);
   }
   const from = canonicalPassengerCode(fromCode);
   const to = canonicalPassengerCode(toCode);
   const start = codes.findIndex((code) => code === from);
   const end = codes.lastIndexOf(to);
-  if (start < 0 || end < 0 || start > end) return [];
-  return codes.slice(start, end + 1);
+  if (start < 0 || end < 0 || start > end) return { codes: [], times: [] };
+  const sliceTimes = times.slice(start, end + 1);
+  return {
+    codes: codes.slice(start, end + 1),
+    times: sliceTimes.every((t) => t !== null) ? (sliceTimes as number[]) : [],
+  };
+}
+
+/** Last stop whose timetable time (moved by the live arrival delay) is behind us. */
+export function scheduledStopFloor(stopTimes: number[], arrivalDate: number, now: number): number | null {
+  if (stopTimes.length < 2) return null;
+  for (let i = 1; i < stopTimes.length; i++) {
+    if (stopTimes[i] < stopTimes[i - 1]) return null;
+  }
+  const shift = Math.max(0, arrivalDate - stopTimes[stopTimes.length - 1]);
+  let passed = -1;
+  stopTimes.forEach((time, index) => {
+    if (time + shift + 30 <= now) passed = index;
+  });
+  return Math.min(passed, stopTimes.length - 2);
+}
+
+function alignedStopTimes(stopCodes: string[], corridorCodes: string[], corridorTimes: number[]): number[] | null {
+  if (stopCodes.length < 2 || corridorCodes.length !== corridorTimes.length) return null;
+  const times: number[] = [];
+  for (const code of stopCodes) {
+    const index = corridorCodes.findIndex((c) => canonicalPassengerCode(c) === canonicalPassengerCode(code));
+    if (index < 0) return null;
+    times.push(corridorTimes[index]);
+  }
+  return times;
 }
 
 function lastPassedIndex(
@@ -177,7 +221,8 @@ export function timeProgressFloor(
   stopCount: number,
   departureDate: number,
   arrivalDate: number,
-  now: number
+  now: number,
+  stopTimes: number[] | null = null
 ): number {
   if (stopCount < 2) return -1;
   const total = arrivalDate - departureDate;
@@ -185,6 +230,10 @@ export function timeProgressFloor(
   const elapsed = now - departureDate;
   if (elapsed <= 0) return -1;
   if (now >= arrivalDate) return stopCount - 1;
+  if (stopTimes && stopTimes.length === stopCount) {
+    const floor = scheduledStopFloor(stopTimes, arrivalDate, now);
+    if (floor !== null) return floor;
+  }
   const fraction = Math.min(Math.max(elapsed / total, 0), 0.99);
   return Math.min(Math.max(Math.floor(fraction * (stopCount - 1)), 0), stopCount - 2);
 }
@@ -276,6 +325,64 @@ function hasEvidenceLeftBoardingOrigin(
   }
 
   return false;
+}
+
+/** Timetable departure moved by the live delay; never earlier than the timetable. */
+export function expectedDeparture(
+  scheduled: number,
+  glanceDelaySeconds: number | null,
+  nextServiceDeparture: number | null
+): number {
+  let expected = scheduled;
+  if (glanceDelaySeconds != null && glanceDelaySeconds >= 60) {
+    expected = Math.max(expected, scheduled + glanceDelaySeconds);
+  }
+  // NextService can match the wrong trip after leave; ignore absurd predictions.
+  if (nextServiceDeparture != null && nextServiceDeparture - scheduled <= 45 * 60) {
+    expected = Math.max(expected, nextServiceDeparture);
+  }
+  return expected;
+}
+
+function nextServiceComputedDeparture(
+  match: Record<string, unknown>,
+  payload: TripReminderPayload
+): number | null {
+  return snapToTripDay(
+    dateFromTransitTime(
+      (match.ComputedDepartureTime as string | undefined) ??
+        (match.EstimatedTime as string | undefined),
+      payload.departureDate
+    ),
+    payload.departureDate
+  );
+}
+
+function previousPassedOrigin(previous: ContentState | null, fromCode: string): boolean {
+  if (!previous?.stopCodes?.length || previous.lastPassedIndex == null) return false;
+  const fromIndex = previous.stopCodes.findIndex(
+    (code) => canonicalPassengerCode(code) === canonicalPassengerCode(fromCode)
+  );
+  return fromIndex >= 0 && previous.lastPassedIndex >= fromIndex;
+}
+
+/** GO places the train at or beyond a stop after the boarding stop. */
+export function glanceIsPastOrigin(
+  train: ActiveTrainRecord | null,
+  corridor: string[],
+  fromCode: string
+): boolean {
+  if (!train) return false;
+  const indexOf = (raw: unknown): number => {
+    const code = canonicalPassengerCode(typeof raw === "string" ? raw.trim() : "");
+    return code ? corridor.findIndex((stop) => canonicalPassengerCode(stop) === code) : -1;
+  };
+  const fromIndex = indexOf(fromCode);
+  if (fromIndex < 0) return false;
+  const at = indexOf(train.AtStationCode);
+  const prev = indexOf(train.PrevStopCode);
+  if (at > fromIndex || prev > fromIndex) return true;
+  return train.IsInMotion === true && prev === fromIndex && at !== fromIndex;
 }
 
 function clampLastPassedBeforeLeave(
@@ -413,10 +520,15 @@ export function buildContentState(
   const fromIndex = stopCodes.findIndex(
     (code) => canonicalPassengerCode(code) === canonicalPassengerCode(payload.fromCode)
   );
+  const stopTimes = alignedStopTimes(
+    stopCodes,
+    snapshot.corridorStopCodes ?? [],
+    snapshot.corridorStopTimes ?? []
+  );
   if (fromIndex >= 0 && lastPassed >= fromIndex) {
     lastPassed = Math.max(
       lastPassed,
-      timeProgressFloor(stopCodes.length, snapshot.departureDate, snapshot.arrivalDate, now)
+      timeProgressFloor(stopCodes.length, snapshot.departureDate, snapshot.arrivalDate, now, stopTimes)
     );
   }
 
@@ -446,12 +558,29 @@ export function buildContentState(
     trainDistanceToOriginKm:
       kind === "tracking" ? snapshot.trainDistanceToOriginKm ?? null : null,
     fromPlatformConfirmed: snapshot.fromPlatformConfirmed ?? null,
+    ...(stopTimes ? { stopTimes } : {}),
   };
 }
 
+/** Metrolinx reads behind refreshGO; the shadow QA harness shares one set per tick. */
+export interface GOFeedSources {
+  nextService(stopCode: string): Promise<unknown>;
+  tripSchedule(departureSwift: number, tripNumber: string): Promise<unknown | null>;
+  activeTrains(): Promise<unknown>;
+  unionDepartures(): Promise<unknown>;
+}
+
+export const liveGOFeeds: GOFeedSources = {
+  nextService: fetchNextService,
+  tripSchedule: (departureSwift, tripNumber) => fetchTripScheduleForServiceDay(departureSwift, tripNumber),
+  activeTrains: fetchActiveTrains,
+  unionDepartures: fetchUnionDepartures,
+};
+
 export async function refreshTripSnapshot(
   payload: TripReminderPayload,
-  previous: ContentState | null = null
+  previous: ContentState | null = null,
+  feeds: GOFeedSources = liveGOFeeds
 ): Promise<TripSnapshot> {
   if (isScheduledOnlyTrip(payload)) {
     return {
@@ -465,19 +594,26 @@ export async function refreshTripSnapshot(
   if ((payload.lineCode ?? "").toUpperCase() === "UP") {
     return refreshUPExpress(payload);
   }
-  return refreshGO(payload, previous);
+  return refreshGO(payload, previous, feeds);
 }
 
 async function refreshGO(
   payload: TripReminderPayload,
-  previous: ContentState | null
+  previous: ContentState | null,
+  feeds: GOFeedSources
 ): Promise<TripSnapshot> {
-  const [nextRaw, trackRaw, glanceRaw] = await Promise.all([
-    fetchNextService(payload.fromCode).catch(() => null),
+  const fromUnionBeforeLeave =
+    canonicalPassengerCode(payload.fromCode) === "UN" &&
+    payload.tripNumber != null &&
+    nowSwiftDate() < payload.departureDate + 15 * 60 &&
+    !previousPassedOrigin(previous, payload.fromCode);
+  const [nextRaw, trackRaw, glanceRaw, unionRaw] = await Promise.all([
+    feeds.nextService(payload.fromCode).catch(() => null),
     payload.tripNumber
-      ? fetchTripScheduleForServiceDay(payload.departureDate, payload.tripNumber).catch(() => null)
+      ? feeds.tripSchedule(payload.departureDate, payload.tripNumber).catch(() => null)
       : Promise.resolve(null),
-    fetchActiveTrains().catch(() => null),
+    feeds.activeTrains().catch(() => null),
+    fromUnionBeforeLeave ? feeds.unionDepartures().catch(() => null) : Promise.resolve(null),
   ]);
 
   let snapshot: TripSnapshot = {
@@ -494,6 +630,7 @@ async function refreshGO(
     prevStopCode: previous?.prevStopCode ?? null,
     nextStopCode: previous?.nextStopCode ?? null,
     corridorStopCodes: previous?.stopCodes ?? [],
+    corridorStopTimes: previous?.stopTimes ?? [],
     fromPlatformConfirmed: previous?.fromPlatformConfirmed === true,
   };
 
@@ -559,18 +696,39 @@ async function refreshGO(
         }
       }
     }
-    snapshot.corridorStopCodes = corridorStopCodesFromStops(
-      stops,
-      payload.fromCode,
-      payload.toCode,
-      payload.departureDate
-    );
+    const corridor = corridorFromStops(stops, payload.fromCode, payload.toCode, payload.departureDate);
+    snapshot.corridorStopCodes = corridor.codes;
+    snapshot.corridorStopTimes = corridor.times;
   }
 
   const now = nowSwiftDate();
-  const preDeparture = scheduledDeparture > now - 90;
-
   const nextMatch = findNextServiceTrip(nextRaw, payload);
+  const trains = extractActiveTrains(glanceRaw);
+  const train = matchActiveTrain(trains, payload);
+
+  // A late train is still approaching the boarding stop after its timetable time
+  // (trip 3760: 4 min behind a freight, flagged departed while short of Brampton).
+  const corridorForLeave = preferredStopCodes(resolvedStopCodes(payload), snapshot.corridorStopCodes ?? []);
+  const liveDeparture = expectedDeparture(
+    scheduledDeparture,
+    typeof train?.DelaySeconds === "number" ? train.DelaySeconds : null,
+    nextMatch.trip && nextMatch.exactTripNumberMatch ? nextServiceComputedDeparture(nextMatch.trip, payload) : null
+  );
+  const provenDeparted =
+    (previous?.statusLabel ?? "").toLowerCase() === "departed" ||
+    previousPassedOrigin(previous, payload.fromCode) ||
+    glanceIsPastOrigin(train, corridorForLeave, payload.fromCode);
+  const preDeparture = !provenDeparted && liveDeparture > now - 90;
+  if (
+    provenDeparted &&
+    previous?.departureDate != null &&
+    previous.departureDate > scheduledDeparture &&
+    previous.departureDate <= scheduledDeparture + 45 * 60
+  ) {
+    snapshot.departureDate = previous.departureDate;
+  }
+
+  let nextServiceCancelled = false;
   if (nextMatch.trip) {
     const match = nextMatch.trip;
     const computedDate = snapToTripDay(
@@ -590,13 +748,19 @@ async function refreshGO(
       payload.departureDate
     );
 
+    // Flat rows carry seconds (20:00:00 → 20:00:54); under a minute is not a delay.
     let delayMinutes: number | null = null;
-    if (scheduledDate !== null && computedDate !== null) {
+    if (scheduledDate !== null && computedDate !== null && computedDate - scheduledDate >= 60) {
       delayMinutes = Math.round((computedDate - scheduledDate) / 60);
     }
+    const status = (match.Status as string | undefined)?.trim().toUpperCase() ?? "";
 
     if (preDeparture) {
-      if (delayMinutes !== null && delayMinutes > 0 && computedDate !== null) {
+      nextServiceCancelled = status === "C";
+      if (nextServiceCancelled) {
+        snapshot.statusLabel = DEPARTURE.cancelled;
+        snapshot.statusDetail = null;
+      } else if (delayMinutes !== null && computedDate !== null) {
         nextDepartureDate = computedDate;
         snapshot.departureDate = computedDate;
         // Shift destination from *scheduled* arrival — never from a live-seeded payload.
@@ -606,39 +770,42 @@ async function refreshGO(
         }
         snapshot.statusLabel = DEPARTURE.delayed;
         snapshot.statusDetail = `+${delayMinutes}m`;
+      } else if (status === "D") {
+        snapshot.statusLabel = DEPARTURE.delayed;
+        snapshot.statusDetail = null;
+      } else if (["B", "L", "E"].includes(status)) {
+        snapshot.statusLabel = mapStatusLetter(status);
+        snapshot.statusDetail = null;
       } else {
-        const status = (match.Status as string | undefined)?.trim() ?? "";
-        if (status.toUpperCase() === "D") {
-          snapshot.statusLabel = DEPARTURE.delayed;
-          snapshot.statusDetail = null;
-        } else if (["C", "B", "L", "E"].includes(status.toUpperCase())) {
-          snapshot.statusLabel = mapStatusLetter(status);
-          snapshot.statusDetail = null;
-        } else {
-          snapshot.statusLabel = DEPARTURE.onTime;
-          snapshot.statusDetail = null;
-        }
+        snapshot.statusLabel = DEPARTURE.onTime;
+        snapshot.statusDetail = null;
       }
-      if (nextMatch.exactTripNumberMatch) {
-        const platform = resolvedPlatformFromTrip(match);
-        if (platform) {
-          snapshot.fromPlatformText = preferredPlatformText(
-            snapshot.fromPlatformText,
-            platformLabel(platform)
-          );
-          if (tripPlatformIsActual(match)) snapshot.fromPlatformConfirmed = true;
-        }
+      // A scheduled-only NextService track never overrides a platform we already have.
+      const platform = nextMatch.exactTripNumberMatch ? resolvedPlatformFromTrip(match) : null;
+      const actual = tripPlatformIsActual(match);
+      if (platform && (actual || !snapshot.fromPlatformText?.trim())) {
+        snapshot.fromPlatformText = preferredPlatformText(
+          snapshot.fromPlatformText,
+          platformLabel(platform)
+        );
+        if (actual) snapshot.fromPlatformConfirmed = true;
       }
     } else if (snapshot.statusLabel === DEPARTURE.delayed && nextMatch.trip) {
-      const detail =
-        delayMinutes !== null && delayMinutes > 0 ? `+${delayMinutes}m` : snapshot.statusDetail;
+      const detail = delayMinutes !== null ? `+${delayMinutes}m` : snapshot.statusDetail;
       snapshot.statusDetail = detail;
       snapshot.statusLabel = DEPARTURE.delayed;
     }
   }
 
-  const trains = extractActiveTrains(glanceRaw);
-  const train = matchActiveTrain(trains, payload);
+  // The Union board is the only feed that publishes shared platforms ("5 & 6", trip 3625).
+  const unionPlatform = unionRaw && payload.tripNumber
+    ? unionBoardPlatforms(unionRaw).get(payload.tripNumber.trim().replace(/^0+(?=.)/, "").toUpperCase())
+    : undefined;
+  if (unionPlatform) {
+    snapshot.fromPlatformText = preferredPlatformText(snapshot.fromPlatformText, unionPlatform);
+    snapshot.fromPlatformConfirmed = true;
+  }
+
   if (train) {
     snapshot.isInMotion = train.IsInMotion ?? null;
     const validStops = preferredStopCodes(
@@ -670,10 +837,16 @@ async function refreshGO(
       snapshot.statusLabel = "Arrived";
       snapshot.statusDetail = null;
       snapshot.isInMotion = false;
+    } else if (nextServiceCancelled) {
+      // A staging glance row must not revive a trip the origin board cancelled.
     } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds >= 60) {
       const minutes = Math.max(1, Math.round(train.DelaySeconds / 60));
       snapshot.arrivalDate = scheduledArrival + train.DelaySeconds;
-      if (preDeparture) snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
+      if (preDeparture) {
+        snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
+      } else if (!provenDeparted) {
+        snapshot.departureDate = liveDeparture;
+      }
       snapshot.statusLabel = DEPARTURE.delayed;
       snapshot.statusDetail = `+${minutes}m`;
     } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds < 60) {
@@ -783,7 +956,7 @@ function findNextServiceTrip(
   data: unknown,
   payload: TripReminderPayload
 ): { trip: Record<string, unknown> | null; exactTripNumberMatch: boolean } {
-  const trips = extractNextServiceTrips(data);
+  const trips = extractNextServiceTrips(data, payload.fromCode);
   if (payload.tripNumber) {
     const exact = trips.find((trip) =>
       tripNumbersMatch(trip.TripNumber as string | undefined, payload.tripNumber)
@@ -792,29 +965,26 @@ function findNextServiceTrip(
     if (payload.tripNumber.trim()) return { trip: null, exactTripNumberMatch: false };
   }
 
-  const lineCode = (payload.lineCode ?? "").toUpperCase();
+  // Without a trip number, only an unambiguous same-line row timetabled within 2 minutes
+  // counts: a "closest" row is often the opposite direction or the next train.
+  const lineCode = normalizedLineCode(payload.lineCode);
   const candidates = trips.filter((trip) => {
-    const code = ((trip.LineCode as string | undefined) ?? "").toUpperCase();
-    return !lineCode || code === lineCode;
-  });
-
-  let closest: Record<string, unknown> | null = null;
-  let closestDelta = Number.POSITIVE_INFINITY;
-  for (const trip of candidates) {
-    const tripDate = dateFromTransitTime(
-      (trip.ComputedDepartureTime as string | undefined) ??
-        (trip.ScheduledDepartureTime as string | undefined) ??
-        (trip.ScheduledTime as string | undefined),
+    if (lineCode && normalizedLineCode(trip.LineCode as string | undefined) !== lineCode) return false;
+    const scheduled = snapToTripDay(
+      dateFromTransitTime(
+        (trip.ScheduledDepartureTime as string | undefined) ?? (trip.ScheduledTime as string | undefined),
+        payload.departureDate
+      ),
       payload.departureDate
     );
-    if (tripDate === null) continue;
-    const delta = Math.abs(tripDate - payload.departureDate);
-    if (delta < closestDelta) {
-      closestDelta = delta;
-      closest = trip;
-    }
-  }
-  return { trip: closest, exactTripNumberMatch: false };
+    return scheduled !== null && Math.abs(scheduled - payload.departureDate) <= 120;
+  });
+  return { trip: candidates.length === 1 ? candidates[0] : null, exactTripNumberMatch: false };
+}
+
+function normalizedLineCode(raw: string | null | undefined): string {
+  const code = (raw ?? "").trim().toUpperCase();
+  return code === "GT" ? "KI" : code;
 }
 
 async function refreshUPExpress(payload: TripReminderPayload): Promise<TripSnapshot> {

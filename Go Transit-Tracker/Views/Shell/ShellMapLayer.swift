@@ -16,6 +16,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import Combine
+import PostHog
 
 /// Which GO lines the persistent map draws.
 enum ShellMapLineMode: Hashable {
@@ -425,7 +426,9 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
-            UserAnnotation()
+            if !AppAnalytics.isConfigured || !AppAnalytics.hasConsent {
+                UserAnnotation()
+            }
         }
         .mapStyle(mapStyle)
         // The map fills under the status bar (parent ignores safe area), so the

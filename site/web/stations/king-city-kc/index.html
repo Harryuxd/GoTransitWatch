@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="/stations/search-modal.css?v=20261110-interactions1">
   <link rel="stylesheet" href="/stations/scroll-effects.css?v=20261110-interactions1">
   <link rel="stylesheet" href="/stations/station-weather.css?v=20261110-qa2">
+  <link rel="stylesheet" href="/stations/service-notices.css?v=20261112-1">
+  <link rel="stylesheet" href="/stations/external-history.css?v=20261112-1">
 </head>
 <body class="station-detail-page" data-station-code="KC">
   <a class="skip-link" href="#overview">Skip to station overview</a>
@@ -45,8 +47,9 @@
       <p class="detail-source-status" id="source-status" role="status">Connecting to GO data…</p>
     </div>
 
+    <section id="service-impact" class="station-service-banner" aria-labelledby="service-impact-title" hidden><strong id="service-impact-title"></strong><p id="service-impact-copy"></p><a href="#notices">View GO service notices <span aria-hidden="true">↓</span></a></section>
     <div class="detail-toolbar">
-      <nav class="detail-tabs" aria-label="Station sections"><a class="active" href="#overview">Overview</a><a href="#departures">Departures</a><a href="#history">History</a><a href="#notices">Notices</a><a href="#location">Location</a></nav>
+      <nav class="detail-tabs" aria-label="Station sections"><a class="active" href="#overview">Overview</a><a href="#departures">Departures</a><a href="#history">History</a><a href="#external-history">30-day history</a><a href="#notices">Notices</a><a href="#location">Location</a></nav>
       <div class="detail-actions"><a class="detail-app-link" href="https://apps.apple.com/app/id6761866826">Get GO transit watch <span aria-hidden="true">↗</span></a><button id="share-station" class="detail-share" type="button"><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 576 512"><path d="M384.5 24l0 72-64 0c-79.5 0-144 64.5-144 144 0 93.4 82.8 134.8 100.6 142.6 2.2 1 4.6 1.4 7.1 1.4l2.5 0c9.8 0 17.8-8 17.8-17.8 0-8.3-5.9-15.5-12.8-20.3-8.9-6.2-19.2-18.2-19.2-40.5 0-45 36.5-81.5 81.5-81.5l30.5 0 0 72c0 9.7 5.8 18.5 14.8 22.2s19.3 1.7 26.2-5.2l136-136c9.4-9.4 9.4-24.6 0-33.9L425.5 7c-6.9-6.9-17.2-8.9-26.2-5.2S384.5 14.3 384.5 24zm-272 72c-44.2 0-80 35.8-80 80l0 256c0 44.2 35.8 80 80 80l256 0c44.2 0 80-35.8 80-80l0-32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 32c0 8.8-7.2 16-16 16l-256 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-16 0z"/></svg>Share</button></div>
     </div>
     <div class="detail-error" id="detail-error" role="status" hidden><span>Live data is temporarily unavailable. Any available observations may be out of date.</span><button id="retry-detail" type="button">Try again <span aria-hidden="true">↻</span></button></div>
@@ -91,12 +94,14 @@
       <section class="detail-notice-section" id="notices" aria-labelledby="notices-title"><div class="detail-section-heading"><h2 id="notices-title">Service notices</h2><span class="detail-section-hint">Metrolinx</span></div><div class="detail-notice-list" id="notice-list"><p class="detail-empty">Checking for notices affecting this station and its lines.</p></div><button class="detail-more-notices" id="more-notices" type="button" hidden>Show more notices <span aria-hidden="true">↓</span></button></section>
     </div>
 
+    <section id="external-history" class="external-history" aria-label="Historical train data"><p>Loading historical train data…</p></section>
+
     <section class="detail-location-section" id="location" aria-labelledby="location-title"><div class="detail-section-heading"><h2 id="location-title">Around the station</h2><a href="/stations/">Explore the network <span aria-hidden="true">↗</span></a></div><div class="detail-location-grid"><div class="detail-location-map-column"><div class="detail-map" id="detail-map" aria-label="Station location map"></div></div><section id="weather" aria-label="Current station weather"></section></div><div class="detail-about" aria-labelledby="about-title"><header class="detail-about-header"><span class="eyebrow">Station &amp; data</span><h3 id="about-title">King City GO</h3></header><dl class="detail-about-facts"><div><dt>Lines</dt><dd id="station-location-info">KC</dd></div><div><dt>Observing since</dt><dd id="history-start-date">—</dd><dd class="detail-about-note" id="history-start">History is collected from the date this dashboard starts observing service.</dd></div><div><dt>Source</dt><dd>Metrolinx public feed</dd><dd class="detail-about-note">Sampled about once a minute.</dd></div></dl><a class="detail-about-cta" href="https://apps.apple.com/app/id6761866826">Track your trip in the app <span aria-hidden="true">↗</span></a></div></section>
 
 
     <section class="detail-methodology" aria-labelledby="methodology-title"><h2 id="methodology-title">What these observations mean</h2><p>We sample the public Metrolinx feed when a train is reported stopped at a station. Repeated observations of the same station, trip and service day count once; the highest sampled delay is retained. A delayed trip means GO reported a delay of 3 minutes or more.</p><p>These are reported trip-level delays, not independently measured station arrivals or official on-time performance. Coverage is partial: a missing observation means unknown, not on time. This dashboard does not use rider reports, private diagnostics or riders’ trip histories.</p></section>
     <footer class="detail-footer"><div><a class="brand" href="/"><img src="/assets/app-logo.png" width="28" height="28" alt=""><span>GO transit watch</span></a><p>Transit data: Metrolinx. Presented by GO transit watch.</p></div><nav aria-label="Footer"><a href="https://apps.apple.com/app/id6761866826">Get the app <span aria-hidden="true">↗</span></a><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a></nav></footer>
   </main>
-  <script type="module" src="/stations/detail.js?v=20261110-qa4"></script>
+  <script type="module" src="/stations/detail.js?v=20261112-history1"></script>
 </body>
 </html>

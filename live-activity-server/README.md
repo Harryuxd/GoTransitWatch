@@ -55,6 +55,9 @@ Set environment variables (see `.env.example`):
 | `APNS_ENV` | `sandbox` for debug builds, `production` for TestFlight/App Store |
 | `LA_CRON_AGGRESSIVE_FOLLOWUPS` | `1` = 15s closed-app cadence (Pro). Omit / `0` = Hobby-safe (~1 poll/min) |
 | `DATA_ISSUE_DISCORD_WEBHOOK_URL` | Discord webhook that receives rider data-issue reports (`/api/data-issues` returns 503 without it) |
+| `QA_SHADOW` | `1` = run shadow-tracking QA from the cron (off when unset) |
+| `QA_TRAIN_TRIPS_PER_DIRECTION` / `QA_BUS_ROUTES` / `QA_BUS_TRIPS_PER_ROUTE` / `QA_MAX_ACTIVE` / `QA_SEED` | Sampling knobs (defaults `2` / `16,40,47,96` / `1` per direction / `10` / empty) |
+| `QA_DISCORD_SUMMARY` | `1` = post the end-of-night QA summary to `QA_DISCORD_WEBHOOK_URL` (falls back to `DATA_ISSUE_DISCORD_WEBHOOK_URL`) |
 
 Deploy:
 
@@ -98,8 +101,12 @@ Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `LiveActivityPushSessionClient.
 ### `POST /api/data-issues`
 
 Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `DataIssueReportClient.Report` (selected issues, rider notes,
-summary fields, full trip snapshot, diagnostics log). Forwarded to `DATA_ISSUE_DISCORD_WEBHOOK_URL` as one embed
-plus `trip.json` and `diagnostics.txt` attachments; mentions are disabled. Rate limited per client IP (8/hour)
+summary fields, full trip snapshot, diagnostics log, optional `images: [{ data: <base64 JPEG> }]`). Forwarded to
+`DATA_ISSUE_DISCORD_WEBHOOK_URL` as multipart (`payload_json` + `files[n]`): one embed plus `trip.json`,
+`diagnostics.txt` and `screenshot-N.jpg` attachments (first screenshot is the embed image); mentions are disabled.
+Images: JPEG only (checked by magic bytes), ≤4, ≤1 MB each, ≤2.5 MB total, request body ≤4.5 MB (413 above);
+EXIF/XMP/comment segments are stripped server-side and filenames are server-generated. If Discord rejects a report
+with screenshots, it is resent text-only and the embed notes the dropped count (`imagesDropped` in the response). Rate limited per client IP (8/hour)
 and globally (300/day) when Redis is configured.
 
 ### `DELETE /api/sessions?sessionId=…`
@@ -110,6 +117,21 @@ Stops polling for a session (called on untrack / end).
 
 External cron every minute (cron-job.org). Requires `Authorization: Bearer $CRON_SECRET`.
 Each authorized call polls immediately, then schedules follow-ups at +15s / +30s / +45s while sessions are active.
+
+### Shadow-tracking QA (`QA_SHADOW=1`)
+
+Each service day (04:00 rollover) the cron samples trips from GO's timetable: `QA_TRAIN_TRIPS_PER_DIRECTION` per train
+line-direction, spread over AM peak / midday / PM peak / evening and rotated by date, plus each configured bus route.
+Outbound trips board at Union (platform cases); inbound ones board a third of the way in. Once a minute
+(`lib/qa-runner.ts`, ≤ `QA_MAX_ACTIVE` trips, 20s budget, one fetch per feed per tick) it runs the real
+`refreshTripSnapshot` → `buildContentState` → push decision for each trip from 30 min before departure to arrival
++ 10 min, without APNs, and records the state plus GO's raw glance / NextService / Union board / Schedule/Trip
+observations. When a trip ends it is graded (`lib/qa-shadow.ts`): departed-early, departure-time-passed,
+departure-prediction, next-stop-ahead, platform (incl. shared "5 & 6"), arrival-eta, delay-label, stale-updates,
+ended-before-arrival, tracking-unavailable, bus-times-stale. Keys `qa:v1:*` expire after 14 days.
+
+`GET /api/qa/report?day=YYYY-MM-DD[&trip=3760]` (Bearer `CRON_SECRET`) returns the summary and per-trip findings;
+`trip` adds the tick timeline. Readable view: `CRON_SECRET=… npm run qa:report -- [--day …] [--trip …] [--json]`.
 
 ## Opted-in line and station alert notifications
 

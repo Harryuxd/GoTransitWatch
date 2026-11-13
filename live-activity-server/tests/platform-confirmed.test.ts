@@ -1,6 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { trackPlatformIsActual, tripPlatformIsActual } from "../lib/go-transit.js";
+import {
+  preferredPlatformText,
+  trackPlatformIsActual,
+  tripPlatformIsActual,
+  unionBoardPlatforms,
+} from "../lib/go-transit.js";
+
+// Trip 3625: Union posted 5 & 6; Schedule/Trip and NextService only ever say 5.
+test("a shared Union platform survives refreshes that name only one of its tracks", () => {
+  const shared = preferredPlatformText("Platform 5 · Scheduled", "5 & 6");
+  assert.equal(shared, "Platform 5 & 6");
+  assert.equal(preferredPlatformText(shared, "Platform 5 · Scheduled"), "Platform 5 & 6");
+  assert.equal(preferredPlatformText(shared, "6"), "Platform 5 & 6");
+  assert.equal(preferredPlatformText(shared, "9"), "Platform 9");
+});
+
+test("Union board platforms are keyed by trip number and skip unposted rows", () => {
+  const platforms = unionBoardPlatforms({ AllDepartures: { Trip: [
+    { TripNumber: "3625", Platform: "5 & 6" },
+    { TripNumber: "1029", Platform: "-" },
+    { TripNumber: "0912", Platform: "3" },
+  ] } });
+  assert.equal(platforms.get("3625"), "5 & 6");
+  assert.equal(platforms.has("1029"), false);
+  assert.equal(platforms.get("912"), "3");
+});
 
 // Yellow chip only when GO has assigned the platform; a scheduled track stays white.
 test("Schedule/Trip track is confirmed only with Track.Actual", () => {

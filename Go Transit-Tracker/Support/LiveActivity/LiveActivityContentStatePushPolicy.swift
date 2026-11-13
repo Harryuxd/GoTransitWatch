@@ -50,6 +50,7 @@ enum LiveActivityContentStatePushPolicy {
         if previous.prevStopCode != next.prevStopCode { return true }
         if previous.nextStopCode != next.nextStopCode { return true }
         if previous.lastPassedIndex != next.lastPassedIndex { return true }
+        if previous.stopTimes != next.stopTimes { return true }
         if !distanceEqual(previous.trainDistanceToOriginKm, next.trainDistanceToOriginKm) { return true }
         return false
     }

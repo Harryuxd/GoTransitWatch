@@ -84,6 +84,52 @@ final class LiveActivityNextStopTests: XCTestCase {
         XCTAssertNotEqual(nextStop, "BE") // Must NOT stay stuck on Bramalea!
     }
 
+    func testNextPassengerStop_timetableFloorUsesRealStopTimes_trip3625() {
+        // Union 4:34 → Brampton 5:19; Bloor is 4:44. At 4:43 even spacing (6.4 min per stop)
+        // had already passed Bloor and said "Next stop Mount Dennis" while GO said Next=BL.
+        let codes = ["UN", "BL", "MD", "WE", "ET", "MA", "BE", "BR"]
+        let dep = Date(timeIntervalSince1970: 1_700_000_000)
+        let arr = dep.addingTimeInterval(45 * 60)
+        var state: TripReminderActivityAttributes.ContentState = .tracking(
+            routeLabel: "Union → Brampton",
+            departureDate: dep,
+            arrivalDate: arr,
+            lineName: "Kitchener",
+            lineCode: "KI",
+            statusLabel: "Departed",
+            statusDetail: nil,
+            fromPlatformText: nil,
+            isInMotion: true,
+            atStationCode: nil,
+            atStationName: nil,
+            prevStopCode: nil,
+            nextStopCode: "BL",
+            stopCodes: codes,
+            lastPassedIndex: 0
+        )
+        let at443 = dep.addingTimeInterval(9 * 60)
+        XCTAssertEqual(state.nextPassengerStopCode(fromCode: "UN", toCode: "BR", now: at443), "MD")
+
+        state.stopTimes = [0, 10, 15, 19, 24, 31, 37, 45].map { dep.addingTimeInterval(TimeInterval($0 * 60)) }
+        XCTAssertEqual(state.nextPassengerStopCode(fromCode: "UN", toCode: "BR", now: at443), "BL")
+        XCTAssertEqual(state.nextPassengerStopCode(fromCode: "UN", toCode: "BR", now: dep.addingTimeInterval(11 * 60)), "MD")
+
+        // A 3 min delay on the destination clock holds Bloor until 4:47.
+        let late = TripReminderActivityAttributes.ContentState.scheduledStopFloorIndex(
+            stopTimes: state.stopTimes!, arrivalDate: arr.addingTimeInterval(180), now: dep.addingTimeInterval(12 * 60))
+        XCTAssertEqual(late, 0)
+    }
+
+    func testStopTimes_misalignedWithStopCodesAreDroppedOnDecode() throws {
+        var state = trackingState(lastPassed: 0, nextGlance: nil)
+        state.stopTimes = [Date(), Date()]
+        let decoded = try JSONDecoder().decode(
+            TripReminderActivityAttributes.ContentState.self,
+            from: JSONEncoder().encode(state)
+        )
+        XCTAssertNil(decoded.stopTimes)
+    }
+
     func testEffectiveLastPassedIndex_pastArrival_reachesDestination() {
         let kiCorridor = ["BR", "BE", "MA", "ET", "MD", "BL", "UN"]
         let dep = Date(timeIntervalSince1970: 1_700_000_000)

@@ -2,6 +2,11 @@
 
 Public website for **GO transit watch**. Plain static HTML/CSS/JS (no build step).
 
+Website monetization uses Google AdSense through the root Pages middleware.
+See [account setup, consent and activation](../../docs/website-adsense.md).
+Deploy from the repository root to include Pages Functions; static-only hosting
+does not include the advertising integration.
+
 | Path | File |
 |------|------|
 | `/` | `index.html` (marketing) |

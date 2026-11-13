@@ -4651,8 +4651,12 @@ struct AlertsSection: Identifiable {
 
 @MainActor
 class AlertsViewModel: ObservableObject {
-    @Published var serviceAlerts: [ServiceAlert] = [] { didSet { recomputeSortedAlerts() } }
-    @Published var infoAlerts:    [ServiceAlert] = [] { didSet { recomputeSortedAlerts() } }
+    @Published var serviceAlerts: [ServiceAlert] = [] {
+        didSet { if serviceAlerts != oldValue { recomputeSortedAlerts() } }
+    }
+    @Published var infoAlerts:    [ServiceAlert] = [] {
+        didSet { if infoAlerts != oldValue { recomputeSortedAlerts() } }
+    }
     @Published var isLoading = false
     @Published var error: String?
 
@@ -4662,6 +4666,14 @@ class AlertsViewModel: ObservableObject {
     private static let readRevisionsKey = "alerts.readRevisions.v1"
     @Published private var readRevisions: [String: String] =
         SharedDefaults.userDefaults().dictionary(forKey: readRevisionsKey) as? [String: String] ?? [:]
+    /// Unread count against the last-opened time. Fingerprinting every alert body is too
+    /// slow to repeat on each body pass, so it's refreshed only when alerts or reads change.
+    @Published private(set) var unreadAlertCount = 0
+
+    private func refreshUnreadAlertCount() {
+        let count = unreadCount()
+        if count != unreadAlertCount { unreadAlertCount = count }
+    }
 
     var allAlerts: [ServiceAlert] { serviceAlerts + infoAlerts }
 
@@ -4703,6 +4715,7 @@ class AlertsViewModel: ObservableObject {
             guard !Task.isCancelled, revision == self.preparationRevision else { return }
             AlertsTripIndex.shared = prepared.1
             self.sortedAlerts = prepared.0
+            self.refreshUnreadAlertCount()
         }
     }
 
@@ -4778,6 +4791,7 @@ class AlertsViewModel: ObservableObject {
             SharedDefaults.userDefaults().set(revisions, forKey: Self.readRevisionsKey)
         }
         SharedDefaults.lastAlertsOpenedAt = Date()
+        refreshUnreadAlertCount()
     }
 
     /// Paints from device cache only — no Metrolinx round-trip (trip-detail banner).

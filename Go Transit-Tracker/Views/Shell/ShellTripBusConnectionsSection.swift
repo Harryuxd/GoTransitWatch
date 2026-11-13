@@ -70,9 +70,7 @@ struct ShellTripBusConnectionsSection: View {
                     .foregroundStyle(ShellTheme.primaryText)
                     .lineLimit(2)
                 if let platform = bus.platform {
-                    Text("Bay \(platform)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(ShellTheme.tertiaryText)
+                    ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
                 }
             }
 

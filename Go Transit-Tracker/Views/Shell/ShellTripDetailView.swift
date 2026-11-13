@@ -14,6 +14,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import Combine
+import PostHog
 
 struct ShellTripDetailView: View {
     @EnvironmentObject private var settings: AppSettings
@@ -154,6 +155,7 @@ struct ShellTripDetailView: View {
                         }
 
                         VStack(spacing: 18) {
+                        tripStatusCard
                         statsRow
                         corridorCard
 
@@ -586,19 +588,7 @@ struct ShellTripDetailView: View {
                     station: from,
                     time: displayedDepartDate,
                     scheduled: scheduledDepartDate,
-                    event: .depart,
-                    platform: ProFeatureGate.platformChipRawText(
-                        platform: resolvedPlatform,
-                        likelyPlatform: resolvedLikelyPlatform,
-                        hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
-                        route: ProFeatureGate.RouteContext(
-                            fromStop: from.stopCode,
-                            toStop: to.stopCode,
-                            lineCode: trip.lineCode,
-                            destination: to.stopCode
-                        )
-                    ),
-                    showPlatformChip: true
+                    event: .depart
                 )
 
                 corridorDivider
@@ -607,9 +597,7 @@ struct ShellTripDetailView: View {
                     station: to,
                     time: displayedArriveDate,
                     scheduled: scheduledArriveDate,
-                    event: .arrive,
-                    platform: nil,
-                    showPlatformChip: false
+                    event: .arrive
                 )
             }
         }
@@ -621,9 +609,7 @@ struct ShellTripDetailView: View {
         station: GOStation,
         time: Date,
         scheduled: Date,
-        event: RelativeEvent,
-        platform: String?,
-        showPlatformChip: Bool
+        event: RelativeEvent
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             // Bus-only stops carry no coordinates, so there's no station map/detail to
@@ -671,31 +657,48 @@ struct ShellTripDetailView: View {
                     .monospacedDigit()
             }
 
-            endpointStatusLine(event: event, date: time)
-
-            if showPlatformChip {
-                ShellPlatformChip(platformText: platform, isBus: firstServiceMode == .bus, large: true)
-                    .padding(.top, 2)
-            }
+            Text(endpointLeadingStatus(event: event))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(endpointLeadingColor(event: event))
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func endpointStatusLine(event: RelativeEvent, date: Date) -> some View {
+    /// Next event for the rider: departure until the train leaves, then arrival.
+    private var statusCardEvent: RelativeEvent {
+        if isBoardingAtOrigin || now < displayedDepartDate { return .depart }
+        return .arrive
+    }
+
+    private var tripStatusCard: some View {
+        let event = statusCardEvent
+        let date = event == .depart ? displayedDepartDate : displayedArriveDate
         let leading = endpointLeadingStatus(event: event)
         let trailing = endpointTrailingPhrase(event: event, date: date)
-        let color = endpointLeadingColor(event: event)
-
-        return HStack(spacing: 0) {
-            Text("\(leading) · ")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(color)
-            Text(trailing)
-                .font(.system(size: 12, weight: .semibold))
+        let title = event == .depart ? "DEPARTURE" : "ARRIVAL"
+        return VStack(alignment: .leading, spacing: 6) {
+            (Text(leading).foregroundStyle(endpointLeadingColor(event: event))
+                + Text(" · \(trailing)").foregroundStyle(ShellTheme.primaryText))
+                .font(.system(size: 18, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .background(ShellTheme.cardBackground,
+                    in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                .stroke(ShellTheme.cardBorder, lineWidth: 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title.capitalized): \(leading), \(trailing)")
     }
 
     /// Origin depart vs destination arrive use different status words (no “Boarding” on arrival).
@@ -851,16 +854,10 @@ struct ShellTripDetailView: View {
         let scheduled = knownPlatform && ShellPlatformChip.isScheduledPlatform(platform)
         let yellow = knownPlatform && !scheduled
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                if scheduled {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                Text(value)
-                    .font(.system(size: 18, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
+            Text(value)
+                .font(.system(size: 18, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -1073,6 +1070,8 @@ struct ShellTripDetailView: View {
                         }
                     }
                     .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+                    // The rider's train is their location; keep it out of replays.
+                    .postHogMask()
                 }
             }
         }
@@ -1449,6 +1448,7 @@ struct ShellTripDetailView: View {
             await tracker.saveToMyTrains(reminderPayload, entitlementManager: entitlementManager)
             if isTrackedOnMyTrains {
                 AppAnalytics.logEvent(.tripSaved(source: "trip_detail"))
+                AppStoreReviewPromptCoordinator.shared.registerTripSavedFromDetail(payload: reminderPayload)
                 ShellHaptics.trainAdded()
                 settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             } else {
@@ -2327,6 +2327,7 @@ struct ShellTripDetailView: View {
         do {
             let message = try await ReminderManager.shared.scheduleReminder(for: reminderPayload, leadTime: leadTime)
             AppAnalytics.logEvent(.tripReminderCreated)
+            AppStoreReviewPromptCoordinator.shared.registerReminderScheduled()
             ShellHaptics.success()
             reminderToast = ReminderToast(message: message, style: .success)
         } catch {

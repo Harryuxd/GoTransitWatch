@@ -17,7 +17,6 @@ struct SettingsView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var ads = AdsManager.shared
     @EnvironmentObject private var navigation: AppShellNavigationModel
-    @EnvironmentObject private var alertsViewModel: AlertsViewModel
     @Environment(\.shellUsesWideLayout) private var usesWideLayout
     @Environment(\.shellPaneClose) private var paneClose
     @Environment(\.openURL) private var openURL
@@ -94,7 +93,11 @@ struct SettingsView: View {
             Text("This ends your remaining free Pro access on this installation and cannot be undone. You can keep using the free features or purchase Pro through the App Store. Existing purchases are unaffected.")
         }
         .supportMailComposer(item: $supportMail)
-        .task { await AlertsFeed.ensureLoaded() }
+        .task {
+            // Let the sheet finish presenting before alerts parse and index.
+            try? await Task.sleep(for: .milliseconds(500))
+            await AlertsFeed.ensureLoaded()
+        }
         .task { await refreshPushNotificationAuthorization() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -284,17 +287,7 @@ struct SettingsView: View {
                 actionRow(icon: "exclamationmark.triangle", title: "Service alerts") {
                     if !navigation.pushOntoPane(.serviceAlertsInbox) { showAlertsSheet = true }
                 } trailingBadge: {
-                    let unreadCount = alertsViewModel.unreadCount()
-                    if unreadCount > 0 {
-                        Text(unreadCount > 99 ? "99+" : String(unreadCount))
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 20, minHeight: 20)
-                            .background(ShellTheme.late, in: Capsule())
-                            .accessibilityLabel("\(unreadCount) unread service alerts")
-                    }
+                    SettingsUnreadAlertsBadge()
                 }
                 cardDivider
                 navRow(icon: "map", title: "Transit maps") {
@@ -337,6 +330,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Support & feedback")
             settingsCard {
+                actionRow(icon: "star", title: "Rate \(AppBranding.displayName)") {
+                    openURL(AppStoreReviewPromptCoordinator.appStoreWriteReviewURL)
+                }
+                cardDivider
                 actionRow(icon: "questionmark.circle", title: "Terms & Support") {
                     openLegalDocument(.termsAndSupport)
                 }
@@ -422,6 +419,19 @@ struct SettingsView: View {
                     subtitle: "Shows the floating red offline banner",
                     isOn: $networkMonitor.debugSimulateOffline
                 )
+                cardDivider
+                Button {
+                    UserDefaults.standard.removeObject(forKey: AppSettings.routesSpotlightSeenKey)
+                } label: {
+                    cardRowContent(
+                        icon: "sparkles.rectangle.stack",
+                        title: "Replay Routes tour",
+                        subtitle: "Shows the 3-step tour next time Routes is open"
+                    ) {
+                        chevron
+                    }
+                }
+                .buttonStyle(.plain)
                 cardDivider
                 Button {
                     showResetForTestingConfirm = true
@@ -908,6 +918,25 @@ struct SettingsView: View {
                 restoreAlertMessage = error.localizedDescription
             }
             showRestoreAlert = true
+        }
+    }
+}
+
+/// Observes the alerts feed on its own so feed updates redraw only the badge, not Settings.
+private struct SettingsUnreadAlertsBadge: View {
+    @EnvironmentObject private var alertsViewModel: AlertsViewModel
+
+    var body: some View {
+        let unreadCount = alertsViewModel.unreadAlertCount
+        if unreadCount > 0 {
+            Text(unreadCount > 99 ? "99+" : String(unreadCount))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 20, minHeight: 20)
+                .background(ShellTheme.late, in: Capsule())
+                .accessibilityLabel("\(unreadCount) unread service alerts")
         }
     }
 }

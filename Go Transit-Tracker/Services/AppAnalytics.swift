@@ -51,7 +51,9 @@ enum AppAnalytics {
         config.sessionReplayConfig.maskAllTextInputs = true
         config.sessionReplayConfig.maskAllImages = true
         config.sessionReplayConfig.maskAllSandboxedViews = true
-        config.sessionReplayConfig.screenshotMode = false
+        // Wireframe mode can't snapshot a UIHostingController root, so every replay was
+        // unplayable. Screenshots still mask text, images and views marked `.postHogMask()`.
+        config.sessionReplayConfig.screenshotMode = true
         // GOTransitService appends the Metrolinx API key as a `key=` query item on every
         // request URL, and replay's network plugin records the full URL verbatim — so
         // telemetry stays off to avoid leaking that key into PostHog.

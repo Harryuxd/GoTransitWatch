@@ -25,6 +25,7 @@ final class FavouriteAlertPushManager {
     private var started = false
     private var syncFailures = 0
     private var observedServiceAlerts = TripNotificationPreferences.current.serviceAlerts
+    private var observedAnnouncements = TripNotificationPreferences.current.appAnnouncements
 
     struct Subscription: Encodable {
         let installationID: String
@@ -33,6 +34,7 @@ final class FavouriteAlertPushManager {
         let lineCodes: [String]
         let stationCodes: [String]
         let enabled: Bool
+        var announcementsEnabled: Bool = false
         let deliveredFingerprints: [String]
         var revision: Int64 = 0
     }
@@ -65,7 +67,9 @@ final class FavouriteAlertPushManager {
                 .sink { [weak self] _ in
                     guard let self else { return }
                     let enabled = TripNotificationPreferences.current.serviceAlerts
-                    guard enabled != self.observedServiceAlerts else { return }
+                    let announcements = TripNotificationPreferences.current.appAnnouncements
+                    guard enabled != self.observedServiceAlerts || announcements != self.observedAnnouncements else { return }
+                    self.observedAnnouncements = announcements
                     self.observedServiceAlerts = enabled
                     self.scheduleSync()
                 }.store(in: &observers)
@@ -153,7 +157,8 @@ final class FavouriteAlertPushManager {
         let lines = Array(Set(settings.favoriteLineCodes.map { $0.uppercased() })).sorted()
         let stations = Array(Set(settings.favoriteStationCodes.flatMap { [$0.uppercased(), GOStation.scheduleStopCode(for: $0).uppercased()] })).sorted()
         let enabled = Self.authorized(auth) && TripNotificationPreferences.current.serviceAlerts && (!lines.isEmpty || !stations.isEmpty)
-        if enabled, deviceToken == nil {
+        let announcementsEnabled = Self.authorized(auth) && TripNotificationPreferences.current.appAnnouncements
+        if enabled || announcementsEnabled, deviceToken == nil {
             DiagLog.push("Favourite alert subscription waiting for APNs device token")
             requestDeviceRegistration()
             return
@@ -161,7 +166,7 @@ final class FavouriteAlertPushManager {
         let environment = APNsEnvironment.label
         var body = Subscription(
             installationID: installationID, pushToken: deviceToken ?? "", environment: environment,
-            lineCodes: lines, stationCodes: stations, enabled: enabled,
+            lineCodes: lines, stationCodes: stations, enabled: enabled, announcementsEnabled: announcementsEnabled,
             deliveredFingerprints: Array(settings.notifiedFavouriteAlertIDs.suffix(500)).map(Self.digest)
         )
         let encoder = JSONEncoder()

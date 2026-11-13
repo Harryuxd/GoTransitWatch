@@ -7,6 +7,9 @@
 //
 
 import Foundation
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
 
 nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable {
     // Ranked by likelihood of occurring in real GO Transit operations:
@@ -139,15 +142,59 @@ struct DataIssueReportContext: Identifiable {
     let fallbackMail: SupportMail
 }
 
+/// A rider screenshot attached to a report, already downscaled and re-encoded.
+struct DataIssueImageAttachment: Identifiable {
+    let id = UUID()
+    let jpegData: Data
+    let preview: UIImage
+}
+
+/// Turns picked photos into small JPEGs. Re-encoding from pixels drops EXIF, GPS and
+/// camera metadata; the server strips JPEG metadata segments again before Discord.
+nonisolated enum DataIssueImageProcessor {
+    /// Matches `MAX_IMAGES` in live-activity-server `lib/data-issues.ts`.
+    static let maxImages = 4
+    /// Server caps each image at 1 MB and all images at 2.5 MB (Vercel's 4.5 MB body limit).
+    static let maxBytesPerImage = 600 * 1024
+    static let maxTotalBytes = 2_400 * 1024
+
+    private static let attempts: [(maxPixels: Int, quality: Double)] = [
+        (1600, 0.75), (1600, 0.6), (1280, 0.6), (1024, 0.5),
+    ]
+
+    static func jpeg(from data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        for attempt in attempts {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: attempt.maxPixels,
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            let output = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
+                return nil
+            }
+            CGImageDestinationAddImage(destination, image,
+                                       [kCGImageDestinationLossyCompressionQuality: attempt.quality] as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { return nil }
+            if output.length <= maxBytesPerImage { return output as Data }
+        }
+        return nil
+    }
+}
+
 enum DataIssueReportClient {
     enum Failure: LocalizedError {
-        case notConfigured, rateLimited, server
+        case notConfigured, rateLimited, server, imagesRejected
 
         var errorDescription: String? {
             switch self {
             case .notConfigured: return "Reporting isn't available in this build."
             case .rateLimited: return "You've sent a lot of reports. Try again in a little while."
             case .server: return "Couldn't send your report. Check your connection and try again."
+            case .imagesRejected: return "Your screenshots couldn't be sent. Remove some or send the report without them."
             }
         }
     }
@@ -156,6 +203,8 @@ enum DataIssueReportClient {
         struct Category: Encodable { let section: String; let label: String }
         struct Field: Encodable { let name: String; let value: String }
         struct App: Encodable { let version: String; let build: String; let os: String; let device: String }
+        /// `Data` encodes as base64.
+        struct Image: Encodable { let data: Data }
 
         let reportID: String
         let title: String
@@ -164,22 +213,31 @@ enum DataIssueReportClient {
         let summary: [Field]
         let trip: DataIssueTripSnapshot
         let diagnostics: String
+        let images: [Image]
         let app: App
     }
 
     /// Server rejects anything larger; keep the newest part of the log.
     private static let maxDiagnosticsBytes = 480 * 1024
+    /// Base64 screenshots take most of Vercel's 4.5 MB request limit, so the log shrinks with them.
+    private static let maxDiagnosticsBytesWithImages = 256 * 1024
 
     static func send(context: DataIssueReportContext,
                      categories: [DataIssueCategory],
-                     details: String) async throws {
+                     details: String,
+                     images: [Data] = []) async throws {
         guard let base = LiveActivityPushConfig.baseURL, let secret = LiveActivityPushConfig.sharedSecret else {
             throw Failure.notConfigured
         }
+        let images = Array(images.prefix(DataIssueImageProcessor.maxImages))
+        guard images.reduce(0, { $0 + $1.count }) <= DataIssueImageProcessor.maxTotalBytes else {
+            throw Failure.imagesRejected
+        }
         let environment = DiagnosticsContext.current()
         var diagnostics = DiagnosticsStore.shared.exportText(context: environment)
-        if diagnostics.utf8.count > maxDiagnosticsBytes {
-            diagnostics = String(decoding: diagnostics.utf8.suffix(maxDiagnosticsBytes), as: UTF8.self)
+        let diagnosticsLimit = images.isEmpty ? maxDiagnosticsBytes : maxDiagnosticsBytesWithImages
+        if diagnostics.utf8.count > diagnosticsLimit {
+            diagnostics = String(decoding: diagnostics.utf8.suffix(diagnosticsLimit), as: UTF8.self)
         }
         let body = Body(
             reportID: UUID().uuidString,
@@ -191,13 +249,14 @@ enum DataIssueReportClient {
             summary: context.summary.map { .init(name: $0.name, value: $0.value) },
             trip: context.snapshot,
             diagnostics: diagnostics,
+            images: images.map { .init(data: $0) },
             app: .init(version: environment.appVersion, build: environment.build,
                        os: environment.osVersion, device: environment.deviceModel)
         )
 
         var request = URLRequest(url: base.appendingPathComponent("api/data-issues"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 30
+        request.timeoutInterval = images.isEmpty ? 30 : 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
         let encoder = JSONEncoder()
@@ -208,6 +267,7 @@ enum DataIssueReportClient {
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return
         case 429: throw Failure.rateLimited
+        case 400 where !images.isEmpty, 413 where !images.isEmpty: throw Failure.imagesRejected
         default: throw Failure.server
         }
     }

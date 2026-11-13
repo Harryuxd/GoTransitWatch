@@ -119,6 +119,40 @@ test("moving away after departure is not blocked by distance from the origin", (
   assert.ok(next.lastPassedIndex >= 0);
 });
 
+test("3625: the timetable floor follows real stop times, so Bloor is not passed at 4:43", () => {
+  const codes = ["UN", "BL", "MD", "WE", "ET", "MA", "BE", "BR"];
+  const departure = now - 9 * 60;
+  const offsets = [0, 10, 15, 19, 24, 31, 37, 45].map((m) => departure + m * 60);
+  const trip = { ...payload, fromCode: "UN", toCode: "BR", stopCodes: codes,
+    departureDate: departure, arrivalDate: departure + 45 * 60 };
+  const base = snapshot({ departureDate: trip.departureDate, arrivalDate: trip.arrivalDate,
+    corridorStopCodes: codes, nextStopCode: "BL", statusLabel: "Departed", statusDetail: null });
+  const even = buildContentState(base, trip, "tracking", 0);
+  assert.equal(even.lastPassedIndex, 1, "even spacing alone runs ahead of the train");
+  const timed = buildContentState({ ...base, corridorStopTimes: offsets }, trip, "tracking", 0);
+  assert.equal(timed.lastPassedIndex, 0);
+  assert.deepEqual(timed.stopTimes, offsets);
+});
+
+test("3760: a late train still short of the origin keeps its delayed departure and is not departed", async (t) => {
+  const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
+  const trip = { ...payload, tripNumber: "3760", stopCodes: ["BR", "BE", "UN"],
+    departureDate: now - 100, arrivalDate: now + 2000 };
+  t.mock.method(globalThis, "fetch", async (input: string) => new Response(JSON.stringify(
+    String(input).includes("ServiceataGlance")
+      ? { ServiceataGlance: { Trains: [{ TripNumber: "3760", IsInMotion: false, DelaySeconds: 240,
+          Latitude: 43.70, Longitude: -79.80 }] } }
+      : { Trips: [] }
+  ), { status: 200, headers: { "Content-Type": "application/json" } }));
+  const previous = { ...buildContentState(snapshot({ departureDate: trip.departureDate,
+    arrivalDate: trip.arrivalDate, corridorStopCodes: trip.stopCodes, isInMotion: true }), trip, "tracking"),
+    lastPassedIndex: -1, statusLabel: "Delayed", statusDetail: "+3m" };
+  const next = await refreshTripSnapshot(trip, previous);
+  assert.equal(next.departureDate, trip.departureDate + 240);
+  assert.equal(next.statusLabel, "Delayed");
+  assert.equal(buildContentState(next, trip, "tracking").lastPassedIndex, -1);
+});
+
 test("3539: early staging never pulls boarding times forward, including after a bad push", async (t) => {
   const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
   const trip = { ...payload, tripNumber: "3539", fromCode: "UN", toCode: "MO",
@@ -132,7 +166,9 @@ test("3539: early staging never pulls boarding times forward, including after a 
       : { Trips: [] }
   ), { status: 200, headers: { "Content-Type": "application/json" } }));
   for (delay of [-569, -330, 0, 89]) {
-    const previous = { ...buildContentState(snapshot({}), trip, "tracking"),
+    const previous = { ...buildContentState(snapshot({ departureDate: trip.departureDate,
+      arrivalDate: trip.arrivalDate, corridorStopCodes: trip.stopCodes, atStationCode: "UN",
+      isInMotion: false }), trip, "tracking"),
       statusLabel: "Early", statusDetail: "−5m", departureDate: trip.departureDate - 330,
       arrivalDate: trip.arrivalDate - 330 };
     const next = await refreshTripSnapshot(trip, previous);

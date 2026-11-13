@@ -8,6 +8,7 @@ struct TripNotificationPreferences: Codable {
     var milestones: Bool
     var stopAnnouncements: Bool = true
     var serviceAlerts: Bool = true
+    var appAnnouncements: Bool = true
     var leaveSoon: Bool = true
     var serviceAlertDelivery: ServiceAlertPushDeliveryMode = .individual
 
@@ -21,6 +22,7 @@ struct TripNotificationPreferences: Codable {
             milestones: defaults.object(forKey: "notifications.milestones") as? Bool ?? true,
             stopAnnouncements: defaults.object(forKey: "notifications.stopAnnouncements") as? Bool ?? true,
             serviceAlerts: defaults.object(forKey: "notifications.serviceAlerts") as? Bool ?? true,
+            appAnnouncements: defaults.object(forKey: "notifications.appAnnouncements") as? Bool ?? true,
             leaveSoon: defaults.object(forKey: "notifications.leaveSoon") as? Bool ?? true,
             serviceAlertDelivery: delivery
         )
@@ -46,6 +48,7 @@ struct NotificationPreferencesView: View {
     @AppStorage("notifications.serviceAlerts", store: SharedDefaults.userDefaults()) private var serviceAlerts = true
     @AppStorage("notifications.leaveSoon", store: SharedDefaults.userDefaults()) private var leaveSoon = true
     @AppStorage("notifications.serviceAlertDelivery", store: SharedDefaults.userDefaults()) private var serviceAlertDeliveryRaw = ServiceAlertPushDeliveryMode.individual.rawValue
+    @AppStorage("notifications.appAnnouncements", store: SharedDefaults.userDefaults()) private var appAnnouncements = true
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -79,6 +82,12 @@ struct NotificationPreferencesView: View {
                     Text("Tracked trains")
                 }
 
+                Section {
+                    Toggle("App announcements", isOn: $appAnnouncements)
+                } footer: {
+                    Text("Important updates about GO transit watch, including outages and maintenance.")
+                }
+
                 if syncFailed {
                     Section {
                         Text("Your choices are saved on this device. Live Activity alert settings could not sync yet.")
@@ -94,7 +103,7 @@ struct NotificationPreferencesView: View {
         .task(id: "\(platforms)-\(delays)-\(milestones)-\(stopAnnouncements)") { await syncPreferences() }
         .onChange(of: serviceAlerts) { _, enabled in
             // Turning these alerts off unfollows every line and station, which also
-            // removes the server-side alert subscription.
+            // removes service-alert delivery. App announcements have their own preference.
             guard !enabled else { return }
             settings.favoriteLineCodes = []
             settings.favoriteStationCodes = []

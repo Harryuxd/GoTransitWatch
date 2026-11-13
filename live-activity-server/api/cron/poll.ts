@@ -17,8 +17,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { waitUntil } from "@vercel/functions";
 import { assertCronAuthorized, handleError, sendJson } from "../../lib/auth.js";
 import { runPollCycle } from "../../lib/poll-runner.js";
+import { collectExternalHistory } from "../../lib/external-history.js";
 import { collectStationObservations } from "../../lib/station-dashboard.js";
 import { cronUsesAggressiveFollowUps } from "../../lib/cron-mode.js";
+import { qaShadowEnabled, runShadowQATick } from "../../lib/qa-runner.js";
 
 /** Offsets from handler start for in-invocation follow-up polls (Pro / aggressive mode only). */
 const FOLLOW_UP_OFFSETS_MS = [15_000, 30_000, 45_000];
@@ -38,6 +40,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     waitUntil(collectStationObservations().catch(error => {
       console.error("[station-dashboard] collection failed", error instanceof Error ? error.message : "Unknown error");
     }));
+    waitUntil(collectExternalHistory().catch(error => {
+      console.error("[external-history] collection failed", error instanceof Error ? error.message : "Unknown error");
+    }));
+    if (qaShadowEnabled()) {
+      waitUntil(runShadowQATick().catch(error => {
+        console.error("[qa] tick failed", error instanceof Error ? error.message : "Unknown error");
+      }));
+    }
     const startedAt = Date.now();
     const first = await runPollCycle();
     const shouldRunFollowUps = first.sessions > 0 && cronUsesAggressiveFollowUps();

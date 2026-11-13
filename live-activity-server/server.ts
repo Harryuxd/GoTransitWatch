@@ -14,6 +14,7 @@ import stationsHandler from "./api/stations/index.js";
 import sessionsHandler from "./api/sessions/index.js";
 import scheduledStartsHandler from "./api/scheduled-starts/index.js";
 import pollHandler from "./api/cron/poll.js";
+import qaReportHandler from "./api/qa/report.js";
 import { sendJson } from "./lib/auth.js";
 
 const port = Number(process.env.PORT ?? "8080");
@@ -50,6 +51,7 @@ function route(
   if (pathname === "/api/cron/poll") {
     return pollHandler(req, res);
   }
+  if (pathname === "/api/qa/report") return qaReportHandler(req, res);
   sendJson(res, 404, { error: "Not found" });
 }
 

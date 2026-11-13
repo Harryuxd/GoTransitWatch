@@ -1,0 +1,87 @@
+{
+  "Metadata": {
+    "TimeStamp": "2026-11-12 19:26:32",
+    "ErrorCode": "200",
+    "ErrorMessage": "OK"
+  },
+  "NextService": {
+    "Lines": [
+      {
+        "StopCode": "OA",
+        "LineCode": "LW",
+        "LineName": "Lakeshore West",
+        "ServiceType": "T",
+        "DirectionCode": "LW   ",
+        "DirectionName": "LW - Aldershot GO",
+        "ScheduledDepartureTime": "2026-11-12 20:00:00",
+        "ComputedDepartureTime": "2026-11-12 20:00:54",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "1",
+        "ActualPlatform": "2",
+        "TripOrder": 1,
+        "TripNumber": "1031",
+        "UpdateTime": "2026-11-12 19:26:02",
+        "Status": "M",
+        "Latitude": 43.636248,
+        "Longitude": -79.41868
+      },
+      {
+        "StopCode": "OA",
+        "LineCode": "LW",
+        "LineName": "Lakeshore West",
+        "ServiceType": "T",
+        "DirectionCode": "LW   ",
+        "DirectionName": "LW - Union Station",
+        "ScheduledDepartureTime": "2026-11-12 19:30:00",
+        "ComputedDepartureTime": "2026-11-12 19:30:52",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "3",
+        "ActualPlatform": "",
+        "TripOrder": 1,
+        "TripNumber": "1032",
+        "UpdateTime": "2026-11-12 19:25:47",
+        "Status": "M",
+        "Latitude": 43.424277,
+        "Longitude": -79.714351
+      },
+      {
+        "StopCode": "OA",
+        "LineCode": "LW",
+        "LineName": "Lakeshore West",
+        "ServiceType": "T",
+        "DirectionCode": "LW",
+        "DirectionName": "LW - Aldershot GO",
+        "ScheduledDepartureTime": "2026-11-12 21:00:00",
+        "ComputedDepartureTime": "2026-11-12 21:00:00",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "1",
+        "ActualPlatform": "2",
+        "TripOrder": 2,
+        "TripNumber": "1033",
+        "UpdateTime": "2026-11-12 18:47:36",
+        "Status": "S",
+        "Latitude": -1.0,
+        "Longitude": -1.0
+      },
+      {
+        "StopCode": "OA",
+        "LineCode": "LW",
+        "LineName": "Lakeshore West",
+        "ServiceType": "T",
+        "DirectionCode": "LW   ",
+        "DirectionName": "LW - Confederation GO",
+        "ScheduledDepartureTime": "2026-11-12 19:30:00",
+        "ComputedDepartureTime": "2026-11-12 19:31:18",
+        "DepartureStatus": "E",
+        "ScheduledPlatform": "1",
+        "ActualPlatform": "",
+        "TripOrder": 1,
+        "TripNumber": "1729",
+        "UpdateTime": "2026-11-12 19:26:06",
+        "Status": "M",
+        "Latitude": 43.496919,
+        "Longitude": -79.648578
+      }
+    ]
+  }
+}

@@ -66,7 +66,7 @@ struct LegalDocumentView: View {
                 HStack {
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 20) {
-                        Text("Last updated: October 2026")
+                        Text("Last updated: November 2026")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Color.black.opacity(0.5))
                             .padding(.top, 4)
@@ -126,7 +126,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Data Issue Reports",
-                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, and the app's diagnostics log to our update server, which forwards it to our private team Discord. We use it only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included."
+                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, the app's diagnostics log, and any screenshots or photos you choose to attach to our update server, which forwards it to our private team Discord. The app only sees the photos you pick, and it shrinks and re-saves them so their location and camera details are removed before sending. We use reports only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included."
                 ),
                 LegalSection(
                     heading: "Feature Requests Board",
@@ -134,7 +134,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Product Analytics & Session Replay",
-                    body: "Product analytics are on by default and can be turned off anytime with Share usage analytics in Settings. When on, the app sends named screen views and a small set of feature events (such as paywall views, selected plans, purchase outcomes, saved trips, train tracking, and reminders) to PostHog, tied to a random installation identifier rather than your name or Apple ID.\n\nWe also record anonymized session replays so we can find confusing screens and bugs. A replay is a wireframe of the app's layout with all text and images masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs. We do not send your name, email, precise location, route searches, or station choices, and we don't use IP addresses to estimate your location. Analytics data is never used for advertising or cross-app tracking, and PostHog keeps it for up to one year. To request deletion of analytics data for your installation, email harryux@outlook.com."
+                    body: "Product analytics are on by default and can be turned off anytime with Share usage analytics in Settings. When on, the app sends named screen views and a small set of feature events (such as paywall views, selected plans, purchase outcomes, saved trips, train tracking, and reminders) to PostHog, tied to a random installation identifier rather than your name or Apple ID.\n\nWe also record anonymized session replays so we can find confusing screens and bugs. A replay is a series of screen captures with all text, images, and maps masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs. We do not send your name, email, precise location, route searches, or station choices, and we don't use IP addresses to estimate your location. Analytics data is never used for advertising or cross-app tracking, and PostHog keeps it for up to one year. To request deletion of analytics data for your installation, email harryux@outlook.com."
                 ),
                 LegalSection(
                     heading: "Sharing A Trip",

@@ -256,13 +256,16 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         /// false or nil while it is only the scheduled one. Sticky: never goes back to false
         /// once a confirmed platform has been shown.
         var fromPlatformConfirmed: Bool?
+        /// Timetable time at each entry of `stopCodes`. Nil when unknown or misaligned;
+        /// the timetable progress floor then falls back to even spacing.
+        var stopTimes: [Date]?
 
         enum CodingKeys: String, CodingKey {
             case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
             case statusLabel, statusDetail, fromPlatformText, toPlatformText, stopPlatforms
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
             case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
-            case fromPlatformConfirmed
+            case fromPlatformConfirmed, stopTimes
         }
 
         init(
@@ -339,6 +342,8 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             trainDistanceToOriginKm = try container.decodeIfPresent(Double.self, forKey: .trainDistanceToOriginKm)
             observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt)
             fromPlatformConfirmed = try container.decodeIfPresent(Bool.self, forKey: .fromPlatformConfirmed)
+            let times = try? container.decodeIfPresent([Date].self, forKey: .stopTimes)
+            stopTimes = times.flatMap { $0.count == stopCodes.count ? $0 : nil }
         }
 
         static func reminder(
@@ -799,6 +804,11 @@ extension TripReminderActivityAttributes.ContentState {
             return codes.count - 1
         }
 
+        if let stopTimes, stopTimes.count == codes.count,
+           let floor = Self.scheduledStopFloorIndex(stopTimes: stopTimes, arrivalDate: arrivalDate, now: now) {
+            return max(floor, 0)
+        }
+
         let total = arrivalDate.timeIntervalSince(departureDate)
         guard total > 60 else { return 0 }
         let elapsed = now.timeIntervalSince(departureDate)
@@ -807,6 +817,19 @@ extension TripReminderActivityAttributes.ContentState {
         let fraction = min(max(elapsed / total, 0.0), 0.99)
         let floorIndex = Int(floor(fraction * Double(codes.count - 1)))
         return min(max(floorIndex, 0), codes.count - 2)
+    }
+
+    /// Last stop whose timetable time (moved by the live arrival delay) is behind us.
+    /// Stops are unevenly spaced — Union→Bloor is 10 of 45 minutes (trip 3625), so even
+    /// spacing called Bloor passed four minutes early. Never reaches the destination.
+    static func scheduledStopFloorIndex(stopTimes: [Date], arrivalDate: Date, now: Date) -> Int? {
+        guard stopTimes.count >= 2, let last = stopTimes.last,
+              zip(stopTimes, stopTimes.dropFirst()).allSatisfy({ $0.0 <= $0.1 }) else {
+            return nil
+        }
+        let shift = max(0, arrivalDate.timeIntervalSince(last))
+        let passed = stopTimes.lastIndex { $0.addingTimeInterval(shift + 30) <= now } ?? -1
+        return min(passed, stopTimes.count - 2)
     }
 
     /// The effective passed station index combining live glance progress with timetable floor.

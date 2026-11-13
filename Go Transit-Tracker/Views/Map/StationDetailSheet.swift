@@ -632,9 +632,7 @@ struct StationDetailSheet: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(p.primary)
                 if let platform = bus.platform {
-                    Text("Platform \(platform)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(p.primary.opacity(0.55))
+                    ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
                 }
             }
 
@@ -964,6 +962,9 @@ struct StationDetailSheet: View {
         }
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
+            if tracker.isSaved(tripID: payload.id) {
+                AppAnalytics.logEvent(.tripSaved(source: "station_sheet"))
+            }
         }
         if let selection = ShellTripFactory.selection(from: payload) {
             navigation.notifyAddedToMyTrains(selection: selection)

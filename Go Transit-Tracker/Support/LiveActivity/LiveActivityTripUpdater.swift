@@ -38,6 +38,8 @@ enum LiveActivityTripUpdater {
         /// From→to passenger stops from Schedule/Trip. Empty when the fetch failed.
         /// Live-board tracking often seeds only `[from, to]` — this fills the real corridor.
         var corridorStopCodes: [String]
+        /// Timetable time per `corridorStopCodes` entry; empty when unknown.
+        var corridorStopTimes: [Date] = []
         var trainLatitude: Double?
         var trainLongitude: Double?
         var trainDistanceToOriginKm: Double?
@@ -171,7 +173,11 @@ enum LiveActivityTripUpdater {
         }()
         async let trackLookup = fetchTripTrackLookup(for: payload)
         async let glancePatch = fetchActiveTrainPatch(for: payload)
-        let (nextServiceResult, trackResult, glance) = await (nextResult, trackLookup, glancePatch)
+        async let unionBoard: String? = {
+            guard shouldFetchNextService else { return nil }
+            return await fetchUnionBoardPlatform(for: payload)
+        }()
+        let (nextServiceResult, trackResult, glance, unionPlatform) = await (nextResult, trackLookup, glancePatch, unionBoard)
         let next = nextServiceResult.patch
         let tracks = trackResult.patch
 
@@ -223,6 +229,7 @@ enum LiveActivityTripUpdater {
             if tracks.corridorStopCodes.count >= 2 {
                 if tracks.corridorStopCodes.count >= snapshot.corridorStopCodes.count {
                     snapshot.corridorStopCodes = tracks.corridorStopCodes
+                    snapshot.corridorStopTimes = tracks.corridorStopTimes
                 }
             }
             if let scheduledDep = tracks.scheduledDeparture {
@@ -239,7 +246,27 @@ enum LiveActivityTripUpdater {
         let scheduledDeparture = tracks?.scheduledDeparture ?? payload.departureDate
         let scheduledArrival = tracks?.scheduledArrival ?? payload.arrivalDate
         let hasComputedArrival = tracks?.computedArrival != nil
-        let preDeparture = scheduledDeparture > now.addingTimeInterval(-90)
+        // A late train is still approaching the boarding stop after its timetable time
+        // (trip 3760: 4 min behind a freight, flagged "Departed" while short of Brampton).
+        let liveDeparture = Self.expectedDeparture(
+            scheduled: scheduledDeparture,
+            glanceDelaySeconds: glance?.delaySeconds,
+            nextServiceDeparture: next?.departureDate
+        )
+        let provenDeparted = DepartureStatus(fromString: cachedForGate?.statusLabel) == .departed
+            || Self.glanceIsPastOrigin(
+                glance,
+                corridor: snapshot.corridorStopCodes.count >= 2 ? snapshot.corridorStopCodes : payload.resolvedStopCodes,
+                fromCode: payload.fromCode
+            )
+        let preDeparture = !provenDeparted && liveDeparture > now.addingTimeInterval(-90)
+        // Keep the late departure the rider actually got, not the timetable time.
+        if provenDeparted,
+           let cachedDeparture = cachedForGate?.departureDate,
+           cachedDeparture > scheduledDeparture,
+           cachedDeparture <= scheduledDeparture.addingTimeInterval(45 * 60) {
+            snapshot.departureDate = cachedDeparture
+        }
 
         if let next {
             // Origin NextService is only trustworthy before / right around departure.
@@ -272,6 +299,16 @@ enum LiveActivityTripUpdater {
                 )
                 if next.platformIsActual { snapshot.fromPlatformConfirmed = true }
             }
+        }
+
+        // The Union board is the only feed that publishes shared platforms ("5 & 6", trip 3625);
+        // Schedule/Trip and NextService name one of them.
+        if let unionPlatform {
+            snapshot.fromPlatformText = preferredPlatformText(
+                existing: snapshot.fromPlatformText,
+                incoming: unionPlatform
+            )
+            snapshot.fromPlatformConfirmed = true
         }
 
         if let glance {
@@ -316,7 +353,12 @@ enum LiveActivityTripUpdater {
                     snapshot.statusDetail = "+\(minutes)m"
                 } else {
                     // En route: delay belongs on the destination clock.
-                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(
+                        snapshot: snapshot, fromCode: payload.fromCode, departure: liveDeparture
+                    )
+                    if !leftOrigin {
+                        snapshot.departureDate = liveDeparture
+                    }
                     snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.delayed.label
                     snapshot.statusDetail = "+\(minutes)m"
                 }
@@ -330,7 +372,7 @@ enum LiveActivityTripUpdater {
                     snapshot.statusLabel = DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 } else {
-                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode, departure: liveDeparture)
                     snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 }
@@ -343,7 +385,7 @@ enum LiveActivityTripUpdater {
                     snapshot.statusLabel = DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 } else {
-                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                    let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode, departure: liveDeparture)
                     snapshot.statusLabel = leftOrigin ? DepartureStatus.departed.label : DepartureStatus.onTime.label
                     snapshot.statusDetail = nil
                 }
@@ -355,7 +397,7 @@ enum LiveActivityTripUpdater {
                     snapshot.statusDetail = detail
                 }
             } else if scheduledDeparture <= now {
-                let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+                let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode, departure: liveDeparture)
                 if leftOrigin {
                     snapshot.statusLabel = DepartureStatus.departed.label
                     if glance.statusDetail == nil {
@@ -432,7 +474,7 @@ enum LiveActivityTripUpdater {
                       isInMotion: snapshot.isInMotion
                   ) {
             // Stale NextService “Boarding” without glance At=origin — don’t keep advertising it.
-            let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode)
+            let leftOrigin = glanceHasEvidenceLeftOrigin(snapshot: snapshot, fromCode: payload.fromCode, departure: liveDeparture)
             snapshot.statusLabel = leftOrigin
                 ? DepartureStatus.departed.label
                 : DepartureStatus.onTime.label
@@ -482,9 +524,12 @@ enum LiveActivityTripUpdater {
         snapshot.isInMotion = false
     }
 
+    /// `departure` is the live expected departure — a late train rolling toward the
+    /// boarding stop after its timetable time has not left it.
     private static func glanceHasEvidenceLeftOrigin(
         snapshot: Snapshot,
-        fromCode: String
+        fromCode: String,
+        departure: Date
     ) -> Bool {
         let codes = snapshot.corridorStopCodes
         if let fromIndex = codes.firstIndex(where: { stopCodesMatch($0, fromCode) }),
@@ -499,11 +544,54 @@ enum LiveActivityTripUpdater {
             return true
         }
         if snapshot.isInMotion == true,
-           Date() >= snapshot.departureDate.addingTimeInterval(-30) {
+           Date() >= departure.addingTimeInterval(-30) {
             return true
         }
         if let km = snapshot.trainDistanceToOriginKm, km > 0.8,
-           Date() >= snapshot.departureDate.addingTimeInterval(-60) {
+           Date() >= departure.addingTimeInterval(-60) {
+            return true
+        }
+        return false
+    }
+
+    /// Timetable departure moved by the live delay (glance ≥ 1 min, or a later NextService
+    /// prediction). Never earlier than the timetable — trains don't leave origin early.
+    static func expectedDeparture(
+        scheduled: Date,
+        glanceDelaySeconds: Int?,
+        nextServiceDeparture: Date?
+    ) -> Date {
+        var expected = scheduled
+        if let delay = glanceDelaySeconds, delay >= 60 {
+            expected = max(expected, scheduled.addingTimeInterval(TimeInterval(delay)))
+        }
+        // NextService can match the wrong trip after leave; ignore absurd predictions.
+        if let next = nextServiceDeparture,
+           next.timeIntervalSince(scheduled) <= 45 * 60 {
+            expected = max(expected, next)
+        }
+        return expected
+    }
+
+    /// GO places the train at or beyond a stop after the boarding stop.
+    private static func glanceIsPastOrigin(
+        _ glance: ActiveTrainPatch?,
+        corridor: [String],
+        fromCode: String
+    ) -> Bool {
+        guard let glance,
+              let fromIndex = corridor.firstIndex(where: { stopCodesMatch($0, fromCode) }) else {
+            return false
+        }
+        func index(of code: String?) -> Int? {
+            guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { return nil }
+            return corridor.firstIndex(where: { stopCodesMatch($0, code) })
+        }
+        if let at = index(of: glance.atStationCode), at > fromIndex { return true }
+        if let prev = index(of: glance.prevStopCode), prev > fromIndex { return true }
+        if glance.isInMotion == true,
+           let prev = index(of: glance.prevStopCode), prev == fromIndex,
+           !stopCodesMatch(glance.atStationCode, fromCode) {
             return true
         }
         return false
@@ -818,6 +906,7 @@ enum LiveActivityTripUpdater {
         var toPlatformText: String?
         var stopPlatforms: [String: String] = [:]
         var corridorStopCodes: [String] = []
+        var corridorStopTimes: [Date] = []
         var scheduledDeparture: Date?
         var scheduledArrival: Date?
         var computedDeparture: Date?
@@ -836,6 +925,13 @@ enum LiveActivityTripUpdater {
         var nextStopCode: String?
         var trainLatitude: Double?
         var trainLongitude: Double?
+    }
+
+    /// Flat NextService rows carry seconds (20:00:00 → 20:00:54); under a minute is not a delay.
+    static func nextServiceDelayMinutes(scheduled: Date?, computed: Date?) -> Int? {
+        guard let scheduled, let computed else { return nil }
+        let seconds = computed.timeIntervalSince(scheduled)
+        return seconds >= 60 ? Int(round(seconds / 60)) : nil
     }
 
     /// `responded` is true whenever Metrolinx answered, even if this trip isn't listed yet.
@@ -857,10 +953,7 @@ enum LiveActivityTripUpdater {
                 reference: payload.departureDate
             )
 
-            let delayMinutes: Int? = {
-                guard let scheduledDate, let computedDate else { return nil }
-                return Int(round(computedDate.timeIntervalSince(scheduledDate) / 60))
-            }()
+            let delayMinutes = Self.nextServiceDelayMinutes(scheduled: scheduledDate, computed: computedDate)
 
             var patch = NextServicePatch(platformFromExactTripMatch: matchResult.exactTripNumberMatch)
 
@@ -967,6 +1060,12 @@ enum LiveActivityTripUpdater {
                 fromCode: payload.fromCode,
                 toCode: payload.toCode
             )
+            let corridorTimes = patch.corridorStopCodes.compactMap { code in
+                orderedStops.first(where: { stopCodesMatch($0.code, code) }).map { $0.scheduledTime ?? $0.time }
+            }
+            if corridorTimes.count == patch.corridorStopCodes.count {
+                patch.corridorStopTimes = corridorTimes
+            }
             for stop in stops {
                 let code = stringValue(["Code", "StopCode"], in: stop) ?? ""
                 if let label = trackPlatformLabel(from: stop), !code.isEmpty {
@@ -1091,6 +1190,19 @@ enum LiveActivityTripUpdater {
             dateFromTransitTime(scheduledRaw, reference: reference, isArrival: true),
             dateFromTransitTime(computedRaw, reference: reference, isArrival: true)
         )
+    }
+
+    /// Assigned Union platform for this exact trip ("Platform 5 & 6"), nil when not posted.
+    private static func fetchUnionBoardPlatform(for payload: TripReminderPayload) async -> String? {
+        guard stopCodesMatch(payload.fromCode, "UN"),
+              let tripNumber = payload.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !tripNumber.isEmpty,
+              let response = try? await GOTransitService.shared.getUnionDepartures() else {
+            return nil
+        }
+        let platforms = GoViewModel.extractUnionPlatforms(from: response)
+        let key = normalizeTripNumber(tripNumber).uppercased()
+        return platformLabel(platforms[key])
     }
 
     private static func fetchActiveTrainPatch(for payload: TripReminderPayload) async -> ActiveTrainPatch? {

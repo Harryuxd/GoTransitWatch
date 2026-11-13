@@ -2,7 +2,7 @@ import XCTest
 @testable import Go_Transit_Tracker
 
 final class AppStoreReviewPromptPolicyTests: XCTestCase {
-    func testTripDetailAllowedWhenArmed() {
+    func testTripDetailAndTripSavedAllowedWhenArmed() {
         let state = AppStoreReviewPromptPolicy.State(
             hasPresented: false,
             armedTripIdentity: "save|123|KI|UN-BR|1",
@@ -11,12 +11,15 @@ final class AppStoreReviewPromptPolicyTests: XCTestCase {
         XCTAssertTrue(
             AppStoreReviewPromptPolicy.shouldPresent(state: state, trigger: .tripDetail)
         )
+        XCTAssertTrue(
+            AppStoreReviewPromptPolicy.shouldPresent(state: state, trigger: .tripSaved)
+        )
     }
 
     func testFinishRequiresPendingFlag() {
         let armed = AppStoreReviewPromptPolicy.State(
             hasPresented: false,
-            armedTripIdentity: "save|123|KI|UN-BR|1",
+            armedTripIdentity: nil,
             tripFinishedPending: false
         )
         XCTAssertFalse(
@@ -25,7 +28,7 @@ final class AppStoreReviewPromptPolicyTests: XCTestCase {
 
         let pending = AppStoreReviewPromptPolicy.State(
             hasPresented: false,
-            armedTripIdentity: "save|123|KI|UN-BR|1",
+            armedTripIdentity: nil,
             tripFinishedPending: true
         )
         XCTAssertTrue(
@@ -33,7 +36,7 @@ final class AppStoreReviewPromptPolicyTests: XCTestCase {
         )
     }
 
-    func testNeverAfterPresented() {
+    func testNeverAfterPresentedInSameVersion() {
         let state = AppStoreReviewPromptPolicy.State(
             hasPresented: true,
             armedTripIdentity: "save|123|KI|UN-BR|1",
@@ -41,6 +44,79 @@ final class AppStoreReviewPromptPolicyTests: XCTestCase {
         )
         XCTAssertFalse(
             AppStoreReviewPromptPolicy.shouldPresent(state: state, trigger: .tripDetail)
+        )
+    }
+
+    func testPerVersionCooldownAllowsNewVersionAfterCooldown() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let recentPrompt = now.addingTimeInterval(-TimeInterval(10 * 86_400))
+        let oldPrompt = now.addingTimeInterval(-TimeInterval(65 * 86_400))
+
+        let sameVersion = AppStoreReviewPromptPolicy.State(
+            hasPresented: true,
+            armedTripIdentity: "save|123|KI|UN-BR|1",
+            tripFinishedPending: false,
+            lastPresentedVersion: "1.1",
+            lastPresentedAt: oldPrompt,
+            currentVersion: "1.1",
+            now: now
+        )
+        XCTAssertFalse(
+            AppStoreReviewPromptPolicy.shouldPresent(state: sameVersion, trigger: .tripSaved)
+        )
+
+        let newVersionWithinCooldown = AppStoreReviewPromptPolicy.State(
+            hasPresented: true,
+            armedTripIdentity: "save|123|KI|UN-BR|1",
+            tripFinishedPending: false,
+            lastPresentedVersion: "1.0",
+            lastPresentedAt: recentPrompt,
+            currentVersion: "1.1",
+            now: now
+        )
+        XCTAssertFalse(
+            AppStoreReviewPromptPolicy.shouldPresent(state: newVersionWithinCooldown, trigger: .tripSaved)
+        )
+
+        let newVersionPastCooldown = AppStoreReviewPromptPolicy.State(
+            hasPresented: true,
+            armedTripIdentity: "save|123|KI|UN-BR|1",
+            tripFinishedPending: false,
+            lastPresentedVersion: "1.0",
+            lastPresentedAt: oldPrompt,
+            currentVersion: "1.1",
+            now: now
+        )
+        XCTAssertTrue(
+            AppStoreReviewPromptPolicy.shouldPresent(state: newVersionPastCooldown, trigger: .tripSaved)
+        )
+    }
+
+    func testRepeatCommuterAndReminderAndShareTriggers() {
+        let twoDays = AppStoreReviewPromptPolicy.State(
+            hasPresented: false,
+            armedTripIdentity: nil,
+            tripFinishedPending: false,
+            activeCommuteDayCount: 2
+        )
+        XCTAssertFalse(
+            AppStoreReviewPromptPolicy.shouldPresent(state: twoDays, trigger: .repeatCommuter)
+        )
+        XCTAssertTrue(
+            AppStoreReviewPromptPolicy.shouldPresent(state: twoDays, trigger: .reminderCreated)
+        )
+        XCTAssertTrue(
+            AppStoreReviewPromptPolicy.shouldPresent(state: twoDays, trigger: .tripShared)
+        )
+
+        let threeDays = AppStoreReviewPromptPolicy.State(
+            hasPresented: false,
+            armedTripIdentity: nil,
+            tripFinishedPending: false,
+            activeCommuteDayCount: 3
+        )
+        XCTAssertTrue(
+            AppStoreReviewPromptPolicy.shouldPresent(state: threeDays, trigger: .repeatCommuter)
         )
     }
 }

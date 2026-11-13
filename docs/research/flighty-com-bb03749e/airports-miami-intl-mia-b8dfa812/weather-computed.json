@@ -1,0 +1,333 @@
+{
+  "card": {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [],
+                "class": "",
+                "styles": {
+                  "backgroundColor": "rgba(0, 0, 0, 0)",
+                  "border": "0px solid rgb(0, 0, 0)",
+                  "borderRadius": "0px",
+                  "color": "rgb(0, 0, 0)",
+                  "display": "inline",
+                  "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+                  "fontSize": "16px",
+                  "fontWeight": "400",
+                  "gap": "normal",
+                  "gridTemplateColumns": "none",
+                  "height": "auto",
+                  "lineHeight": "24px",
+                  "padding": "0px",
+                  "position": "static",
+                  "transform": "none",
+                  "transition": "all",
+                  "width": "auto"
+                },
+                "tag": "use",
+                "text": ""
+              }
+            ],
+            "class": "transform-gpu",
+            "styles": {
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "border": "0px solid rgb(0, 0, 0)",
+              "borderRadius": "0px",
+              "color": "rgb(0, 0, 0)",
+              "display": "block",
+              "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+              "fontSize": "16px",
+              "fontWeight": "400",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "20px",
+              "lineHeight": "24px",
+              "padding": "0px",
+              "position": "static",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)",
+              "transition": "all",
+              "width": "20px"
+            },
+            "tag": "svg",
+            "text": null
+          },
+          {
+            "children": [],
+            "class": "text-xl font-bold tracking-compact",
+            "styles": {
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "border": "0px solid rgb(0, 0, 0)",
+              "borderRadius": "0px",
+              "color": "rgb(0, 0, 0)",
+              "display": "block",
+              "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+              "fontSize": "20px",
+              "fontWeight": "700",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "28px",
+              "lineHeight": "28px",
+              "padding": "0px",
+              "position": "static",
+              "transform": "none",
+              "transition": "all",
+              "width": "153.906px"
+            },
+            "tag": "P",
+            "text": "Current Weather"
+          }
+        ],
+        "class": "flex items-center gap-2.5",
+        "styles": {
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px solid rgb(0, 0, 0)",
+          "borderRadius": "0px",
+          "color": "rgb(0, 0, 0)",
+          "display": "flex",
+          "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "gap": "10px",
+          "gridTemplateColumns": "none",
+          "height": "28px",
+          "lineHeight": "24px",
+          "padding": "0px",
+          "position": "static",
+          "transform": "none",
+          "transition": "all",
+          "width": "183.906px"
+        },
+        "tag": "DIV",
+        "text": null
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "class": "text-2sm hover:text-text-primary h-[34px] cursor-pointer rounded-xl px-2 font-semibold transition-colors duration-150 sm:px-3 text-text-secondary bg-transparent",
+            "styles": {
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "border": "0px solid rgba(60, 60, 67, 0.6)",
+              "borderRadius": "12px",
+              "color": "rgba(60, 60, 67, 0.6)",
+              "display": "block",
+              "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+              "fontSize": "15px",
+              "fontWeight": "600",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "34px",
+              "lineHeight": "22.5px",
+              "padding": "0px 12px",
+              "position": "static",
+              "transform": "none",
+              "transition": "color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), outline-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), text-decoration-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), fill 0.15s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-from 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-via 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-to 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+              "width": "79.9062px"
+            },
+            "tag": "BUTTON",
+            "text": "Imperial"
+          },
+          {
+            "children": [],
+            "class": "text-2sm hover:text-text-primary h-[34px] cursor-pointer rounded-xl px-2 font-semibold transition-colors duration-150 sm:px-3 text-text-primary bg-tab-selected",
+            "styles": {
+              "backgroundColor": "rgb(237, 237, 237)",
+              "border": "0px solid rgb(0, 0, 0)",
+              "borderRadius": "12px",
+              "color": "rgb(0, 0, 0)",
+              "display": "block",
+              "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+              "fontSize": "15px",
+              "fontWeight": "600",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "34px",
+              "lineHeight": "22.5px",
+              "padding": "0px 12px",
+              "position": "static",
+              "transform": "none",
+              "transition": "color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), outline-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), text-decoration-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), fill 0.15s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-from 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-via 0.15s cubic-bezier(0.4, 0, 0.2, 1), --tw-gradient-to 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+              "width": "67.7734px"
+            },
+            "tag": "BUTTON",
+            "text": "Metric"
+          }
+        ],
+        "class": "flex items-center",
+        "styles": {
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px solid rgb(0, 0, 0)",
+          "borderRadius": "0px",
+          "color": "rgb(0, 0, 0)",
+          "display": "flex",
+          "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "gap": "normal",
+          "gridTemplateColumns": "none",
+          "height": "34px",
+          "lineHeight": "24px",
+          "padding": "0px",
+          "position": "static",
+          "transform": "none",
+          "transition": "all",
+          "width": "147.68px"
+        },
+        "tag": "DIV",
+        "text": null
+      }
+    ],
+    "class": "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+    "styles": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "border": "0px solid rgb(0, 0, 0)",
+      "borderRadius": "0px",
+      "color": "rgb(0, 0, 0)",
+      "display": "flex",
+      "fontFamily": "pangramSansRounded, \"pangramSansRounded Fallback\"",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "gap": "12px",
+      "gridTemplateColumns": "none",
+      "height": "34px",
+      "lineHeight": "24px",
+      "padding": "0px",
+      "position": "static",
+      "transform": "none",
+      "transition": "all",
+      "width": "370.664px"
+    },
+    "tag": "DIV",
+    "text": null
+  },
+  "header": {
+    "children": [
+      {
+        "children": [],
+        "class": "text-sm text-text-secondary uppercase",
+        "styles": {
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px solid rgba(60, 60, 67, 0.6)",
+          "borderRadius": "0px",
+          "color": "rgba(60, 60, 67, 0.6)",
+          "display": "block",
+          "fontFamily": "Inter, \"Inter Fallback\"",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "gap": "normal",
+          "gridTemplateColumns": "none",
+          "height": "20px",
+          "lineHeight": "20px",
+          "padding": "0px",
+          "position": "static",
+          "transform": "none",
+          "transition": "all",
+          "width": "89.6641px"
+        },
+        "tag": "TIME",
+        "text": "11:43 AM EST"
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "class": "",
+            "styles": {
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "border": "0px solid rgba(0, 0, 0, 0)",
+              "borderRadius": "0px",
+              "color": "rgba(0, 0, 0, 0)",
+              "display": "block",
+              "fontFamily": "Inter, \"Inter Fallback\"",
+              "fontSize": "14px",
+              "fontWeight": "400",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "12px",
+              "lineHeight": "20px",
+              "padding": "0px",
+              "position": "static",
+              "transform": "none",
+              "transition": "all",
+              "width": "12px"
+            },
+            "tag": "IMG",
+            "text": ""
+          },
+          {
+            "children": [],
+            "class": "",
+            "styles": {
+              "backgroundColor": "rgba(0, 0, 0, 0)",
+              "border": "0px solid rgba(60, 60, 67, 0.6)",
+              "borderRadius": "0px",
+              "color": "rgba(60, 60, 67, 0.6)",
+              "display": "block",
+              "fontFamily": "Inter, \"Inter Fallback\"",
+              "fontSize": "14px",
+              "fontWeight": "400",
+              "gap": "normal",
+              "gridTemplateColumns": "none",
+              "height": "20px",
+              "lineHeight": "20px",
+              "padding": "0px",
+              "position": "static",
+              "transform": "none",
+              "transition": "all",
+              "width": "33.6797px"
+            },
+            "tag": "DIV",
+            "text": "29°C"
+          }
+        ],
+        "class": "flex items-center gap-1.5",
+        "styles": {
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "border": "0px solid rgba(60, 60, 67, 0.6)",
+          "borderRadius": "0px",
+          "color": "rgba(60, 60, 67, 0.6)",
+          "display": "flex",
+          "fontFamily": "Inter, \"Inter Fallback\"",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "gap": "6px",
+          "gridTemplateColumns": "none",
+          "height": "20px",
+          "lineHeight": "20px",
+          "padding": "0px",
+          "position": "static",
+          "transform": "none",
+          "transition": "all",
+          "width": "51.6797px"
+        },
+        "tag": "DIV",
+        "text": null
+      }
+    ],
+    "class": "flex items-center gap-2 text-sm text-text-secondary uppercase",
+    "styles": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "border": "0px solid rgba(60, 60, 67, 0.6)",
+      "borderRadius": "0px",
+      "color": "rgba(60, 60, 67, 0.6)",
+      "display": "flex",
+      "fontFamily": "Inter, \"Inter Fallback\"",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "gap": "8px",
+      "gridTemplateColumns": "none",
+      "height": "20px",
+      "lineHeight": "20px",
+      "padding": "0px",
+      "position": "static",
+      "transform": "none",
+      "transition": "all",
+      "width": "149.344px"
+    },
+    "tag": "DIV",
+    "text": null
+  }
+}

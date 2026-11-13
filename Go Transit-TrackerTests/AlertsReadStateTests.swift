@@ -33,8 +33,9 @@ final class AlertsReadStateTests: XCTestCase {
             .prefix(1).sink { _ in ready.fulfill() }
         await fulfillment(of: [ready], timeout: 5)
         XCTAssertEqual(model.unreadCount(), 2)
-        let publication = expectation(description: "Settings observes read state")
-        let changes = model.objectWillChange.sink { publication.fulfill() }
+        XCTAssertEqual(model.unreadAlertCount, 2)
+        let publication = expectation(description: "Settings badge observes read state")
+        let changes = model.$unreadAlertCount.filter { $0 == 0 }.prefix(1).sink { _ in publication.fulfill() }
         model.markAlertsOpened()
         await fulfillment(of: [publication], timeout: 5)
         XCTAssertEqual(model.unreadCount(), 0)

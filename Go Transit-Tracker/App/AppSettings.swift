@@ -303,6 +303,9 @@ final class AppSettings: ObservableObject {
         static let debugUseLegacyPlanners = "settings.debugUseLegacyPlanners"
     }
 
+    /// One-time Routes coach marks (`ShellSpotlightTour`), stored in `UserDefaults.standard`.
+    static let routesSpotlightSeenKey = "tips.routesSpotlightSeen.v1"
+
     static let sharedKeys = [
         Keys.appearance,
         Keys.timeFormat,
@@ -529,11 +532,12 @@ final class AppSettings: ObservableObject {
         notifiedFavouriteAlertIDs = []
         lastFromStopCode = nil
         lastToStopCode = nil
+        UserDefaults.standard.removeObject(forKey: Self.routesSpotlightSeenKey)
     }
 
+    /// Closest-first station sorting stays opt-in from Settings.
     func enableLocationBasedSuggestions() {
         allowAutoSwitchFromStation = true
-        preferNearbyStations = true
     }
 
     /// Turns off location-based station features when the user skips or denies location during onboarding.

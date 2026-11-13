@@ -17,7 +17,15 @@ struct GOLottieView: UIViewRepresentable {
     var loopMode: LottieLoopMode = .loop
     var contentMode: UIView.ContentMode = .scaleAspectFill
     var speed: CGFloat = 1
+    /// Speeds the animation up (never slows it) so one pass fits in this many seconds.
+    var maxDuration: TimeInterval? = nil
     var onCompletion: ((Bool) -> Void)? = nil
+
+    private func effectiveSpeed(for view: LottieAnimationView) -> CGFloat {
+        guard let maxDuration, maxDuration > 0,
+              let duration = view.animation?.duration, duration > maxDuration else { return speed }
+        return max(speed, CGFloat(duration / maxDuration))
+    }
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
@@ -32,7 +40,7 @@ struct GOLottieView: UIViewRepresentable {
         animationView.translatesAutoresizingMaskIntoConstraints = false
         animationView.contentMode = contentMode
         animationView.loopMode = loopMode
-        animationView.animationSpeed = speed
+        animationView.animationSpeed = effectiveSpeed(for: animationView)
         animationView.backgroundBehavior = .pauseAndRestore
         context.coordinator.onCompletion = onCompletion
         context.coordinator.play(animationView)
@@ -51,11 +59,16 @@ struct GOLottieView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         guard let animationView = context.coordinator.animationView else { return }
-        animationView.contentMode = contentMode
-        animationView.loopMode = loopMode
-        animationView.animationSpeed = speed
         context.coordinator.onCompletion = onCompletion
-        if !animationView.isAnimationPlaying, !context.coordinator.didFinish {
+        if animationView.contentMode != contentMode { animationView.contentMode = contentMode }
+        // Lottie rebuilds the in-flight animation on every loopMode/animationSpeed
+        // assignment, even an unchanged one, which visibly restarts it. SwiftUI calls
+        // this on every parent update, so only assign real changes.
+        if animationView.loopMode != loopMode { animationView.loopMode = loopMode }
+        let speed = effectiveSpeed(for: animationView)
+        if animationView.animationSpeed != speed { animationView.animationSpeed = speed }
+        // A play-once animation must never start over; looping ones resume if stopped.
+        if loopMode != .playOnce, !animationView.isAnimationPlaying, !context.coordinator.didFinish {
             context.coordinator.play(animationView)
         }
     }
@@ -129,6 +142,8 @@ struct GOSplashAnimationView: View {
     /// Native SF Compact Rounded wordmark over the animation.
     var wordmarkStyle: SplashWordmarkStyle = .centeredNative
     var playsOnce = false
+    /// Caps a single play-through; ignored while looping.
+    var maxDuration: TimeInterval? = nil
     var onCompletion: ((Bool) -> Void)? = nil
 
     enum SplashWordmarkStyle {
@@ -186,6 +201,7 @@ struct GOSplashAnimationView: View {
                 name: name,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
+                maxDuration: playsOnce ? maxDuration : nil,
                 onCompletion: onCompletion
             )
             // A new file when the Duo opens or closes mid-animation.
@@ -220,6 +236,7 @@ struct GOSplashAnimationView: View {
                         name: GOLottieView.splashAnimationName,
                         loopMode: playsOnce ? .playOnce : .loop,
                         contentMode: .scaleAspectFit,
+                        maxDuration: playsOnce ? maxDuration : nil,
                         onCompletion: onCompletion
                     )
                     .frame(width: geo.size.width, height: canvasHeight)
@@ -243,6 +260,7 @@ struct GOSplashAnimationView: View {
                 name: GOLottieView.splashAnimationName,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
+                maxDuration: playsOnce ? maxDuration : nil,
                 onCompletion: onCompletion
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wordmarkStyle == .centeredNative ? .bottom : .center)

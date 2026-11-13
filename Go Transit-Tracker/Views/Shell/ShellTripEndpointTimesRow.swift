@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ShellTripEndpointTimesRow: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.shellSpotlightPlatformChip) private var isSpotlightPlatformChip
 
     let fromCode: String
     let fromTime: Date
@@ -57,6 +58,7 @@ struct ShellTripEndpointTimesRow: View {
                         ShellPlatformChip(platformText: platformText, isBus: false, style: .filled, listRow: true)
                             .saturation(isMuted ? 0 : 1)
                             .opacity(isMuted ? 0.6 : 1)
+                            .shellSpotlightTarget(.platformChip, isActive: isSpotlightPlatformChip)
                     }
                     if isAccessible {
                         ShellAccessibleBadge(isMuted: isMuted)

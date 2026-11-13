@@ -74,6 +74,9 @@ struct OnboardingFavouritesPage: View {
         trimmedQuery.isEmpty || SearchText.matches(line.name, query: trimmedQuery)
     }
 
+    /// Matching feather at the top and bottom of the scrolling list.
+    static let edgeFade: CGFloat = 28
+
     var body: some View {
         let sections = lines.compactMap { line -> (line: GOLine, stations: [GOStation])? in
             let matches = stations(on: line)
@@ -100,8 +103,9 @@ struct OnboardingFavouritesPage: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            // At rest the header sits below the top fade.
+            .padding(.top, Self.edgeFade + 4)
+            .padding(.bottom, Self.edgeFade)
             .frame(maxWidth: isPad ? 720 : .infinity)
             .frame(maxWidth: .infinity)
         }
@@ -109,9 +113,11 @@ struct OnboardingFavouritesPage: View {
         .scrollDismissesKeyboard(.interactively)
         .mask {
             VStack(spacing: 0) {
+                LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.edgeFade)
                 Color.black
                 LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 56)
+                    .frame(height: Self.edgeFade)
             }
         }
         .background(Color.clear)
@@ -128,7 +134,7 @@ struct OnboardingFavouritesPage: View {
                 .accessibilityHidden(true)
                 .padding(.bottom, 4)
 
-            Text("Your lines & stations")
+            Text("Your stations & lines")
                 .font(.system(size: isPad ? 36 : 28, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.paper)
                 .multilineTextAlignment(.center)

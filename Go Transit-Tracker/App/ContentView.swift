@@ -13,6 +13,9 @@ struct RootLaunchGate: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @State private var animationFinished = false
 
+    /// Riders who finished onboarding see the brand animation on every launch, so keep it short.
+    private static let returningSplashDuration: TimeInterval = 2.8
+
     private var showsSplash: Bool {
         // Keep the brand animation to its own duration. The route board warms in
         // the background and can take several seconds on a cold/slow connection;
@@ -23,8 +26,12 @@ struct RootLaunchGate: View {
     var body: some View {
         Group {
             if showsSplash {
-                GOSplashAnimationView(playsOnce: true) { finished in
+                GOSplashAnimationView(playsOnce: true, maxDuration: Self.returningSplashDuration) { finished in
                     if finished { animationFinished = true }
+                }
+                .task {
+                    try? await Task.sleep(for: .seconds(Self.returningSplashDuration + 0.2))
+                    animationFinished = true
                 }
             } else if settings.hasCompletedOnboarding {
                 RootTabView()

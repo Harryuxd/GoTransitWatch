@@ -9,12 +9,14 @@
     "dev": "tsx server.ts",
     "typecheck": "tsc --noEmit",
     "test:fixture": "node scripts/validate-fixture.mjs",
-    "test:notifications": "node --import tsx --test tests/announcements.test.ts tests/attention-policy.test.ts tests/favourite-alerts.test.ts tests/auth.test.ts tests/live-activity-clock.test.ts tests/polling-window.test.ts tests/schedule-ordering.test.ts tests/push-policy.test.ts tests/service-day.test.ts tests/platform-confirmed.test.ts tests/data-issues.test.ts tests/spine-progress.test.ts tests/scheduled-start.test.ts tests/apns-environment.test.ts tests/station-observations.test.ts tests/maps-token.test.ts tests/station-weather.test.ts tests/station-rollups.test.ts tests/station-schedule.test.ts"
+    "test:notifications": "node --import tsx --test tests/announcements.test.ts tests/attention-policy.test.ts tests/favourite-alerts.test.ts tests/auth.test.ts tests/live-activity-clock.test.ts tests/polling-window.test.ts tests/schedule-ordering.test.ts tests/push-policy.test.ts tests/service-day.test.ts tests/platform-confirmed.test.ts tests/data-issues.test.ts tests/spine-progress.test.ts tests/scheduled-start.test.ts tests/apns-environment.test.ts tests/station-observations.test.ts tests/maps-token.test.ts tests/station-weather.test.ts tests/station-rollups.test.ts tests/station-schedule.test.ts tests/station-notices.test.ts tests/external-history.test.ts tests/qa-shadow.test.ts tests/next-service.test.ts",
+    "qa:report": "node scripts/qa-report.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.34.3",
     "@vercel/functions": "^3.9.5",
     "jose": "^5.9.6",
+    "parse5": "^8.1.1",
     "tsx": "^4.19.2"
   },
   "devDependencies": {

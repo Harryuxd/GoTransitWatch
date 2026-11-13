@@ -304,6 +304,7 @@ struct MyTrainsV2View: View {
         let ids = offsets.map { rows[$0].id }
         ShellHaptics.trainRemoved()
         for id in ids {
+            AppAnalytics.logEvent(.tripRemoved(source: "my_trips_swipe"))
             Task { await tracker.untrack(tripID: id) }
         }
     }

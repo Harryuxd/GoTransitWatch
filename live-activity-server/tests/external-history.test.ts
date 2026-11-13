@@ -1,0 +1,46 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parseHistoryPage,buildExternalHistory,reportedDelay} from '../lib/external-history.js';
+const now=new Date('2026-11-12T23:00:00Z');
+const values=['99:00','-1:00','5:00','5:01','CNCL','–','0:00','1:00'];
+function page(kind:'performance'|'platforms',opts:{trip?:string;origin?:string;stamp?:string;values?:string[];days?:number[]}={}) {
+ const performance=kind==='performance';
+ const dates=opts.days??[12,11,10,9,8,7,6,5];
+ const value=opts.values??(performance?values:['20','5 &amp; 6','5 &amp; 6','9 &amp; 10','CNCL','–','5 &amp; 6','-']);
+ return `<div class="last-updated">Last updated on ${opts.stamp??'November 12, 2026 at 17:00 EST'}</div><div class="service-section" id="Kitchener"><table><thead><tr><th class="sticky-col">Trip</th><th class="sticky-col">${performance?'Start':'Time'}</th><th class="month-hdr" data-month-start="0" data-month-span="8">Nov</th></tr><tr>${dates.map((d,i)=>`<th class="day-col" data-day-idx="${i}">${d}<br>Th</th>`).join('')}</tr></thead><tbody><tr><td>${opts.trip??'3539 (W)'}</td><td>23:34</td><td>M-F</td>${performance?`<td>00:25</td><td>${opts.origin??'Union Station'}</td>`:''}<td>Mount Pleasant</td>${value.map((v,i)=>`<td class="day-col" data-day-idx="${i}">${v}</td>`).join('')}</tr></tbody></table></div>`;
+}
+const build=(perf=page('performance'),platforms=page('platforms'),clock=now)=>buildExternalHistory(parseHistoryPage(perf,'performance'),parseHistoryPage(platforms,'platforms'),clock);
+test('HTML entities, source dates and signed minute:second values parse correctly',()=>{
+ assert.equal(parseHistoryPage(page('performance'),'performance').updatedAt,'2026-11-12T22:00:00.000Z');
+ assert.equal(reportedDelay('-0:30'),-30);assert.equal(reportedDelay('CNCL'),'cancelled');assert.equal(reportedDelay('–'),null);assert.equal(reportedDelay('-'),null);
+ assert.throws(()=>reportedDelay('2:99'));assert.throws(()=>reportedDelay('unknown'));
+});
+test('averages clamp early running to zero and exclude missing, cancelled and current-day values',()=>{
+ const result=build(),trip=result.trips[0];
+ assert.equal(trip.timedTrips,5);assert.equal(trip.cancelledTrips,1);assert.equal(trip.withinFiveMinutes,4);
+ assert.equal(trip.averageDelayMinutes,2.2);assert.equal(trip.from,'2026-11-05');assert.equal(trip.to,'2026-11-11');
+ assert.equal(result.lines[0].timedTrips,5);
+ assert.deepEqual(trip.platform,{mostUsed:'5/6',observations:3,total:4});
+});
+test('platform records never attach to an inbound trip or a different variant',()=>{
+ assert.equal(build(page('performance',{origin:'Kitchener'})).trips[0].platform,null);
+ assert.equal(build(page('performance'),page('platforms',{trip:'3539 (E)'})).trips[0].platform,null);
+ assert.equal(build(page('performance',{trip:'X3539Q (W)'})).trips[0].tripNumber,'X3539Q');
+});
+test('schema changes, invalid days, missing timestamps and partial rows reject the import',()=>{
+ for(const html of [page('performance').replace('Last updated on','Changed'),page('performance').replace('>Start<','>Changed<'),page('performance',{days:[12,11,9,8,7,6,5,4]}),page('performance',{values:['0:00']})]) assert.throws(()=>parseHistoryPage(html,'performance'));
+ assert.throws(()=>build(page('performance',{values:['0:00','unknown',...values.slice(2)]})));
+});
+test('stale or future source pages reject the refresh instead of replacing the last good import',()=>{
+ assert.throws(()=>build(page('performance'),page('platforms'),new Date('2026-11-15T23:00Z')));
+ assert.throws(()=>build(page('performance'),page('platforms'),new Date('2026-11-12T21:00Z')));
+});
+test('duplicate variants reject a double-counting import',()=>{
+ const html=page('performance'),body=html.match(/<tbody>([\s\S]*?)<\/tbody>/)![1];
+ assert.throws(()=>build(html.replace('</tbody>',`${body}</tbody>`)));
+});
+test('December/January columns use the source year and remain consecutive',()=>{
+ const cross=(kind:'performance'|'platforms')=>page(kind,{stamp:'January 2, 2027 at 17:00 EST',days:[2,1,31,30,29,28,27,26]}).replace('data-month-span="8">Nov','data-month-span="2">Jan</th><th class="month-hdr" data-month-start="2" data-month-span="6">Dec');
+ const result=build(cross('performance'),cross('platforms'),new Date('2027-01-02T23:00Z'));
+ assert.equal(result.from,'2026-12-26');assert.equal(result.to,'2027-01-01');
+});

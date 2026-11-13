@@ -91,10 +91,13 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                     }
                 }
             } minimal: {
+                // Shown when another app's activity shares the Island.
                 islandLink(tripURL) {
-                    Image(systemName: context.attributes.vehicleSymbol)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(LiveActivityTheme.paper)
+                    LiveActivityMinimalTimeLeft(
+                        attributes: context.attributes,
+                        state: context.state,
+                        isStale: context.isStale
+                    )
                 }
             }
     }
@@ -282,8 +285,13 @@ private struct LiveActivityBusJourneyCard: View {
     private func bottomRow(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg,
                            now: Date) -> some View {
         let arrival = legs.last?.arrival ?? state.arrivalDate
+        // System timers keep ticking on the Lock Screen between pushes; a formatted
+        // string froze at whatever it said when the last push landed (trip 15570).
+        func countdown(to date: Date) -> Text {
+            Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: date, now: now))
+        }
         let left: String
-        let right: String?
+        let right: Text?
         switch guidance.phase {
         case .arrived:
             left = "Arrived at \(liveActivityClockTimeString(arrival))"
@@ -291,17 +299,16 @@ private struct LiveActivityBusJourneyCard: View {
         case .boarding, .transfer:
             left = "Arrive at \(liveActivityClockTimeString(arrival))"
             right = leg.departure.map { date in
-                let label = liveActivityFormatCountdown(until: date, now: now)
-                return label == "Now" ? "Leaving now" : "Leaves in \(label)"
+                date.timeIntervalSince(now) <= 60 ? Text("Leaving now") : Text("Leaves in ") + countdown(to: date)
             }
         case .riding:
             left = "Arrive at \(liveActivityClockTimeString(arrival))"
-            right = liveActivityFormatCountdown(until: arrival, now: now)
+            right = arrival.timeIntervalSince(now) <= 60 ? Text("Now") : countdown(to: arrival)
         }
         return HStack {
             Text(left)
             Spacer(minLength: 8)
-            if let right, !isCancelled { Text(right).monospacedDigit() }
+            if let right, !isCancelled { right.monospacedDigit() }
         }
         .font(.system(size: expandedIsland ? 14 : 16, weight: .heavy, design: .rounded))
         .foregroundStyle(LiveActivityTheme.paper)
@@ -3043,6 +3050,51 @@ private struct LiveActivityCompactDepartureCountdown: View {
             .accessibilityLabel(isStale
                 ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
                 : "Departs at \(departure.formatted(date: .omitted, time: .shortened))")
+    }
+}
+
+/// Minimal Island: minutes to departure, then minutes to arrival once the train has left.
+/// Falls back to the vehicle glyph after arrival.
+private struct LiveActivityMinimalTimeLeft: View {
+    let attributes: TripReminderActivityAttributes
+    let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let now = timeline.date
+            let departed = now >= state.departureDate || liveActivityHasLeftOrigin(
+                state: state,
+                fromCode: attributes.fromCode,
+                toCode: attributes.toCode,
+                now: now
+            )
+            let target = departed ? state.arrivalDate : state.departureDate
+            if let label = Self.label(until: target, now: now) {
+                Text(label)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isStale ? LiveActivityTheme.muted : (departed ? LiveActivityTheme.paper : LiveActivityTheme.lime))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityLabel(departed
+                        ? "Arrives at \(state.arrivalDate.formatted(date: .omitted, time: .shortened))"
+                        : "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))")
+            } else {
+                Image(systemName: attributes.vehicleSymbol)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(LiveActivityTheme.paper)
+            }
+        }
+    }
+
+    /// "Now", "12m", "2h". Nil once the target has passed by more than a minute.
+    static func label(until target: Date, now: Date) -> String? {
+        let seconds = target.timeIntervalSince(now)
+        if seconds < -60 { return nil }
+        if seconds <= 60 { return "Now" }
+        let minutes = Int((seconds / 60).rounded(.up))
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h"
     }
 }
 

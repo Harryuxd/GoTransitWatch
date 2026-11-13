@@ -315,12 +315,55 @@ export function formatScheduleDay(referenceSwift: number): string {
   return formatTorontoScheduleDay(referenceSwift);
 }
 
+/**
+ * Keep shared platforms ("5 & 6") when a refresh only returns one of those numbers
+ * (trip 3625). A platform outside the pair is still a real reassignment.
+ */
 export function preferredPlatformText(existing: string | null, incoming: string | null): string | null {
   const incomingTrimmed = incoming?.trim();
   if (!incomingTrimmed) return existing;
   const incomingLabel = platformLabel(incomingTrimmed) ?? incomingTrimmed;
   if (!existing?.trim()) return incomingLabel;
+  const existingTokens = platformNumberTokens(existing);
+  const incomingTokens = platformNumberTokens(incomingLabel);
+  if (existingTokens.length >= 2 && incomingTokens.length === 1 && existingTokens.includes(incomingTokens[0])) {
+    return existing;
+  }
   return incomingLabel;
+}
+
+function platformNumberTokens(raw: string): string[] {
+  return raw
+    .replace(/scheduled platform /gi, "")
+    .replace(/predicted platform /gi, "")
+    .replace(/ · scheduled/gi, "")
+    .replace(/platform /gi, "")
+    .replace(/plat /gi, "")
+    .replace(/ and /gi, "&")
+    .replace(/[/,]/g, "&")
+    .split("&")
+    .map((fragment) => fragment.trim().toUpperCase().replace(/[^0-9A-Z]/g, ""))
+    .map((token) => (token.startsWith("P") ? token.slice(1) : token))
+    .filter((token) => token.length > 0 && /\d/.test(token));
+}
+
+/** Assigned Union platform per normalized trip number from the departures board. */
+export function unionBoardPlatforms(data: unknown): Map<string, string> {
+  const result = new Map<string, string>();
+  const root = data as { AllDepartures?: { Trip?: unknown } } | null;
+  const trips = root?.AllDepartures?.Trip;
+  if (!Array.isArray(trips)) return result;
+  for (const raw of trips as Array<Record<string, unknown>>) {
+    const trip = String(raw.TripNumber ?? "").trim().replace(/^0+(?=.)/, "");
+    const platform = String(raw.Platform ?? "").trim();
+    if (!trip || !platform || platform === "-") continue;
+    result.set(trip.toUpperCase(), platform);
+  }
+  return result;
+}
+
+export async function fetchUnionDepartures(): Promise<unknown> {
+  return metrolinxFetch("/ServiceUpdate/UnionDepartures/All");
 }
 
 const TRACK_SEGMENTS = new Set([
@@ -360,7 +403,7 @@ export function stopCodesMatch(lhs: string | null | undefined, rhs: string): boo
   return a === b;
 }
 
-interface ActiveTrainRecord {
+export interface ActiveTrainRecord {
   TripNumber?: string;
   LineCode?: string;
   OriginCode?: string;
@@ -408,20 +451,43 @@ export function matchActiveTrain(
   );
 }
 
-export function extractNextServiceTrips(data: unknown): Array<Record<string, unknown>> {
-  const root = data as Record<string, unknown>;
-  const nextService = root.NextService as Record<string, unknown> | undefined;
-  const lines = (nextService?.Lines as Array<Record<string, unknown>> | undefined) ?? [];
+/**
+ * Trip rows from Stop/NextService. GO currently publishes flat `Lines` rows (one per trip,
+ * StopCode on the row); older payloads nest `Trips.Trip` under each line with StopCode on
+ * the envelope. With `stopCode`, rows naming another stop, or that nothing identifies, are dropped.
+ */
+export function extractNextServiceTrips(data: unknown, stopCode?: string): Array<Record<string, unknown>> {
+  const nextService = (data as { NextService?: Record<string, unknown> } | null)?.NextService;
+  const lines = Array.isArray(nextService?.Lines) ? (nextService!.Lines as unknown[]) : [];
+  const envelopeStop = typeof nextService?.StopCode === "string" ? nextService.StopCode : "";
   const trips: Array<Record<string, unknown>> = [];
-  for (const line of lines) {
-    const lineTrips = line.Trips as Record<string, unknown> | undefined;
-    if (Array.isArray(lineTrips?.Trip)) {
-      trips.push(...(lineTrips!.Trip as Array<Record<string, unknown>>));
-    } else if (Array.isArray(line.Trip)) {
-      trips.push(...(line.Trip as Array<Record<string, unknown>>));
+  const seen = new Set<string>();
+  for (const raw of lines) {
+    if (!raw || typeof raw !== "object") continue;
+    const line = raw as Record<string, unknown>;
+    const rowStop = typeof line.StopCode === "string" ? line.StopCode.trim() : "";
+    if (stopCode !== undefined && !nextServiceStopMatches(rowStop || envelopeStop, stopCode)) continue;
+    const nested = (line.Trips as Record<string, unknown> | undefined)?.Trip ?? line.Trip;
+    const rows = Array.isArray(nested) ? (nested as unknown[]) : "TripNumber" in line ? [line] : [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const trip = row as Record<string, unknown>;
+      const key = `${String(trip.TripNumber ?? "").trim()}|${String(trip.ScheduledDepartureTime ?? trip.ScheduledTime ?? "")}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      trips.push(trip.LineCode == null && line.LineCode != null ? { ...trip, LineCode: line.LineCode } : trip);
     }
   }
   return trips;
+}
+
+/** Bus stop numbers can drop leading zeros between feeds ("00221" vs "221"). */
+function nextServiceStopMatches(rowStop: string, stopCode: string): boolean {
+  const a = rowStop.trim().toUpperCase();
+  const b = stopCode.trim().toUpperCase();
+  if (!a || !b) return false;
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) return Number(a) === Number(b);
+  return stopCodesMatch(a, b);
 }
 
 export function resolvedPlatformFromTrip(trip: Record<string, unknown>): string | null {

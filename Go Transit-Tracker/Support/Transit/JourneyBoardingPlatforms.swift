@@ -25,8 +25,7 @@ enum JourneyBoardingPlatforms {
             guard !Task.isCancelled else { return [:] }
             let response = boardingLegs.contains(where: { liveIDs.contains($0.id) })
                 ? try? await service.getNextService(stopCode: code) : nil
-            let data = response?.nextService
-            let trips = data?.stopCode == code ? data?.lines?.flatMap(\.extractedTrips) ?? [] : []
+            let trips = boardingTrips(in: response?.nextService, stopCode: code)
             for leg in boardingLegs {
                 if let platform = resolve(leg: leg, nextServices: trips, unionDepartures: union) {
                     results[leg.id] = platform
@@ -37,6 +36,31 @@ enum JourneyBoardingPlatforms {
             }
         }
         return results
+    }
+
+    /// Rows for `stopCode` only. Current flat responses put StopCode on each `Lines` row and
+    /// omit it from the envelope; nested ones do the reverse. A row naming another stop, or
+    /// one nothing identifies, is never used — a gate belongs to one stop.
+    nonisolated static func boardingTrips(in data: NextServiceData?, stopCode: String) -> [TripService] {
+        guard let data else { return [] }
+        let envelopeMatches = stopCodesEqual(data.stopCode, stopCode)
+        return (data.lines ?? []).flatMap { line -> [TripService] in
+            let rowStop = line.stopCode?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let belongs = rowStop.isEmpty ? envelopeMatches : stopCodesEqual(rowStop, stopCode)
+            return belongs ? line.extractedTrips : []
+        }
+    }
+
+    /// Bus stop numbers can drop leading zeros between feeds ("00221" vs "221").
+    nonisolated private static func stopCodesEqual(_ lhs: String?, _ rhs: String) -> Bool {
+        let a = lhs?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+        let b = rhs.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        if a == b { return true }
+        if a.allSatisfy(\.isNumber), b.allSatisfy(\.isNumber), let x = Int(a), let y = Int(b) {
+            return x == y
+        }
+        return false
     }
 
     static func resolve(
