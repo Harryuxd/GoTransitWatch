@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-11-13 (Island in-trip time remaining; trip status styling/copy; weekday/weekend reliability, compact platforms and swipe tabs; Search next-service behavior; Routes loading alignment; Performance & Stats)
+**Last updated:** 2026-11-13 (performance model concurrency fixes; Island in-trip time remaining; trip status styling/copy; weekday/weekend reliability, compact platforms and swipe tabs; Search next-service behavior; Routes loading alignment; Performance & Stats)
 **Branch focus:** `release/testflight-1.2` (version **1.2**, 2026-11-12) is the next App Store update: RAPTOR on device, get-off/transfer alerts, Union train-to-train transfers, plus **AdMob native ads** (free tier only, ATT prompt, full-day schedules free; ads stay off in Release until real AdMob IDs are in `Config/LocalSecrets.xcconfig`). Ship it inside riders' 30-day preview so ads are ready when previews end. `main` holds the watchOS app, which is not in 1.2.
 **App Store name:** Go train watch
 
@@ -118,6 +118,8 @@ Launch: **splash** (`GOSplashAnimationView(playsOnce:maxDuration: 2.8)`, sped up
 - Trip Schedule stops may arrive as a top-level `Stops` array
 
 ## Recent change log
+
+- **2026-11-13:** Fixed archive concurrency diagnostics: station performance wire models and immutable LiveActivityPushConfig are explicitly nonisolated; removed the redundant await when marking server-owned boarding banners on Main Actor. Validated performance snapshot encode/decode round trips in a detached task with Swift 6 complete concurrency checking, MainActor default isolation, and warnings as errors. Full unsigned device Release build passed with all reported diagnostics absent.
 
 - **2026-11-13:** Prepared version 1.2 for a user-run TestFlight archive (the pre-commit hook advances the archive build number automatically). Updated `docs/app-store/whats-new-1.2.txt` and both reviewer-note files using the saved App Store Connect 1.2 chat as context. Validation: device Debug build and duration-format checks passed; server suite 182/183, with the same QA-shadow platform-alert failure reproduced on previous commit `3572ebd`. Simulator regression execution remains blocked by launcher/service-hub failures.
 

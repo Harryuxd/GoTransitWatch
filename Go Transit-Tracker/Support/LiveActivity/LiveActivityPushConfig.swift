@@ -9,7 +9,7 @@
 
 import Foundation
 
-enum LiveActivityPushConfig {
+nonisolated enum LiveActivityPushConfig {
     /// Default deployment URL — override via Info.plist in production.
     private static let defaultBaseURL = URL(string: "https://go-tracker-live-activity.vercel.app")!
 

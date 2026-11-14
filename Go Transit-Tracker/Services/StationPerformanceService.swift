@@ -22,7 +22,7 @@ import Foundation
 /// The bucket fields are decoded tolerantly: a cached server snapshot built before
 /// these were added simply yields zeros (distribution bars hide cleanly) until the
 /// next data.gotrain.cc import repopulates them.
-struct HistoryMetrics: Codable, Sendable, Equatable {
+nonisolated struct HistoryMetrics: Codable, Sendable, Equatable {
     var timedTrips: Int
     var cancelledTrips: Int
     var withinFiveMinutes: Int
@@ -80,7 +80,7 @@ struct HistoryMetrics: Codable, Sendable, Equatable {
     }
 }
 
-struct HistoricalLineMetrics: Codable, Sendable, Equatable {
+nonisolated struct HistoricalLineMetrics: Codable, Sendable, Equatable {
     var lineCode: String
     // Server spreads `...metric()` flat next to `lineCode`; decode it tolerantly.
     var metrics: HistoryMetrics
@@ -100,13 +100,13 @@ struct HistoricalLineMetrics: Codable, Sendable, Equatable {
     }
 }
 
-struct HistoricalUnionPlatform: Codable, Sendable, Equatable {
+nonisolated struct HistoricalUnionPlatform: Codable, Sendable, Equatable {
     var mostUsed: String
     var observations: Int
     var total: Int
 }
 
-enum HistoricalScheduleGroup: String, CaseIterable, Identifiable {
+nonisolated enum HistoricalScheduleGroup: String, CaseIterable, Identifiable {
     case weekdays = "Weekdays"
     case weekends = "Weekends"
     case special = "Special"
@@ -122,7 +122,7 @@ enum HistoricalScheduleGroup: String, CaseIterable, Identifiable {
     }
 }
 
-struct HistoricalTripMetrics: Codable, Sendable, Equatable {
+nonisolated struct HistoricalTripMetrics: Codable, Sendable, Equatable {
     var lineCode: String
     var tripNumber: String
     var variant: String
@@ -177,7 +177,7 @@ struct HistoricalTripMetrics: Codable, Sendable, Equatable {
     var normalizedTripNumber: String { StationPerformanceService.normalizeTrip(tripNumber) }
 }
 
-struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
+nonisolated struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
     var available: Bool
     var stale: Bool?
     var source: String?
@@ -195,21 +195,21 @@ struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
 
 // MARK: Station observation models
 
-struct StationLiveObservations: Codable, Sendable, Equatable {
+nonisolated struct StationLiveObservations: Codable, Sendable, Equatable {
     var trains: Int
     var delayed: Int
     var maxDelayMinutes: Int?
     var updatedAt: String?
 }
 
-struct StationHistoryTotals: Codable, Sendable, Equatable {
+nonisolated struct StationHistoryTotals: Codable, Sendable, Equatable {
     var observedTrips: Int
     var delayedTrips: Int
     var averageDelayMinutes: Double?
     var days: Int?
 }
 
-struct StationDailyHistory: Codable, Sendable, Equatable, Identifiable {
+nonisolated struct StationDailyHistory: Codable, Sendable, Equatable, Identifiable {
     var day: String
     var observedTrips: Int
     var delayedTrips: Int
@@ -218,14 +218,14 @@ struct StationDailyHistory: Codable, Sendable, Equatable, Identifiable {
     var id: String { day }
 }
 
-struct StationTodayCounts: Codable, Sendable, Equatable {
+nonisolated struct StationTodayCounts: Codable, Sendable, Equatable {
     var scheduled: Int?
     var scheduledSoFar: Int?
     var observed: Int
 }
 
 /// A single station row inside the `/api/stations` snapshot.
-struct StationObservationEntry: Codable, Sendable, Equatable {
+nonisolated struct StationObservationEntry: Codable, Sendable, Equatable {
     var code: String
     var name: String
     var lines: [String]
@@ -235,7 +235,7 @@ struct StationObservationEntry: Codable, Sendable, Equatable {
     var today: StationTodayCounts?
 }
 
-struct StationObservationSnapshot: Codable, Sendable, Equatable {
+nonisolated struct StationObservationSnapshot: Codable, Sendable, Equatable {
     var source: String?
     var updatedAt: String?
     var historyStartedAt: String?

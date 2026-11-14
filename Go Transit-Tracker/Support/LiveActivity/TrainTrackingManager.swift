@@ -1221,7 +1221,7 @@ final class TrainTrackingManager: ObservableObject {
                     contentState: contentState
                 )
                 if registered, FavouriteAlertPushManager.storedDeviceToken != nil {
-                    await TrackedTripNotificationManager.shared.markServerSendsBanners(for: payload.id)
+                    TrackedTripNotificationManager.shared.markServerSendsBanners(for: payload.id)
                 }
                 #if DEBUG
                 if registered {
