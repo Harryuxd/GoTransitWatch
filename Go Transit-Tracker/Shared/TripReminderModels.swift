@@ -749,7 +749,7 @@ extension TripReminderActivityAttributes.ContentState {
         // is a late train dwelling until the departure is 2+ min overdue (Nov 13 QA: 1007).
         if lastPassedIndex < originIndex,
            LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode),
-           now < departureDate.addingTimeInterval(Self.originDwellGraceSeconds) {
+           now < departureDate.addingTimeInterval(Self.originDwellGrace(statusDetail: statusDetail)) {
             return false
         }
 
@@ -968,6 +968,18 @@ extension TripReminderActivityAttributes.ContentState {
     /// Within ~300 m of the boarding station — treat as at-platform, not upstream.
     static let trainAtOriginDistanceThresholdKm = 0.3
     static let originDwellGraceSeconds: TimeInterval = 120
+
+    /// A late train's live delay trails its dwell by 2-3 min, so GO's At=origin + motion needs
+    /// longer before it counts as a departure (Nov 13 QA: 9029 sat 33 min at Pickering).
+    /// Mirrors the server's `LATE_ORIGIN_DWELL_GRACE_SECONDS`.
+    static func originDwellGrace(statusDetail: String?) -> TimeInterval {
+        let digits = statusDetail?.trimmingCharacters(in: .whitespaces)
+        guard let digits, digits.hasPrefix("+"),
+              let minutes = Int(digits.dropFirst().prefix(while: \.isNumber)), minutes >= 3 else {
+            return originDwellGraceSeconds
+        }
+        return 300
+    }
 
     /// Max corridor distance used to place the CarPlay approach arc dot.
     static let trainApproachArcMaxDistanceKm = 25.0

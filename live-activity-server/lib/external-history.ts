@@ -20,7 +20,7 @@ const day = (d: Date) => {const p=torontoParts(d);return `${p.year}-${String(p.m
 interface Sample {date:string; value:string}
 interface Row {lineCode:string; tripNumber:string; variant:string; schedule:string; start:string; end:string|null; origin:string; destination:string; samples:Sample[]}
 interface Page {updatedAt:string; rows:Row[]}
-export interface Metrics {timedTrips:number; cancelledTrips:number; withinFiveMinutes:number; averageDelayMinutes:number|null}
+export interface Metrics {timedTrips:number; cancelledTrips:number; withinFiveMinutes:number; averageDelayMinutes:number|null; earlyCount:number; onTimeCount:number; late5To15Count:number; late15To30Count:number; late30PlusCount:number; averageOfLateMinutes:number|null}
 export interface HistoricalTrip extends Metrics {lineCode:string;tripNumber:string;variant:string;schedule:string;start:string;end:string|null;origin:string;destination:string;from:string|null;to:string|null;platform: {mostUsed:string;observations:number;total:number}|null}
 export interface ExternalHistory {version:1;source:string;importedAt:string;performanceUpdatedAt:string;platformsUpdatedAt:string;from:string;to:string;trips:HistoricalTrip[];lines:(Metrics&{lineCode:string})[]}
 
@@ -85,7 +85,20 @@ export function reportedDelay(value: string): number|'cancelled'|null {
   return (m[1]? -1:1)*(+m[2]*60 + +m[3]);
 }
 function metric(delays:number[],cancelledTrips:number): Metrics {
-  return {timedTrips:delays.length,cancelledTrips,withinFiveMinutes:delays.filter(d=>d<=300).length,averageDelayMinutes:delays.length?Math.round(delays.reduce((a,d)=>a+Math.max(0,d),0)/delays.length/60*10)/10:null};
+  // Signed delay seconds bucketed for the Flighty-style distribution bars. `withinFiveMinutes`
+  // keeps its historical meaning (<=5 min late, including early) for existing web consumers.
+  const lateDelays=delays.filter(d=>d>300);
+  return {
+    timedTrips:delays.length,cancelledTrips,
+    withinFiveMinutes:delays.filter(d=>d<=300).length,
+    averageDelayMinutes:delays.length?Math.round(delays.reduce((a,d)=>a+Math.max(0,d),0)/delays.length/60*10)/10:null,
+    earlyCount:delays.filter(d=>d<-60).length,
+    onTimeCount:delays.filter(d=>d>=-60 && d<=300).length,
+    late5To15Count:delays.filter(d=>d>300 && d<=900).length,
+    late15To30Count:delays.filter(d=>d>900 && d<=1800).length,
+    late30PlusCount:delays.filter(d=>d>1800).length,
+    averageOfLateMinutes:lateDelays.length?Math.round(lateDelays.reduce((a,d)=>a+d,0)/lateDelays.length/60*10)/10:null,
+  };
 }
 function rowKey(row: Row) {return `${row.lineCode}|${row.tripNumber}|${row.variant}|${row.schedule}`;}
 export function buildExternalHistory(performance:Page,platforms:Page,now=new Date()):ExternalHistory {

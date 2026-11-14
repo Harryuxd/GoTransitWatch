@@ -21,6 +21,8 @@ final class TrackedTripNotificationManager {
 
     private let center = UNUserNotificationCenter.current()
     private var cancelledTripIDs = Set<String>()
+    /// Trips whose push session has a device token, so the server sends the boarding banner.
+    private var serverBannerTripIDs = Set<String>()
     private var arrivalRequests: [String: ArrivalWelcomeFingerprint] = [:]
 
     struct ArrivalWelcomeFingerprint: Equatable {
@@ -41,17 +43,22 @@ final class TrackedTripNotificationManager {
     }
 
     static let announcementSound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
-    static let serviceAlertSound = UNNotificationSound(named: UNNotificationSoundName("service_alert_sound.caf"))
+
+    /// The chime is reserved for the moments a rider must act: the train is about to
+    /// leave, it's late, or their stop is next. Everything else uses the system sound.
+    static func usesChime(_ type: String) -> Bool {
+        ["leave_soon", "arrived_origin", "delay_update", "approaching_dest", "get_off"].contains(type)
+    }
+
+    /// GO re-predicts a late train's delay every minute. Before departure either direction is
+    /// actionable; on board only a materially worse arrival is. Mirrors the server's `shouldAlertDelay`.
+    static func shouldAlertDelay(_ delay: Int, lastAlerted: Int?, departed: Bool) -> Bool {
+        guard let lastAlerted else { return true }
+        return departed ? delay - lastAlerted >= 10 : abs(delay - lastAlerted) >= 5
+    }
 
     static func sound(for type: String) -> UNNotificationSound {
-        switch type {
-        case "delay_update", "service_alert", "platform_changed", "stop_skip":
-            return serviceAlertSound
-        case "platform_assigned", "arrived_origin", "departed", "approaching_stop", "reached_stop", "approaching_dest", "arrived_dest", "get_off", "transfer":
-            return announcementSound
-        default:
-            return announcementSound
-        }
+        usesChime(type) ? announcementSound : .default
     }
 
     /// State tracked per active trip session to prevent duplicate notifications.
@@ -70,6 +77,10 @@ final class TrackedTripNotificationManager {
         var serviceAlertBaselines: [String: String] = [:]
         var lastServiceAlertPushAt: Date?
         var lastServiceAlertPushFingerprints: [String] = []
+        /// When the pre-armed "Train Departed" fallback is due. Once this passes it has fired,
+        /// so a re-predicted departure must not arm it again.
+        var departedFallbackFireDate: Date?
+        var hasSeenTrainAwayFromOrigin = false
 
         private enum CodingKeys: String, CodingKey {
             case lastNotifiedPlatform
@@ -87,6 +98,8 @@ final class TrackedTripNotificationManager {
             case lastServiceAlertPushAt
             case lastServiceAlertPushFingerprints
             case notifiedAlertIDs
+            case departedFallbackFireDate
+            case hasSeenTrainAwayFromOrigin
         }
 
         init() {}
@@ -108,6 +121,8 @@ final class TrackedTripNotificationManager {
             lastServiceAlertPushAt = try container.decodeIfPresent(Date.self, forKey: .lastServiceAlertPushAt)
             lastServiceAlertPushFingerprints = try container.decodeIfPresent([String].self, forKey: .lastServiceAlertPushFingerprints) ?? []
             _ = try container.decodeIfPresent(Set<String>.self, forKey: .notifiedAlertIDs)
+            departedFallbackFireDate = try container.decodeIfPresent(Date.self, forKey: .departedFallbackFireDate)
+            hasSeenTrainAwayFromOrigin = try container.decodeIfPresent(Bool.self, forKey: .hasSeenTrainAwayFromOrigin) ?? false
         }
 
         func encode(to encoder: Encoder) throws {
@@ -126,6 +141,8 @@ final class TrackedTripNotificationManager {
             try container.encode(serviceAlertBaselines, forKey: .serviceAlertBaselines)
             try container.encodeIfPresent(lastServiceAlertPushAt, forKey: .lastServiceAlertPushAt)
             try container.encode(lastServiceAlertPushFingerprints, forKey: .lastServiceAlertPushFingerprints)
+            try container.encodeIfPresent(departedFallbackFireDate, forKey: .departedFallbackFireDate)
+            try container.encode(hasSeenTrainAwayFromOrigin, forKey: .hasSeenTrainAwayFromOrigin)
         }
 
         func serviceAlertSessionState() -> ServiceAlertPushPolicy.SessionState {
@@ -147,19 +164,22 @@ final class TrackedTripNotificationManager {
 
     private var isEvaluating = false
     private let historyKey = "tracking.notificationHistory.v1"
-    private var pendingIslandAlert: (title: String, body: String)?
+    private var pendingIslandAlert: (title: String, body: String, type: String)?
     private var states: [String: TripNotificationState] = [:]
 
     struct StopNotificationHistory: Encodable, Sendable {
         let approachingStops: [String]
         let arrivedStops: [String]
+        /// The app already posted the boarding banner; the server must not send its own.
+        let boarded: Bool
     }
 
     func stopNotificationHistory(for tripID: String) -> StopNotificationHistory {
         let state = states[tripID] ?? TripNotificationState()
         return StopNotificationHistory(
             approachingStops: Array(state.notifiedApproachingStops),
-            arrivedStops: Array(state.notifiedArrivedStops)
+            arrivedStops: Array(state.notifiedArrivedStops),
+            boarded: state.hasNotifiedTrainArrivedAtOrigin
         )
     }
 
@@ -180,8 +200,13 @@ final class TrackedTripNotificationManager {
         cancelledTripIDs.remove(tripID)
     }
 
+    func markServerSendsBanners(for tripID: String) {
+        serverBannerTripIDs.insert(tripID)
+    }
+
     func clearState(for tripID: String) async {
         cancelledTripIDs.insert(tripID)
+        serverBannerTripIDs.remove(tripID)
         states.removeValue(forKey: tripID)
         arrivalRequests.removeValue(forKey: tripID)
         persistHistory()
@@ -229,6 +254,9 @@ final class TrackedTripNotificationManager {
         pendingIslandAlert = nil
         var tripState = states[payload.id] ?? TripNotificationState()
         let now = Date()
+        if let firedAt = tripState.departedFallbackFireDate, firedAt <= now {
+            tripState.hasNotifiedDeparted = true
+        }
         // Identifiers of notifications iOS already delivered (including any
         // pre-armed fallback milestones that fired while the app was closed).
         // Used below to avoid double-posting a live twin on reopen.
@@ -295,7 +323,8 @@ final class TrackedTripNotificationManager {
                     body: "\(payload.lineName) to \(payload.toName)\nDeparts from \(payload.fromName) at \(depTimeStr).",
                     payload: payload
                 )
-            } else if let previous = tripState.lastNotifiedPlatform, previous != platform {
+            } else if let previous = tripState.lastNotifiedPlatform,
+                      !LiveActivityTripUpdater.samePlatforms(previous, platform) {
                 tripState.lastNotifiedPlatform = platform
                 await postNotification(
                     tripID: payload.id,
@@ -325,10 +354,8 @@ final class TrackedTripNotificationManager {
             return diff >= 3 ? diff : nil
         }()
 
-        if let currentDelayMinutes {
-            let lastDelay = tripState.lastNotifiedDelayMinutes ?? 0
-            // Fire if delay wasn't notified yet or increased/decreased by at least 3 minutes
-            if tripState.lastNotifiedDelayMinutes == nil || abs(currentDelayMinutes - lastDelay) >= 3 {
+        if let currentDelayMinutes, !tripState.hasNotifiedArrivedDestination {
+            if Self.shouldAlertDelay(currentDelayMinutes, lastAlerted: tripState.lastNotifiedDelayMinutes, departed: isDeparted) {
                 tripState.lastNotifiedDelayMinutes = currentDelayMinutes
                 let lateSuffix = "\(currentDelayMinutes) min late"
                 let title = "Delayed \(currentDelayMinutes) min"
@@ -350,26 +377,34 @@ final class TrackedTripNotificationManager {
         }
 
         // 3. Inbound Train Arrived at Origin (Pre-departure)
+        let trainAtOrigin = LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, fromCode)
+            || snapshot.statusLabel == DepartureStatus.boarding.label
+        if !trainAtOrigin, !isDeparted { tripState.hasSeenTrainAwayFromOrigin = true }
         if !tripState.hasNotifiedTrainArrivedAtOrigin,
            !isDeparted {
-            let atOrigin = LiveActivityStopProgress.passengerCodesMatch(snapshot.atStationCode, fromCode)
-                || snapshot.statusLabel == DepartureStatus.boarding.label
-            if atOrigin {
+            let atOrigin = trainAtOrigin
+            // The server's "Train Arrived" banner would land a poll later as a second copy.
+            if atOrigin, serverBannerTripIDs.contains(payload.id) {
+                tripState.hasNotifiedTrainArrivedAtOrigin = true
+            } else if atOrigin {
                 tripState.hasNotifiedTrainArrivedAtOrigin = true
                 let minutesUntilDeparture = max(0, Int(ceil(snapshot.departureDate.timeIntervalSince(now) / 60)))
                 let title: String
                 let originName = GOStation.station(forStopCode: fromCode)?.contextMenuName ?? payload.fromName
+                // "Arrived" only when we watched it pull in; a train already at the platform
+                // when tracking starts is simply boarding.
+                let verb = tripState.hasSeenTrainAwayFromOrigin ? "Arrived at" : "Boarding at"
                 if let detail = snapshot.statusDetail, !detail.isEmpty {
-                    title = "\(payload.mode == "bus" ? "Bus" : "Train") Arrived at \(originName) (\(detail))"
+                    title = "\(payload.mode == "bus" ? "Bus" : "Train") \(verb) \(originName) (\(detail))"
                 } else {
-                    title = "\(payload.mode == "bus" ? "Bus" : "Train") Arrived at \(originName)"
+                    title = "\(payload.mode == "bus" ? "Bus" : "Train") \(verb) \(originName)"
                 }
 
                 let body: String
-                if minutesUntilDeparture > 0 {
+                if snapshot.departureDate.timeIntervalSince(now) > OriginBoardingState.departsNowSeconds {
                     body = "Preparing for boarding at \(originName).\nExpected departure in \(minutesUntilDeparture) min."
                 } else {
-                    body = "Now boarding at \(originName).\nDeparts shortly."
+                    body = "Now boarding at \(originName).\nDeparts now."
                 }
 
                 await postNotification(
@@ -647,7 +682,8 @@ final class TrackedTripNotificationManager {
                         )
                     ),
                     alertConfiguration: AlertConfiguration(
-                        title: "\(alert.title)", body: "\(alert.body)", sound: .named("announcement-chime.caf")
+                        title: "\(alert.title)", body: "\(alert.body)",
+                        sound: Self.usesChime(alert.type) ? .named("announcement-chime.caf") : .default
                     )
                 )
             }
@@ -883,10 +919,10 @@ final class TrackedTripNotificationManager {
               ignorePreferences || TripNotificationPreferences.current.allows(type) else { return false }
 
         // Send attention alert to Dynamic Island / Live Activity if active
-        // Boarding, arrival and unconfirmed-train notices stay as banners only.
-        let islandEvents = ["platform_changed", "delay_update", "approaching_dest", "service_alert", "approaching_stop", "reached_stop"]
+        // The Island expands only as the train nears a stop; everything else stays a banner.
+        let islandEvents = ["approaching_dest", "approaching_stop", "reached_stop"]
         if islandEvents.contains(type) {
-            if pendingIslandAlert == nil { pendingIslandAlert = (title, body) }
+            if pendingIslandAlert == nil { pendingIslandAlert = (title, body, type) }
         }
 
         let content = UNMutableNotificationContent()
@@ -1092,27 +1128,27 @@ final class TrackedTripNotificationManager {
             NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [leaveSoonID])
         }
 
-        // Departed — fires at the (live-adjusted) departure time.
+        // Departed — fires at the (live-adjusted) departure time, at most once. A late train
+        // re-predicted a few minutes out on every poll used to re-arm it after each fire, so
+        // riders got "Train Departed" over and over while it sat at the platform (Nov 13, 5325).
         let departedID = "track-\(payload.id)-sched-departed"
-        if !tripState.hasNotifiedDeparted,
+        var departedState = states[payload.id] ?? tripState
+        if let firedAt = departedState.departedFallbackFireDate, firedAt <= now {
+            departedState.hasNotifiedDeparted = true
+        }
+        if !departedState.hasNotifiedDeparted,
            TripNotificationPreferences.current.allows("departed") {
             let secondsUntil = snapshot.departureDate.timeIntervalSince(now)
             let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
             let arrTimeStr = timeFormatter.string(from: snapshot.arrivalDate)
-            if secondsUntil > 1 {
-                scheduleMilestone(
-                    identifier: departedID,
-                    type: "departed",
-                    title: TripNotificationCopy.departureTitle(for: payload, scheduled: true),
-                    body: payload.mode == "bus" ? "Scheduled departure from \(payload.fromName). Planned arrival at \(toStationName) at \(arrTimeStr)." : "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
-                    fireDate: snapshot.departureDate,
-                    payload: payload
-                )
-            } else if secondsUntil > -20 * 60 && now < snapshot.arrivalDate {
-                // Never drop the pending request in the last 30s before departure — that
-                // was cancelling the only closed-app path and riders only saw "Train
-                // Departed" after reopening. Arm a near-term trigger instead.
-                let fireDate = max(snapshot.departureDate, now.addingTimeInterval(2))
+            // Never drop the pending request in the last 30s before departure — that
+            // was cancelling the only closed-app path and riders only saw "Train
+            // Departed" after reopening. Arm a near-term trigger instead.
+            let fireDate: Date? = secondsUntil > 1
+                ? snapshot.departureDate
+                : (secondsUntil > -20 * 60 && now < snapshot.arrivalDate
+                    ? max(snapshot.departureDate, now.addingTimeInterval(2)) : nil)
+            if let fireDate {
                 scheduleMilestone(
                     identifier: departedID,
                     type: "departed",
@@ -1121,11 +1157,16 @@ final class TrackedTripNotificationManager {
                     fireDate: fireDate,
                     payload: payload
                 )
+                departedState.departedFallbackFireDate = fireDate
             } else {
                 NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [departedID])
             }
         } else {
             NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [departedID])
+        }
+        if !cancelledTripIDs.contains(payload.id) {
+            states[payload.id] = departedState
+            persistHistory()
         }
 
         // Bus and multi-leg journeys: "get off next" before each alighting stop and a

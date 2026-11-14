@@ -7,6 +7,9 @@ final class RoutesNextServiceTests: XCTestCase {
         let target: Date
         var holdRefresh = false
         var hasService = true
+        var holdFutureSchedule = false
+        let futureStarted = AsyncStream<Void>.makeStream()
+        let futureRelease = AsyncStream<Void>.makeStream()
         let started = AsyncStream<Void>.makeStream()
         let release = AsyncStream<Void>.makeStream()
         init(target: Date) { self.target = target; super.init() }
@@ -32,6 +35,11 @@ final class RoutesNextServiceTests: XCTestCase {
         override func getRailGTFSJourneys(for date: Date, from: String, to: String) async throws -> ScheduleJourneyResponse {
             guard hasService, Calendar.current.isDate(date, inSameDayAs: target) else {
                 return try JSONDecoder().decode(ScheduleJourneyResponse.self, from: Data(#"{"SchJourneys":[]}"#.utf8))
+            }
+            if holdFutureSchedule {
+                futureStarted.continuation.yield(())
+                var gate = futureRelease.stream.makeAsyncIterator()
+                _ = await gate.next()
             }
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd"
@@ -66,6 +74,38 @@ final class RoutesNextServiceTests: XCTestCase {
         service.release.continuation.yield(())
         await refresh.value
         XCTAssertEqual(model.nextAvailableTrip?.id, suggested.id)
+        model.showNextServiceDay()
+        XCTAssertTrue(Calendar.current.isDate(model.selectedServiceDate, inSameDayAs: target))
+        model.stopAutoRefresh()
+    }
+
+    func testSearchKeepsLoadingWhileFindingServiceBeyondRollingHorizon() async throws {
+        let today = Calendar.current.startOfDay(for: Date())
+        let target = Calendar.current.date(byAdding: .day, value: 4, to: today)!
+        let service = WeekdayService(target: target)
+        service.holdFutureSchedule = true
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "SearchNextService-\(UUID())")!)
+        settings.autoRefreshDepartures = false
+        let model = GoViewModel(service: service, settings: settings, persistsRouteSelection: false,
+                                showsUpcomingDepartures: true, offersNextServiceDay: true)
+        model.fromStation = .union
+        model.toStation = try XCTUnwrap(GOStation.station(forStopCode: "BR"))
+        let load = Task { await model.loadTrips(forceScheduleRefresh: true) }
+        var gate = service.futureStarted.stream.makeAsyncIterator()
+        _ = await gate.next()
+        XCTAssertTrue(model.isLoading, "Search must not show an empty/error state while looking for the next service day")
+        XCTAssertTrue(model.isSearchingTrips)
+        XCTAssertTrue(model.trips.isEmpty)
+        XCTAssertNil(model.serviceDateNotice)
+        service.futureRelease.continuation.yield(())
+        await load.value
+        XCTAssertFalse(model.isLoading)
+        XCTAssertFalse(model.isSearchingTrips)
+        XCTAssertTrue(Calendar.current.isDate(model.selectedServiceDate, inSameDayAs: today))
+        XCTAssertTrue(Calendar.current.isDate(try XCTUnwrap(model.nextAvailableTrip).departDate, inSameDayAs: target))
+        XCTAssertNotNil(model.serviceDateNotice)
+        XCTAssertTrue(model.trips.isEmpty, "Future trains need an explicit Show weekday trains action")
+        service.holdFutureSchedule = false
         model.showNextServiceDay()
         XCTAssertTrue(Calendar.current.isDate(model.selectedServiceDate, inSameDayAs: target))
         model.stopAutoRefresh()

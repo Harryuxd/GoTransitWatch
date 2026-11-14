@@ -275,7 +275,7 @@ final class ShellAddRouteModel: ObservableObject {
         }
     }
 
-    /// Results keep their committed corridor and use mode as a display filter.
+    /// Results keep their committed corridor when changing the service mode.
     /// During stop picking, changing networks still clears incompatible selections.
     func setServiceMode(_ mode: RouteServiceMode) {
         guard serviceMode != mode else { return }
@@ -1057,7 +1057,7 @@ struct ShellAddRouteFlow: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var mapController: ShellMapController
     @StateObject private var model = ShellAddRouteModel()
-    @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true)
+    @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true, offersNextServiceDay: true)
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var ads = AdsManager.shared
     @FocusState private var searchFocused: Bool
@@ -1164,7 +1164,10 @@ struct ShellAddRouteFlow: View {
                 updateMapForCurrentState()
             }
             .onChange(of: model.serviceMode) { _, _ in
-                if model.step == .result { displayedTripCount = Self.initialPageSize }
+                if model.step == .result {
+                    displayedTripCount = Self.initialPageSize
+                    routeViewModel.applyServiceMode(model.serviceMode)
+                }
             }
             .onChange(of: model.selectedDate) { _, newDate in
                 displayedTripCount = Self.initialPageSize
@@ -1371,6 +1374,8 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    @State private var hasRequestedResults = false
+
     private func syncResultsSchedule() {
         guard let result = model.result else { return }
         let from = model.resolveStation(forCode: result.fromCode)
@@ -1379,8 +1384,8 @@ struct ShellAddRouteFlow: View {
         if routeViewModel.isLoading,
            routeViewModel.fromStation.stopCode == from.stopCode,
            routeViewModel.toStation.stopCode == to.stopCode { return }
-        // Keep the complete result set so scope changes are immediate and reversible.
-        routeViewModel.configureInitialServiceMode(.both)
+        // Search the selected mode so a bus cannot mask the next train's service day.
+        routeViewModel.configureInitialServiceMode(model.serviceMode)
         let lineCode: String? = {
             if let selectedRoute = model.selectedRoute {
                 return selectedRoute.code
@@ -1392,6 +1397,7 @@ struct ShellAddRouteFlow: View {
         }()
         routeViewModel.setSelectedServiceDate(model.selectedDate)
         routeViewModel.selectRoute(from: from, to: to, lineCode: lineCode)
+        hasRequestedResults = true
     }
 
     // MARK: Header — chained fields
@@ -2179,21 +2185,27 @@ struct ShellAddRouteFlow: View {
                 let from = model.resolveStation(forCode: result.fromCode)
                 let to = model.resolveStation(forCode: result.toCode)
 
-                if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
+                if displayedTrips.isEmpty && (!hasRequestedResults || routeViewModel.isLoading || routeViewModel.isSearchingTrips
+                    || routeViewModel.fromStation.stopCode != result.fromCode
+                    || routeViewModel.toStation.stopCode != result.toCode) {
                     ForEach(0..<4, id: \.self) { _ in
                         ShellScheduleSkeletonRow()
                             .shellScheduleListRowChrome()
                             .listRowSeparator(.hidden)
                     }
+                } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
+                    nextServiceNotice(notice)
+                        .shellScheduleListRowChrome()
+                        .listRowSeparator(.hidden)
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(routeViewModel.error == nil
-                            ? (model.serviceMode == .both ? "We can't plan this trip." : "No matching trips.")
+                            ? (model.serviceMode == .trains ? "No upcoming trains on this corridor." : "No upcoming trips on this route.")
                             : "Schedule unavailable")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
                         Text(routeViewModel.error ?? (model.serviceMode == .both
-                            ? "No GO trips were found for this route and date. Try a different destination or date."
+                            ? "Try another destination or choose a different date."
                             : "Try All to include other service types, or choose a different date."))
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
@@ -2258,6 +2270,40 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    private func nextServiceNotice(_ notice: String) -> some View {
+        VStack(spacing: 20) {
+            Text(notice)
+                .font(.system(size: 15))
+                .foregroundStyle(ShellTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+            if let nextTrip = routeViewModel.nextAvailableTrip {
+                Button {
+                    // Keep Search's date header and filtering aligned with the VM.
+                    routeViewModel.showNextServiceDay()
+                    model.selectedDate = routeViewModel.selectedServiceDate
+                    displayedTripCount = Self.initialPageSize
+                } label: {
+                    Text("Show \(nextServiceDayLabel(nextTrip.departDate)) \(nextTrip.mode == .train && !nextTrip.isMixedMode ? "trains" : "trips")")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .modifier(ShellRoutesNextServiceDayButtonChrome())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 24)
+    }
+
+    private func nextServiceDayLabel(_ date: Date) -> String {
+        if Calendar.current.isDateInTomorrow(date) { return "tomorrow's" }
+        return date.formatted(.dateTime.weekday(.wide))
+    }
+
     private func showsDateHeader(for trip: GoViewModel.GoTrip) -> Bool {
         guard viewingToday, !Calendar.current.isDateInToday(trip.departDate) else { return false }
         guard let index = visibleTrips.firstIndex(where: { $0.id == trip.id }), index > 0 else { return true }
@@ -2272,7 +2318,7 @@ struct ShellAddRouteFlow: View {
         let trips = model.filteredTrips(routeViewModel.trips).filter { trip in
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
-                return trip.departDate > now
+                return trip.departDate > now && Calendar.current.isDateInToday(trip.departDate)
             }
             return Calendar.current.isDate(trip.departDate, inSameDayAs: model.selectedDate)
         }

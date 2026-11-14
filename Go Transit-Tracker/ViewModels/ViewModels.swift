@@ -218,7 +218,12 @@ private func timelineStop(
         return nil
     }
 
-    let rawStatus = stringValue(forKeys: ["Status", "DepartureStatus", "StopStatus"], in: dictionary)
+    // Flat rows carry both: trip-level `Status` (M/S) and the stop's `DepartureStatus`, where a
+    // cancellation lands (Nov 13 QA: 7428). Its "E" means estimated, so only C overrides.
+    let departureStatus = stringValue(forKeys: ["DepartureStatus"], in: dictionary)
+    let rawStatus = departureStatus?.trimmingCharacters(in: .whitespaces).uppercased() == "C"
+        ? departureStatus
+        : stringValue(forKeys: ["Status", "DepartureStatus", "StopStatus"], in: dictionary)
     let isMajor = (dictionary["IsMajor"] as? Bool)
         ?? (dictionary["isMajor"] as? Bool)
         ?? false
@@ -477,6 +482,8 @@ class GoViewModel: ObservableObject {
 
     @Published var trips: [GoTrip] = []
     @Published var isLoading = false
+    /// Entire route lookup, including cache refresh and next-service recovery.
+    @Published private(set) var isSearchingTrips = false
     @Published var isLoadingMore = false
     @Published var hasMoreScheduledTrips = false
     @Published var error: String?
@@ -507,6 +514,7 @@ class GoViewModel: ObservableObject {
     private let settings: AppSettings
     private let persistsRouteSelection: Bool
     private let showsUpcomingDepartures: Bool
+    private let offersNextServiceDay: Bool
     private let platformPatternsKey = SharedDefaults.platformPatternsKey
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
@@ -543,6 +551,8 @@ class GoViewModel: ObservableObject {
         isLoading = true
         CorridorScheduledTripsCache.invalidate()
         NextAvailableTripsCache.invalidate()
+        nextAvailableTrip = nil
+        serviceDateNotice = nil
         loadTripsTask = Task { await loadTrips(forceScheduleRefresh: true) }
     }
 
@@ -884,12 +894,14 @@ class GoViewModel: ObservableObject {
         service: GOTransitService? = nil,
         settings: AppSettings? = nil,
         persistsRouteSelection: Bool = true,
-        showsUpcomingDepartures: Bool = false
+        showsUpcomingDepartures: Bool = false,
+        offersNextServiceDay: Bool = false
     ) {
         self.service = service ?? .shared
         self.settings = settings ?? .shared
         self.persistsRouteSelection = persistsRouteSelection
         self.showsUpcomingDepartures = showsUpcomingDepartures
+        self.offersNextServiceDay = offersNextServiceDay
         let fallbackDestination = GOStation.station(forStopCode: "KI") ?? .union
         if let savedFrom = GOStation.station(forStopCode: self.settings.lastFromStopCode) {
             fromStation = savedFrom
@@ -955,6 +967,8 @@ class GoViewModel: ObservableObject {
         showFromPicker = false
         showToPicker = false
         trips = []
+        nextAvailableTrip = nil
+        serviceDateNotice = nil
         isLoading = true
         applyCachedRouteFare()
         persistRouteSelection()
@@ -1369,6 +1383,7 @@ class GoViewModel: ObservableObject {
     func loadTrips(forceScheduleRefresh: Bool = false) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
+        isSearchingTrips = true
         cancelLoadMore()
 
         // Safety net: whenever this load returns while it is still the current
@@ -1379,6 +1394,7 @@ class GoViewModel: ObservableObject {
         defer {
             if loadTripsRequestID == requestID {
                 isLoading = false
+                isSearchingTrips = false
             }
         }
 
@@ -1430,7 +1446,7 @@ class GoViewModel: ObservableObject {
             paintedFromCache = true
         }
 
-        isLoading = trips.isEmpty
+        isLoading = trips.isEmpty || (isSelectedDateToday && !trips.contains { $0.departDate > Date() && $0.status != .cancelled })
         error = nil
         isShowingCachedData = false
         if trips.isEmpty {
@@ -1502,7 +1518,7 @@ class GoViewModel: ObservableObject {
                         mergeLiveTrips(parsedLiveTrips, withScheduled: scheduledTrips)
                     )
                 }
-                isLoading = false
+                // Keep the loading state until schedule recovery and next-service lookup finish.
                 lastUpdated = offlineScheduleUpdatedAt ?? Date()
             } else {
                 let serviceDate = selectedServiceDate
@@ -1623,6 +1639,7 @@ class GoViewModel: ObservableObject {
         let sanitized = decoded.filter { trip in
             let minutes = Int(trip.arrivalDate.timeIntervalSince(trip.departDate) / 60)
             return minutes > 0 && minutes <= 300
+                && (!offersNextServiceDay || Calendar.current.isDate(trip.departDate, inSameDayAs: selectedServiceDate))
         }
         if !sanitized.isEmpty || decoded.isEmpty {
             trips = sanitized
@@ -1666,7 +1683,7 @@ class GoViewModel: ObservableObject {
         requestID: UUID,
         parsedLiveTrips: [GoTrip]
     ) async {
-        if showsUpcomingDepartures, isSelectedDateToday {
+        if showsUpcomingDepartures, !offersNextServiceDay, isSelectedDateToday {
             if !trips.contains(where: { $0.departDate > Date() && $0.status != .cancelled }) {
                 let upcoming = await loadNextAvailableTrips(from: selectedServiceDate)
                 guard loadTripsRequestID == requestID else { return }
@@ -1741,11 +1758,12 @@ class GoViewModel: ObservableObject {
         let toName = compactStationName(toStation)
         let time = nextTrip.departDate.formattedTransitTime(using: settings.timeFormat)
         let calendar = Calendar.current
+        let service = serviceMode == .trains ? "direct trains" : "trips"
         if calendar.isDateInTomorrow(nextTrip.departDate) {
-            return "No upcoming direct trains from \(fromName) to \(toName) today. Next departure is \(time) tomorrow."
+            return "No upcoming \(service) from \(fromName) to \(toName) today. Next departure is \(time) tomorrow."
         } else {
             let dayName = nextTrip.departDate.formatted(.dateTime.weekday(.wide))
-            return "No upcoming direct trains from \(fromName) to \(toName) today. Next departure is \(time) on \(dayName)."
+            return "No upcoming \(service) from \(fromName) to \(toName) today. Next departure is \(time) on \(dayName)."
         }
     }
 
@@ -1948,7 +1966,12 @@ class GoViewModel: ObservableObject {
         guard isSelectedDateTodayOrEarlier else { return false }
 
         return !trips.contains { trip in
-            trip.mode == .train &&
+            if offersNextServiceDay {
+                // Search already loads the selected mode, including bus/mixed trips.
+                return trip.status != .cancelled && trip.departDate > referenceDate
+                    && Calendar.current.isDate(trip.departDate, inSameDayAs: selectedServiceDate)
+            }
+            return trip.mode == .train &&
                 trip.status != .cancelled &&
                 trip.departDate > referenceDate &&
                 (showsUpcomingDepartures || Calendar.current.isDate(trip.departDate, inSameDayAs: selectedServiceDate))
@@ -2331,7 +2354,9 @@ class GoViewModel: ObservableObject {
         let scheduled = await loadScheduledTrips(for: serviceDate, forceRefresh: forceRefresh)
         if !Task.isCancelled, loadTripsRequestID == requestID, trips.isEmpty, !scheduled.isEmpty {
             trips = annotateLastTrain(on: serviceDate, scheduled)
-            isLoading = false
+            if !isSelectedDateToday || trips.contains(where: { $0.departDate > Date() && $0.status != .cancelled }) {
+                isLoading = false
+            }
         }
         return scheduled
     }
@@ -3461,7 +3486,7 @@ class GoViewModel: ObservableObject {
         }
 
         let now = max(Date(), referenceDate)
-        let horizon = showsUpcomingDepartures
+        let horizon = showsUpcomingDepartures && !offersNextServiceDay
             ? now.addingTimeInterval(Double(maxHoursAhead) * 3600)
             : Date.distantFuture
 

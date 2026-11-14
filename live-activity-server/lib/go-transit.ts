@@ -329,7 +329,17 @@ export function preferredPlatformText(existing: string | null, incoming: string 
   if (existingTokens.length >= 2 && incomingTokens.length === 1 && existingTokens.includes(incomingTokens[0])) {
     return existing;
   }
+  // Same platforms in another spelling ("Platform 7 & 8" vs Union board "7/8").
+  if (existingTokens.length > 0 && samePlatforms(existing, incomingLabel)) return existing;
   return incomingLabel;
+}
+
+/** True when two labels name the same platforms, however GO spelled them (trip 9626). */
+export function samePlatforms(a: string, b: string): boolean {
+  const left = new Set(platformNumberTokens(a));
+  const right = new Set(platformNumberTokens(b));
+  if (left.size === 0) return a.trim() === b.trim();
+  return left.size === right.size && [...left].every((token) => right.has(token));
 }
 
 function platformNumberTokens(raw: string): string[] {

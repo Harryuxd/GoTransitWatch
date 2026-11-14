@@ -659,7 +659,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
         Section {
             routeResultsRows
         } header: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(sectionHeaderTitle)
                     .font(.system(size: 12, weight: .semibold))
                     .tracking(ShellTheme.sectionLabelTracking)
@@ -832,7 +832,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
 }
 
 /// Green next-service CTA — dark label on lime/glass so it stays readable on light Routes.
-private struct ShellRoutesNextServiceDayButtonChrome: ViewModifier {
+struct ShellRoutesNextServiceDayButtonChrome: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

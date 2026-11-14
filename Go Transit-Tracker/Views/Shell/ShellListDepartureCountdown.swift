@@ -29,6 +29,9 @@ enum ShellListDepartureCountdown {
         }
 
         let seconds = departure.timeIntervalSince(now)
+        if abs(seconds) <= OriginBoardingState.departsNowSeconds {
+            return Lines(primary: "Now", secondary: "DEPARTS")
+        }
         if seconds <= 0 {
             let ago = max(0, Int((-seconds) / 60))
             if ago <= 0 {

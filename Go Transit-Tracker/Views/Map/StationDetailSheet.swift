@@ -71,6 +71,20 @@ struct StationDetailSheet: View {
     @StateObject private var viewModel: StationDetailViewModel
     @State private var now = Date()
     @State private var selectedDestinationCode: String?
+    /// Performance & Stats tab data (lazy-loaded via StationPerformanceService).
+    @State private var stationHistory: ExternalHistorySnapshot?
+    @State private var stationObservations: StationObservationSnapshot?
+    @State private var performanceLoaded = false
+    @State private var performanceLineFilter: String?
+    @State private var reliabilityHalf: ReliabilityHalf = .first
+    @State private var reliabilitySchedule: HistoricalScheduleGroup = Calendar.current.isDateInWeekend(Date()) ? .weekends : .weekdays
+
+    private enum ReliabilityHalf: String, CaseIterable, Identifiable {
+        case first = "First 12 hours"
+        case last = "Last 12 hours"
+        var id: String { rawValue }
+        var range: String { self == .first ? "12 AM–12 PM" : "12 PM–12 AM" }
+    }
     @ScaledMetric(relativeTo: .footnote) private var amenityRowHeight: CGFloat = 64
     /// Drives the selected section pill.
     @Namespace private var stationTabSelection
@@ -78,7 +92,8 @@ struct StationDetailSheet: View {
     init(
         station: MapStationPoint,
         userLocation: CLLocation? = nil,
-        appearance: StationDetailAppearance = .mapDark
+        appearance: StationDetailAppearance = .mapDark,
+        initialTab: StationDetailViewModel.Tab = .facilities
     ) {
         self.station = station
         self.userLocation = userLocation
@@ -87,7 +102,8 @@ struct StationDetailSheet: View {
             wrappedValue: StationDetailViewModel(
                 stopCode: station.stopCode,
                 stationName: station.title,
-                servedLines: station.servedLines
+                servedLines: station.servedLines,
+                initialTab: initialTab
             )
         )
     }
@@ -168,46 +184,47 @@ struct StationDetailSheet: View {
 
             tabPicker
 
-            if viewModel.selectedTab == .alerts {
-                alertsScrollContent
-            } else if viewModel.selectedTab == .departures {
-                stationDeparturesList
-            } else {
-                ScrollView {
-                    tabContent
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
-                        .padding(.bottom, 32)
-                }
-                .refreshable {
-                    await viewModel.load()
-                    ShellHaptics.refreshCompleted()
-                }
-            }
+            retainedTabScrollHosts
         }
     }
 
     private var shellLightScrollHost: some View {
-        Group {
-            if viewModel.selectedTab == .alerts {
-                alertsScrollContent
-            } else if viewModel.selectedTab == .departures {
-                stationDeparturesList
-            } else {
-                ScrollView {
-                    tabContent
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 32)
-                }
-                .refreshable {
-                    await viewModel.load()
-                    ShellHaptics.refreshCompleted()
-                }
+        retainedTabScrollHosts
+            .shellPinnedHeader {
+                shellLightPinnedChrome
+            }
+    }
+
+    // Stable tagged pages give every tab its own scroll host and native swiping.
+    private var retainedTabScrollHosts: some View {
+        TabView(selection: $viewModel.selectedTab) {
+            ForEach(StationDetailViewModel.Tab.allCases) { tab in
+                stationScrollHost(for: tab)
+                    .tag(tab)
             }
         }
-        .shellPinnedHeader {
-            shellLightPinnedChrome
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .onChange(of: viewModel.selectedTab) { _, _ in ShellHaptics.selection() }
+    }
+
+    @ViewBuilder
+    private func stationScrollHost(for tab: StationDetailViewModel.Tab) -> some View {
+        switch tab {
+        case .alerts:
+            alertsScrollContent
+        case .departures:
+            stationDeparturesList
+        default:
+            ScrollView {
+                tabContent(for: tab)
+                    .padding(.horizontal, 20)
+                    .padding(.top, appearance == .shellLight ? 8 : 16)
+                    .padding(.bottom, 32)
+            }
+            .refreshable {
+                await viewModel.load()
+                ShellHaptics.refreshCompleted()
+            }
         }
     }
 
@@ -398,9 +415,6 @@ struct StationDetailSheet: View {
                 ForEach(StationDetailViewModel.Tab.allCases) { tab in
                     let isSelected = viewModel.selectedTab == tab
                     Button {
-                        if viewModel.selectedTab != tab {
-                            ShellHaptics.selection()
-                        }
                         withAnimation(.easeInOut(duration: 0.2)) {
                             viewModel.selectedTab = tab
                         }
@@ -430,12 +444,14 @@ struct StationDetailSheet: View {
     }
 
     @ViewBuilder
-    private var tabContent: some View {
-        switch viewModel.selectedTab {
+    private func tabContent(for tab: StationDetailViewModel.Tab) -> some View {
+        switch tab {
         case .details:
             detailsTab
         case .facilities:
             facilitiesTab
+        case .performance:
+            performanceTab
         case .departures:
             EmptyView()
         case .alerts:
@@ -488,6 +504,470 @@ struct StationDetailSheet: View {
         }
     }
 
+    // MARK: - Performance & Stats tab
+
+    /// Rail corridors (data.gotrain.cc coverage) serving this station.
+    private var performanceRailLines: [String] {
+        let served = station.servedLines.map { GOLine.normalizedCode($0) }
+        var ordered = served.filter { StationPerformanceService.railLineCodes.contains($0) }
+        // Include any lines present in the history payload we might have missed.
+        for line in stationHistory?.lines ?? [] where !ordered.contains(line.lineCode.uppercased()) {
+            if StationPerformanceService.railLineCodes.contains(line.lineCode.uppercased()) {
+                ordered.append(line.lineCode.uppercased())
+            }
+        }
+        return Array(NSOrderedSet(array: ordered)) as? [String] ?? ordered
+    }
+
+    private var performanceLineMetrics: [HistoricalLineMetrics] {
+        guard let lines = stationHistory?.lines else { return [] }
+        let wanted = Set(performanceRailLines)
+        return lines.filter { wanted.contains($0.lineCode.uppercased()) }
+    }
+
+    private var isUnionStation: Bool {
+        station.stopCode.uppercased() == "UN"
+    }
+
+    @ViewBuilder
+    private var performanceTab: some View {
+        if !performanceLoaded && stationHistory == nil && stationObservations == nil {
+            tabShimmer
+                .task { await loadPerformanceData() }
+        } else if performanceRailLines.isEmpty && stationObservations?.station(code: station.stopCode) == nil {
+            emptyState(
+                icon: "chart.bar.xaxis",
+                title: "No performance data yet",
+                message: "Historical reliability isn't available for this station's lines."
+            )
+            .task { await loadPerformanceData() }
+        } else {
+            VStack(alignment: .leading, spacing: 24) {
+                performanceObservationsSection
+                performanceForecastSection
+                performanceRecentHistorySection
+                performanceTrainReliabilitySection
+                performanceMethodologySection
+            }
+            .task { await loadPerformanceData() }
+        }
+    }
+
+    // Section A — live + 7-day station stop observations.
+    @ViewBuilder
+    private var performanceObservationsSection: some View {
+        if let entry = stationObservations?.station(code: station.stopCode) {
+            stationSection("Station Observations") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        performanceStatCard(
+                            title: "TODAY",
+                            value: "\(entry.today?.observed ?? entry.history?.observedTrips ?? 0)",
+                            caption: entry.today?.scheduled.map { "of \($0) due" } ?? "seen so far"
+                        )
+                        performanceStatCard(
+                            title: "7-DAY OBSERVED",
+                            value: "\(entry.history?.observedTrips ?? 0)",
+                            caption: "\(entry.history?.delayedTrips ?? 0) delayed 3+ min"
+                        )
+                        performanceStatCard(
+                            title: "AVG DELAY",
+                            value: entry.history?.averageDelayMinutes.map { ArrivalForecastMetricsRow.durationText($0) } ?? "--",
+                            caption: "reported, 7 days"
+                        )
+                    }
+                    if let daily = entry.historyDaily, daily.contains(where: { $0.observedTrips > 0 }) {
+                        performanceDailyStrip(daily)
+                    }
+                    if let live = entry.live, live.trains > 0 {
+                        Text("Live now: \(live.trains) train\(live.trains == 1 ? "" : "s") near this stop" +
+                             (live.delayed > 0 ? " · \(live.delayed) delayed" : " · on time"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(live.delayed > 0 ? ShellTheme.late : ShellTheme.onTime)
+                    }
+                }
+            }
+        }
+    }
+
+    private func performanceStatCard(title: String, value: String, caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(p.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .tracking(0.6)
+                .foregroundStyle(p.primary.opacity(0.5))
+            Text(caption)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(p.primary.opacity(0.45))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(p.elevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            if let border = p.cardBorder {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(border, lineWidth: 1)
+            }
+        }
+    }
+
+    private func performanceDailyStrip(_ daily: [StationDailyHistory]) -> some View {
+        let maxTrips = max(1, daily.map(\.observedTrips).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Trips observed each day")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(p.primary)
+            if let first = daily.first, let last = daily.last {
+                Text("\(Self.shortDate(first.day)) – \(Self.shortDate(last.day))")
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.primary.opacity(0.6))
+            }
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(daily) { day in
+                    VStack(spacing: 4) {
+                        Text("\(day.observedTrips)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(p.primary)
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(ShellTheme.fieldBackground)
+                                .frame(height: 60)
+                            Rectangle()
+                                .fill(p.primary.opacity(0.3))
+                                .frame(height: 60 * CGFloat(max(0, day.observedTrips)) / CGFloat(maxTrips))
+                                .overlay(alignment: .bottom) {
+                                    Rectangle()
+                                        .fill(ShellTheme.late)
+                                        .frame(height: 60 * CGFloat(min(max(0, day.delayedTrips), max(0, day.observedTrips))) / CGFloat(maxTrips))
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                        }
+                        .frame(width: 18)
+                        .accessibilityHidden(true)
+                        Text(Self.weekdayLabel(day.day))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(p.primary.opacity(0.6))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(Self.weekdayLabel(day.day)), \(Self.shortDate(day.day)): \(day.observedTrips) trips observed, \(day.delayedTrips) delayed by 3 minutes or more")
+                }
+            }
+            Label {
+                Text("Delayed 3+ min")
+                    .foregroundStyle(p.primary.opacity(0.7))
+            } icon: {
+                Image(systemName: "square.fill")
+                    .foregroundStyle(ShellTheme.late)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            Text("Each bar shows the total trips recorded at this station that day. The highlighted portion counts delayed trips. Zero means no trips were recorded.")
+                .font(.system(size: 11))
+                .foregroundStyle(p.primary.opacity(0.6))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // Section B — corridor Arrival Forecast (aggregated across the station's lines).
+    @ViewBuilder
+    private var performanceForecastSection: some View {
+        let filtered = performanceLineFilter.map { code in performanceLineMetrics.filter { $0.lineCode.uppercased() == code } } ?? performanceLineMetrics
+        let metrics = Self.aggregate(filtered)
+        if metrics.observedRecords > 0 {
+            stationSection("Arrival Forecast") {
+                VStack(alignment: .leading, spacing: 12) {
+                    if performanceRailLines.count > 1 {
+                        performanceLineFilterBar
+                    }
+                    sectionCard {
+                        VStack(alignment: .leading, spacing: 16) {
+                            ArrivalForecastMetricsRow(metrics: metrics)
+                            ArrivalForecastBars(metrics: metrics)
+                            Text("30-day corridor performance" +
+                                 (performanceLineFilter == nil ? " across all lines here." : "."))
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(p.primary.opacity(0.45))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var performanceLineFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                performanceLinePill(code: nil, label: "All lines")
+                ForEach(performanceRailLines, id: \.self) { code in
+                    performanceLinePill(code: code, label: GOLine.find(code: code)?.shortName ?? code)
+                }
+            }
+        }
+    }
+
+    private func performanceLinePill(code: String?, label: String) -> some View {
+        let isSelected = performanceLineFilter == code
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) { performanceLineFilter = code }
+        } label: {
+            Text(label)
+                .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                .foregroundStyle(isSelected ? p.primary : p.primary.opacity(0.5))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(isSelected ? p.primary.opacity(0.08) : p.elevated))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // Section C — Recent train history by line (matches the website cards).
+    @ViewBuilder
+    private var performanceRecentHistorySection: some View {
+        if !performanceLineMetrics.isEmpty {
+            stationSection("Recent Train History") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(performanceLineMetrics, id: \.lineCode) { line in
+                        performanceLineCard(line)
+                    }
+                    if let range = performanceDateRange {
+                        Text("\(range) · Data by data.gotrain.cc")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(p.primary.opacity(0.45))
+                    }
+                }
+            }
+        }
+    }
+
+    private func performanceLineCard(_ line: HistoricalLineMetrics) -> some View {
+        let m = line.metrics
+        return sectionCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    GOLineBadge(lineCode: line.lineCode)
+                    Text(GOLine.find(code: line.lineCode)?.name ?? line.lineCode)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(p.primary)
+                }
+                HStack(spacing: 12) {
+                    performanceMiniStat(value: "\(Int(m.withinFivePercent.rounded()))%", label: "Within 5 min")
+                    performanceMiniStat(value: m.averageDelayMinutes.map { ArrivalForecastMetricsRow.durationText($0) } ?? "--", label: "Avg delay")
+                    performanceMiniStat(value: "\(m.cancelledTrips)", label: "Cancelled")
+                }
+                Text("\(m.timedTrips) timed trips · \(m.observedRecords) known records")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(p.primary.opacity(0.45))
+            }
+        }
+    }
+
+    private func performanceMiniStat(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(p.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(p.primary.opacity(0.45))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Section D — per-train reliability list.
+    @ViewBuilder
+    private var performanceTrainReliabilitySection: some View {
+        let trips = performanceTrips
+        if !allPerformanceTrips.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("TRAIN RELIABILITY")
+                        .font(.system(size: 12, weight: .semibold))
+                        .tracking(ShellTheme.sectionLabelTracking)
+                        .foregroundStyle(sectionHeaderForeground)
+                    Spacer(minLength: 8)
+                    Menu {
+                        Picker("Train start time", selection: $reliabilityHalf) {
+                            ForEach(ReliabilityHalf.allCases) { half in
+                                Text("\(half.rawValue) (\(half.range))").tag(half)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(reliabilityHalf.rawValue)
+                            Image(systemName: "chevron.down")
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(p.primary)
+                    }
+                }
+                Picker("Schedule", selection: $reliabilitySchedule) {
+                    Text("Weekdays").tag(HistoricalScheduleGroup.weekdays)
+                    Text("Weekends").tag(HistoricalScheduleGroup.weekends)
+                    if allPerformanceTrips.contains(where: { HistoricalScheduleGroup.classify($0.schedule) == .special }) {
+                        Text("Special").tag(HistoricalScheduleGroup.special)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text("Train start times · \(reliabilityHalf.range)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(p.primary.opacity(0.6))
+                LazyVStack(spacing: 0) {
+                    if trips.isEmpty {
+                        Text("No \(reliabilitySchedule.rawValue.lowercased()) train history in this time range.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(p.primary.opacity(0.6))
+                            .padding(.vertical, 12)
+                    }
+                    ForEach(Array(trips.enumerated()), id: \.offset) { index, trip in
+                        performanceTripRow(trip)
+                        if index < trips.count - 1 { sectionDivider }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(p.elevated, in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+                .overlay {
+                    if let border = p.cardBorder {
+                        RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous).stroke(border, lineWidth: 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private var performanceTrips: [HistoricalTripMetrics] {
+        allPerformanceTrips.filter { trip in
+            guard HistoricalScheduleGroup.classify(trip.schedule) == reliabilitySchedule else { return false }
+            guard let hour = Int(trip.start.split(separator: ":").first ?? "") else { return false }
+            return reliabilityHalf == .first ? hour % 24 < 12 : hour % 24 >= 12
+        }
+    }
+
+    private var allPerformanceTrips: [HistoricalTripMetrics] {
+        guard let trips = stationHistory?.trips else { return [] }
+        let wanted = Set(performanceRailLines)
+        return trips
+            .filter { wanted.contains($0.lineCode.uppercased()) && $0.metrics.observedRecords >= 3 }
+            .sorted { ($0.start) < ($1.start) }
+    }
+
+    private func performanceTripRow(_ trip: HistoricalTripMetrics) -> some View {
+        let m = trip.metrics
+        return HStack(spacing: 10) {
+            GOLineBadge(lineCode: trip.lineCode)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Trip \(trip.normalizedTripNumber)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(p.primary)
+                Text("\(Self.reliabilityTime(trip.start)) · \(trip.destination)")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(p.primary.opacity(0.45))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if isUnionStation, let platform = trip.platform {
+                ShellPlatformChip(platformText: "Platform \(platform.mostUsed)", style: .filled, compactPlatformLabel: true)
+            }
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(Int(m.withinFivePercent.rounded()))%")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(m.withinFivePercent >= 80 ? ShellTheme.onTime : ShellTheme.late)
+                Text(m.averageDelayMinutes.map { "\(ArrivalForecastMetricsRow.durationText($0)) avg" } ?? "--")
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(p.primary.opacity(0.45))
+            }
+        }
+        .frame(minHeight: 48)
+    }
+
+    // Section E — brief methodology (no external links).
+    private var performanceMethodologySection: some View {
+        stationSection("About this data") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Recent train history reflects whole-trip performance across each corridor from data.gotrain.cc. Station observations are live/7-day stop sightings from the Metrolinx feed, so counts can differ.")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(p.primary.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private static func reliabilityTime(_ clock: String) -> String {
+        let parts = clock.split(separator: ":")
+        guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              hour >= 0, (0..<60).contains(minute) else { return clock }
+        let civilHour = hour % 24
+        return "\(civilHour % 12 == 0 ? 12 : civilHour % 12):\(String(format: "%02d", minute)) \(civilHour < 12 ? "AM" : "PM")"
+    }
+
+    private var performanceDateRange: String? {
+        guard let from = stationHistory?.from, let to = stationHistory?.to else { return nil }
+        return "\(Self.shortDate(from))\u{2013}\(Self.shortDate(to))"
+    }
+
+    @MainActor
+    private func loadPerformanceData() async {
+        guard !performanceLoaded else { return }
+        async let history = StationPerformanceService.shared.history(forStationCode: station.stopCode)
+        async let observations = StationPerformanceService.shared.stationObservations(forStationCode: station.stopCode)
+        let (historyResult, observationsResult) = await (history, observations)
+        stationHistory = historyResult
+        stationObservations = observationsResult
+        performanceLoaded = true
+    }
+
+    private static func aggregate(_ lines: [HistoricalLineMetrics]) -> HistoryMetrics {
+        var result = HistoryMetrics(timedTrips: 0, cancelledTrips: 0, withinFiveMinutes: 0,
+                                    averageDelayMinutes: nil, earlyCount: 0, onTimeCount: 0,
+                                    late5To15Count: 0, late15To30Count: 0, late30PlusCount: 0,
+                                    averageOfLateMinutes: nil)
+        var delaySum = 0.0, delayWeight = 0, lateSum = 0.0, lateWeight = 0
+        for line in lines {
+            let m = line.metrics
+            result.timedTrips += m.timedTrips
+            result.cancelledTrips += m.cancelledTrips
+            result.withinFiveMinutes += m.withinFiveMinutes
+            result.earlyCount += m.earlyCount
+            result.onTimeCount += m.onTimeCount
+            result.late5To15Count += m.late5To15Count
+            result.late15To30Count += m.late15To30Count
+            result.late30PlusCount += m.late30PlusCount
+            if let avg = m.averageDelayMinutes { delaySum += avg * Double(m.timedTrips); delayWeight += m.timedTrips }
+            let lateCount = m.timedTrips - m.withinFiveMinutes
+            if let avgLate = m.averageOfLateMinutes, lateCount > 0 { lateSum += avgLate * Double(lateCount); lateWeight += lateCount }
+        }
+        result.averageDelayMinutes = delayWeight > 0 ? (delaySum / Double(delayWeight) * 10).rounded() / 10 : nil
+        result.averageOfLateMinutes = lateWeight > 0 ? (lateSum / Double(lateWeight) * 10).rounded() / 10 : nil
+        return result
+    }
+
+    private static func shortDate(_ iso: String) -> String {
+        let parts = iso.split(separator: "-")
+        guard parts.count == 3, let month = Int(parts[1]), let day = Int(parts[2]), (1...12).contains(month) else { return iso }
+        let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        return "\(months[month - 1]) \(day)"
+    }
+
+    private static func weekdayLabel(_ iso: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: iso) else { return "" }
+        let out = DateFormatter()
+        out.locale = Locale(identifier: "en_CA")
+        out.dateFormat = "EEE"
+        return out.string(from: date)
+    }
+
     // MARK: - Details tab
 
     @ViewBuilder
@@ -526,7 +1006,7 @@ struct StationDetailSheet: View {
                             ForEach(connections, id: \.self) { name in
                                 HStack(spacing: 10) {
                                     if let carrier = BrandLogoAsset.carrier(matching: name) {
-                                        CarrierLogoView(carrier: carrier, height: 16)
+                                        CarrierLogoView(carrier: carrier, height: 16, tint: p.primary)
                                     } else {
                                         Image(systemName: "arrow.triangle.branch")
                                             .font(.system(size: 13, weight: .semibold))
@@ -1113,6 +1593,7 @@ struct StationDetailSheet: View {
 final class StationDetailViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case facilities
+        case performance
         case details
         case departures
         case alerts
@@ -1123,6 +1604,7 @@ final class StationDetailViewModel: ObservableObject {
             switch self {
             case .details: return "Details"
             case .facilities: return "Facilities"
+            case .performance: return "Performance & Stats"
             case .departures: return "Trains"
             case .alerts: return "Alerts"
             }
@@ -1156,7 +1638,7 @@ final class StationDetailViewModel: ObservableObject {
     @Published private(set) var busError: String?
     @Published private(set) var busConnections: [BusConnection] = []
     @Published private(set) var isLoadingBuses = true
-    @Published var selectedTab: Tab = .facilities
+    @Published var selectedTab: Tab
     @Published private(set) var departureItems: [DepartureItem] = []
     @Published private(set) var stopDetails: StopDetails?
     @Published private(set) var stationPage: GOStationPageSnapshot?
@@ -1182,10 +1664,11 @@ final class StationDetailViewModel: ObservableObject {
         Self.groupedAlertSections(from: alerts)
     }
 
-    init(stopCode: String, stationName: String, servedLines: [String]) {
+    init(stopCode: String, stationName: String, servedLines: [String], initialTab: Tab = .facilities) {
         self.stopCode = stopCode
         self.stationName = stationName
         self.servedLines = servedLines
+        self.selectedTab = initialTab
     }
 
     func refreshDepartures() async {

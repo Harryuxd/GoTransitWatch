@@ -481,6 +481,18 @@ enum LiveActivityTripUpdater {
             snapshot.statusDetail = nil
         }
 
+        // A cancelled train parked at the origin keeps a glance row (7428 at Union), and GO drops
+        // the board row minutes later; neither puts the trip back into service. Mirrors the server.
+        let glanceShowsRunning = glance?.isInMotion == true
+            && !LiveActivityStopProgress.passengerCodesMatch(glance?.atStationCode, payload.fromCode)
+        let boardCancelled = DepartureStatus(fromString: next?.statusLabel) == .cancelled
+        let wasCancelled = DepartureStatus(fromString: cachedForGate?.statusLabel) == .cancelled
+        if !provenDeparted,
+           boardCancelled || (next == nil && wasCancelled && !glanceShowsRunning) {
+            snapshot.statusLabel = DepartureStatus.cancelled.label
+            snapshot.statusDetail = nil
+        }
+
         snapshot.arrivalDate = TransitDateParser.sanitizeArrivalDate(
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate
@@ -855,7 +867,17 @@ enum LiveActivityTripUpdater {
            existingTokens.contains(incomingTokens[0]) {
             return existing
         }
+        // Same platforms in another spelling ("Platform 7 & 8" vs Union board "7/8").
+        if !existingTokens.isEmpty, Set(existingTokens) == Set(incomingTokens) {
+            return existing
+        }
         return incoming
+    }
+
+    /// True when two labels name the same platforms, however GO spelled them.
+    static func samePlatforms(_ lhs: String, _ rhs: String) -> Bool {
+        let left = Set(platformNumberTokens(in: lhs))
+        return !left.isEmpty ? left == Set(platformNumberTokens(in: rhs)) : lhs == rhs
     }
 
     private static func platformNumberTokens(in raw: String) -> [String] {

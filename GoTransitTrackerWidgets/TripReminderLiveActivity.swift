@@ -6,8 +6,8 @@
 //
 //  Lock Screen: trip card (codes / times / spine) plus a full-bleed bottom status
 //  strip (boarding / next stop / arriving / arrived) with a walk + P# chip.
-//  Dynamic Island: trip progress ring + tram (compact leading), platform pill (trailing —
-//  yellow = departure, white = heading-stop after leave), expanded board + spine.
+//  Dynamic Island: trip progress ring + tram (compact leading), time left in-trip (trailing —
+//  boarding platform before departure), expanded board + spine.
 //  CarPlay / Watch (iOS 18+ small family): a departure-first card before boarding,
 //  then a journey card with progress once the train has left the origin.
 //
@@ -74,18 +74,12 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
                     }
                 }
             } compactTrailing: {
-                // Departure: yellow P#. After leave: white P# = next station platform.
                 islandLink(tripURL) {
-                    let display = liveActivityDisplayedPlatform(
-                        state: context.state,
-                        fromCode: context.attributes.fromCode,
-                        toCode: context.attributes.toCode
-                    )
                     LiveActivityIslandWidthReader { isLimitedInWidth in
-                        LiveActivityPlatformPill(
-                            platformText: display.text,
-                            role: display.role,
-                            isBus: context.attributes.isBus,
+                        LiveActivityCompactTrailing(
+                            attributes: context.attributes,
+                            state: context.state,
+                            isStale: context.isStale,
                             isLimitedInWidth: isLimitedInWidth
                         )
                     }
@@ -299,7 +293,8 @@ private struct LiveActivityBusJourneyCard: View {
         case .boarding, .transfer:
             left = "Arrive at \(liveActivityClockTimeString(arrival))"
             right = leg.departure.map { date in
-                date.timeIntervalSince(now) <= 60 ? Text("Leaving now") : Text("Leaves in ") + countdown(to: date)
+                date.timeIntervalSince(now) <= OriginBoardingState.departsNowSeconds
+                    ? Text("Departs now") : Text("Leaves in ") + countdown(to: date)
             }
         case .riding:
             left = "Arrive at \(liveActivityClockTimeString(arrival))"
@@ -1045,7 +1040,13 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    (Text("in ") + Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: state.departureDate)))
+                    Group {
+                        if state.departureDate.timeIntervalSince(now) <= OriginBoardingState.departsNowSeconds {
+                            Text("Departs now")
+                        } else {
+                            Text("in ") + Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: state.departureDate))
+                        }
+                    }
                         .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureCountdownSize, weight: .medium, design: .rounded))
                         .foregroundStyle(LiveActivityTheme.paper.opacity(0.72))
                         .monospacedDigit()
@@ -1360,11 +1361,6 @@ private struct TripLiveActivitySmallFamilyView: View {
             fromCode: attributes.fromCode,
             toCode: attributes.toCode
         )
-        let nextETA = liveActivityNextStopArrivalDate(
-            state: state,
-            fromCode: attributes.fromCode,
-            toCode: attributes.toCode
-        )
         let legProgress = liveActivityNextStopLegProgress(
             state: state,
             fromCode: attributes.fromCode,
@@ -1392,15 +1388,8 @@ private struct TripLiveActivitySmallFamilyView: View {
                     .padding(.horizontal, 2)
             }
 
-            if center.showCountdown {
-                liveActivityTimerText(until: nextETA, now: now)
-                    .font(.system(size: LiveActivitySmallFamilyMetrics.countdownValueSize - 1, weight: .semibold))
-                    .foregroundStyle(LiveActivityTheme.paper)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
+            // No countdown under the bar: next-stop ETAs drift, so a ticking timer reads
+            // as falsely precise while driving. The bar alone conveys progress.
         }
         .multilineTextAlignment(.center)
         .frame(minWidth: 52, maxWidth: .infinity)
@@ -2937,6 +2926,48 @@ private struct LiveActivityInterwovenPathMark: View {
 }
 
 /// Compact Island leading: trip progress ring around the tram (whole-journey arc).
+/// Keep the boarding platform before departure, then show the journey time left.
+private struct LiveActivityCompactTrailing: View {
+    let attributes: TripReminderActivityAttributes
+    let state: TripReminderActivityAttributes.ContentState
+    var isStale = false
+    var isLimitedInWidth = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let now = timeline.date
+            if liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode,
+                                         toCode: attributes.toCode, now: now) {
+                Text(Self.remainingLabel(until: state.arrivalDate, now: now, narrow: isLimitedInWidth))
+                    .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: isLimitedInWidth ? 28 : 62, alignment: .trailing)
+                    .accessibilityLabel("Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now))\(isStale ? ", based on last live update" : "")")
+            } else {
+                let display = liveActivityDisplayedPlatform(state: state,
+                                                          fromCode: attributes.fromCode,
+                                                          toCode: attributes.toCode)
+                LiveActivityPlatformPill(platformText: display.text, role: display.role,
+                                         isBus: attributes.isBus, isLimitedInWidth: isLimitedInWidth)
+            }
+        }
+    }
+
+    static func remainingLabel(until arrival: Date, now: Date, narrow: Bool = false) -> String {
+        let seconds = arrival.timeIntervalSince(now)
+        guard seconds > 0 else { return "Now" }
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes < 60 { return narrow ? "\(minutes)m" : "\(minutes)min" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        if remainder == 0 { return "\(hours)h" }
+        return narrow ? "\(hours)h\(remainder)m" : "\(hours)h \(remainder)m"
+    }
+}
+
 private struct LiveActivityCompactLeading: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
@@ -3027,7 +3058,7 @@ private struct LiveActivityCompactDepartureCountdown: View {
 
     private var label: String {
         let seconds = departure.timeIntervalSince(now)
-        if seconds <= 60 { return "Now" }
+        if seconds <= OriginBoardingState.departsNowSeconds { return "Now" }
         let totalMinutes = Int((seconds / 60).rounded(.up))
         if isLimitedInWidth {
             return totalMinutes < 60 ? "\(totalMinutes)m" : "\(totalMinutes / 60)hr"
@@ -3070,7 +3101,10 @@ private struct LiveActivityMinimalTimeLeft: View {
                 now: now
             )
             let target = departed ? state.arrivalDate : state.departureDate
-            if let label = Self.label(until: target, now: now) {
+            if let label = Self.label(
+                until: target, now: now,
+                nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds
+            ) {
                 Text(label)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
@@ -3089,10 +3123,10 @@ private struct LiveActivityMinimalTimeLeft: View {
     }
 
     /// "Now", "12m", "2h". Nil once the target has passed by more than a minute.
-    static func label(until target: Date, now: Date) -> String? {
+    static func label(until target: Date, now: Date, nowWithin: TimeInterval = 60) -> String? {
         let seconds = target.timeIntervalSince(now)
         if seconds < -60 { return nil }
-        if seconds <= 60 { return "Now" }
+        if seconds <= nowWithin { return "Now" }
         let minutes = Int((seconds / 60).rounded(.up))
         return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h"
     }
@@ -3400,6 +3434,11 @@ private func liveActivityJourneyPhase(
     // Glance At=origin — never treat as upstream approach (GPS can lag km away).
     if !hasLeft,
        LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, fromCode) {
+        // A late train dwelling past its departure is still boarding; GO flags it "in motion"
+        // while doors are open, and the bare countdown would read "Likely departed" (5325).
+        if now >= state.departureDate {
+            return .boardingAtOrigin(station: originName, departureDate: state.departureDate)
+        }
         return .preDeparture(state.departureDate)
     }
 
@@ -3611,11 +3650,11 @@ private func liveActivityBannerContent(
         let seconds = target.timeIntervalSince(now)
         let primary: String
         let countdownTarget: Date?
-        if seconds > 60 {
+        if seconds > (hasLeft ? 60 : OriginBoardingState.departsNowSeconds) {
             primary = hasLeft ? "Arriving in " : "Departure in "
             countdownTarget = target
         } else {
-            primary = hasLeft ? "Arriving shortly" : "Departure shortly"
+            primary = hasLeft ? "Arriving shortly" : "Departs now"
             countdownTarget = nil
         }
         // Same calm look as the scheduled-times state: a short signal drop shouldn't read as "tracking stopped".
@@ -3652,9 +3691,9 @@ private func liveActivityBannerContent(
         // No live data: count down against the timetable, before and after departure.
         let beforeDeparture = now < state.departureDate
         let target = beforeDeparture ? state.departureDate : scheduledArrival
-        let hasTime = target.timeIntervalSince(now) > 60
+        let hasTime = target.timeIntervalSince(now) > (beforeDeparture ? OriginBoardingState.departsNowSeconds : 60)
         let primary = beforeDeparture
-            ? (hasTime ? "Departure in " : "Departure shortly")
+            ? (hasTime ? "Departure in " : "Departs now")
             : (hasTime ? "Scheduled arrival in " : "Arriving shortly")
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.ink,
@@ -3674,10 +3713,11 @@ private func liveActivityBannerContent(
         let primary: String
         let countdownTarget: Date?
         if seconds <= 0 {
-            primary = "Awaiting live update"
+            // Still on its way to the rider's stop; the secondary line shows how far.
+            primary = "Running late"
             countdownTarget = nil
-        } else if seconds <= 120 {
-            primary = "Departure shortly"
+        } else if seconds <= OriginBoardingState.departsNowSeconds {
+            primary = "Departs now"
             countdownTarget = nil
         } else {
             primary = "Departure in "
@@ -3738,11 +3778,14 @@ private func liveActivityBannerContent(
         let seconds = target.timeIntervalSince(now)
         let primary: String
         let countdownTarget: Date?
-        if seconds <= 0 {
-            primary = "Awaiting live update"
+        // Mirrors the 2-minute dwell grace: until then the train may still be at the platform.
+        if seconds <= -OriginBoardingState.departsNowSeconds {
+            // A train GO shows at the platform reads "Boarding" instead, so past the dwell grace
+            // with no position the train has almost always gone and GO hasn't confirmed it.
+            primary = "Likely departed"
             countdownTarget = nil
-        } else if seconds <= 120 {
-            primary = "Departure shortly"
+        } else if seconds <= OriginBoardingState.departsNowSeconds {
+            primary = "Departs now"
             countdownTarget = nil
         } else {
             primary = "Departure in "
@@ -4814,7 +4857,9 @@ private func liveActivityExpandedStatusMessage(
         toCode: attributes.toCode,
         now: now
     ) {
-        if OriginBoardingState.isBoardingAtOrigin(
+        let dwellingPastDeparture = now >= state.departureDate
+            && LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.fromCode)
+        if dwellingPastDeparture || OriginBoardingState.isBoardingAtOrigin(
             fromCode: attributes.fromCode,
             atStationCode: state.atStationCode,
             isInMotion: state.isInMotion,
@@ -4851,11 +4896,11 @@ private func liveActivityExpandedStatusMessage(
 
         // Leave reminder — schedule countdown until departure.
         let seconds = state.departureDate.timeIntervalSince(now)
-        if seconds <= 0 {
-            return "Awaiting live update"
+        if seconds <= -OriginBoardingState.departsNowSeconds {
+            return "Likely departed"
         }
-        if seconds <= 120 {
-            return "Departure shortly"
+        if seconds <= OriginBoardingState.departsNowSeconds {
+            return "Departs now"
         }
         let phrase = liveActivityCountdownPhrase(until: state.departureDate, now: now)
         return "Departure in \(phrase)"
@@ -4912,7 +4957,7 @@ private func liveActivityExpandedStatusMessage(
         return "Next Stop \(nextLabel)"
     }
 
-    return "Awaiting live update"
+    return "On the way"
 }
 
 /// Formats glance fallback tokens for the approach strip (no “Train ·” prefix).

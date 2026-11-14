@@ -1,6 +1,7 @@
 import type { ContentState, TripReminderPayload, NotificationPreferences } from "./types.js";
 import { canonicalPassengerCode } from "./trip-updater.js";
 import { STATION_NAMES } from "./station-names.js";
+import { samePlatforms } from "./go-transit.js";
 import { decodeSwiftDate, TRANSIT_TIME_ZONE } from "./swift-date.js";
 
 export interface AttentionHistory {
@@ -21,7 +22,10 @@ export interface AttentionHistory {
 const departureClock = (swift: number) => new Intl.DateTimeFormat("en-US", {
   timeZone: TRANSIT_TIME_ZONE, hour: "numeric", minute: "2-digit",
 }).format(decodeSwiftDate(swift));
-/** `quiet` alerts go out as ordinary notifications so they don't expand the Dynamic Island. */
+/** The chime is reserved for "about to depart", "delayed" and "your stop is next"; other alerts use the system sound. */
+const CHIME = "announcement-chime.caf";
+/** `quiet` alerts go out as ordinary notifications so they don't expand the Dynamic Island.
+ *  Only "Approaching …" (next stop / destination) alerts expand it. */
 export interface AttentionAlert { title: string; body: string; sound: string; quiet?: boolean }
 
 /** Alert once per milestone; countdown and location refreshes remain silent. */
@@ -46,7 +50,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
         alert = {
           title: "Can't confirm your train",
           body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
-          sound: "announcement-chime.caf",
+          sound: "default",
           quiet: true,
         };
       }
@@ -55,14 +59,14 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   }
   // Trip reappeared in the feeds — re-arm the warning for any future disappearance.
   updated.unverified = false;
-  const offer = (category: keyof NotificationPreferences, title: string, body: string, quiet = false) => {
+  const offer = (category: keyof NotificationPreferences, title: string, body: string, quiet = false, chime = false) => {
     // Builds before the stop-by-stop toggle synced don't send it; they keep following milestones.
     const enabled = category === "stopAnnouncements"
       ? preferences.stopAnnouncements ?? preferences.milestones
       : preferences[category];
     if (!enabled) return true;
     if (alert) return false;
-    alert = { title, body, sound: "announcement-chime.caf", ...(quiet ? { quiet } : {}) };
+    alert = { title, body, sound: chime ? CHIME : "default", ...(quiet ? { quiet } : {}) };
     return true;
   };
   // Confirmed cancellation (NextService status C, UP trip update): alert once, under Delay updates.
@@ -74,7 +78,7 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
       if (!history.unverifiedNotified && !history.unverified) {
         const vehicle = payload.mode === "bus" ? "bus" : "train";
         offer("delays", "Trip cancelled",
-          `GO has cancelled the ${departureClock(payload.departureDate)} ${payload.lineName} ${vehicle} from ${payload.fromName} to ${payload.toName}. Check the next departure.`);
+          `GO has cancelled the ${departureClock(payload.departureDate)} ${payload.lineName} ${vehicle} from ${payload.fromName} to ${payload.toName}. Check the next departure.`, true);
       }
     }
     return { alert, history: updated };
@@ -84,30 +88,37 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   const platform = next.fromPlatformText?.trim();
   const priorPlatform = history.platform ?? previous.fromPlatformText?.trim();
   if (!departed && platform && !/unknown|pending|^[-–]+$/i.test(platform)) {
-    if (priorPlatform && platform !== priorPlatform) offer("platforms", `Platform Changed: ${platform}`, `${payload.fromName} to ${payload.toName}`);
+    if (priorPlatform && !samePlatforms(platform, priorPlatform)) offer("platforms", `Platform Changed: ${platform}`, `${payload.fromName} to ${payload.toName}`, true);
     updated.platform = platform;
   }
+  const destinationIndex = next.stopCodes.indexOf(payload.toCode);
+  const arrivedNow = /arrived/i.test(next.statusLabel)
+    || (destinationIndex >= 0 && next.lastPassedIndex >= destinationIndex);
   const detail = next.statusDetail?.match(/^\+(\d+)/);
   const delay = detail ? Number(detail[1]) : Math.floor((next.arrivalDate - payload.arrivalDate) / 60);
-  if (delay >= 3 && /delay|late/i.test(next.statusLabel + (next.statusDetail?.startsWith("+") ? " delayed" : ""))
-    && (history.delay === undefined || Math.abs(delay - history.delay) >= 3)) {
-    if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`)) updated.delay = delay;
+  if (delay >= 3 && !arrivedNow && !history.arrived
+    && /delay|late/i.test(next.statusLabel + (next.statusDetail?.startsWith("+") ? " delayed" : ""))
+    && shouldAlertDelay(delay, history.delay, departed)) {
+    if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`, true, true)) updated.delay = delay;
   }
-  if (!departed && !history.boarded && (next.atStationCode === payload.fromCode || /boarding/i.test(next.statusLabel))) {
-    if (offer("milestones", `${payload.mode === "bus" ? "Bus" : "Train"} Arrived at ${payload.fromName}`, `Prepare to board your ${payload.mode === "bus" ? "bus" : "train"}.`, true)) updated.boarded = true;
+  const atOrigin = (state: ContentState) => state.atStationCode === payload.fromCode || /boarding/i.test(state.statusLabel);
+  if (!departed && !history.boarded && atOrigin(next)) {
+    // "Arrived" only when we saw it pull in; one already at the platform is just boarding.
+    const verb = atOrigin(previous) ? "Boarding at" : "Arrived at";
+    const vehicle = payload.mode === "bus" ? "bus" : "train";
+    const minutes = Math.ceil((next.departureDate - now) / 60);
+    const body = minutes > 2 ? `Departs in ${minutes} min.` : "Departs now.";
+    if (offer("milestones", `${vehicle === "bus" ? "Bus" : "Train"} ${verb} ${payload.fromName}`, verb === "Arrived at" ? `Prepare to board your ${vehicle}. ${body}` : body, true, true)) updated.boarded = true;
   }
   const remaining = next.arrivalDate - now;
-  const destinationIndex = next.stopCodes.indexOf(payload.toCode);
   if (departed && !history.approaching && remaining > 0 && remaining <= 720
     && ((destinationIndex > 0 && next.lastPassedIndex === destinationIndex - 1) || remaining <= 300)) {
-    if (offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`)) updated.approaching = true;
+    if (offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`, false, true)) updated.approaching = true;
   }
   // Welcome to destination — fires once as the train reaches/arrives. Routed
   // through the same server push pipeline (rather than only the client's local
   // pre-scheduled fallback) so the arrival time + on-time/late note reflect the
   // live schedule even if the app was closed when a late delay was detected.
-  const arrivedNow = /arrived/i.test(next.statusLabel)
-    || (destinationIndex >= 0 && next.lastPassedIndex >= destinationIndex);
   if (arrivedNow && !history.arrived) {
     const diffSeconds = Math.round(next.arrivalDate - payload.arrivalDate);
     const diffMins = Math.max(1, Math.round(Math.abs(diffSeconds) / 60));
@@ -123,6 +134,16 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
     }
   }
   return { alert, history: updated };
+}
+
+/**
+ * GO re-predicts a late train's delay every minute, so a 3-minute step meant 17-26 alerts
+ * on one trip (Nov 13 QA: 9029, 9026). Before departure the rider can still act on either
+ * direction; on board only a materially worse arrival matters. Mirrors the iOS rule.
+ */
+export function shouldAlertDelay(delay: number, lastAlerted: number | undefined, departed: boolean): boolean {
+  if (lastAlerted === undefined) return true;
+  return departed ? delay - lastAlerted >= 10 : Math.abs(delay - lastAlerted) >= 5;
 }
 
 /** Mirrors the iOS notification resolver. Never infer an arrival from elapsed time. */

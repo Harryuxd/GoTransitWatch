@@ -92,7 +92,7 @@ enum FavouriteAlertNotifier {
         content.badge = 1
         content.title = alert.pushDisplayTitle
         content.body = alert.pushDisplayBody
-        content.sound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
+        content.sound = .default
         content.interruptionLevel = .active
         content.relevanceScore = 0.7
         // Reuse the tracked-trip category so ReminderNotificationDelegate deep-links
@@ -123,7 +123,7 @@ enum FavouriteAlertNotifier {
         content.badge = 1
         content.title = "\(alerts.count) service alerts"
         content.body = "There are \(alerts.count) alerts on your favourited lines and stations. Check for delays."
-        content.sound = UNNotificationSound(named: UNNotificationSoundName("announcement-chime.caf"))
+        content.sound = .default
         content.interruptionLevel = .active
         content.relevanceScore = 0.7
         content.categoryIdentifier = ReminderNotificationCategory.trackedTrip

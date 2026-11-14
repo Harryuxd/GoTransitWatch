@@ -39,11 +39,15 @@ nonisolated enum OriginBoardingState {
         )
     }
 
+    /// GO closes doors just before departure, so inside this window every surface reads
+    /// "Departs now" / "Now" instead of a 1–2 minute countdown.
+    static let departsNowSeconds: TimeInterval = 120
+
     /// Secondary line under boarding copy — never “Departing”.
     static func departsSecondaryPhrase(until departureDate: Date, now: Date = Date()) -> String {
         let seconds = departureDate.timeIntervalSince(now)
-        if seconds <= 120 {
-            return "Departs shortly"
+        if seconds <= departsNowSeconds {
+            return "Departs now"
         }
         let phrase = countdownPhrase(until: departureDate, now: now)
         return "Departs in \(phrase)"

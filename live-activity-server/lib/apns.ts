@@ -290,7 +290,7 @@ export async function sendFavouriteAlertPush(params: {
 }): Promise<void> {
   const notification = {
     aps: {
-      alert: { title: params.title, body: params.body }, sound: "announcement-chime.caf", badge: 1, "mutable-content": 1,
+      alert: { title: params.title, body: params.body }, sound: "default", badge: 1, "mutable-content": 1,
       category: "GO_TRACKED_TRIP", "interruption-level": "active", "relevance-score": 0.7,
     },
     type: "service_alert", source: "favourite_alert_remote",

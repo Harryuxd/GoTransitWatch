@@ -60,6 +60,11 @@ struct ShellTripDetailView: View {
     /// Set from the More menu to scroll the sheet to a section (e.g. alternates).
     @State private var scrollTarget: String?
     @State private var stationDetailPoint: MapStationPoint?
+    /// Tab to pre-select when opening the station sheet (e.g. from the status container).
+    @State private var stationDetailInitialTab: StationDetailViewModel.Tab = .facilities
+    /// 30-day data.gotrain.cc history for this train, and live/7-day obs for the origin.
+    @State private var performanceTripHistory: ExternalHistorySnapshot?
+    @State private var performanceOriginStation: StationObservationSnapshot?
     @State private var tripContextRefresh = UUID()
     @State private var liveMapLastUpdated: Date?
     @State private var isTripMapExpanded = false
@@ -181,6 +186,10 @@ struct ShellTripDetailView: View {
                             },
                             stopsContent: { stopsTimelineContent }
                         )
+                        }
+
+                        if let number = railTripNumber {
+                            ShellTripArrivalForecastSection(tripNumber: number, lineCode: trip.lineCode)
                         }
 
                         if isSupplementalReady {
@@ -389,7 +398,7 @@ struct ShellTripDetailView: View {
             .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
         .shellSheet(item: $stationDetailPoint) { point in
-            StationDetailSheet(station: point, appearance: .shellLight)
+            StationDetailSheet(station: point, appearance: .shellLight, initialTab: stationDetailInitialTab)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(navigation)
@@ -671,34 +680,195 @@ struct ShellTripDetailView: View {
         return .arrive
     }
 
+    private enum StatusTone { case onTime, warn }
+
+    /// Alert-sized departure/arrival text; late trips use a pale red card with
+    /// a brighter countdown. On-time trips keep a clear background.
     private var tripStatusCard: some View {
         let event = statusCardEvent
-        let date = event == .depart ? displayedDepartDate : displayedArriveDate
-        let leading = endpointLeadingStatus(event: event)
-        let trailing = endpointTrailingPhrase(event: event, date: date)
+        let tone = statusTone
+        let isLate = tone == .warn
+        let lateAccent = Color(red: 0.86, green: 0.17, blue: 0.12)
+        let toneColor: Color = isLate
+            ? (colorScheme == .dark ? Color(red: 1, green: 0.74, blue: 0.70) : Color(red: 0.35, green: 0.10, blue: 0.06))
+            : (colorScheme == .dark ? Color(red: 0.68, green: 0.86, blue: 0.73) : Color(red: 0.08, green: 0.30, blue: 0.16))
+        let countdownColor: Color = isLate
+            ? (colorScheme == .dark ? Color(red: 1, green: 0.40, blue: 0.35) : lateAccent)
+            : (colorScheme == .dark ? Color(red: 0.30, green: 0.82, blue: 0.43) : Color(red: 0.08, green: 0.48, blue: 0.22))
+        let headline = statusHeadline
+        let context = statusContextLines
         let title = event == .depart ? "DEPARTURE" : "ARRIVAL"
-        return VStack(alignment: .leading, spacing: 6) {
-            (Text(leading).foregroundStyle(endpointLeadingColor(event: event))
-                + Text(" · \(trailing)").foregroundStyle(ShellTheme.primaryText))
-                .font(.system(size: 18, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .tracking(ShellTheme.sectionLabelTracking)
-                .foregroundStyle(ShellTheme.tertiaryText)
+        return Button {
+            openStationPerformance()
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                (Text(headline.prefix + " ").foregroundColor(toneColor)
+                 + Text(headline.time).foregroundColor(countdownColor))
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let percentage = statusHistoricalPercentage {
+                            (Text("\(from.contextMenuName) departures are on time ").foregroundColor(toneColor)
+                             + Text("\(percentage)% of the time over 30 days").bold().foregroundColor(countdownColor))
+                                .font(.system(size: 15))
+                        } else {
+                            Text(context.0)
+                                .font(.system(size: 15))
+                                .foregroundStyle(toneColor)
+                            if !context.1.isEmpty {
+                                Text(context.1)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(toneColor)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+            .background(isLate ? lateAccent.opacity(colorScheme == .dark ? 0.14 : 0.035)
+                        : (isBoardingAtOrigin ? countdownColor.opacity(colorScheme == .dark ? 0.14 : 0.035) : Color.clear),
+                        in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                    .stroke(isLate ? lateAccent.opacity(colorScheme == .dark ? 0.45 : 0.28) : toneColor.opacity(0.28), lineWidth: 1)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(ShellTheme.cardBackground,
-                    in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
-                .stroke(ShellTheme.cardBorder, lineWidth: 1)
-        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title.capitalized): \(leading), \(trailing)")
+        .accessibilityLabel("\(title.capitalized): \(headline.prefix) \(headline.time). \(context.0) \(context.1)")
+        .accessibilityHint("View station performance and stats")
+        .task(id: from.stopCode) { await loadPerformanceContext() }
+    }
+
+    /// Rail train number for history lookups (nil for bus / history / UP trips).
+    private var railTripNumber: String? {
+        guard firstServiceMode == .train, let number = trip.tripNumber, !number.isEmpty else { return nil }
+        return number
+    }
+
+    private var hasKnownPlatform: Bool {
+        ShellPlatformChip.displayLabel(resolvedPlatform) != nil
+    }
+
+    private var lineDisplayName: String {
+        GOLine.find(code: trip.lineCode)?.name ?? "GO"
+    }
+
+    private var liveDelayMinutes: Int? {
+        guard let seconds = viewModel.liveDelaySeconds else { return nil }
+        return Int((Double(seconds) / 60).rounded())
+    }
+
+    private var originStationLiveDelayMinutes: Int? {
+        guard let entry = performanceOriginStation?.station(code: from.stopCode),
+              let live = entry.live, live.trains > 0, let maximum = live.maxDelayMinutes else { return nil }
+        return maximum
+    }
+
+    private var tripHistoryMetrics: HistoryMetrics? {
+        guard let number = railTripNumber,
+              let match = performanceTripHistory?.trips.first(where: {
+                  $0.normalizedTripNumber == StationPerformanceService.normalizeTrip(number)
+              }) else { return nil }
+        return match.metrics
+    }
+
+    private var statusTone: StatusTone {
+        if displayedStatus == .cancelled { return .warn }
+        switch statusCardEvent {
+        case .depart:
+            return displayedStatus == .delayed ? .warn : .onTime
+        case .arrive:
+            if OriginBoardingState.shouldSurfaceDelayUI(
+                statusLabel: displayedStatus.label,
+                statusDetail: displayedStatusDetail
+            ) { return .warn }
+            return .onTime
+        }
+    }
+
+    private var statusHeadline: (prefix: String, time: String) {
+        let event = statusCardEvent
+        if event == .depart {
+            if displayedStatus == .cancelled { return ("Departure", "Cancelled") }
+            let seconds = displayedDepartDate.timeIntervalSince(now)
+            if isBoardingAtOrigin || seconds <= OriginBoardingState.departsNowSeconds {
+                return ("Boarding ·", "Departs now")
+            }
+            let prefix = firstServiceMode == .bus ? "Gate Departure in"
+                : (hasKnownPlatform ? "Platform Departure in" : "Train Departure in")
+            return (prefix, compactHM(minutes: max(0, Int(seconds / 60))))
+        } else {
+            if displayedStatus == .cancelled { return ("Arrival", "Cancelled") }
+            let name = to.displayName
+            if now >= displayedArriveDate {
+                return ("Arrived at \(name)", pastTimePhrase(date: displayedArriveDate))
+            }
+            let seconds = displayedArriveDate.timeIntervalSince(now)
+            return ("Arrival at \(name) in", compactHM(minutes: max(0, Int(seconds / 60))))
+        }
+    }
+
+    private var statusContextLines: (String, String) {
+        if displayedStatus == .cancelled {
+            return ("This trip has been cancelled.", "See alternative trains below.")
+        }
+        let fromName = from.displayName
+        switch statusCardEvent {
+        case .depart:
+            if let delay = liveDelayMinutes, delay >= 1 {
+                return ("\(lineDisplayName) is running \(delay) min late.", "Monitoring for any impact on this train.")
+            }
+            if let stationDelay = originStationLiveDelayMinutes, stationDelay >= 3 {
+                return ("\(fromName) departures are running \(stationDelay) min late.", "Monitoring for any impact on this train.")
+            }
+            if let percentage = statusHistoricalPercentage {
+                return ("\(from.contextMenuName) departures are on time \(percentage)% of the time over 30 days", "")
+            }
+            return ("\(fromName) departures are running on time.", "Monitoring live GO feed for any updates.")
+        case .arrive:
+            if now >= displayedArriveDate {
+                return ("This trip is complete.", "")
+            }
+            if let delay = liveDelayMinutes, delay >= 1 {
+                return ("Running \(delay) min late on \(lineDisplayName).", "")
+            }
+            return ("Running on schedule toward \(to.displayName).", "")
+        }
+    }
+
+    private var statusHistoricalPercentage: Int? {
+        guard statusCardEvent == .depart, statusTone == .onTime,
+              (liveDelayMinutes ?? 0) < 1, (originStationLiveDelayMinutes ?? 0) < 3,
+              let metrics = tripHistoryMetrics, metrics.timedTrips >= 3 else { return nil }
+        return Int(metrics.withinFivePercent.rounded())
+    }
+
+    private func openStationPerformance() {
+        let station = (statusCardEvent == .arrive && now >= displayedArriveDate) ? to : from
+        stationDetailInitialTab = .performance
+        stationDetailPoint = mapStationPoint(for: station)
+    }
+
+    @MainActor
+    private func loadPerformanceContext() async {
+        let fromCode = from.stopCode
+        if let number = railTripNumber {
+            async let station = StationPerformanceService.shared.stationObservations(forStationCode: fromCode)
+            async let history = StationPerformanceService.shared.history(forTripNumber: number, lineCode: trip.lineCode)
+            let (stationResult, historyResult) = await (station, history)
+            performanceOriginStation = stationResult
+            performanceTripHistory = historyResult
+        } else {
+            performanceOriginStation = await StationPerformanceService.shared.stationObservations(forStationCode: fromCode)
+        }
     }
 
     /// Origin depart vs destination arrive use different status words (no “Boarding” on arrival).

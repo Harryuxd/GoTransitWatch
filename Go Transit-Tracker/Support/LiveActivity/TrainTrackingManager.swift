@@ -1220,6 +1220,9 @@ final class TrainTrackingManager: ObservableObject {
                     attributes: attributes,
                     contentState: contentState
                 )
+                if registered, FavouriteAlertPushManager.storedDeviceToken != nil {
+                    await TrackedTripNotificationManager.shared.markServerSendsBanners(for: payload.id)
+                }
                 #if DEBUG
                 if registered {
                     print("[LiveActivityPush] token registered for \(sessionID.prefix(12))…")

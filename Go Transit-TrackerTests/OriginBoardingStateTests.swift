@@ -11,7 +11,7 @@ final class OriginBoardingStateTests: XCTestCase {
     func testDepartsSecondaryPhrase_soon() {
         let now = Date(timeIntervalSince1970: 1_000_000_000)
         let depart = now.addingTimeInterval(60)
-        XCTAssertEqual(OriginBoardingState.departsSecondaryPhrase(until: depart, now: now), "Departs shortly")
+        XCTAssertEqual(OriginBoardingState.departsSecondaryPhrase(until: depart, now: now), "Departs now")
     }
 
     func testDepartsSecondaryPhrase_countdown() {

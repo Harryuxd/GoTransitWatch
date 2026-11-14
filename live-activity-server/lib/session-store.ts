@@ -41,6 +41,7 @@ export function mergeStopNotificationHistory(
     ...existing,
     approachingStops: [...new Set([...(existing?.approachingStops ?? []), ...local.approachingStops])],
     arrivedStops: [...new Set([...(existing?.arrivedStops ?? []), ...local.arrivedStops])],
+    ...(existing?.boarded || local.boarded ? { boarded: true } : {}),
   };
 }
 

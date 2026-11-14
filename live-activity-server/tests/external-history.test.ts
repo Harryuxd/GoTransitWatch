@@ -22,6 +22,23 @@ test('averages clamp early running to zero and exclude missing, cancelled and cu
  assert.equal(result.lines[0].timedTrips,5);
  assert.deepEqual(trip.platform,{mostUsed:'5/6',observations:3,total:4});
 });
+test('delay distribution buckets split signed delays and average only the late trips',()=>{
+ // Allowed signed-second samples: -60 (early guard), 300, 301, 0, 60 → one >5m late at 301s.
+ const trip=build().trips[0];
+ assert.equal(trip.earlyCount,0);
+ assert.equal(trip.onTimeCount,4);
+ assert.equal(trip.late5To15Count,1);
+ assert.equal(trip.late15To30Count,0);
+ assert.equal(trip.late30PlusCount,0);
+ assert.equal(trip.averageOfLateMinutes,5);
+ // Index 0 maps to the current day and is always excluded, so keep the meaningful samples after it.
+ const spread=build(page('performance',{values:['0:00','-2:00','6:00','20:00','40:00','1:00','CNCL','4:00']})).trips[0];
+ assert.equal(spread.earlyCount,1);
+ assert.equal(spread.late5To15Count,1);
+ assert.equal(spread.late15To30Count,1);
+ assert.equal(spread.late30PlusCount,1);
+ assert.equal(spread.averageOfLateMinutes,22);
+});
 test('platform records never attach to an inbound trip or a different variant',()=>{
  assert.equal(build(page('performance',{origin:'Kitchener'})).trips[0].platform,null);
  assert.equal(build(page('performance'),page('platforms',{trip:'3539 (E)'})).trips[0].platform,null);

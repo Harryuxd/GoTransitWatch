@@ -106,7 +106,7 @@ test("NextService delay moves departure and arrival and keeps a late train befor
 
 test("NextService cancellation wins over its delay and over a staging glance row", async (t) => {
   at(t, "19:40");
-  const data = editRow(oakville(), "1031", { Status: "C", ComputedDepartureTime: "2026-11-12 20:05:00" });
+  const data = editRow(oakville(), "1031", { DepartureStatus: "C", ComputedDepartureTime: "2026-11-12 20:05:00" });
   const staging = { TripNumber: "1031", LineCode: "LW", AtStationCode: "OA", IsInMotion: false, DelaySeconds: 0 };
   const snap = await refreshTripSnapshot(payload(), null, feeds(data, [staging]));
   assert.equal(snap.statusLabel, "Cancelled");
@@ -142,4 +142,19 @@ test("without a trip number, a unique same-line row at the timetabled minute sti
   assert.equal(snap.statusLabel, "Delayed");
   assert.equal(snap.statusDetail, "+3m");
   assert.equal(snap.fromPlatformText, null);
+});
+
+test("7428: a cancellation stays put after departure time and after GO drops the row", async (t) => {
+  const parked = { TripNumber: "1031", LineCode: "LW", AtStationCode: "OA", PrevStopCode: "OA", IsInMotion: false, DelaySeconds: -285 };
+  at(t, "20:05");
+  const late = await refreshTripSnapshot(payload(), null, feeds(editRow(oakville(), "1031", { DepartureStatus: "C" }), [parked]));
+  assert.equal(late.statusLabel, "Cancelled");
+  const previous = { ...late };
+  const dropped = { NextService: { Lines: oakville().NextService.Lines.filter(r => r.TripNumber !== "1031") } };
+  const after = await refreshTripSnapshot(payload(), previous as never, feeds(dropped, [parked]));
+  assert.equal(after.statusLabel, "Cancelled");
+  // GO put it back into service: moving away from the origin.
+  const running = { ...parked, AtStationCode: null, IsInMotion: true, NextStopCode: "BO" };
+  const revived = await refreshTripSnapshot(payload(), previous as never, feeds(dropped, [running]));
+  assert.notEqual(revived.statusLabel, "Cancelled");
 });

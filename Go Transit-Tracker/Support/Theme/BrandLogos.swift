@@ -17,6 +17,7 @@ enum BrandLogoAsset {
     /// White GO monogram — dark / ink backgrounds.
     static let goTransitDark = "GO_Transit_white"
     static let viaRail = "VIA_Rail"
+    static let upExpress = "UPExpressLogo"
 
     /// Picks the GO mark for the active color scheme (matches Metrolinx white/black swap).
     static func goTransit(for colorScheme: ColorScheme) -> String {
@@ -57,12 +58,16 @@ extension BrandLogoAsset {
     enum Carrier {
         case goTransit
         case viaRail
+        case upExpress
         case miWay, ttc, yrt, durham, oakville
     }
 
     /// Maps free-text connection / amenity names onto a carrier when obvious.
     static func carrier(matching raw: String) -> Carrier? {
         let text = raw.lowercased()
+        if text.contains("up express") || text.contains("upexpress") || text.contains("up-express") || text.contains("union pearson") || text == "up" {
+            return .upExpress
+        }
         if text.contains("miway") || text.contains("mississauga transit") { return .miWay }
         if text.contains("ttc") || text.contains("toronto transit") { return .ttc }
         if text.contains("yrt") || text.contains("york region transit") || text.contains("viva") { return .yrt }
@@ -82,6 +87,7 @@ extension BrandLogoAsset {
         switch carrier(matching: raw) {
         case .goTransit: return goTransitLight
         case .viaRail: return viaRail
+        case .upExpress: return upExpress
         case .miWay: return "MiWay"
         case .ttc: return "TTC"
         case .yrt: return "YRT"
@@ -92,10 +98,11 @@ extension BrandLogoAsset {
     }
 }
 
-/// Renders GO or VIA logo with correct GO dark/light handling.
+/// Renders a carrier logo with appearance-aware GO and UP Express marks.
 struct CarrierLogoView: View {
     let carrier: BrandLogoAsset.Carrier
     var height: CGFloat = 16
+    var tint: Color = ShellTheme.primaryText
 
     var body: some View {
         switch carrier {
@@ -104,6 +111,8 @@ struct CarrierLogoView: View {
         case .viaRail:
             BrandLogoImage(assetName: BrandLogoAsset.viaRail, height: height)
                 .accessibilityLabel("VIA Rail")
+        case .upExpress:
+            ShellUPExpressLogo(height: height, tint: tint)
         case .miWay:
             BrandLogoImage(assetName: "MiWay", height: height)
         case .ttc:

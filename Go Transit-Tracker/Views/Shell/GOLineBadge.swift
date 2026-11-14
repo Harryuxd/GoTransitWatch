@@ -192,6 +192,8 @@ struct ShellPlatformChip: View {
     var large: Bool = false
     /// Train list rows (My Trips, Union, Home) — same size everywhere.
     var listRow: Bool = false
+    /// Dense history rows: `P4 | P5` instead of `Platform 4 | 5`.
+    var compactPlatformLabel: Bool = false
 
     private static let fill = Color("BadgeYellow")
     private static let pendingFill = ShellTheme.fieldBackground
@@ -238,12 +240,22 @@ struct ShellPlatformChip: View {
         Self.presentation(for: platformText, isBus: isBus)
     }
 
+    private var chipLabel: String {
+        let label = presentation.label
+        guard compactPlatformLabel, !isBus, presentation.isKnown,
+              label.hasPrefix("Platform ") else { return label }
+        return label.dropFirst("Platform ".count)
+            .split(separator: "|")
+            .map { "P" + $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " | ")
+    }
+
     var body: some View {
         Group {
             switch style {
             case .filled:
                 filledChip(
-                    label: presentation.label,
+                    label: chipLabel,
                     isKnown: presentation.isKnown,
                     isScheduled: presentation.isScheduled,
                     isLocked: presentation.isLocked
@@ -254,7 +266,7 @@ struct ShellPlatformChip: View {
                         Image(systemName: "sparkles")
                             .font(.system(size: iconSize, weight: iconWeight))
                     }
-                    Text(presentation.label)
+                    Text(chipLabel)
                         .font(.system(size: textSize, weight: textWeight, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)

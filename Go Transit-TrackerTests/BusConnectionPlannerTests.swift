@@ -228,11 +228,14 @@ final class BusConnectionPlannerTests: XCTestCase {
         XCTAssertEqual(AppTheme.durationLabel(minutes: 72 * 60), "3 days")
     }
 
-    func testDepartureCountdownSaysOneMinuteNotOneMinutes() {
+    func testDepartureCountdownSaysNowInsideTwoMinutes() {
         let now = Date(timeIntervalSince1970: 0)
-        let oneMinute = ShellListDepartureCountdown.lines(until: now.addingTimeInterval(45), now: now)
-        XCTAssertEqual(oneMinute.primary, "1")
-        XCTAssertEqual(oneMinute.secondary, "MINUTE")
+        for offset: TimeInterval in [45, 120, -90] {
+            let lines = ShellListDepartureCountdown.lines(until: now.addingTimeInterval(offset), now: now)
+            XCTAssertEqual(lines.primary, "Now")
+            XCTAssertEqual(lines.secondary, "DEPARTS")
+        }
+        XCTAssertEqual(ShellListDepartureCountdown.lines(until: now.addingTimeInterval(150), now: now).primary, "3")
         XCTAssertEqual(ShellListDepartureCountdown.lines(until: now.addingTimeInterval(5 * 60), now: now).secondary, "MINUTES")
         let hourAndOne = ShellListDepartureCountdown.lines(until: now.addingTimeInterval(61 * 60), now: now)
         XCTAssertEqual(hourAndOne.primary, "1h")

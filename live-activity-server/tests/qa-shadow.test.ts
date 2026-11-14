@@ -470,7 +470,7 @@ test("alerts from the real attentionUpdate classify by what they say", () => {
     lastPassedIndex: -1, stopCodes: ["UN", "AL", "NI"], ...changes,
   } as ContentState);
   const changed = attentionUpdate(state({ fromPlatformText: "Platform 5" }), state({ fromPlatformText: "Platform 7" }), payload, {}, 9000).alert!;
-  assert.deepEqual(classifyAlert(changed, payload), { kind: "platform", title: changed.title, body: changed.body, quiet: false, platform: "Platform 7", delay: null });
+  assert.deepEqual(classifyAlert(changed, payload), { kind: "platform", title: changed.title, body: changed.body, quiet: true, platform: "Platform 7", delay: null });
   const late = attentionUpdate(state({}), state({ statusLabel: "Delayed", statusDetail: "+6m", arrivalDate: 17560 }), payload, {}, 9000).alert!;
   assert.equal(classifyAlert(late, payload).kind, "delay");
   assert.equal(classifyAlert(late, payload).delay, 6);

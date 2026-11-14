@@ -135,6 +135,7 @@ enum LiveActivityContentStateBuilder {
             departureDate: snapshot.departureDate,
             trainDistanceToOriginKm: snapshot.trainDistanceToOriginKm,
             statusLabel: snapshot.statusLabel,
+            statusDetail: snapshot.statusDetail,
             previousLastPassedIndex: previousLastPassedIndex
         )
 
@@ -257,6 +258,7 @@ enum LiveActivityContentStateBuilder {
         departureDate: Date,
         trainDistanceToOriginKm: Double?,
         statusLabel: String? = nil,
+        statusDetail: String? = nil,
         previousLastPassedIndex: Int = -1,
         now: Date = Date()
     ) -> Bool {
@@ -269,10 +271,12 @@ enum LiveActivityContentStateBuilder {
         }
 
         // GO keeps At=origin with isInMotion=true while a late train dwells at the platform
-        // (Nov 13 QA: 1007 at Union, 1110 at Clarkson). Only trust motion at the origin once
-        // the departure is clearly overdue.
+        // (Nov 13 QA: 1007 at Union, 1110 at Clarkson, 9029 at Pickering). Only trust motion at
+        // the origin once the departure is clearly overdue.
         if LiveActivityStopProgress.passengerCodesMatch(atStationCode, fromCode),
-           now < departureDate.addingTimeInterval(TripReminderActivityAttributes.ContentState.originDwellGraceSeconds) {
+           now < departureDate.addingTimeInterval(
+               TripReminderActivityAttributes.ContentState.originDwellGrace(statusDetail: statusDetail)
+           ) {
             return false
         }
 

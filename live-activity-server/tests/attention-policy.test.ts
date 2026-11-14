@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attentionUpdate, intermediateStopNotificationCodes } from "../lib/attention-policy.js";
+import { attentionUpdate, intermediateStopNotificationCodes, shouldAlertDelay } from "../lib/attention-policy.js";
 import { mergeStopNotificationHistory } from "../lib/session-store.js";
 import type { ContentState, TripReminderPayload } from "../lib/types.js";
 import fixture from "../fixtures/register-smoke.json";
@@ -28,9 +28,14 @@ test("1977: moving with empty Next approaches West Harbour, never arrives at sta
 
 test("boarding and arrival alerts are quiet so they don't expand the Island; stop alerts aren't", () => {
   const boarding = state({ statusLabel: "Boarding", lastPassedIndex: -1, isInMotion: false, atStationCode: "UN", prevStopCode: null });
-  const boarded = attentionUpdate(boarding, boarding, payload, {}, now).alert;
+  const inbound = state({ statusLabel: "On Time", lastPassedIndex: -1, isInMotion: true, atStationCode: "EX", prevStopCode: null });
+  const boarded = attentionUpdate(inbound, boarding, payload, {}, now).alert;
   assert.equal(boarded?.title, "Train Arrived at Union Station");
   assert.equal(boarded?.quiet, true);
+  // Already at the platform when tracking started: boarding, not "arrived" (Nov 13).
+  assert.equal(attentionUpdate(boarding, boarding, payload, {}, now).alert?.title, "Train Boarding at Union Station");
+  // The app already posted it before registering.
+  assert.equal(attentionUpdate(boarding, boarding, payload, { boarded: true }, now).alert?.title?.startsWith("Train"), undefined);
 
   const arrived = state({ statusLabel: "Arrived", lastPassedIndex: 10 });
   const welcome = attentionUpdate(arrived, arrived, payload, {}, now).alert;
@@ -167,7 +172,7 @@ test("a confirmed cancellation alerts once, loudly, and stays quiet if the statu
   const first = attentionUpdate(cancelled, cancelled, payload, {}, 9000);
   assert.equal(first.alert?.title, "Trip cancelled");
   assert.match(first.alert!.body, /^GO has cancelled the \d{1,2}:\d{2} [AP]M Lakeshore West train from Union Station to Niagara Falls\. Check the next departure\.$/);
-  assert.equal(first.alert?.quiet, undefined, "delivered as a Live Activity alert like platform and delay changes");
+  assert.equal(first.alert?.quiet, true, "a banner like platform and delay changes; only stop approaches expand the Island");
   assert.equal(first.history.cancelled, true);
   assert.equal(attentionUpdate(cancelled, cancelled, payload, first.history, 9060).alert, undefined);
   const reinstated = state({ statusLabel: "On Time", lastPassedIndex: -1, isInMotion: null, atStationCode: null, prevStopCode: null });
@@ -212,4 +217,36 @@ test("the cancellation alert follows the Delay updates preference", () => {
   assert.equal(muted.alert, undefined);
   const after = attentionUpdate(ghost, cancelled, payload, { ...muted.history, unverified: false }, 9060);
   assert.equal(after.alert?.title, "Trip cancelled");
+});
+
+test("the same platforms spelled differently are not a platform change (trip 9626)", () => {
+  const previous = state({ fromPlatformText: "Platform 7 & 8", statusLabel: "On Time", isInMotion: false, lastPassedIndex: -1, atStationCode: null, prevStopCode: null });
+  const next = state({ fromPlatformText: "Platform 7/8", statusLabel: "On Time", isInMotion: false, lastPassedIndex: -1, atStationCode: null, prevStopCode: null });
+  assert.doesNotMatch(attentionUpdate(previous, next, payload, { platform: "Platform 7 & 8" }, now).alert?.title ?? "", /Platform/);
+  const moved = state({ fromPlatformText: "Platform 9 & 10", statusLabel: "On Time", isInMotion: false, lastPassedIndex: -1, atStationCode: null, prevStopCode: null });
+  assert.equal(attentionUpdate(previous, moved, payload, { platform: "Platform 7 & 8" }, now).alert?.title, "Platform Changed: Platform 9 & 10");
+});
+
+test("only boarding, delay and approaching-destination alerts chime", () => {
+  const boarding = state({ statusLabel: "Boarding", lastPassedIndex: -1, isInMotion: false, atStationCode: "UN", prevStopCode: null });
+  assert.equal(attentionUpdate(boarding, boarding, payload, {}, now).alert?.sound, "announcement-chime.caf");
+  const late = state({ statusLabel: "Delayed", statusDetail: "+6m", arrivalDate: payload.arrivalDate + 360 });
+  assert.equal(attentionUpdate(late, late, payload, { approachingStops: ["WR"] }, now).alert?.sound, "announcement-chime.caf");
+  const nearEnd = state({ lastPassedIndex: 9, arrivalDate: now + 240 });
+  assert.equal(attentionUpdate(nearEnd, nearEnd, payload, {}, now).alert?.title, "Approaching Niagara Falls");
+  assert.equal(attentionUpdate(nearEnd, nearEnd, payload, {}, now).alert?.sound, "announcement-chime.caf");
+  const moving = state();
+  assert.equal(attentionUpdate(moving, moving, payload, {}, now).alert?.sound, "default");
+  const arrived = state({ statusLabel: "Arrived", lastPassedIndex: 10 });
+  assert.equal(attentionUpdate(arrived, arrived, payload, {}, now).alert?.sound, "default");
+});
+
+test("9029/9026: delay alerts step 5m before departure, only 10m worse on board", () => {
+  // 9029 went 5 → 37 → 22m in 3-minute steps; the old rule sent 17 delay alerts.
+  let last: number | undefined; let sent = 0;
+  for (const d of [5, 8, 12, 15, 18, 21, 24, 28, 31, 34, 37]) if (shouldAlertDelay(d, last, false)) { last = d; sent++; }
+  for (const d of [34, 31, 28, 25, 22, 25]) if (shouldAlertDelay(d, last, true)) { last = d; sent++; }
+  assert.equal(sent, 6);
+  assert.equal(shouldAlertDelay(20, 8, true), true);
+  assert.equal(shouldAlertDelay(5, 20, false), true);
 });

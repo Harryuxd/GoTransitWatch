@@ -122,6 +122,17 @@ test("1239: moving at stale Union advances departure once the grace has passed",
   assert.doesNotMatch(attentionUpdate(next, next, trip, {}, now).alert?.title ?? "", /Arrived at Union/);
 });
 
+test("9029: a late train still listed at its origin is dwelling, even when GO flags motion", () => {
+  const trip = { ...payload, fromCode: "PIN", toCode: "UN", stopCodes: ["PIN", "RO", "GU", "UN"],
+    departureDate: now - 130, arrivalDate: now + 2700 };
+  const state = (overrides: Record<string, unknown>) => buildContentState(snapshot({ departureDate: trip.departureDate,
+    arrivalDate: trip.arrivalDate, corridorStopCodes: trip.stopCodes, atStationCode: "PIN", prevStopCode: "PIN",
+    nextStopCode: null, isInMotion: true, statusDetail: "+5m", trainDistanceToOriginKm: 0, ...overrides }), trip, "tracking");
+  assert.equal(state({}).lastPassedIndex, -1);
+  // A real leave clears At within a poll.
+  assert.equal(state({ atStationCode: null }).lastPassedIndex, 0);
+});
+
 test("motion at origin several minutes early is positioning, not departure", () => {
   const trip = { ...payload, departureDate: now + 300 };
   const next = buildContentState(snapshot({ departureDate: trip.departureDate, atStationCode: "BR",

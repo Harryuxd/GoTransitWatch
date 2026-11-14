@@ -310,7 +310,7 @@ export function classifyAlert(alert: { title: string; body: string; quiet?: bool
   const kind: QAAlertKind = platform != null ? "platform"
     : delayMatch ? "delay"
     : title === "Trip cancelled" ? "cancelled"
-    : /^(Train|Bus) Arrived at /.test(title) ? "boarding"
+    : /^(Train|Bus) (Arrived|Boarding) at /.test(title) ? "boarding"
     : title === `Approaching ${payload.toName}` ? "approaching"
     : title.startsWith("Approaching ") ? "stop"
     : title.startsWith("Welcome to ") ? "arrived"

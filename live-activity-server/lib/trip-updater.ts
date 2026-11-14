@@ -240,6 +240,7 @@ export function timeProgressFloor(
 
 const TRAIN_AT_ORIGIN_THRESHOLD_KM = 0.3;
 const ORIGIN_DWELL_GRACE_SECONDS = 120;
+const LATE_ORIGIN_DWELL_GRACE_SECONDS = 300;
 
 function isStoppedAtOrigin(
   fromCode: string,
@@ -251,6 +252,13 @@ function isStoppedAtOrigin(
     canonicalPassengerCode(atStationCode) === canonicalPassengerCode(fromCode) &&
     isInMotion === false
   );
+}
+
+/** Moving and away from the origin: a cancelled trip that GO has put back into service. */
+function glanceShowsTrainRunning(train: ActiveTrainRecord | null | undefined, fromCode: string): boolean {
+  if (!train || train.IsInMotion !== true) return false;
+  const at = train.AtStationCode?.trim() ?? "";
+  return !at || canonicalPassengerCode(at) !== canonicalPassengerCode(fromCode);
 }
 
 /** Strong leave evidence — never trust glance Next alone (1037 Appleby flap). */
@@ -265,7 +273,8 @@ function hasEvidenceLeftBoardingOrigin(
   trainDistanceToOriginKm: number | null | undefined,
   statusLabel: string | null | undefined,
   now: number,
-  previousLastPassedIndex = -1
+  previousLastPassedIndex = -1,
+  delayMinutes: number | null = null
 ): boolean {
   if ((statusLabel ?? "").toLowerCase() === "departed") {
     return true;
@@ -288,10 +297,13 @@ function hasEvidenceLeftBoardingOrigin(
   }
   // GO keeps At=origin with IsInMotion=true while a late train dwells at the platform
   // (Nov 13 QA: 1007 at Union, 1110 at Clarkson, 9009 at Pickering). Only trust motion
-  // at the origin once the departure is clearly overdue.
+  // at the origin once the departure is clearly overdue. A late train's live delay trails
+  // the dwell by 2-3 min, so it needs a longer grace (9029 sat 33 min at Pickering), while
+  // a stale At on a train that really left (1239, +1m) still clears after the short one.
+  const atOriginGrace = (delayMinutes ?? 0) >= 3 ? LATE_ORIGIN_DWELL_GRACE_SECONDS : ORIGIN_DWELL_GRACE_SECONDS;
   if (
     canonicalPassengerCode(atStationCode ?? "") === canonicalPassengerCode(fromCode) &&
-    now < departureDate + ORIGIN_DWELL_GRACE_SECONDS
+    now < departureDate + atOriginGrace
   ) {
     return false;
   }
@@ -422,7 +434,8 @@ function clampLastPassedBeforeLeave(
       snapshot.trainDistanceToOriginKm,
       snapshot.statusLabel,
       now,
-      previousLastPassedIndex
+      previousLastPassedIndex,
+      Number(snapshot.statusDetail?.match(/^\+(\d+)/)?.[1] ?? 0)
     )
   ) {
     // Leave evidence must advance past the origin even while GO keeps At=origin.
@@ -774,9 +787,16 @@ async function refreshGO(
       delayMinutes = Math.round((computedDate - scheduledDate) / 60);
     }
     const status = (match.Status as string | undefined)?.trim().toUpperCase() ?? "";
+    // Flat rows put a cancellation in `DepartureStatus` (7428: the card said Boarding for an
+    // hour). Its "E" means estimated, not early, so only the C is taken from it.
+    const departureStatus = (match.DepartureStatus as string | undefined)?.trim().toUpperCase() ?? "";
 
+    nextServiceCancelled = (status === "C" || departureStatus === "C") && !provenDeparted;
+    if (nextServiceCancelled && !preDeparture) {
+      snapshot.statusLabel = DEPARTURE.cancelled;
+      snapshot.statusDetail = null;
+    }
     if (preDeparture) {
-      nextServiceCancelled = status === "C";
       if (nextServiceCancelled) {
         snapshot.statusLabel = DEPARTURE.cancelled;
         snapshot.statusDetail = null;
@@ -815,6 +835,22 @@ async function refreshGO(
       snapshot.statusDetail = detail;
       snapshot.statusLabel = DEPARTURE.delayed;
     }
+  } else if (
+    payload.tripNumber?.trim() &&
+    /cancel/i.test(previous?.statusLabel ?? "") &&
+    !provenDeparted &&
+    !glanceShowsTrainRunning(train, payload.fromCode)
+  ) {
+    // GO drops a cancelled trip from the board minutes later while the parked train keeps
+    // its glance row at the origin (7428 at Union). Absence is not a reinstatement.
+    nextServiceCancelled = true;
+    snapshot.statusLabel = DEPARTURE.cancelled;
+    snapshot.statusDetail = null;
+  } else if (!nextServiceCancelled && /cancel/i.test(snapshot.statusLabel)
+    && (nextMatch.trip || glanceShowsTrainRunning(train, payload.fromCode))) {
+    // GO put the trip back into service; don't carry the previous poll's Cancelled.
+    snapshot.statusLabel = provenDeparted ? DEPARTURE.departed : DEPARTURE.onTime;
+    snapshot.statusDetail = null;
   }
 
   // The Union board is the only feed that publishes shared platforms ("5 & 6", trip 3625).
