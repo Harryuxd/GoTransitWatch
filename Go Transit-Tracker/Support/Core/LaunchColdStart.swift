@@ -45,7 +45,11 @@ enum LaunchColdStart {
             // PostHog setup opens local storage and initializes reachability.
             // Keep that work out of UIApplicationDelegate launch so SwiftUI can
             // present its first frame before analytics initialization begins.
-            AppAnalytics.configureIfNeeded()
+            // UI test / demo-capture runs shouldn't send analytics, and session replay's
+            // screenshot capture visibly stutters scrolling in recordings.
+            if !isUITest {
+                AppAnalytics.configureIfNeeded()
+            }
             entitlementManager.configure()
             AlertsFeed.warmOnLaunch()
             ReminderManager.shared.cleanupExpiredReminders()

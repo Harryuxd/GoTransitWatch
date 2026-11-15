@@ -251,4 +251,66 @@ final class UnionPlatformEnrichmentTests: XCTestCase {
 
         XCTAssertEqual(enriched[0].trip.likelyPlatform, "9")
     }
+
+    // MARK: - Union time rollover
+
+    private func unionTrip(time: String) throws -> UnionDepartureTrip {
+        try JSONDecoder().decode(UnionDepartureTrip.self, from: Data("""
+        {"TripNumber":"9340","Platform":"7 & 8","Service":"Lakeshore East","ServiceType":"T","Time":"\(time)","Info":"Proceed / Avancez"}
+        """.utf8))
+    }
+
+    private func localDate(_ text: String) -> Date {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_CA_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Toronto")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f.date(from: text)!
+    }
+
+    /// Stale feed: last night's 00:50 train still listed at 11:26 the next morning.
+    /// It must stay in the past (not become a departure ~13h away) so the board
+    /// hides it and falls back to the schedule.
+    func testStaleOvernightUnionTripIsNotRolledIntoTomorrow() throws {
+        let now = localDate("2026-11-14 11:26:00")
+        let mapped = try XCTUnwrap(UnionViewModel.mapUnionTrip(try unionTrip(time: "2026-11-14 00:50:00"), now: now))
+        XCTAssertLessThan(mapped.trip.departDate, now)
+        XCTAssertEqual(mapped.trip.departDate, localDate("2026-11-14 00:50:00"))
+    }
+
+    /// Genuine quirk: a just-after-midnight trip stamped with the service day's date.
+    func testPostMidnightUnionTripStillRollsForward() throws {
+        let now = localDate("2026-10-02 23:55:00")
+        let mapped = try XCTUnwrap(UnionViewModel.mapUnionTrip(try unionTrip(time: "2026-10-02 00:08:00"), now: now))
+        XCTAssertEqual(mapped.trip.departDate, localDate("2026-10-03 00:08:00"))
+    }
+
+    // MARK: - Schedule/Line board rows
+
+    private func lwShortTurn() -> BusRouteTrip {
+        func stop(_ code: String, _ order: Int, _ time: String) -> BusRouteStop {
+            BusRouteStop(code: code, order: order, time: time, sortingTime: nil, isMajor: false)
+        }
+        return BusRouteTrip(lineCode: "LW", direction: "W", type: "T", number: "1017",
+                            display: "LW - Aldershot GO",
+                            stops: [stop("UN", 1, "2026-11-14 12:17:00"),
+                                    stop("EX", 2, "2026-11-14 12:25:00"),
+                                    stop("OA", 3, "2026-11-14 12:52:00"),
+                                    stop("AL", 4, "2026-11-14 13:26:00")])
+    }
+
+    /// Weekend Lakeshore West short-turns must appear on the Union board with their real
+    /// terminus (they never showed when the board only queried the line's farthest station).
+    func testScheduleLineShortTurnBecomesUnionDeparture() throws {
+        let (trip, endpoint) = try XCTUnwrap(UnionViewModel.unionBoardTrip(from: lwShortTurn(), lineCode: "LW", direction: .departures))
+        XCTAssertEqual(trip.tripNumber, "1017")
+        XCTAssertEqual(endpoint.stopCode, "AL")
+        XCTAssertEqual(trip.departDate, localDate("2026-11-14 12:17:00"))
+        XCTAssertEqual(trip.arrivalDate, localDate("2026-11-14 13:26:00"))
+        XCTAssertEqual(trip.timelineStops?.count, 4)
+    }
+
+    func testScheduleLineTripLeavingUnionIsNotAnArrival() {
+        XCTAssertNil(UnionViewModel.unionBoardTrip(from: lwShortTurn(), lineCode: "LW", direction: .arrivals))
+    }
 }

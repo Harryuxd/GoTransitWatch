@@ -5414,6 +5414,10 @@ final class UnionViewModel: ObservableObject {
         return filters
     }
 
+    /// How far ahead a rolled-forward post-midnight Union trip may land. The live board only
+    /// lists the next few hours, so anything further out is a stale leftover, not the quirk.
+    static let unionRolloverMaxLead: TimeInterval = 4 * 3600
+
     static func activeTrainTrips(from response: UnionDeparturesResponse) -> [GoViewModel.GoTrip] {
         (response.allDepartures?.trip ?? [])
             .compactMap { mapUnionTrip($0)?.trip }
@@ -5451,7 +5455,7 @@ final class UnionViewModel: ObservableObject {
             platformPatterns = PlatformPatternsStore.loadPatterns()
             let unionTrips = response.allDepartures?.trip ?? []
             let rawMapped = unionTrips
-                .compactMap(Self.mapUnionTrip(_:))
+                .compactMap { Self.mapUnionTrip($0) }
                 .sorted { $0.trip.departDate < $1.trip.departDate }
                 .filter { $0.trip.mode == .train }
             let mappedWithNextService = Self.applyNextServicePlatforms(platforms, to: rawMapped)
@@ -5818,6 +5822,21 @@ final class UnionViewModel: ObservableObject {
             return
         }
 
+        // Line schedules list every trip that serves Union with its real terminus.
+        let lineSwept = await sweepScheduleLines(direction: boardDirection, day: day)
+        guard boardRequestID == requestID else { return }
+        if !lineSwept.trips.isEmpty {
+            applySweptResult(lineSwept.trips, endpoints: lineSwept.endpoints, day: day, requestID: requestID)
+            scheduleBoardCache[cacheKey] = BoardCacheEntry(
+                trips: lineSwept.trips,
+                endpoints: lineSwept.endpoints,
+                fetchedAt: Date()
+            )
+            isLoading = false
+            return
+        }
+
+        // Fallback: per-terminus Journey sweep (if the Line endpoint is unavailable).
         let now = Date()
         let isToday = calendar.isDateInToday(day)
         let windows = orderedWindowStarts(for: day, isToday: isToday, calendar: calendar, now: now)
@@ -5989,6 +6008,136 @@ final class UnionViewModel: ObservableObject {
         return BoardSweepResult(trips: trips, endpoints: endpoints)
     }
 
+    /// Full-day Union board from `/Schedule/Line/{Date}/{Line}/{Direction}`: every scheduled
+    /// trip on every line that serves Union, with its real terminus and full stop pattern.
+    ///
+    /// Preferred over the per-terminus Journey sweep, which only asked for trips to each
+    /// line's *farthest* station — so short-turns (e.g. weekend Lakeshore West trains ending
+    /// at Aldershot or West Harbour) never appeared, and multi-leg bus journeys leaked in.
+    private func sweepScheduleLines(direction: BoardDirection, day: Date) async -> BoardSweepResult {
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        dateFormatter.dateFormat = "yyyyMMdd"
+        let dateString = dateFormatter.string(from: day)
+
+        var requests: [(apiLine: String, appLine: String, direction: String)] = []
+        for line in GOLine.all {
+            let apiLine = line.code == "KI" ? "GT" : line.code
+            let directions = ["BR", "RH", "ST"].contains(line.code) ? ["N", "S"] : ["E", "W"]
+            for dir in directions { requests.append((apiLine, line.code, dir)) }
+        }
+
+        let journeyService = service
+        let batches: [(appLine: String, trips: [BusRouteTrip])] = await withTaskGroup(
+            of: (String, [BusRouteTrip]).self
+        ) { group in
+            for req in requests {
+                group.addTask { @MainActor in
+                    let response = try? await journeyService.getScheduleByLine(
+                        date: dateString, lineCode: req.apiLine, direction: req.direction
+                    )
+                    return (req.appLine, response?.busTrips ?? [])
+                }
+            }
+            var out: [(String, [BusRouteTrip])] = []
+            for await batch in group { out.append(batch) }
+            return out
+        }
+
+        var trips: [GoViewModel.GoTrip] = []
+        var endpoints: [String: GOStation] = [:]
+        var seen = Set<String>()
+        for batch in batches {
+            for lineTrip in batch.trips {
+                guard seen.insert(lineTrip.number).inserted,
+                      let (trip, endpoint) = Self.unionBoardTrip(
+                          from: lineTrip,
+                          lineCode: batch.appLine,
+                          direction: direction,
+                          patterns: platformPatterns
+                      ) else { continue }
+                trips.append(trip)
+                endpoints[trip.id] = endpoint
+                endpoints[lineTrip.number] = endpoint
+            }
+        }
+        return BoardSweepResult(trips: trips, endpoints: endpoints)
+    }
+
+    /// Maps one Schedule/Line trip onto a Union board row, or nil when it doesn't
+    /// leave Union (departures) / arrive at Union (arrivals).
+    static func unionBoardTrip(
+        from lineTrip: BusRouteTrip,
+        lineCode: String,
+        direction: BoardDirection,
+        patterns: [String: PlatformPattern] = [:]
+    ) -> (GoViewModel.GoTrip, GOStation)? {
+        let unionCode = GOStation.scheduleStopCode(for: GOStation.union.stopCode)
+        let stops = lineTrip.stops.sorted { $0.order < $1.order }
+        guard let unionIndex = stops.firstIndex(where: { GOStation.scheduleStopCode(for: $0.code) == unionCode }) else {
+            return nil
+        }
+
+        let segment: ArraySlice<BusRouteStop>
+        switch direction {
+        case .departures:
+            guard unionIndex < stops.count - 1 else { return nil }
+            segment = stops[unionIndex...]
+        case .arrivals:
+            guard unionIndex > 0 else { return nil }
+            segment = stops[...unionIndex]
+        }
+
+        let timeline: [GoViewModel.TimelineStop] = segment.compactMap { stop in
+            guard let time = TransitDateParser.parseAPIDateTime(stop.sortingTime ?? stop.time) else { return nil }
+            return GoViewModel.TimelineStop(
+                code: stop.code,
+                name: StopNameDirectory.name(for: stop.code)
+                    ?? GOStation.displayName(forStopCode: GOStation.canonicalStopCode(for: stop.code) ?? stop.code),
+                time: time,
+                isMajor: stop.isMajor,
+                isPassed: false
+            )
+        }
+        guard let first = timeline.first, let last = timeline.last, timeline.count >= 2 else { return nil }
+
+        let endpointCode = direction == .departures ? last.code : first.code
+        guard let endpoint = GOStation.station(forStopCode: endpointCode),
+              endpoint.stopCode != GOStation.union.stopCode else { return nil }
+
+        let line = GOLine.find(code: lineCode)
+        let travelMinutes = max(1, Int(last.time.timeIntervalSince(first.time) / 60))
+        let prediction: PlatformPrediction? = direction == .departures
+            ? PlatformPatternsStore.prediction(
+                from: patterns,
+                fromStop: "UN",
+                toStop: endpoint.stopCode,
+                tripNumber: lineTrip.number,
+                lineCode: lineCode,
+                departDate: first.time
+            )
+            : nil
+
+        let trip = GoViewModel.GoTrip(
+            tripNumber: lineTrip.number,
+            lineCode: lineCode,
+            lineName: line?.name ?? lineCode,
+            departDate: first.time,
+            arrivalDate: last.time,
+            duration: AppTheme.durationLabel(minutes: travelMinutes),
+            platform: nil,
+            likelyPlatform: prediction?.platform,
+            likelyPlatformConfidence: prediction?.confidence,
+            likelyPlatformSampleSize: prediction?.sampleSize,
+            status: .scheduled,
+            statusDetail: nil,
+            mode: .train,
+            timelineStops: timeline,
+            isExpress: false
+        )
+        return (trip, endpoint)
+    }
+
     private func boardTrip(
         from service: JourneyService,
         direction: BoardDirection,
@@ -6136,6 +6285,15 @@ final class UnionViewModel: ObservableObject {
         }
         let time = first.departDate.formattedTransitTime(using: settings.timeFormat)
         let calendar = Calendar.current
+        // Trains are scheduled within the hour but the live feed listed none: the feed is
+        // lagging, not service being quiet — don't tell riders nothing is leaving.
+        if first.departDate.timeIntervalSince(now) <= 3600 {
+            return UnionBoardBanner(segments: [
+                .init(text: "Live board unavailable. Showing ", emphasized: false),
+                .init(text: "scheduled", emphasized: true),
+                .init(text: " departures from Union (next at \(time)).", emphasized: false),
+            ])
+        }
         if calendar.isDateInToday(first.departDate) {
             return UnionBoardBanner(segments: [
                 .init(text: "No departures right now. Showing all of ", emphasized: false),
@@ -6553,17 +6711,22 @@ final class UnionViewModel: ObservableObject {
         )
     }
 
-    static func mapUnionTrip(_ trip: UnionDepartureTrip) -> (source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation)? {
+    static func mapUnionTrip(_ trip: UnionDepartureTrip, now: Date = Date()) -> (source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation)? {
         guard let rawTime = trip.time else { return nil }
         guard var departDate = TransitDateParser.parseAPIDateTime(rawTime) else { return nil }
 
         // Union Departures sometimes stamps post-midnight trips with the *service day's*
         // calendar date instead of bumping the hour past 24 (e.g. "2026-10-02 00:08:00" for
-        // a trip that's actually departing imminently just after midnight on Oct 3). The
-        // board never lists departures hours in the past, so if parsing lands implausibly
-        // far behind "now", it's this rollover quirk — roll forward a day.
-        if departDate < Date().addingTimeInterval(-3 * 3600) {
-            departDate = departDate.addingTimeInterval(86400)
+        // a trip that's actually departing imminently just after midnight on Oct 3). Roll
+        // forward a day only when that lands the trip in the near future — the rollover
+        // quirk. The feed can also go stale and keep serving last night's final train well
+        // into the next morning; rolling that forward invented a departure ~14h away, which
+        // made the board think a train was coming and skip the schedule fallback.
+        if departDate < now.addingTimeInterval(-3 * 3600) {
+            let rolled = departDate.addingTimeInterval(86400)
+            if rolled <= now.addingTimeInterval(Self.unionRolloverMaxLead) {
+                departDate = rolled
+            }
         }
 
         let destinationName = trip.destinationName ?? trip.service ?? "Destination"
