@@ -158,3 +158,23 @@ test("7428: a cancellation stays put after departure time and after GO drops the
   const revived = await refreshTripSnapshot(payload(), previous as never, feeds(dropped, [running]));
   assert.notEqual(revived.statusLabel, "Cancelled");
 });
+
+/** Trips 1638 / 1040 (Nov 15): GO never reported these late trains, and the card greyed out. */
+test("a timetabled train GO loses after departure falls back to scheduled times", async (t) => {
+  at(t, "20:03");
+  const snap = await refreshTripSnapshot(payload(), null, feeds({ NextService: { Lines: [] } }));
+  assert.equal(snap.statusLabel, "Live tracking unavailable");
+  assert.equal(snap.statusDetail, "Scheduled times");
+  assert.equal(snap.scheduleFallback, true);
+  assert.equal(snap.hasLiveUpdate, false, "still no live position");
+  assert.equal(snap.atStationCode, null);
+});
+
+test("a train missing from the timetable too stays an unverified ghost, not a schedule fallback", async (t) => {
+  at(t, "20:03");
+  const ghostFeeds = { ...feeds({ NextService: { Lines: [] } }), tripSchedule: async () => ({ Trips: [] }) };
+  const snap = await refreshTripSnapshot(payload(), null, ghostFeeds);
+  assert.equal(snap.statusLabel, "Live tracking unavailable");
+  assert.equal(snap.statusDetail, null);
+  assert.notEqual(snap.scheduleFallback, true);
+});

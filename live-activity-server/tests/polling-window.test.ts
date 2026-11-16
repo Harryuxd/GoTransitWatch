@@ -173,3 +173,21 @@ test("in the boarding window keep-alives go every minute at priority 10", async 
   assert.equal(pushes[0].priority, 10);
   assert.equal(pushes[0].staleWindowSeconds, 120);
 });
+
+test("a schedule-fallback push stays fresh; a lost position with no fallback goes stale", async () => {
+  const now = Date.now();
+  for (const [scheduleFallback, expected] of [[true, true], [false, false]] as const) {
+    const session = savedTrip(-3, now);
+    const { dependencies } = pollHarness([session]);
+    const refresh = dependencies.refreshTripSnapshot;
+    dependencies.refreshTripSnapshot = async (payload: LiveActivitySession["payload"]) => ({
+      ...(await refresh(payload)), hasLiveUpdate: false, scheduleFallback,
+    });
+    let pushedLive: boolean | undefined;
+    dependencies.sendLiveActivityUpdate = async (params: { hasLiveUpdate?: boolean }) => {
+      pushedLive = params.hasLiveUpdate;
+    };
+    await runPollCycle(dependencies, now);
+    assert.equal(pushedLive, expected);
+  }
+});

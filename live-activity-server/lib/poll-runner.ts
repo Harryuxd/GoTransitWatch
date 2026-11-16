@@ -205,7 +205,8 @@ export async function runPollCycle(
         environment,
         contentState: nextState,
         event: "update",
-        hasLiveUpdate: snapshot.hasLiveUpdate !== false,
+        // Schedule fallback carries no cached position, so it may stay fresh (not greyed).
+        hasLiveUpdate: snapshot.hasLiveUpdate !== false || snapshot.scheduleFallback === true,
         staleWindowSeconds: keepAlive.staleWindowSeconds,
         // Keep-alives (no-op) and anything in a crucial window must actually reach a locked
         // phone; priority 5 is only left for minor changes far from boarding.

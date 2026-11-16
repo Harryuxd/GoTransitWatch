@@ -107,6 +107,11 @@ export interface LiveActivitySession extends RegisterSessionBody {
 export interface TripSnapshot {
   /** False when no matching live trip was retrieved; cached data must not become fresh. */
   hasLiveUpdate?: boolean;
+  /**
+   * GO lost a train that is still in the timetable: the card counts down on scheduled
+   * times (no position), so the push stays fresh even though hasLiveUpdate is false.
+   */
+  scheduleFallback?: boolean;
   departureDate: number;
   arrivalDate: number;
   statusLabel: string;

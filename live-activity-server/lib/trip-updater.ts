@@ -922,7 +922,8 @@ async function refreshGO(
   }
 
   // Neither NextService nor ActiveTrains knows this trip → no live confirmation.
-  //   • Post-departure with no live feed → tracking unavailable (original rule).
+  //   • Post-departure with no live feed → tracking unavailable, shown on scheduled times
+  //     (trips 1638 / 1040, Nov 15: late Lakeshore West trains GO never reported).
   //   • Also absent from the static Schedule/Trip timetable → "ghost train": flag it even
   //     before departure so a rider isn't shown a confident countdown for a train that may
   //     not be running. Absence from live feeds alone is normal ahead of departure, so we
@@ -931,7 +932,9 @@ async function refreshGO(
     const isCancelled = snapshot.statusLabel.toLowerCase().includes("cancel");
     if (!isCancelled && (scheduleAbsent || scheduledDeparture <= now)) {
       snapshot.statusLabel = DEPARTURE.trackingUnavailable;
-      snapshot.statusDetail = null;
+      // A train still in the timetable keeps a readable scheduled countdown; a ghost does not.
+      snapshot.statusDetail = scheduleAbsent ? null : "Scheduled times";
+      snapshot.scheduleFallback = !scheduleAbsent;
       snapshot.isInMotion = null;
       snapshot.atStationCode = null;
       snapshot.atStationName = null;
