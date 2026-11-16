@@ -121,3 +121,55 @@ test("server pushes are stamped with when their live data was fetched", async ()
   assert.ok(typeof pushedObservedAt === "number", "push should include observedAt");
   assert.ok(pushedObservedAt >= before - 1 && pushedObservedAt <= after + 1);
 });
+
+/** Seeds lastContentState with what the server would push now, so the next tick is a no-op. */
+async function settledSession(minutesUntilDeparture: number, now: number, lastPushedAgoMs: number) {
+  const session = savedTrip(minutesUntilDeparture, now);
+  const { dependencies } = pollHarness([session]);
+  dependencies.updateSessionAfterPush = async (
+    _id: string,
+    state: LiveActivitySession["lastContentState"],
+    history: LiveActivitySession["attentionHistory"]
+  ) => {
+    session.lastContentState = state;
+    session.attentionHistory = history;
+  };
+  await runPollCycle(dependencies, now);
+  session.lastPushedAt = Date.now() - lastPushedAgoMs;
+  return session;
+}
+
+function capturePushes(session: LiveActivitySession) {
+  const { dependencies } = pollHarness([session]);
+  const pushes: Array<{ priority: number; staleWindowSeconds?: number }> = [];
+  dependencies.sendLiveActivityUpdate = async (params: { priority: number; staleWindowSeconds?: number }) => {
+    pushes.push(params);
+  };
+  return { dependencies, pushes };
+}
+
+/** Trip 1638 (Nov 15): seven p5 keep-alives accepted by APNs, none shown on the locked phone. */
+test("before boarding, unchanged trips get a priority-10 keep-alive every 4 minutes", async () => {
+  const now = Date.now();
+  const quiet = await settledSession(25, now, 61_000);
+  const early = capturePushes(quiet);
+  await runPollCycle(early.dependencies, now);
+  assert.equal(early.pushes.length, 0, "no keep-alive one minute after the last push");
+
+  quiet.lastPushedAt = Date.now() - 241_000;
+  const due = capturePushes(quiet);
+  await runPollCycle(due.dependencies, now);
+  assert.equal(due.pushes.length, 1);
+  assert.equal(due.pushes[0].priority, 10);
+  assert.equal(due.pushes[0].staleWindowSeconds, 360, "stale window outlasts one late keep-alive");
+});
+
+test("in the boarding window keep-alives go every minute at priority 10", async () => {
+  const now = Date.now();
+  const boarding = await settledSession(5, now, 61_000);
+  const { dependencies, pushes } = capturePushes(boarding);
+  await runPollCycle(dependencies, now);
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].priority, 10);
+  assert.equal(pushes[0].staleWindowSeconds, 120);
+});

@@ -80,8 +80,10 @@ export async function sendLiveActivityUpdate(params: {
   priority: 5 | 10;
   dismissalDate?: number;
   hasLiveUpdate?: boolean;
+  /** Seconds until the card greys out without another push (see keepAlivePlan). */
+  staleWindowSeconds?: number;
   alert?: { title: string; body: string; sound: string };
-}): Promise<void> {
+}): Promise<ApnsDeliveryIDs> {
   const auth = await apnsAuthToken();
   const topic = `${bundleId()}.push-type.liveactivity`;
   const authority = apnsAuthority(params.environment);
@@ -94,7 +96,9 @@ export async function sendLiveActivityUpdate(params: {
     ...(params.alert ? { alert: params.alert } : {}),
   };
   if (params.event === "update") {
-    aps["stale-date"] = liveActivityStaleDate(params.contentState, undefined, params.hasLiveUpdate);
+    aps["stale-date"] = liveActivityStaleDate(
+      params.contentState, undefined, params.hasLiveUpdate, params.staleWindowSeconds
+    );
   }
   if (params.event === "end") {
     aps["dismissal-date"] = params.dismissalDate ?? Math.floor(Date.now() / 1000) + 120;
@@ -102,7 +106,7 @@ export async function sendLiveActivityUpdate(params: {
 
   const payload = JSON.stringify({ aps });
 
-  const { status, body } = await http2PostJSON({
+  const { status, body, headers } = await http2PostJSON({
     authority,
     path,
     headers: {
@@ -119,6 +123,30 @@ export async function sendLiveActivityUpdate(params: {
   if (status !== 200) {
     throw new Error(`APNs ${params.event} failed HTTP ${status}: ${body}`);
   }
+  return apnsDeliveryIDs(headers);
+}
+
+/**
+ * APNs response IDs. `apns-unique-id` (sandbox only) looks up delivery to the device in
+ * Apple's Push Notifications Console — accepted (HTTP 200) is not the same as shown.
+ */
+export interface ApnsDeliveryIDs {
+  apnsID: string | null;
+  uniqueID: string | null;
+}
+
+function apnsDeliveryIDs(headers: http2.IncomingHttpHeaders): ApnsDeliveryIDs {
+  const read = (name: string) => {
+    const value = headers[name];
+    return typeof value === "string" && value.length > 0 ? value : null;
+  };
+  return { apnsID: read("apns-id"), uniqueID: read("apns-unique-id") };
+}
+
+export function formatApnsIDs(ids: ApnsDeliveryIDs): string {
+  return [ids.apnsID ? `apnsID=${ids.apnsID}` : null, ids.uniqueID ? `uniqueID=${ids.uniqueID}` : null]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**
@@ -171,13 +199,14 @@ function http2PostJSON(options: {
   path: string;
   headers: Record<string, string | number>;
   body: string;
-}): Promise<{ status: number; body: string }> {
+}): Promise<{ status: number; body: string; headers: http2.IncomingHttpHeaders }> {
   const requestTimeoutMs = 15_000;
 
   return new Promise((resolve, reject) => {
     const client = http2.connect(options.authority);
     let settled = false;
 
+    let responseHeaders: http2.IncomingHttpHeaders = {};
     const finish = (error: Error | null, status = 0, body = "") => {
       if (settled) return;
       settled = true;
@@ -187,7 +216,7 @@ function http2PostJSON(options: {
         client.close();
       }
       if (error) reject(error);
-      else resolve({ status, body });
+      else resolve({ status, body, headers: responseHeaders });
     };
 
     const timer = setTimeout(() => {
@@ -211,6 +240,7 @@ function http2PostJSON(options: {
     req.setEncoding("utf8");
     req.on("response", (headers) => {
       status = Number(headers[":status"] ?? 0);
+      responseHeaders = headers;
     });
     req.on("data", (chunk) => {
       responseBody += chunk;

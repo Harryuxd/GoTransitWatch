@@ -16,3 +16,7 @@ test("a failed live lookup cannot renew a cached position", () => {
 test("arrival also expires the last en-route snapshot", () => {
   assert.equal(liveActivityStaleDate({ departureDate: now - epoch - 300, arrivalDate: now + 20 - epoch }, now), now + 20);
 });
+test("a quiet pre-boarding push stays fresh for its longer keep-alive window", () => {
+  const farState = { departureDate: now + 1500 - epoch, arrivalDate: now + 5000 - epoch };
+  assert.equal(liveActivityStaleDate(farState, now, true, 360), now + 360);
+});

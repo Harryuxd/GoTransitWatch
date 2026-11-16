@@ -103,6 +103,27 @@ export function minPollIntervalMs(lastPushedAt: number | null): number {
   return elapsed >= floor ? 0 : floor - elapsed;
 }
 
+/**
+ * Closed-app keep-alive cadence. iOS can hold priority-5 Live Activity pushes on a locked
+ * phone for 15+ minutes (trip 1638, Nov 15: seven accepted p5 keep-alives, none shown), so
+ * keep-alives go out at priority 10 instead: every minute while it matters (boarding,
+ * riding, arriving) and every 4 minutes earlier, to stay inside Apple's p10 budget.
+ */
+export const KEEP_ALIVE_ACTIVE_MS = 60_000;
+export const KEEP_ALIVE_QUIET_MS = 240_000;
+
+export interface KeepAlivePlan {
+  intervalMs: number;
+  /** Stale window that survives one late keep-alive at this cadence. */
+  staleWindowSeconds: number;
+}
+
+export function keepAlivePlan(active: boolean): KeepAlivePlan {
+  return active
+    ? { intervalMs: KEEP_ALIVE_ACTIVE_MS, staleWindowSeconds: 120 }
+    : { intervalMs: KEEP_ALIVE_QUIET_MS, staleWindowSeconds: 360 };
+}
+
 /** Swift JSONEncoder Date reference epoch — seconds between 1970-01-01 and 2001-01-01. */
 const SWIFT_REFERENCE_EPOCH_OFFSET = 978_307_200;
 

@@ -5,8 +5,14 @@
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { runScheduledStarts, type ScheduledStartResult } from "./scheduled-start-runner.js";
 import { attentionUpdate } from "./attention-policy.js";
-import { assertContentStateSize, sendLiveActivityUpdate, sendTripNotificationPush } from "./apns.js";
-import { decidePush, minPollIntervalMs, rideInProgress, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
+import {
+  assertContentStateSize,
+  formatApnsIDs,
+  sendLiveActivityUpdate,
+  sendTripNotificationPush,
+  type ApnsDeliveryIDs,
+} from "./apns.js";
+import { decidePush, keepAlivePlan, minPollIntervalMs, rideInProgress, sessionInCrucialWindow, sessionPollingHasStarted, swiftReferenceNow } from "./push-policy.js";
 import {
   deleteSession,
   listActiveSessions,
@@ -87,7 +93,7 @@ type ApnsEnvironment = "sandbox" | "production";
  * Returns the environment that worked when it differs from the registered one.
  */
 async function sendWithEnvironmentFallback(
-  send: (environment: ApnsEnvironment) => Promise<void>,
+  send: (environment: ApnsEnvironment) => Promise<unknown>,
   registered: ApnsEnvironment
 ): Promise<ApnsEnvironment | undefined> {
   try {
@@ -130,7 +136,8 @@ export async function runPollCycle(
 
   for (const session of sessions) {
     try {
-      if (sessionInCrucialWindow(session, nowMs)) crucial += 1;
+      const inCrucialWindow = sessionInCrucialWindow(session, nowMs);
+      if (inCrucialWindow) crucial += 1;
       const waitMs = minPollIntervalMs(session.lastPushedAt);
       if (waitMs > 0) {
         skipped += 1;
@@ -177,9 +184,10 @@ export async function runPollCycle(
         snapshot.isUnverifiedGhost ?? false
       );
       const decision = decidePush(session.lastContentState, nextState, nowMs);
-      // Low-priority keep-alives can land late; 60s gives two tries inside the 120s stale window.
+      const riding = rideInProgress(nextState, nowMs);
+      const keepAlive = keepAlivePlan(inCrucialWindow || riding);
       const needsFreshnessRefresh =
-        session.lastPushedAt == null || Date.now() - session.lastPushedAt >= 60_000;
+        session.lastPushedAt == null || Date.now() - session.lastPushedAt >= keepAlive.intervalMs;
       if (!decision.shouldPush && !attention.alert && !needsFreshnessRefresh) {
         skipped += 1;
         continue;
@@ -190,15 +198,22 @@ export async function runPollCycle(
       // the Live Activity alert so a closed-app rider still hears about it.
       const quietToken = attention.alert?.quiet ? session.alertPushToken : null;
       const islandAlert = quietToken ? undefined : attention.alert;
-      const correctedEnvironment = await sendWithEnvironmentFallback(environment => dependencies.sendLiveActivityUpdate({
+      const delivery: { ids: ApnsDeliveryIDs | null } = { ids: null };
+      const correctedEnvironment = await sendWithEnvironmentFallback(async environment => {
+        const ids = await dependencies.sendLiveActivityUpdate({
         pushToken: session.pushToken,
         environment,
         contentState: nextState,
         event: "update",
         hasLiveUpdate: snapshot.hasLiveUpdate !== false,
-        priority: attention.alert || rideInProgress(nextState, nowMs) ? 10 : decision.priority,
+        staleWindowSeconds: keepAlive.staleWindowSeconds,
+        // Keep-alives (no-op) and anything in a crucial window must actually reach a locked
+        // phone; priority 5 is only left for minor changes far from boarding.
+        priority: attention.alert || riding || inCrucialWindow || !decision.shouldPush ? 10 : decision.priority,
         alert: islandAlert ? { title: islandAlert.title, body: islandAlert.body, sound: islandAlert.sound } : undefined,
-      }), session.environment);
+        });
+        delivery.ids = ids ?? null;
+      }, session.environment);
       if (correctedEnvironment) {
         console.log(
           `[cron/poll] ${tripTag(session.payload)} token belongs to ${correctedEnvironment}, not ${session.environment} — switched session=${session.sessionID.slice(0, 12)}`
@@ -224,7 +239,7 @@ export async function runPollCycle(
         session.payload,
         nextState,
         session.sessionID,
-        decision.reason
+        `${decision.reason}${delivery.ids ? ` ${formatApnsIDs(delivery.ids)}` : ""}`
       );
       pushed += 1;
     } catch (error) {
