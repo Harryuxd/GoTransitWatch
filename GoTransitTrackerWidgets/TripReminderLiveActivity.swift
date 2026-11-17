@@ -2938,7 +2938,7 @@ private struct LiveActivityCompactTrailing: View {
             let now = timeline.date
             if liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode,
                                          toCode: attributes.toCode, now: now) {
-                Text(Self.remainingLabel(until: state.arrivalDate, now: now, narrow: isLimitedInWidth))
+                liveActivityIslandCountdown(until: state.arrivalDate, now: now, nowWithin: 60)
                     .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
@@ -3046,36 +3046,22 @@ private struct LiveActivityCompactLeading: View {
     }
 }
 
-/// Pre-departure time left: "32 min", "1h 30m", "Now". Plain text, because a `9:41` timer
-/// reads as the clock and system date text reserves its widest string (stretching the
-/// Island). Minute precision holds because the server refreshes the activity at least
-/// once a minute.
+/// Pre-departure time left as a ticking timer, or "Now". A system timer, not a string:
+/// the Island is only re-rendered when a push lands, so a string froze at the last push
+/// and read minutes later than the Lock Screen countdown (rider nearly missed a train).
 private struct LiveActivityCompactDepartureCountdown: View {
     let now: Date
     let departure: Date
     var isStale = false
     var isLimitedInWidth = false
 
-    private var label: String {
-        let seconds = departure.timeIntervalSince(now)
-        if seconds <= OriginBoardingState.departsNowSeconds { return "Now" }
-        let totalMinutes = Int((seconds / 60).rounded(.up))
-        if isLimitedInWidth {
-            return totalMinutes < 60 ? "\(totalMinutes)m" : "\(totalMinutes / 60)hr"
-        }
-        if totalMinutes < 60 { return "\(totalMinutes) min" }
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        return minutes == 0 ? "\(hours)h" : "\(hours)h \(minutes)m"
-    }
-
     var body: some View {
-        Text(label)
+        liveActivityIslandCountdown(until: departure, now: now, nowWithin: OriginBoardingState.departsNowSeconds)
             .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.5)
             .frame(width: isLimitedInWidth ? 28 : 48, alignment: isLimitedInWidth ? .center : .leading)
             .padding(.leading, isLimitedInWidth ? 0 : 2)
             .accessibilityLabel(isStale
@@ -3101,16 +3087,17 @@ private struct LiveActivityMinimalTimeLeft: View {
                 now: now
             )
             let target = departed ? state.arrivalDate : state.departureDate
-            if let label = Self.label(
+            if Self.label(
                 until: target, now: now,
                 nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds
-            ) {
-                Text(label)
+            ) != nil {
+                liveActivityIslandCountdown(until: target, now: now,
+                                            nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(isStale ? LiveActivityTheme.muted : (departed ? LiveActivityTheme.paper : LiveActivityTheme.lime))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.5)
                     .accessibilityLabel(departed
                         ? "Arrives at \(state.arrivalDate.formatted(date: .omitted, time: .shortened))"
                         : "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))")
@@ -5700,4 +5687,12 @@ private enum BusJourneyPreviewData {
 private func liveActivityTimerText(until target: Date, now: Date) -> Text {
     Text(timerInterval: LiveActivityClockPolicy.timerInterval(until: target, now: now),
          countsDown: true, showsHours: true)
+}
+
+/// Island countdown: "Now" inside `nowWithin`, else a self-ticking `12:05` system timer
+/// that stops at 0:00. It keeps counting between pushes like the Lock Screen strip; the
+/// minutes timer ("1 hour, 15 minutes") doesn't fit the compact slots.
+private func liveActivityIslandCountdown(until target: Date, now: Date, nowWithin: TimeInterval) -> Text {
+    if target.timeIntervalSince(now) <= nowWithin { return Text("Now") }
+    return liveActivityTimerText(until: target, now: now)
 }
