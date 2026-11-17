@@ -125,6 +125,28 @@ test("3625: Next stop Mount Dennis while the train stands at Bloor fails; matchi
   assert.equal(flap.findings.find(f => f.rule === "next-stop-ahead")?.severity, "warn");
 });
 
+/** 3012 (Nov 16): GO's glance froze between Mount Dennis and Bloor while the train went on to Union. */
+test("3012: a frozen moving glance does not make a correct Next stop look ahead", () => {
+  const trip = plan(["ET", "WE", "MD", "BL", "UN"], 0, { tripNumber: "3012" });
+  const stuck = { at: null, prev: "MD", next: "BL", moving: true, delay: 36 };
+  const result = evaluateTrip(trip, [
+    tick(13, { phase: "onboard", last: 2, nextStop: "BL", glance: { ...stuck, delay: 53 } }),
+    tick(14, { phase: "onboard", last: 2, nextStop: "BL", glance: stuck }),
+    tick(15, { phase: "onboard", last: 3, nextStop: "UN", glance: stuck }),
+    tick(16, { phase: "onboard", last: 3, nextStop: "UN", glance: stuck }),
+    tick(17, { phase: "onboard", last: 3, nextStop: "UN", glance: stuck }),
+    tick(18, { phase: "onboard", last: 3, nextStop: "UN", glance: { at: null, prev: "PAWE", next: "STWE", moving: true, delay: 97 } }),
+  ]);
+  assert.equal(result.findings.some(f => f.rule === "next-stop-ahead"), false);
+
+  // A glance that keeps updating still catches a card that runs ahead.
+  const live = evaluateTrip(trip, [
+    tick(15, { phase: "onboard", last: 3, nextStop: "UN", glance: { ...stuck, delay: 40 } }),
+    tick(16, { phase: "onboard", last: 3, nextStop: "UN", glance: { ...stuck, delay: 44 } }),
+  ]);
+  assert.equal(live.findings.find(f => f.rule === "next-stop-ahead")?.severity, "fail");
+});
+
 test("Union 5 & 6 collapsed to P5 fails; the shared platform passes", () => {
   const trip = plan(["UN", "BL", "MD", "WE"], 0, { tripNumber: "3625" });
   const atUnion = glance("UN", null, "BL", false);

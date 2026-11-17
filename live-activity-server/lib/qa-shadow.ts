@@ -418,6 +418,17 @@ export function monotonicPositions(positions: Array<number | null>): Array<numbe
   });
 }
 
+/**
+ * GO's glance sometimes freezes: the exact same moving position and delay, minute after
+ * minute (3012, Nov 16: "MD→BL, 36s late" 09:54–09:57, then past Bloor at 09:58). A repeat
+ * of a *moving* glance is stale, not evidence of where the train is.
+ */
+export function frozenGlance(previous: QATick | undefined, current: QATick): boolean {
+  const a = previous?.glance, b = current.glance;
+  if (!a || !b || b.moving !== true) return false;
+  return a.at === b.at && a.prev === b.prev && a.next === b.next && a.moving === b.moving && a.delay === b.delay;
+}
+
 const departedShown = (tick: QATick) => tick.phase !== "pre" || tick.status.toLowerCase() === "departed";
 const minutes = (seconds: number) => Math.round(seconds / 60);
 
@@ -475,7 +486,8 @@ export function evaluateTrip(trip: QATripPlan, ticks: QATick[], now = new Date()
       episode = null;
     };
     for (const t of shown) {
-      const p = posAt.get(t);
+      const previousTick = sorted[sorted.indexOf(t) - 1];
+      const p = frozenGlance(previousTick, t) ? null : posAt.get(t);
       const nextIndex = t.nextStop ? trip.stops.indexOf(canonicalPassengerCode(t.nextStop)) : -1;
       if (t.phase !== "onboard" || p == null || nextIndex < 0) { flush(); continue; }
       const allowed = Number.isInteger(p) && t.glance?.moving === false ? p : Math.floor(p) + 1;
