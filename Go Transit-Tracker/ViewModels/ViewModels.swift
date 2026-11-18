@@ -5353,6 +5353,8 @@ final class UnionViewModel: ObservableObject {
     private var scheduleBoardCache: [String: BoardCacheEntry] = [:]
     private static let scheduleBoardCacheTTL: TimeInterval = 10 * 60
     private var platformPatterns: [String: PlatformPattern] = [:]
+    /// 30-day Union platform history ("· Scheduled" fallback); loaded off the critical path.
+    private(set) var unionPlatformHistory: UnionPlatformHistory?
 
     private struct BoardCacheEntry {
         let trips: [GoViewModel.GoTrip]
@@ -5463,7 +5465,8 @@ final class UnionViewModel: ObservableObject {
                 mappedWithNextService,
                 patterns: platformPatterns,
                 savedTrips: TrainTrackingManager.shared.savedTrips,
-                activeTrackingPayload: TrainTrackingManager.shared.activeTrackingPayload
+                activeTrackingPayload: TrainTrackingManager.shared.activeTrackingPayload,
+                history: unionPlatformHistory
             )
 
             // Paint the live board immediately; schedule enrichment can finish in the background.
@@ -5478,7 +5481,8 @@ final class UnionViewModel: ObservableObject {
                 enriched,
                 patterns: platformPatterns,
                 savedTrips: TrainTrackingManager.shared.savedTrips,
-                activeTrackingPayload: TrainTrackingManager.shared.activeTrackingPayload
+                activeTrackingPayload: TrainTrackingManager.shared.activeTrackingPayload,
+                history: unionPlatformHistory
             )
             guard boardRequestID == currentRequestID, isLiveDeparturesPath else { return }
             applyUnionEntries(enrichedWithScheduled, preserveResolvedDestinations: false)
@@ -5606,7 +5610,8 @@ final class UnionViewModel: ObservableObject {
         _ entries: [(source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation)],
         patterns: [String: PlatformPattern],
         savedTrips: [TripReminderPayload] = [],
-        activeTrackingPayload: TripReminderPayload? = nil
+        activeTrackingPayload: TripReminderPayload? = nil,
+        history: UnionPlatformHistory? = nil
     ) -> [(source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation)] {
         guard !entries.isEmpty else { return entries }
 
@@ -5634,7 +5639,21 @@ final class UnionViewModel: ObservableObject {
                 return (source: entry.source, trip: updated, destination: entry.destination)
             }
 
-            // 3. Check historical learned patterns
+            // 3. 30-day Union platform history (many more nights than one device sees)
+            if let history, let pred = history.prediction(
+                tripNumber: entry.trip.tripNumber,
+                lineCode: entry.trip.lineCode,
+                departDate: entry.trip.departDate
+            ) {
+                let updated = entry.trip.withLikelyPlatform(
+                    pred.platform,
+                    confidence: pred.share,
+                    sampleSize: pred.total
+                )
+                return (source: entry.source, trip: updated, destination: entry.destination)
+            }
+
+            // 4. Check historical learned patterns
             if let pred = PlatformPatternsStore.prediction(
                 from: patterns,
                 fromStop: "UN",
@@ -5691,6 +5710,7 @@ final class UnionViewModel: ObservableObject {
     func loadBoard(forceRefresh: Bool = false) async {
         let requestID = UUID()
         boardRequestID = requestID
+        Task { await refreshPlatformHistory() }
 
         if isLiveDeparturesPath {
             await loadDepartures(requestID: requestID, forceRefresh: forceRefresh, holdsLoadingWhenQuiet: true)
@@ -5912,6 +5932,31 @@ final class UnionViewModel: ObservableObject {
         lastUpdated = Date()
         isLoading = false
         if !availableFilters.contains(filter) { filter = .all }
+        applyPlatformHistoryToBoard()
+    }
+
+    /// Fetches the 30-day Union history (service caches it 30 min) and fills any rows
+    /// still missing a platform guess, e.g. on the first paint before it arrived.
+    private func refreshPlatformHistory() async {
+        guard let snapshot = await StationPerformanceService.shared.history(forStationCode: GOStation.union.stopCode),
+              snapshot.available else { return }
+        unionPlatformHistory = UnionPlatformHistory(snapshot: snapshot)
+        applyPlatformHistoryToBoard()
+    }
+
+    /// Departures only: the history describes trains leaving Union. Never touches a row
+    /// that already has a live platform or another guess.
+    private func applyPlatformHistoryToBoard() {
+        guard boardDirection == .departures, let history = unionPlatformHistory else { return }
+        var changed = false
+        let updated = trips.map { trip -> GoViewModel.GoTrip in
+            guard trip.mode == .train, trip.platform == nil, trip.likelyPlatform == nil,
+                  let pred = history.prediction(tripNumber: trip.tripNumber, lineCode: trip.lineCode,
+                                                departDate: trip.departDate) else { return trip }
+            changed = true
+            return trip.withLikelyPlatform(pred.platform, confidence: pred.share, sampleSize: pred.total)
+        }
+        if changed { trips = updated }
     }
 
     private func orderedWindowStarts(for day: Date, isToday: Bool, calendar: Calendar, now: Date) -> [Date] {

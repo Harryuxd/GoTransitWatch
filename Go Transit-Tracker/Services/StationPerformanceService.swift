@@ -106,6 +106,59 @@ nonisolated struct HistoricalUnionPlatform: Codable, Sendable, Equatable {
     var total: Int
 }
 
+/// Most-used Union departure platform per trip from the 30-day history, used as the
+/// "· Scheduled" fallback before Union posts the real platform (~10–15 min out).
+/// Metrolinx publishes no advance platforms for Union (Schedule/Trip `Track` is blank).
+nonisolated struct UnionPlatformHistory: Sendable, Equatable {
+    /// Minimum nights a trip used its top platform, and the share of observed nights.
+    static let minimumObservations = 5
+    static let minimumShare = 0.6
+
+    struct Entry: Sendable, Equatable {
+        let platform: String
+        let observations: Int
+        let total: Int
+        var share: Double { total > 0 ? Double(observations) / Double(total) : 0 }
+    }
+
+    /// Keyed by `"LINE|TRIP|group"`, plus `"|TRIP|group"` for feeds without a line code.
+    private(set) var entries: [String: Entry] = [:]
+
+    init(snapshot: ExternalHistorySnapshot) {
+        var byLine: [String: Entry] = [:]
+        var byTrip: [String: [Entry]] = [:]
+        for trip in snapshot.trips {
+            guard trip.origin.localizedCaseInsensitiveContains("Union"),
+                  let platform = trip.platform,
+                  let normalized = TripService.normalizedPlatform(platform.mostUsed) else { continue }
+            let entry = Entry(platform: normalized, observations: platform.observations, total: platform.total)
+            guard entry.observations >= Self.minimumObservations, entry.share >= Self.minimumShare else { continue }
+            let group = HistoricalScheduleGroup.classify(trip.schedule)
+            guard group != .special else { continue }
+            let tripKey = "|\(trip.normalizedTripNumber)|\(group.rawValue)"
+            byLine[GOLine.normalizedCode(trip.lineCode) + tripKey] = entry
+            byTrip[tripKey, default: []].append(entry)
+        }
+        // Trip-number-only key only when every line agrees (numbers are reused across lines).
+        for (key, list) in byTrip where Set(list.map(\.platform)).count == 1 {
+            byLine[key] = list[0]
+        }
+        entries = byLine
+    }
+
+    func prediction(tripNumber: String?, lineCode: String?, departDate: Date,
+                    calendar: Calendar = .current) -> Entry? {
+        guard let tripNumber else { return nil }
+        let trip = StationPerformanceService.normalizeTrip(tripNumber)
+        guard !trip.isEmpty else { return nil }
+        let group: HistoricalScheduleGroup = calendar.isDateInWeekend(departDate) ? .weekends : .weekdays
+        let tripKey = "|\(trip)|\(group.rawValue)"
+        let line = GOLine.normalizedCode(lineCode)
+        // With a known line, never borrow another line's trip that shares the number.
+        return line.isEmpty ? entries[tripKey] : entries[line + tripKey]
+    }
+}
+
 nonisolated enum HistoricalScheduleGroup: String, CaseIterable, Identifiable {
     case weekdays = "Weekdays"
     case weekends = "Weekends"

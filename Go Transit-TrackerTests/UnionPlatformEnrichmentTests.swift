@@ -313,4 +313,93 @@ final class UnionPlatformEnrichmentTests: XCTestCase {
     func testScheduleLineTripLeavingUnionIsNotAnArrival() {
         XCTAssertNil(UnionViewModel.unionBoardTrip(from: lwShortTurn(), lineCode: "LW", direction: .arrivals))
     }
+
+    // MARK: - 30-day platform history fallback
+
+    private func historySnapshot() throws -> ExternalHistorySnapshot {
+        // Shape mirrors /api/stations/history?code=UN (trimmed to the fields used).
+        let json = """
+        {"available": true, "lines": [], "trips": [
+          {"lineCode": "LW", "tripNumber": "1037", "variant": "W", "schedule": "M-F", "start": "22:17",
+           "origin": "Union Station", "destination": "Aldershot",
+           "platform": {"mostUsed": "7/8", "observations": 20, "total": 21}},
+          {"lineCode": "LW", "tripNumber": "1037", "variant": "E", "schedule": "WKEND", "start": "22:17",
+           "origin": "Union Station", "destination": "Oakville",
+           "platform": {"mostUsed": "11", "observations": 6, "total": 8}},
+          {"lineCode": "KI", "tripNumber": "3037", "variant": "W", "schedule": "M-F", "start": "22:04",
+           "origin": "Union Station", "destination": "Bramalea",
+           "platform": {"mostUsed": "5/6", "observations": 14, "total": 21}},
+          {"lineCode": "KI", "tripNumber": "3837", "variant": "E", "schedule": "WKEND", "start": "22:48",
+           "origin": "Union Station", "destination": "Kitchener",
+           "platform": {"mostUsed": "13", "observations": 2, "total": 6}},
+          {"lineCode": "ST", "tripNumber": "7836", "variant": "W", "schedule": "M-F", "start": "22:30",
+           "origin": "Union Station", "destination": "Old Elm",
+           "platform": {"mostUsed": "13", "observations": 9, "total": 21}},
+          {"lineCode": "BR", "tripNumber": "6606", "variant": "W", "schedule": "M-F", "start": "05:13",
+           "origin": "Allandale Waterfront", "destination": "Union Station",
+           "platform": {"mostUsed": "3", "observations": 20, "total": 21}}
+        ]}
+        """
+        return try JSONDecoder().decode(ExternalHistorySnapshot.self, from: Data(json.utf8))
+    }
+
+    private func mappedUnionTrip(number: String, service: String, time: String, platform: String = "-") throws
+        -> (source: UnionDepartureTrip, trip: GoViewModel.GoTrip, destination: GOStation) {
+        let json = """
+        {"TripNumber": "\(number)", "Platform": "\(platform)", "Service": "\(service)", "ServiceType": "T",
+         "Time": "\(time)", "Info": "Wait / Attendez", "Stops": []}
+        """
+        let trip = try JSONDecoder().decode(UnionDepartureTrip.self, from: Data(json.utf8))
+        return try XCTUnwrap(UnionViewModel.mapUnionTrip(trip))
+    }
+
+    func testHistoryFillsScheduledPlatformWhenUnionHasNotPostedOne() throws {
+        let history = UnionPlatformHistory(snapshot: try historySnapshot())
+        // Monday 2026-11-16: weekday variant applies.
+        let lw = try mappedUnionTrip(number: "1037", service: "Lakeshore West", time: "2026-11-16 22:17:00")
+        let ki = try mappedUnionTrip(number: "3037", service: "Kitchener", time: "2026-11-16 22:04:00")
+
+        let enriched = UnionViewModel.enrichWithScheduledPlatforms([lw, ki], patterns: [:], history: history)
+
+        XCTAssertNil(enriched[0].trip.platform)
+        XCTAssertEqual(enriched[0].trip.likelyPlatform, "7/8")
+        XCTAssertEqual(enriched[0].trip.likelyPlatformSampleSize, 21)
+        XCTAssertEqual(enriched[1].trip.likelyPlatform, "5/6")
+    }
+
+    func testLivePlatformAlwaysBeatsHistory() throws {
+        let history = UnionPlatformHistory(snapshot: try historySnapshot())
+        let posted = try mappedUnionTrip(number: "3037", service: "Kitchener", time: "2026-11-16 22:04:00",
+                                         platform: "3 & 4")
+
+        let enriched = UnionViewModel.enrichWithScheduledPlatforms([posted], patterns: [:], history: history)
+
+        XCTAssertEqual(enriched[0].trip.platform, "3 & 4")
+        XCTAssertNil(enriched[0].trip.likelyPlatform)
+    }
+
+    func testHistoryUsesWeekendVariantOnWeekends() throws {
+        let history = UnionPlatformHistory(snapshot: try historySnapshot())
+        // Saturday 2026-11-14.
+        let saturday = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-11-14 22:17:00"))
+        let weekday = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-11-16 22:17:00"))
+        XCTAssertEqual(history.prediction(tripNumber: "1037", lineCode: "LW", departDate: saturday)?.platform, "11")
+        XCTAssertEqual(history.prediction(tripNumber: "1037", lineCode: "LW", departDate: weekday)?.platform, "7/8")
+    }
+
+    func testHistorySkipsUnreliableArrivalsAndOtherLines() throws {
+        let history = UnionPlatformHistory(snapshot: try historySnapshot())
+        let weekday = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-11-16 22:30:00"))
+        let saturday = try XCTUnwrap(TransitDateParser.parseAPIDateTime("2026-11-14 22:48:00"))
+        // 9 of 21 nights (43%) is below the share threshold.
+        XCTAssertNil(history.prediction(tripNumber: "7836", lineCode: "ST", departDate: weekday))
+        // Only 2 observations.
+        XCTAssertNil(history.prediction(tripNumber: "3837", lineCode: "KI", departDate: saturday))
+        // Trips into Union carry no departure platform.
+        XCTAssertNil(history.prediction(tripNumber: "6606", lineCode: "BR", departDate: weekday))
+        // A known line never borrows another line's trip number.
+        XCTAssertNil(history.prediction(tripNumber: "1037", lineCode: "KI", departDate: weekday))
+        // Georgetown alias resolves to Kitchener.
+        XCTAssertEqual(history.prediction(tripNumber: "3037", lineCode: "GT", departDate: weekday)?.platform, "5/6")
+    }
 }
