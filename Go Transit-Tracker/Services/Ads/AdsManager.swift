@@ -101,6 +101,10 @@ final class AdsManager: ObservableObject {
 
     @Published private(set) var ads: [AdPlacement: [NativeAd]] = [:]
     @Published private(set) var isActive = false
+    /// True from the moment the post-onboarding tracking prompt is scheduled until the
+    /// rider answers it, so one-time overlays (the Routes tour) don't collide with it.
+    @Published private(set) var isTrackingPromptPending = false
+    private var pendingTrackingRequests = 0
     @Published private var disabledPlacements: Set<AdPlacement>
 
     private var loaders: [AdPlacement: NativeAdPoolLoader] = [:]
@@ -241,6 +245,13 @@ final class AdsManager: ObservableObject {
         guard !hasPaid,
               ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
               AppSettings.shared.hasCompletedOnboarding else { return }
+        // Both the onboarding hook and the ads start-up path can be waiting here at once.
+        pendingTrackingRequests += 1
+        isTrackingPromptPending = true
+        defer {
+            pendingTrackingRequests -= 1
+            isTrackingPromptPending = pendingTrackingRequests > 0
+        }
         // Give the post-onboarding paywall a moment to appear before deciding.
         try? await Task.sleep(for: .seconds(1))
         // Don't stack the system prompt on the launch paywall; ask once it closes,

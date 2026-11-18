@@ -22,7 +22,13 @@ enum LaunchColdStart {
         // `-ForceOnboarding` resets the flag for design/QA on an install that already finished onboarding.
         let forceOnboarding = ProcessInfo.processInfo.arguments.contains("-ForceOnboarding")
         if isUITest {
-            settings.prepareForUITesting()
+            if ProcessInfo.processInfo.arguments.contains("-UITestOnboarding") {
+                // Walk a brand-new rider through onboarding (and the one-time Routes tour)
+                // while keeping the rest of the UI-test setup, such as no analytics.
+                settings.resetOnboardingForDebug()
+            } else {
+                settings.prepareForUITesting()
+            }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-UITestServiceAlert") {
                 NetworkMonitor.shared.debugSimulateOffline = true

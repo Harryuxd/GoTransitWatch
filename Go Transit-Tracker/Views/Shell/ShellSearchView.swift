@@ -29,6 +29,10 @@ struct ShellSearchView: View {
     @State private var routesListViewportHeight: CGFloat = 0
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeenSpotlight = false
     @State private var isShowingSpotlight = false
+    /// Mirrors `ShellSpotlightTargets.isReady` so the tour re-checks as soon as the
+    /// date pill and first train row land on screen, instead of checking once.
+    @State private var spotlightTargetsReady = false
+    @ObservedObject private var adsManager = AdsManager.shared
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
 
@@ -187,6 +191,11 @@ struct ShellSearchView: View {
             // board immediately so the full schedule appears right after purchase.
             Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
         }
+        .onReceive(ShellSpotlightTargets.shared.$revision) { _ in
+            guard !hasSeenSpotlight else { return }
+            let ready = ShellSpotlightTargets.shared.isReady
+            if ready != spotlightTargetsReady { spotlightTargetsReady = ready }
+        }
         .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
         .fullScreenCover(isPresented: $isShowingSpotlight) {
             ShellSpotlightTourView { completed in
@@ -214,7 +223,9 @@ struct ShellSearchView: View {
             navigation.isPresentingSearchTab ? "routes" : "away",
             navigation.shellOverlays.isEmpty ? "clear" : "covered",
             entitlementManager.presentedPaywallSource == nil ? "free" : "paywall",
-            scenePhase == .active ? "active" : "inactive"
+            scenePhase == .active ? "active" : "inactive",
+            adsManager.isTrackingPromptPending ? "att" : "noatt",
+            spotlightTargetsReady ? "ready" : "notready"
         ].joined(separator: "|")
     }
 
@@ -222,9 +233,10 @@ struct ShellSearchView: View {
         guard !hasSeenSpotlight, settings.hasCompletedOnboarding,
               !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
               navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
-              entitlementManager.presentedPaywallSource == nil, scenePhase == .active else { return }
-        // Let rows settle and the launch sheet finish animating.
-        try? await Task.sleep(for: .seconds(1.2))
+              entitlementManager.presentedPaywallSource == nil, scenePhase == .active,
+              !adsManager.isTrackingPromptPending, spotlightTargetsReady else { return }
+        // Targets are already on screen; a short beat lets the sheet finish settling.
+        try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled, !isShowingSpotlight, ShellSpotlightTargets.shared.isReady else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
