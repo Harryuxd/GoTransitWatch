@@ -24,23 +24,29 @@ final class RoutesSpotlightTourUITests: XCTestCase {
         XCTAssertTrue(skipForNow.waitForExistence(timeout: 8), "Notifications page did not appear")
         skipForNow.tap()
 
-        // Answer any system prompt that lands after onboarding (App Tracking Transparency).
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let tourTitle = app.staticTexts["Change the day"]
-        let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline, !tourTitle.exists {
-            for label in ["Ask App Not to Track", "Don’t Allow", "Don't Allow"] {
-                let button = springboard.buttons[label]
-                if button.exists { button.tap() }
+        // The App Tracking Transparency prompt lands right after onboarding; the tour
+        // must wait for it, then appear once it is answered.
+        addUIInterruptionMonitor(withDescription: "System prompt") { alert in
+            for label in ["Ask App Not to Track", "Don’t Allow", "Don't Allow"] where alert.buttons[label].exists {
+                alert.buttons[label].tap()
+                return true
             }
-            _ = tourTitle.waitForExistence(timeout: 1)
+            return false
+        }
+        let tourTitle = app.staticTexts["Change the day"]
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, !tourTitle.exists {
+            // Interruption monitors only run when the test interacts with the app;
+            // tap the status bar strip, which does nothing in the app itself.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            _ = tourTitle.waitForExistence(timeout: 2)
         }
 
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "After onboarding"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(tourTitle.exists, "Routes tour did not appear within 20 s of finishing onboarding")
+        XCTAssertTrue(tourTitle.exists, "Routes tour did not appear within 30 s of finishing onboarding")
         XCTAssertTrue(app.staticTexts["1 of 3"].exists || app.staticTexts["1 of 2"].exists)
     }
 }
