@@ -241,6 +241,24 @@ export function timeProgressFloor(
 const TRAIN_AT_ORIGIN_THRESHOLD_KM = 0.3;
 const ORIGIN_DWELL_GRACE_SECONDS = 120;
 const LATE_ORIGIN_DWELL_GRACE_SECONDS = 300;
+/**
+ * How long past the expected departure GO's "next stop = boarding stop" keeps the card
+ * before departure. Bounded so a frozen glance (3012, Nov 16) can't hold it forever.
+ */
+const APPROACHING_ORIGIN_HOLD_SECONDS = 300;
+
+/** GO has the train moving toward the boarding stop: next stop is the origin, not there yet. */
+function approachingOriginCodes(
+  fromCode: string,
+  atStationCode: string | null | undefined,
+  nextStopCode: string | null | undefined,
+  isInMotion: boolean | null | undefined
+): boolean {
+  const from = canonicalPassengerCode(fromCode);
+  return isInMotion === true && !!from &&
+    canonicalPassengerCode(nextStopCode ?? "") === from &&
+    canonicalPassengerCode(atStationCode ?? "") !== from;
+}
 
 function isStoppedAtOrigin(
   fromCode: string,
@@ -274,7 +292,8 @@ function hasEvidenceLeftBoardingOrigin(
   statusLabel: string | null | undefined,
   now: number,
   previousLastPassedIndex = -1,
-  delayMinutes: number | null = null
+  delayMinutes: number | null = null,
+  nextStopCode: string | null = null
 ): boolean {
   if ((statusLabel ?? "").toLowerCase() === "departed") {
     return true;
@@ -290,6 +309,12 @@ function hasEvidenceLeftBoardingOrigin(
   })();
   if (prevIndex > fromIndex && now >= departureDate - 120) {
     return true;
+  }
+  // 2726 (Nov 17): GO still had the train moving ME→SR at 08:54, but the clock grace
+  // below flipped it to departed a minute before it reached Streetsville.
+  if (approachingOriginCodes(fromCode, atStationCode, nextStopCode, isInMotion) &&
+      now < departureDate + APPROACHING_ORIGIN_HOLD_SECONDS) {
+    return false;
   }
 
   if (isStoppedAtOrigin(fromCode, atStationCode, isInMotion)) {
@@ -435,7 +460,8 @@ function clampLastPassedBeforeLeave(
       snapshot.statusLabel,
       now,
       previousLastPassedIndex,
-      Number(snapshot.statusDetail?.match(/^\+(\d+)/)?.[1] ?? 0)
+      Number(snapshot.statusDetail?.match(/^\+(\d+)/)?.[1] ?? 0),
+      snapshot.nextStopCode ?? null
     )
   ) {
     // Leave evidence must advance past the origin even while GO keeps At=origin.
@@ -751,7 +777,13 @@ async function refreshGO(
     (previous?.statusLabel ?? "").toLowerCase() === "departed" ||
     previousPassedOrigin(previous, payload.fromCode) ||
     glanceIsPastOrigin(train, corridorForLeave, payload.fromCode);
-  const preDeparture = !provenDeparted && liveDeparture > now - 90;
+  // GO still has the train heading into the boarding stop (2726): keep it pre-departure
+  // past the clock grace, bounded in case the glance froze.
+  const approachingOrigin = !provenDeparted &&
+    approachingOriginCodes(payload.fromCode, train?.AtStationCode as string | undefined,
+      train?.NextStopCode as string | undefined, train?.IsInMotion) &&
+    now < liveDeparture + APPROACHING_ORIGIN_HOLD_SECONDS;
+  const preDeparture = !provenDeparted && (liveDeparture > now - 90 || approachingOrigin);
   if (
     provenDeparted &&
     previous?.departureDate != null &&

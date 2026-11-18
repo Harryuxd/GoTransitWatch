@@ -395,9 +395,12 @@ export function glancePosition(stops: string[], glance: QAGlance | null): number
     const code = raw ? canonicalPassengerCode(raw) : "";
     return code ? stops.findIndex(s => s === code) : -1;
   };
-  const at = index(glance.at), prev = index(glance.prev);
+  const at = index(glance.at), prev = index(glance.prev), next = index(glance.next);
   if (at >= 0) return at;
   if (prev >= 0) return prev + 0.5;
+  // GO placed the train at a track point (2726, Nov 17: at H403, next ER): it is just
+  // short of Next. Without a current point, an unknown Prev → Next stays unplaced.
+  if (glance.at && next > 0) return next - 0.5;
   return null;
 }
 

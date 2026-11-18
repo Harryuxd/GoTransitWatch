@@ -683,3 +683,19 @@ test("the Trip cancelled alert satisfies the cancel rule, and must match a cance
   ]);
   assert.ok(!rules(warnedFirst.findings).includes("missing-cancel-alert:fail"), "policy suppresses the cancel alert after Can't confirm");
 });
+
+const miltonEast = ["ML", "LS", "ME", "SR", "ER", "CO", "DI", "KP", "UN"];
+
+test("2726: a track-point glance (H403 → ER) counts as past the boarding stop", () => {
+  assert.equal(glancePosition(miltonEast, { at: "H403", prev: "H403", next: "ER", moving: true, delay: 67 }), 3.5);
+  const trip = plan(miltonEast, 3, { id: "T2726", lineCode: "MI", tripNumber: "2726" });
+  const ticks = [
+    tick(3, { glance: glance(null, "ME", "SR") }),
+    tick(4, { phase: "onboard", last: 3, nextStop: "ER", glance: glance(null, "ME", "SR") }),
+    tick(5, { phase: "onboard", last: 3, nextStop: "ER", glance: glance("H403", "H403", "ER") }),
+    tick(6, { phase: "onboard", last: 3, nextStop: "ER", glance: glance("ER", "ER", "MISS", false) }),
+  ];
+  const result = evaluateTrip(trip, ticks);
+  assert.equal(result.stats.trainLeftAt, T0 + 5 * 60);
+  assert.match(result.findings.find(f => f.rule === "departed-early")!.message, /1 min later/);
+});

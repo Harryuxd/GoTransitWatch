@@ -217,3 +217,47 @@ test("3539: early staging never pulls boarding times forward, including after a 
     assert.equal(buildContentState(next, trip, "tracking").lastPassedIndex, -1);
   }
 });
+
+test("2726: a moving train whose next stop is the origin stays pre-departure past the clock grace", async (t) => {
+  const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
+  const trip = { ...payload, tripNumber: "2726", fromCode: "SR", toCode: "UN",
+    stopCodes: ["SR", "ER", "CO", "DI", "KP", "UN"],
+    departureDate: now - 240, arrivalDate: now + 2300 };
+  let glanceRow: Record<string, unknown> = { TripNumber: "2726", PrevStopCode: "ME", NextStopCode: "SR",
+    IsInMotion: true, DelaySeconds: 87 };
+  t.mock.method(globalThis, "fetch", async (input: string) => new Response(JSON.stringify(
+    String(input).includes("ServiceataGlance")
+      ? { ServiceataGlance: { Trains: [glanceRow] } }
+      : { Trips: [] }
+  ), { status: 200, headers: { "Content-Type": "application/json" } }));
+  const previous = { ...buildContentState(snapshot({ departureDate: trip.departureDate + 87,
+    arrivalDate: trip.arrivalDate, corridorStopCodes: trip.stopCodes, isInMotion: true }), trip, "tracking"),
+    lastPassedIndex: -1, statusLabel: "Delayed", statusDetail: "+1m" };
+
+  const approaching = await refreshTripSnapshot(trip, previous);
+  assert.notEqual(approaching.statusLabel.toLowerCase(), "departed");
+  assert.equal(buildContentState(approaching, trip, "tracking").lastPassedIndex, -1);
+
+  glanceRow = { TripNumber: "2726", AtStationCode: "H403", PrevStopCode: "H403", NextStopCode: "ER",
+    IsInMotion: true, DelaySeconds: 67 };
+  const left = await refreshTripSnapshot(trip, buildContentState(approaching, trip, "tracking"));
+  assert.ok(buildContentState(left, trip, "tracking").lastPassedIndex >= 0);
+});
+
+test("2726: a frozen next-stop-is-origin glance stops holding 5 min past the expected departure", async (t) => {
+  const { refreshTripSnapshot } = await import("../lib/trip-updater.js");
+  const trip = { ...payload, tripNumber: "2726", fromCode: "SR", toCode: "UN",
+    stopCodes: ["SR", "ER", "CO", "DI", "KP", "UN"],
+    departureDate: now - 600, arrivalDate: now + 2000 };
+  t.mock.method(globalThis, "fetch", async (input: string) => new Response(JSON.stringify(
+    String(input).includes("ServiceataGlance")
+      ? { ServiceataGlance: { Trains: [{ TripNumber: "2726", PrevStopCode: "ME", NextStopCode: "SR",
+          IsInMotion: true, DelaySeconds: 87 }] } }
+      : { Trips: [] }
+  ), { status: 200, headers: { "Content-Type": "application/json" } }));
+  const previous = { ...buildContentState(snapshot({ departureDate: trip.departureDate + 87,
+    arrivalDate: trip.arrivalDate, corridorStopCodes: trip.stopCodes, isInMotion: true }), trip, "tracking"),
+    lastPassedIndex: -1, statusLabel: "Delayed", statusDetail: "+1m" };
+  const next = await refreshTripSnapshot(trip, previous);
+  assert.ok(buildContentState(next, trip, "tracking").lastPassedIndex >= 0);
+});
