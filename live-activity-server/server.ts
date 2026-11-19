@@ -11,6 +11,7 @@ import dataIssuesHandler from "./api/data-issues/index.js";
 import stationWeatherHandler from "./api/station-weather/index.js";
 import mapsTokenHandler from "./api/maps-token/index.js";
 import stationsHandler from "./api/stations/index.js";
+import closuresHandler from "./api/closures/index.js";
 import sessionsHandler from "./api/sessions/index.js";
 import scheduledStartsHandler from "./api/scheduled-starts/index.js";
 import pollHandler from "./api/cron/poll.js";
@@ -42,6 +43,7 @@ function route(
   if (pathname === "/api/station-weather") return stationWeatherHandler(req, res);
   if (pathname === "/api/maps-token") return mapsTokenHandler(req, res);
   if (pathname === "/api/stations") { return stationsHandler(req, res); }
+  if (pathname === "/api/closures") return closuresHandler(req, res);
   if (pathname === "/api/sessions") {
     return sessionsHandler(req, res);
   }

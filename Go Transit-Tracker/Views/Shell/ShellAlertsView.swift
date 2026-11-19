@@ -15,7 +15,11 @@ struct ShellAlertsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var viewModel: AlertsViewModel
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    @ObservedObject private var closuresStore = PlannedClosuresStore.shared
+    @Environment(\.openURL) private var openURL
     @State private var selectedAlert: ServiceAlert?
+    @State private var showsAllClosures = false
+    private static let collapsedClosureCount = 3
 
     private var lastOpenedAt: Date? { SharedDefaults.lastAlertsOpenedAt }
 
@@ -27,12 +31,16 @@ struct ShellAlertsView: View {
             }
         .fontDesign(.rounded)
         .task {
+            async let closures: Void = closuresStore.load()
             await AlertsFeed.ensureLoaded()
             viewModel.markAlertsOpened()
+            await closures
         }
         .refreshable {
+            async let closures: Void = closuresStore.load(forceRefresh: true)
             await AlertsFeed.ensureLoaded(forceRefresh: true)
             viewModel.markAlertsOpened()
+            await closures
         }
         .onAppear { viewModel.markAlertsOpened() }
         .onChange(of: viewModel.sortedAlerts) { _, _ in viewModel.markAlertsOpened() }
@@ -49,15 +57,54 @@ struct ShellAlertsView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.isLoading && viewModel.allAlerts.isEmpty {
+        let closures = closuresStore.closures
+        if viewModel.isLoading && viewModel.allAlerts.isEmpty && closures.isEmpty {
             alertSkeletonRows
-        } else if let error = viewModel.error, viewModel.allAlerts.isEmpty {
+        } else if let error = viewModel.error, viewModel.allAlerts.isEmpty, closures.isEmpty {
             errorState(error)
-        } else if viewModel.filteredAlerts(for: .all).isEmpty {
+        } else if viewModel.filteredAlerts(for: .all).isEmpty && closures.isEmpty {
             emptyState
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if !closures.isEmpty {
+                        let visible = showsAllClosures ? closures : Array(closures.prefix(Self.collapsedClosureCount))
+                        Section {
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { index, closure in
+                                Button {
+                                    if let url = closure.noticeLink { openURL(url) }
+                                } label: {
+                                    closureRow(closure, showsDivider: index < visible.count - 1)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Opens GO's construction notice")
+                            }
+                            if closures.count > Self.collapsedClosureCount {
+                                Button {
+                                    withAnimation(.snappy) { showsAllClosures.toggle() }
+                                } label: {
+                                    Text(showsAllClosures ? "Show fewer" : "Show all \(closures.count) planned closures")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(ShellTheme.accent)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, ShellTheme.horizontalPadding + 28)
+                                        .padding(.bottom, 12)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } header: {
+                            sectionHeader("Planned closures")
+                        }
+                        if viewModel.filteredAlerts(for: .all).isEmpty {
+                            sectionHeader("Service alerts")
+                            Text("No active service alerts right now")
+                                .font(.system(size: 14))
+                                .foregroundStyle(ShellTheme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, ShellTheme.horizontalPadding)
+                                .padding(.vertical, 12)
+                        }
+                    }
                     ForEach(viewModel.groupedSections(for: .all)) { section in
                         Section {
                             ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
@@ -169,6 +216,63 @@ struct ShellAlertsView: View {
         }
         .background(ShellTheme.sheetBackground)
         .contentShape(Rectangle())
+    }
+
+    /// Notice-derived closure: GO hasn't published the schedule yet, so it's labelled as such.
+    private func closureRow(_ closure: PlannedClosure, showsDivider: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "calendar.badge.exclamationmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color("StatusWarning"))
+                    .frame(width: 16)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(closure.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    chipRow([closure.lineName])
+
+                    Text(closure.whenLabel)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(ShellTheme.secondaryText)
+
+                    if !closure.summary.isEmpty {
+                        Text(closure.summary)
+                            .font(.system(size: 14))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    HStack(spacing: 4) {
+                        Text("From GO's construction notice · Not in the schedule yet, details may change")
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 16)
+
+            if showsDivider {
+                Rectangle()
+                    .fill(ShellTheme.cardBorder)
+                    .frame(height: 0.5)
+                    .padding(.leading, ShellTheme.horizontalPadding + 20)
+            }
+        }
+        .background(ShellTheme.sheetBackground)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func chipRow(_ labels: [String]) -> some View {
