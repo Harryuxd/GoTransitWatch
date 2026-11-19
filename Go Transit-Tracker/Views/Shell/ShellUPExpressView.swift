@@ -17,13 +17,15 @@ struct ShellUPExpressView: View {
     @Environment(\.shellTabPanelWidth) private var panelWidth
     /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
+    /// The map shows its own Settings button while the sheet is below full height.
+    @Environment(\.shellSettingsOnMap) private var settingsOnMap
     /// Full-height sheet on iPhone Duo's closed display: the header is level with the
     /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
     @State private var headerBesideStatusColumn = false
 
     private var floatsSettings: Bool { panelWidth == nil && headerBesideStatusColumn }
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @StateObject private var viewModel = UPExpressViewModel()
+    @StateObject private var viewModel = UPExpressViewModel.takePrewarmed()
 
     private var serviceDateSelection: Binding<Date> {
         Binding(
@@ -122,7 +124,7 @@ struct ShellUPExpressView: View {
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if panelWidth == nil && !floatsSettings && !navigation.isPresentingSettings { settingsButton }
+                if panelWidth == nil && !floatsSettings && !settingsOnMap && !navigation.isPresentingSettings { settingsButton }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)
@@ -270,15 +272,11 @@ private struct ShellUPUpcomingTrainsSection: View {
         entitlementManager.freeTripLimit
     }
 
-    private var visibleTrips: [GoViewModel.GoTrip] {
+    private func visibleTrips(_ displayed: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
         if let limit = freePreviewLimit {
-            return Array(displayedTrips.prefix(limit))
+            return Array(displayed.prefix(limit))
         }
-        return displayedTrips
-    }
-
-    private var showsProTeaser: Bool {
-        freePreviewLimit != nil && !displayedTrips.isEmpty
+        return displayed
     }
 
     private var viewingToday: Bool {
@@ -298,8 +296,11 @@ private struct ShellUPUpcomingTrainsSection: View {
     }
 
     var body: some View {
+        // Filter and sort once per body (the 1 s tick re-runs it), not once
+        // per reference.
+        let displayed = displayedTrips
         Section {
-            rows
+            rows(displayed)
         } header: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("UPCOMING TRAINS")
@@ -321,13 +322,14 @@ private struct ShellUPUpcomingTrainsSection: View {
             .padding(.bottom, 2)
         }
         .onScheduleResume { _, current in now = current }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+        // Row countdowns tick on their own; this only drops departed trains.
+        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { tick in
             now = tick
         }
     }
 
     @ViewBuilder
-    private var rows: some View {
+    private func rows(_ displayedTrips: [GoViewModel.GoTrip]) -> some View {
         if viewModel.sameStation {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Pick different stations")
@@ -377,7 +379,7 @@ private struct ShellUPUpcomingTrainsSection: View {
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
         } else {
-            let rows = visibleTrips
+            let rows = visibleTrips(displayedTrips)
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 ShellTripScheduleRow(
                     trip: trip,
@@ -397,7 +399,7 @@ private struct ShellUPUpcomingTrainsSection: View {
             }
         }
 
-        if showsProTeaser, !viewModel.isLoading {
+        if freePreviewLimit != nil, !displayedTrips.isEmpty, !viewModel.isLoading {
             ShellProPreviewTeaser {
                 entitlementManager.presentPaywall(source: .fullSchedule, bypassSessionLimit: true)
             }

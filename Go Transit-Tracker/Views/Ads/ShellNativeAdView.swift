@@ -67,7 +67,7 @@ struct ShellRemoveAdsLink: View {
             HStack(spacing: 3) {
                 Text("Remove ads with Pro")
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(ShellTheme.accent)

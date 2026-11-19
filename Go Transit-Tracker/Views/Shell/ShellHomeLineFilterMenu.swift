@@ -11,14 +11,63 @@
 
 import SwiftUI
 
+/// A saved from/to pair shown as a quick pick at the top of the line menu.
+struct ShellFavoriteRouteItem: Equatable, Identifiable {
+    let from: GOStation
+    let to: GOStation
+    var id: String { "\(from.stopCode)|\(to.stopCode)" }
+    /// Station codes keep long names (Durham College Oshawa) to one line.
+    var title: String { "\(from.stopCode) – \(to.stopCode)" }
+    var spokenTitle: String { "\(from.widgetShortName) to \(to.widgetShortName)" }
+    var lineName: String? {
+        GOLine.find(code: GORouteLineAlignment.effectiveLine(from: from, to: to, selectedLineCode: nil))?.name
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    /// Resolves stored "FROM|TO" keys, skipping any that no longer map to stations.
+    static func items(from keys: [String]) -> [ShellFavoriteRouteItem] {
+        keys.compactMap { key in
+            let parts = key.components(separatedBy: "|")
+            guard parts.count >= 2,
+                  let from = GOStation.station(forStopCode: parts[0]),
+                  let to = GOStation.station(forStopCode: parts[1]),
+                  from.stopCode != to.stopCode else { return nil }
+            return ShellFavoriteRouteItem(from: from, to: to)
+        }
+    }
+}
+
 struct ShellHomeLineFilterMenu: View, Equatable {
     let selectedLineCode: String?
     var allowsCompactLabel = false
+    var favoriteRoutes: [ShellFavoriteRouteItem] = []
+    var currentRouteID: String?
+    var onSelectFavorite: ((ShellFavoriteRouteItem) -> Void)?
+    var onEditFavorites: (() -> Void)?
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.selectedLineCode == rhs.selectedLineCode && lhs.allowsCompactLabel == rhs.allowsCompactLabel
+        lhs.selectedLineCode == rhs.selectedLineCode
+            && lhs.allowsCompactLabel == rhs.allowsCompactLabel
+            && lhs.favoriteRoutes == rhs.favoriteRoutes
+            && lhs.currentRouteID == rhs.currentRouteID
+    }
+
+    /// Only one row carries the check: a matching favourite wins over the line scope.
+    private var selectedFavoriteID: String? {
+        guard onSelectFavorite != nil, let currentRouteID,
+              favoriteRoutes.contains(where: { $0.id == currentRouteID }) else { return nil }
+        return currentRouteID
+    }
+
+    /// Native menus drop images inside titles and tint template icons, so the
+    /// selected row swaps its icon slot for the pre-rendered coloured check.
+    /// Native menus drop images after a title, so the selected row uses a
+    /// plain ✓ character to keep the mark on the right.
+    private func checkedTitle(_ title: String) -> Text {
+        Text("\(title)  ✓").bold()
     }
 
     private var selectedLine: GOLine? {
@@ -31,13 +80,47 @@ struct ShellHomeLineFilterMenu: View, Equatable {
 
     var body: some View {
         Menu {
+            if let onSelectFavorite {
+                Section("Favourite Routes") {
+                    if favoriteRoutes.isEmpty {
+                        Button {} label: {
+                            Text("No favourites yet")
+                            Text("Tap the star on Routes to save one")
+                        }
+                        .disabled(true)
+                    } else {
+                        ForEach(favoriteRoutes) { route in
+                            Button {
+                                onSelectFavorite(route)
+                            } label: {
+                                Group {
+                                    if route.id == selectedFavoriteID {
+                                        checkedTitle(route.title)
+                                    } else {
+                                        Text(route.title)
+                                    }
+                                }
+                                .accessibilityLabel(route.spokenTitle)
+                                if let lineName = route.lineName {
+                                    Text(lineName)
+                                }
+                            }
+                        }
+                        if let onEditFavorites {
+                            Button(action: onEditFavorites) {
+                                Label("Edit Favourites", systemImage: "pencil")
+                            }
+                        }
+                    }
+                }
+            }
             Section("Train Lines") {
                 Button {
                     onSelectAll()
                 } label: {
                     Label {
-                        if selectedLineCode == nil {
-                            Text("✓  All lines").bold()
+                        if selectedLineCode == nil, selectedFavoriteID == nil {
+                            checkedTitle("All lines")
                         } else {
                             Text("All lines")
                         }
@@ -47,13 +130,14 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                 }
 
                 ForEach(GOLine.all, id: \.code) { line in
-                    let isSelected = selectedLineCode?.uppercased() == line.code.uppercased()
+                    let isSelected = selectedFavoriteID == nil
+                        && selectedLineCode?.uppercased() == line.code.uppercased()
                     Button {
                         onSelectLine(line)
                     } label: {
                         Label {
                             if isSelected {
-                                Text("✓  \(line.name)").bold()
+                                checkedTitle(line.name)
                             } else {
                                 Text(line.name)
                             }
@@ -98,4 +182,90 @@ struct ShellHomeLineFilterMenu: View, Equatable {
         .fixedSize(horizontal: true, vertical: false)
     }
 
+}
+
+
+// MARK: - Favourite routes editor
+
+/// Reorder (drag) and remove (swipe or minus) saved routes. Order here is the
+/// order of the line menu's Favourite Routes section.
+struct ShellFavoriteRoutesEditor: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    private var routes: [ShellFavoriteRouteItem] {
+        ShellFavoriteRouteItem.items(from: settings.favoriteRouteKeys)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if routes.isEmpty {
+                    ContentUnavailableView(
+                        "No Favourite Routes",
+                        systemImage: "star",
+                        description: Text("Tap the star on Routes to save one.")
+                    )
+                } else {
+                    List {
+                        Section {
+                            ForEach(routes) { route in
+                                row(route)
+                                    .listRowBackground(ShellTheme.sheetBackground)
+                                    .listSectionSeparator(.hidden, edges: .all)
+                            }
+                            .onMove(perform: move)
+                            .onDelete(perform: delete)
+
+                            Text("Drag to change the order in the line menu.")
+                                .font(.footnote)
+                                .foregroundStyle(ShellTheme.secondaryText)
+                                .listRowBackground(ShellTheme.sheetBackground)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .environment(\.editMode, .constant(.active))
+                }
+            }
+            .background(ShellTheme.sheetBackground)
+            .navigationTitle("Favourite Routes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(ShellTheme.sheetBackground, for: .navigationBar)
+        }
+        .presentationBackground(ShellTheme.sheetBackground)
+    }
+
+    private func row(_ route: ShellFavoriteRouteItem) -> some View {
+        HStack(spacing: 12) {
+            if let line = GOLine.find(code: GORouteLineAlignment.effectiveLine(from: route.from, to: route.to, selectedLineCode: nil)) {
+                Image(uiImage: RouteMenuBadgeRenderer.trainIcon(forLineCode: line.code))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(route.from.widgetShortName) – \(route.to.widgetShortName)")
+                    .font(.body.weight(.semibold))
+                Text([route.title, route.lineName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // Edit the stored keys directly so unresolvable keys keep their place.
+    private func move(from source: IndexSet, to destination: Int) {
+        var visible = routes.map(\.id)
+        visible.move(fromOffsets: source, toOffset: destination)
+        let hidden = settings.favoriteRouteKeys.filter { !visible.contains($0) }
+        settings.favoriteRouteKeys = visible + hidden
+        ShellHaptics.selection()
+    }
+
+    private func delete(at offsets: IndexSet) {
+        let removed = Set(offsets.map { routes[$0].id })
+        settings.favoriteRouteKeys.removeAll { removed.contains($0) }
+        for _ in removed { AppAnalytics.logEvent(.favoriteRouteToggled(saved: false)) }
+    }
 }

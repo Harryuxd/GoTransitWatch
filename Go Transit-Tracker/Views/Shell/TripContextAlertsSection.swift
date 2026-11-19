@@ -44,7 +44,7 @@ struct TripContextAlertsSection: View {
     }
 
     private var bannerAccent: Color {
-        colorScheme == .dark ? Color("StatusWarning") : Color("AlertAmber")
+        Color("StatusWarningIcon")
     }
 
     private var bannerFill: Color {
@@ -224,13 +224,17 @@ struct TripContextAlertsSection: View {
                 .padding(.top, 1)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(primary?.alertTitle ?? "Service alert")
+                // Expanded, every alert is listed below, so the header summarises
+                // instead of repeating the first one.
+                Text(isBannerExpanded
+                    ? "\(tripRelevantAlerts.count) service alerts may affect this trip"
+                    : (primary?.alertTitle ?? "Service alert"))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(bannerText)
-                    .lineLimit(1)
+                    .lineLimit(isBannerExpanded ? 2 : 1)
                     .multilineTextAlignment(.leading)
 
-                if let body = primary?.previewBody, !body.isEmpty {
+                if !isBannerExpanded, let body = primary?.previewBody, !body.isEmpty {
                     Text(body)
                         .font(.system(size: 15))
                         .foregroundStyle(bannerText)
@@ -326,7 +330,7 @@ struct TripContextAlertsSection: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color("StatusWarning"))
+                    .foregroundStyle(Color("StatusWarningIcon"))
                     .padding(.top, 2)
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -378,7 +382,7 @@ struct TripContextAlertsSection: View {
     }
 
     private var tertiaryText: Color {
-        appearance == .shellLight ? ShellTheme.tertiaryText : Color.paper.opacity(0.45)
+        appearance == .shellLight ? ShellTheme.tertiaryText : Color.paper.opacity(0.6)
     }
 
     private var cardBackground: Color {

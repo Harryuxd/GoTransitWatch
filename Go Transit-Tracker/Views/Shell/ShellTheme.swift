@@ -25,7 +25,10 @@ enum ShellTheme {
     static let accentSoft = Color("ThemeAccentSoft")
     static let onAccent = Color("ThemeOnAccent")
     static let onTime = Color("StatusOnTime")
-    static let late = Color("StatusLate")
+    /// Late / delay text. Lighter in Dark Mode so it reads at 4.5:1 on cards.
+    static let late = Color("StatusLateText")
+    /// Solid late fill behind white text (badges); keeps white text legible in both modes.
+    static let lateFill = Color("StatusLate")
     static let early = Color("StatusOnTime")
     static let express = Color("ServiceExpress")
 

@@ -58,6 +58,8 @@ struct TransitV2RootView: View {
     @State private var isDuoPartiallyOpen = false
     /// iPhone Duo's status column on the closed display; zero on other iPhones.
     @State private var statusColumnInset: CGFloat = 0
+    /// iPhone Duo's closed display puts the map buttons in the system's vertical bar.
+    @State private var usesVerticalMapBar = false
 
     private var isPadLayout: Bool {
         usesWideShellLayout(horizontalSizeClass)
@@ -270,6 +272,19 @@ struct TransitV2RootView: View {
         }
     }
 
+    /// The map's own Settings button shows whenever the map does (sheet below full height).
+    private var showsMapSettingsControl: Bool {
+        !usesVerticalMapBar && selectedDetent != .large
+    }
+
+    private var mapSettingsControl: some View {
+        circleControl("gear") {
+            ShellHaptics.selection()
+            appShellNavigation.isPresentingSettings = true
+        }
+        .accessibilityLabel("Settings")
+    }
+
     private func circleControl(_ symbol: String, grouped: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             mapControlIcon(symbol, grouped: grouped)
@@ -374,6 +389,7 @@ struct TransitV2RootView: View {
                         .toolbar { mapVerticalBarItems }
                         .toolbarVisibility(.visible, for: .navigationBar)
                 }
+                .onAppear { usesVerticalMapBar = true }
             } else {
                 iPhoneMap
                     .overlay {
@@ -383,14 +399,23 @@ struct TransitV2RootView: View {
                                     .padding(.trailing, 16)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: mapControlsAlignment)
                                     .padding(mapControlsEdgeInsets(in: geo))
+                                // Settings floats top-right, in line with the map buttons below.
+                                // The overlay already sits below the status bar.
+                                mapSettingsControl
+                                    .padding(.trailing, 16)
+                                    .padding(.top, 8)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                             }
+                            .transition(.opacity)
                         }
                     }
+                    .onAppear { usesVerticalMapBar = false }
             }
         }
         .sheet(isPresented: $isHomeSheetPresented, onDismiss: restoreHomeSheet) {
             phoneHomeTabChrome
                 .environment(\.shellStatusColumnInset, statusColumnInset)
+                .environment(\.shellSettingsOnMap, showsMapSettingsControl)
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)

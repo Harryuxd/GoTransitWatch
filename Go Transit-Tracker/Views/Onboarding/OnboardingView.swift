@@ -25,7 +25,10 @@ import UserNotifications
 struct OnboardingView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var page = 0
+    /// Set once Get started is tapped. The splash isn't a pager page, so riders
+    /// can't swipe back to it.
+    @State private var hasStarted = false
+    @State private var page = Step.favourites.rawValue
     @State private var isRequestingNotifications = false
     /// Full window, including safe areas, for shape decisions.
     @State private var windowSize: CGSize = .zero
@@ -44,29 +47,33 @@ struct OnboardingView: View {
     /// Keeps buttons and copy at a comfortable reading width on iPad.
     private var chromeMaxWidth: CGFloat { isPad ? 560 : .infinity }
 
-    private var steps: [Step] { Step.allCases }
+    /// Pager steps after the splash.
+    private var steps: [Step] { [.favourites, .notifications] }
     private var pageCount: Int { steps.count }
-    private var pageIndex: Int { steps.firstIndex(of: Step(rawValue: page) ?? .welcome) ?? 0 }
+    private var pageIndex: Int { steps.firstIndex(of: Step(rawValue: page) ?? .favourites) ?? 0 }
     private func nextPage() {
         let next = min(pageIndex + 1, steps.count - 1)
         goToPage(steps[next].rawValue)
     }
-    private var isWelcomePage: Bool { page == Step.welcome.rawValue }
+    private var isWelcomePage: Bool { !hasStarted }
     private var notificationsStep: Int { Step.notifications.rawValue }
+
+    /// Keeps Get started above the dark track band at the bottom of the splash art,
+    /// which scales with the window width (390pt-wide canvas).
+    private var welcomeCTABottomPadding: CGFloat {
+        // The band's top edge is ~139pt above the bottom of the 390×844 canvas. Phones
+        // scale the canvas to the window width; wide windows (Duo outer, iPad) to its height.
+        let bandTop: CGFloat = 139
+        let gap: CGFloat = 16
+        guard windowSize.width > 0, windowSize.height > 0 else { return bandTop + gap }
+        let isWide = windowSize.width / windowSize.height > (390.0 / 844.0) * 1.2
+        let scale = isWide ? windowSize.height / 844 : windowSize.width / 390
+        return bandTop * scale + gap
+    }
 
     /// Lime splash / notification slides use the green underlay beneath the page host.
     private var usesSplashTabUnderlay: Bool {
         isWelcomePage || page == notificationsStep
-    }
-
-    /// Skip is only shown on the white favourites step — on green slides, welcome,
-    /// and notifications it was hard to read or redundant with footer actions.
-    private var showsOnboardingSkipBar: Bool {
-        page == Step.favourites.rawValue
-    }
-
-    private var hasFavouritesSelection: Bool {
-        !settings.favoriteLineCodes.isEmpty || !settings.favoriteStationCodes.isEmpty
     }
 
     var body: some View {
@@ -88,33 +95,26 @@ struct OnboardingView: View {
             Color.clear
                 .background(OnboardingForceLightAppearance())
 
-            TabView(selection: $page) {
-                Color.clear
-                    .tag(Step.welcome.rawValue)
+            if hasStarted {
+                TabView(selection: $page) {
+                    OnboardingFavouritesPage()
+                        .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
+                        // Ends just above the page dots and the Continue / Skip pair.
+                        .padding(.bottom, 196)
+                        .tag(Step.favourites.rawValue)
 
-                OnboardingFavouritesPage()
-                    .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
-                    // Ends just above the page dots.
-                    .padding(.bottom, 128)
-                    .tag(Step.favourites.rawValue)
-
-                OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
-                    // The column layout paints its own full-height background under the footer.
-                    .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
-                    .tag(Step.notifications.rawValue)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Pages stay clear of iPhone Duo's status column; backgrounds above
-            // still run edge to edge. Keeping the pager inside the safe area also
-            // clips the next page so it can't peek in beside the welcome art.
-            .ignoresSafeArea(edges: .vertical)
-
-            if showsOnboardingSkipBar {
-                onboardingSkipBar
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: isPad ? 760 : .infinity)
+                    OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
+                        // The column layout paints its own full-height background under the footer.
+                        .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
+                        .tag(Step.notifications.rawValue)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Pages stay clear of iPhone Duo's status column; backgrounds above
+                // still run edge to edge.
+                .ignoresSafeArea(edges: .vertical)
+                .transition(.opacity)
             }
 
             if !isWelcomePage {
@@ -148,32 +148,6 @@ struct OnboardingView: View {
     private var welcomePage: some View {
         GOSplashAnimationView(wordmarkStyle: .centeredNative)
             .ignoresSafeArea()
-    }
-
-    // MARK: - Top chrome (Skip)
-
-    private var onboardingSkipBar: some View {
-        HStack {
-            Spacer(minLength: 0)
-
-            Button {
-                ShellHaptics.lightImpact()
-                skipOnboarding()
-            } label: {
-                Text("Skip")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(skipForeground)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Skip onboarding")
-        }
-    }
-
-    private var skipForeground: Color {
-        if isWelcomePage || page == notificationsStep { return Color.black.opacity(0.5) }
-        return Color.paper.opacity(0.6)
     }
 
     // MARK: - Bottom chrome (dots + actions)
@@ -234,15 +208,18 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var onboardingFooterActions: some View {
-        switch Step(rawValue: page) ?? .welcome {
+        switch Step(rawValue: page) ?? .favourites {
         case .welcome:
             EmptyView()
         case .favourites:
+            // Picking favourites is optional, so Continue is always on.
             OnboardingFooterActions(
                 primaryTitle: "Continue",
                 primaryTrailingSystemImage: "arrow.right",
                 primaryAction: { nextPage() },
-                primaryDisabled: !hasFavouritesSelection
+                secondaryTitle: "Skip for now",
+                secondaryShowsBorder: false,
+                secondaryAction: { skipFavourites() }
             )
         case .notifications:
             OnboardingFooterActions(
@@ -265,7 +242,8 @@ struct OnboardingView: View {
             Spacer()
             Button {
                 ShellHaptics.lightImpact()
-                goToPage(Step.favourites.rawValue)
+                page = Step.favourites.rawValue
+                withAnimation(.easeInOut(duration: 0.3)) { hasStarted = true }
             } label: {
                 HStack(spacing: 10) {
                     Text("Get started")
@@ -281,8 +259,8 @@ struct OnboardingView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: chromeMaxWidth)
             .padding(.horizontal, 24)
-            // Near the bottom edge, just above the home indicator.
-            .padding(.bottom, 52)
+            // Clear of the dark track band at the bottom of the splash art.
+            .padding(.bottom, welcomeCTABottomPadding)
             .accessibilityLabel("Get started")
         }
         .allowsHitTesting(true)
@@ -309,15 +287,12 @@ struct OnboardingView: View {
         settings.completeOnboarding()
     }
 
-    /// Skip exits onboarding immediately (same end state as finishing without optional steps).
-    private func skipOnboarding() {
-        applyManualStationFallback()
-        finish(method: "skipped")
-    }
-
-    private func applyManualStationFallback() {
-        settings.disableLocationBasedSuggestions()
-        settings.applyOnboardingFallbackRouteIfNeeded()
+    /// Skip for now on favourites drops any picks and moves on to notifications.
+    private func skipFavourites() {
+        settings.favoriteStationCodes = []
+        settings.favoriteLineCodes = []
+        AppAnalytics.logEvent(.onboardingFavouritesSkipped)
+        nextPage()
     }
 }
 

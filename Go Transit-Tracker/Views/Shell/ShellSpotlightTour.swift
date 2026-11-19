@@ -12,12 +12,15 @@ import UIKit
 
 enum ShellSpotlightTour {
     static let seenKey = AppSettings.routesSpotlightSeenKey
+    /// Riders who finished the tour before favourites shipped see this one step once.
+    static let favoritesSeenKey = "tips.favoriteRouteSpotlightSeen.v1"
 }
 
 enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
     case serviceDate
     case platformChip
     case saveTrip
+    case favoriteRoute
 
     var id: Int { rawValue }
 
@@ -26,6 +29,7 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
         case .serviceDate: return "Change the day"
         case .platformChip: return "Platform colours"
         case .saveTrip: return "Add to My Trips"
+        case .favoriteRoute: return "Favourite routes"
         }
     }
 
@@ -37,12 +41,14 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
             return "The colour shows how sure the platform is."
         case .saveTrip:
             return "Swipe left on a train to add it. Or tap the train, then tap Add to My Trips."
+        case .favoriteRoute:
+            return "Tap the star to save this route. Jump back to it from the All lines menu."
         }
     }
 
     var cornerRadius: CGFloat {
         switch self {
-        case .serviceDate, .platformChip: return 999
+        case .serviceDate, .platformChip, .favoriteRoute: return 999
         case .saveTrip: return 18
         }
     }
@@ -52,6 +58,7 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
         case .serviceDate: return 18
         case .platformChip: return 12
         case .saveTrip: return 0
+        case .favoriteRoute: return 6
         }
     }
 
@@ -104,6 +111,11 @@ final class ShellSpotlightTargets: ObservableObject {
     var isReady: Bool {
         ShellSpotlightStep.required.isSubset(of: Set(visibleSteps()))
     }
+
+    /// Ready for a tour limited to `steps` (all of them on screen).
+    func isReady(only steps: Set<ShellSpotlightStep>) -> Bool {
+        steps.isSubset(of: Set(visibleSteps()))
+    }
 }
 
 extension EnvironmentValues {
@@ -122,9 +134,11 @@ private struct ShellSpotlightTargetModifier: ViewModifier {
     let step: ShellSpotlightStep
     let isActive: Bool
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeen = false
+    @AppStorage(ShellSpotlightTour.favoritesSeenKey) private var hasSeenFavorites = false
 
     func body(content: Content) -> some View {
-        let tracks = isActive && !hasSeen
+        let unseen = !hasSeen || (step == .favoriteRoute && !hasSeenFavorites)
+        let tracks = isActive && unseen
         content
             .background {
                 if tracks {
@@ -365,6 +379,9 @@ private final class ShellSpotlightPopoverBackground: UIPopoverBackgroundView {
 
 /// Presented in a clear full-screen cover so the dim covers every sheet underneath.
 struct ShellSpotlightTourView: View {
+    /// When set, only these steps are shown (e.g. the favourites step for riders
+    /// who finished the tour before it existed).
+    var onlySteps: Set<ShellSpotlightStep>? = nil
     /// `true` once the rider skips or finishes; `false` if the targets weren't on screen.
     let onFinish: (_ completed: Bool) -> Void
 
@@ -432,9 +449,11 @@ struct ShellSpotlightTourView: View {
         let index = steps.firstIndex(of: step) ?? 0
         let isLast = index == steps.count - 1
         return VStack(alignment: .leading, spacing: 14) {
-            Text("\(index + 1) of \(steps.count)")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ShellTheme.secondaryText)
+            if steps.count > 1 {
+                Text("\(index + 1) of \(steps.count)")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(step.title)
@@ -499,8 +518,14 @@ struct ShellSpotlightTourView: View {
 
     private func start() async {
         try? await Task.sleep(for: .milliseconds(250))
-        let visible = targets.visibleSteps()
-        guard ShellSpotlightStep.required.isSubset(of: Set(visible)) else {
+        var visible = targets.visibleSteps()
+        if let onlySteps {
+            visible = visible.filter { onlySteps.contains($0) }
+            guard onlySteps.isSubset(of: Set(visible)) else {
+                onFinish(false)
+                return
+            }
+        } else if !ShellSpotlightStep.required.isSubset(of: Set(visible)) {
             onFinish(false)
             return
         }

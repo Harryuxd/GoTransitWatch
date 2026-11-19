@@ -27,6 +27,8 @@ struct MyTrainsV2View: View {
     @Environment(\.shellTabPanelWidth) private var panelWidth
     /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
+    /// The map shows its own Settings button while the sheet is below full height.
+    @Environment(\.shellSettingsOnMap) private var settingsOnMap
     /// Full-height sheet on iPhone Duo's closed display: the header is level with the
     /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
     @State private var headerBesideStatusColumn = false
@@ -39,13 +41,17 @@ struct MyTrainsV2View: View {
     @State private var now = Date()
     @State private var scope: MyTripsScope = .current
 
-    /// Active and upcoming trips; a trip moves to Past once its train reaches the rider's stop.
+    /// Active and upcoming trips, newest added first (a live-tracked trip stays on top).
+    /// A trip moves to Past once its train reaches the rider's stop.
     private var rows: [TripReminderPayload] {
         let visible = tracker.savedTrips.filter { !tracker.savedTripShouldPrune($0, now: now) }
         return visible.sorted { lhs, rhs in
             let lhsLive = tracker.hasLiveActivity(forTripID: lhs.id)
             let rhsLive = tracker.hasLiveActivity(forTripID: rhs.id)
             if lhsLive != rhsLive { return lhsLive }
+            let lhsAdded = tracker.trackedDate(for: lhs.id) ?? .distantPast
+            let rhsAdded = tracker.trackedDate(for: rhs.id) ?? .distantPast
+            if lhsAdded != rhsAdded { return lhsAdded > rhsAdded }
             return lhs.departureDate < rhs.departureDate
         }
     }
@@ -91,7 +97,9 @@ struct MyTrainsV2View: View {
             now = current
             Task { await tracker.refreshFromUserPull(now: current) }
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now = $0 }
+        // Row countdowns tick on their own; the list clock only moves trips
+        // between states, so a 15 s cadence avoids rebuilding every row each second.
+        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { now = $0 }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
             now = value
             Task { await tracker.refreshMyTrainsWhileVisible(now: value) }
@@ -110,7 +118,7 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                if panelWidth == nil && !floatsSettings && !navigation.isPresentingSettings { settingsButton }
+                if panelWidth == nil && !floatsSettings && !settingsOnMap && !navigation.isPresentingSettings { settingsButton }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)
@@ -329,7 +337,7 @@ struct MyTrainsV2View: View {
             }
 
             VStack(spacing: 6) {
-                Text("No Saved Trips")
+                Text("No Trips Added")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
 

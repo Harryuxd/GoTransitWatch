@@ -75,6 +75,14 @@ final class UPExpressViewModel: ObservableObject {
         error = nil
     }
 
+    private static func fetchTripUpdates(
+        _ service: UPExpressService,
+        enabled: Bool
+    ) async -> Result<UPGtfsRealtimeFeed, Error>? {
+        guard enabled else { return nil }
+        do { return .success(try await service.fetchTripUpdates()) } catch { return .failure(error) }
+    }
+
     func loadBoard(forceScheduleRefresh: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
@@ -110,34 +118,55 @@ final class UPExpressViewModel: ObservableObject {
                 }
             }
 
-            var overlays: [String: UPLiveTripOverlay] = [:]
-            var usedLive = false
-            if viewingToday {
-                do {
-                    let feed = try await service.fetchTripUpdates()
-                    overlays = service.overlays(from: feed)
-                    usedLive = true
-                } catch {
-                    print("[UPExpress] TripUpdates failed: \(error.localizedDescription)")
+            // Progressive first paint: when the board is empty, show the timetable
+            // straight from the (already in-memory) snapshot, then layer live
+            // delays on when the feeds land, instead of a skeleton until both
+            // network round-trips finish.
+            if trips.isEmpty {
+                let scheduled = service.boardTrips(
+                    snapshot: snapshot,
+                    fromStopID: fromStation.stopID,
+                    toStopID: toStation.stopID,
+                    overlays: [:],
+                    now: viewingToday ? Date() : evaluationDate(),
+                    serviceDate: selectedServiceDate
+                )
+                if !scheduled.isEmpty {
+                    boardTrips = scheduled
+                    trips = scheduled.map { $0.asGoTrip() }
+                    isShowingCachedData = true
+                    isLoading = false
                 }
             }
 
-            if let alertsFeed = try? await service.fetchAlerts() {
+            // TripUpdates and Alerts are independent; fetch them together rather
+            // than one after the other so rows appear a round-trip sooner.
+            let service = self.service
+            let wantsLive = viewingToday
+            async let tripUpdates = Self.fetchTripUpdates(service, enabled: wantsLive)
+            async let alertsFeed = try? await service.fetchAlerts()
+
+            var overlays: [String: UPLiveTripOverlay] = [:]
+            var usedLive = false
+            switch await tripUpdates {
+            case .success(let feed):
+                overlays = service.overlays(from: feed)
+                usedLive = true
+            case .failure(let error):
+                print("[UPExpress] TripUpdates failed: \(error.localizedDescription)")
+            case nil:
+                break
+            }
+
+            if let alertsFeed = await alertsFeed {
                 alerts = service.alertItems(from: alertsFeed)
             } else {
                 alerts = []
             }
 
-            _ = try? await service.fetchVehiclePositions()
-
             guard generation == loadGeneration else { return }
 
-            let calendar = Calendar.current
-            let evaluationNow: Date = {
-                if viewingToday { return Date() }
-                return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: selectedServiceDate))
-                    ?? selectedServiceDate
-            }()
+            let evaluationNow = viewingToday ? Date() : evaluationDate()
 
             let board = service.boardTrips(
                 snapshot: snapshot,
@@ -171,6 +200,30 @@ final class UPExpressViewModel: ObservableObject {
                 isShowingCachedData = true
             }
         }
+    }
+
+    /// Evaluation time for a future service day: the end of that day.
+    private func evaluationDate() -> Date {
+        let calendar = Calendar.current
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: selectedServiceDate))
+            ?? selectedServiceDate
+    }
+
+    // MARK: - Prewarm
+
+    /// Built at launch idle so the first UP Express tap adopts a ready model
+    /// and an in-memory timetable instead of creating both on the tap.
+    private static var prewarmed: UPExpressViewModel?
+
+    static func prewarm() async {
+        guard prewarmed == nil else { return }
+        prewarmed = UPExpressViewModel()
+        await UPExpressService.shared.warmFromDisk()
+    }
+
+    static func takePrewarmed() -> UPExpressViewModel {
+        defer { prewarmed = nil }
+        return prewarmed ?? UPExpressViewModel()
     }
 
     func startLiveRefresh() {

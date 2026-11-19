@@ -13,10 +13,19 @@ enum TrainConsistArt {
     /// Asset catalog names we ship for GO consist lengths.
     static let knownCounts = [6, 10, 12]
 
-    /// Native width/height ratio shared by every bundled consist illustration
-    /// (they're exported as one long strip). Used to size the moving-train
-    /// animation without distorting the artwork.
-    static let artworkAspectRatio: CGFloat = 30720.0 / 833.0
+    /// Native width/height ratio of the 10-car strip; the fallback for unknown assets.
+    static let artworkAspectRatio: CGFloat = 5532.0 / 150.0
+
+    /// Each strip has its own width/height ratio (more coaches → longer strip).
+    /// Sizing the motion graphic per asset keeps the two looping copies flush,
+    /// so the seam between them never shows a gap.
+    static func artworkAspectRatio(forAsset assetName: String) -> CGFloat {
+        switch assetName {
+        case "Train — 6 cars": return 3688.0 / 150.0
+        case "Train — 12 cars": return 6451.0 / 150.0
+        default: return artworkAspectRatio
+        }
+    }
 
     /// Parses API `Cars` (e.g. "12", "6") into an integer coach count.
     static func parseCars(_ raw: String?) -> Int? {

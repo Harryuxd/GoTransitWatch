@@ -214,6 +214,11 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(favoriteStationCodes, forKey: Keys.favoriteStationCodes) }
     }
 
+    /// Trip search hides itineraries with a transfer (Search and Routes boards).
+    @Published var searchDirectOnly: Bool {
+        didSet { defaults.set(searchDirectOnly, forKey: Keys.searchDirectOnly) }
+    }
+
     /// Fingerprints of favourite-alert local notifications already delivered, so a
     /// still-active alert isn't re-notified on every scene-active refresh. Capped FIFO.
     @Published var notifiedFavouriteAlertIDs: [String] {
@@ -293,6 +298,7 @@ final class AppSettings: ObservableObject {
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
         static let favoriteLineCodes = "settings.favoriteLineCodes"
         static let favoriteStationCodes = "settings.favoriteStationCodes"
+        static let searchDirectOnly = "settings.searchDirectOnly"
         static let notifiedFavouriteAlertIDs = "settings.notifiedFavouriteAlertIDs"
         static let recentRouteKeys = "settings.recentRouteKeys"
         static let shellRecentSearches = "settings.shellRecentSearches"
@@ -345,6 +351,7 @@ final class AppSettings: ObservableObject {
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         favoriteLineCodes = self.defaults.stringArray(forKey: Keys.favoriteLineCodes) ?? []
         favoriteStationCodes = self.defaults.stringArray(forKey: Keys.favoriteStationCodes) ?? []
+        searchDirectOnly = self.defaults.bool(forKey: Keys.searchDirectOnly)
         notifiedFavouriteAlertIDs = self.defaults.stringArray(forKey: Keys.notifiedFavouriteAlertIDs) ?? []
         recentRouteKeys = self.defaults.stringArray(forKey: Keys.recentRouteKeys) ?? []
 
@@ -413,6 +420,28 @@ final class AppSettings: ObservableObject {
         if recentRouteKeys.count > limit {
             recentRouteKeys = Array(recentRouteKeys.prefix(limit))
         }
+    }
+
+    /// Saved "FROM|TO" train routes, newest first. Shown as quick picks in the
+    /// Routes line menu; capped so the menu stays short.
+    static let favoriteRouteLimit = 8
+
+    func isFavoriteRoute(from: String, to: String) -> Bool {
+        favoriteRouteKeys.contains("\(from)|\(to)")
+    }
+
+    /// Adds or removes a route. Returns `true` when the route is now a favourite.
+    @discardableResult
+    func toggleFavoriteRoute(from: String, to: String) -> Bool {
+        let key = "\(from)|\(to)"
+        if favoriteRouteKeys.contains(key) {
+            favoriteRouteKeys.removeAll { $0 == key }
+            return false
+        }
+        var updated = favoriteRouteKeys
+        updated.insert(key, at: 0)
+        favoriteRouteKeys = Array(updated.prefix(Self.favoriteRouteLimit))
+        return true
     }
 
     func recordShellRecentSearch(_ item: ShellRecentSearch, limit: Int = 12) {

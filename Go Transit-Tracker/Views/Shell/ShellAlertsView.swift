@@ -42,7 +42,6 @@ struct ShellAlertsView: View {
             viewModel.markAlertsOpened()
             await closures
         }
-        .onAppear { viewModel.markAlertsOpened() }
         .onChange(of: viewModel.sortedAlerts) { _, _ in viewModel.markAlertsOpened() }
         .onDisappear { viewModel.markAlertsOpened() }
         .shellSheet(item: $selectedAlert) { alert in
@@ -252,7 +251,7 @@ struct ShellAlertsView: View {
                     HStack(spacing: 4) {
                         Text("From GO's construction notice · Not in the schedule yet, details may change")
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ShellTheme.tertiaryText)
@@ -328,7 +327,7 @@ struct ShellAlertsView: View {
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color("StatusWarning"))
+                    .foregroundStyle(Color("StatusWarningIcon"))
                 Text("Alerts unavailable")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)

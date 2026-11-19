@@ -43,7 +43,12 @@ enum ShellListDepartureCountdown {
                 return Lines(primary: "\(ago)", secondary: "MIN AGO")
             }
             let hours = ago / 60
-            return Lines(primary: "\(hours)h", secondary: "AGO", isHour: true)
+            // Up to 48h stays in hours; past that, whole days read better than "163h".
+            if hours <= 48 {
+                return Lines(primary: "\(hours)h", secondary: "AGO", isHour: true)
+            }
+            let days = hours / 24
+            return Lines(primary: "\(days)", secondary: "DAYS AGO")
         }
 
         let totalMinutes = max(1, Int(ceil(seconds / 60)))
@@ -94,17 +99,13 @@ extension ShellTripListCountdownColumn where Below == EmptyView {
 
 extension ShellTripListCountdownColumn {
 
-    private var countdown: ShellListDepartureCountdown.Lines {
+    private func countdown(at date: Date) -> ShellListDepartureCountdown.Lines {
         ShellListDepartureCountdown.lines(
             until: departure,
-            now: now,
+            now: date,
             isCompleted: isCompleted,
             hasDeparted: hasDeparted
         )
-    }
-
-    private var isHourLabel: Bool {
-        countdown.isHour || countdown.primary.hasSuffix("h")
     }
 
     var body: some View {
@@ -113,6 +114,11 @@ extension ShellTripListCountdownColumn {
                 arrivedBadge
                     .frame(width: ShellTripListLayout.countdownWidth)
             } else {
+            // The countdown ticks on its own, once per departure-aligned minute,
+            // so lists no longer rebuild every row each second to move it.
+            TimelineView(ShellDepartureMinuteSchedule(departure: departure)) { context in
+            let countdown = countdown(at: max(context.date, now))
+            let isHourLabel = countdown.isHour || countdown.primary.hasSuffix("h")
             VStack(spacing: 3) {
                 Text(countdown.primary)
                     .font(.system(size: isHourLabel ? 34 : 28, weight: .bold))
@@ -132,6 +138,7 @@ extension ShellTripListCountdownColumn {
                 }
             }
             .frame(width: ShellTripListLayout.countdownWidth)
+            }
             }
 
             if showsBottomSpacer {
@@ -157,7 +164,7 @@ extension ShellTripListCountdownColumn {
                     .foregroundStyle(ShellTheme.secondaryText)
             }
             Text("ARRIVED")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)
                 .lineLimit(1)
@@ -166,5 +173,21 @@ extension ShellTripListCountdownColumn {
         .frame(maxWidth: .infinity, alignment: .center)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Arrived")
+    }
+}
+
+/// Fires exactly when a row's minute countdown changes: on the minute
+/// boundaries counted back (and forward) from its departure time.
+struct ShellDepartureMinuteSchedule: TimelineSchedule {
+    let departure: Date
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        let offset = startDate.timeIntervalSince(departure)
+        // The last boundary at or before `startDate`, then every 60 s after it.
+        var next = departure.addingTimeInterval((offset / 60).rounded(.down) * 60)
+        return AnyIterator {
+            defer { next = next.addingTimeInterval(60) }
+            return next
+        }
     }
 }

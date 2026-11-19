@@ -25,7 +25,10 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.shellBottomInset) private var bottomInset
-    @StateObject private var locationManager = LocationManager()
+    /// Created only when a location toggle is switched on: building a
+    /// `CLLocationManager` and a nearest-station lookup on every open stalled
+    /// the sheet's slide-up.
+    @State private var locationManager: LocationManager?
     @ObservedObject private var iconManager = AppIconManager.shared
     @ObservedObject private var networkMonitor = NetworkMonitor.shared
     @State private var presentedLegalDocument: LegalDocument?
@@ -67,11 +70,15 @@ struct SettingsView: View {
                 .presentationBackground(Color.white)
         }
         .shellSheet(isPresented: $showLinesAndStations) {
-            LinesAndStationsSheet()
+            ShellPresentedContent(signpost: "open.linesAndStations", rows: 8) {
+                LinesAndStationsSheet()
+            }
                 .presentationDragIndicator(.visible)
         }
         .shellSheet(isPresented: $showAlertsSheet) {
-            ShellAlertsView()
+            ShellPresentedContent(signpost: "open.alertsInbox", rows: 6) {
+                ShellAlertsView()
+            }
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
@@ -863,10 +870,16 @@ struct SettingsView: View {
                 }
                 settings.allowAutoSwitchFromStation = newValue
                 if newValue {
-                    locationManager.requestLocationIfNeeded()
+                    requestLocation()
                 }
             }
         )
+    }
+
+    private func requestLocation() {
+        let manager = locationManager ?? LocationManager()
+        locationManager = manager
+        manager.requestLocationIfNeeded()
     }
 
     private var nearbyStationsBinding: Binding<Bool> {
@@ -875,7 +888,7 @@ struct SettingsView: View {
             set: { newValue in
                 settings.preferNearbyStations = newValue
                 if newValue {
-                    locationManager.requestLocationIfNeeded()
+                    requestLocation()
                 }
             }
         )
@@ -935,7 +948,7 @@ private struct SettingsUnreadAlertsBadge: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 20, minHeight: 20)
-                .background(ShellTheme.late, in: Capsule())
+                .background(ShellTheme.lateFill, in: Capsule())
                 .accessibilityLabel("\(unreadCount) unread service alerts")
         }
     }
@@ -992,7 +1005,7 @@ private struct AlertsBanner: View {
                 if let alert = topAlert, !alert.relativeTimestamp.isEmpty {
                     Text(alert.relativeTimestamp)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.paper.opacity(0.38))
+                        .foregroundStyle(ShellTheme.secondaryText)
                         .lineLimit(1)
                 }
 

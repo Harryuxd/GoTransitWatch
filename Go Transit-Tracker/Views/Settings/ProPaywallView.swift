@@ -422,9 +422,13 @@ struct ProPaywallView: View {
 
             HStack(alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(priceLabel)
+                    Text(isLoadingPrices ? "$00.00/month" : priceLabel)
                         .font(.system(size: 20, weight: .black, design: .rounded))
                         .foregroundStyle(priceTextColor)
+                        // Price-shaped placeholder instead of "Loading price…" text.
+                        .redacted(reason: isLoadingPrices ? .placeholder : [])
+                        .shimmering(active: isLoadingPrices)
+                        .accessibilityLabel(isLoadingPrices ? "Loading price" : priceLabel)
 
                     if let originalPrice {
                         Text(originalPrice)
@@ -466,6 +470,10 @@ struct ProPaywallView: View {
         case .yearly: return entitlementManager.yearlyProduct
         case .lifetime: return entitlementManager.lifetimeProduct
         }
+    }
+
+    private var isLoadingPrices: Bool {
+        entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts
     }
 
     private func priceLabel(for product: Product?, period: String = "") -> String {

@@ -48,7 +48,8 @@ enum UPDirection: Int, CaseIterable, Identifiable, Hashable {
 }
 
 /// One of the five UP Express stations.
-struct UPStation: Identifiable, Hashable, Codable, Sendable {
+/// Nonisolated so the GTFS snapshot (which holds stations) can be decoded off the main actor.
+nonisolated struct UPStation: Identifiable, Hashable, Codable, Sendable {
     let stopID: String
     let name: String
     let latitude: Double
@@ -95,7 +96,7 @@ struct UPStation: Identifiable, Hashable, Codable, Sendable {
     ]
 
     /// Adapter for GoTripCard / detail APIs that expect GOStation.
-    func asGOStation() -> GOStation {
+    @MainActor func asGOStation() -> GOStation {
         GOStation(
             stopCode: stopID,
             name: shortName,
@@ -106,7 +107,7 @@ struct UPStation: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Infer travel direction from corridor indices; nil when same stop or unknown.
-    static func direction(from fromID: String, to toID: String) -> UPDirection? {
+    @MainActor static func direction(from fromID: String, to toID: String) -> UPDirection? {
         guard let fromIndex = corridorOrder.firstIndex(of: fromID),
               let toIndex = corridorOrder.firstIndex(of: toID),
               fromIndex != toIndex else { return nil }
@@ -194,7 +195,8 @@ struct UPAlertItem: Identifiable, Hashable {
 
 // MARK: - Parsed GTFS snapshot
 
-struct UPGTFSSnapshot: Codable, Sendable {
+/// GTFS data is decoded and encoded on background tasks; keep its Codable conformance nonisolated.
+nonisolated struct UPGTFSSnapshot: Codable, Sendable {
     let downloadedAt: Date
     let etag: String?
     let stations: [UPStation]
@@ -205,14 +207,14 @@ struct UPGTFSSnapshot: Codable, Sendable {
     let serviceIDsByDate: [String: [String]]
 }
 
-struct UPGTFSTrip: Codable, Hashable, Sendable {
+nonisolated struct UPGTFSTrip: Codable, Hashable, Sendable {
     let tripID: String
     let serviceID: String
     let headsign: String
     let directionID: Int
 }
 
-struct UPGTFSStopTime: Codable, Hashable, Sendable {
+nonisolated struct UPGTFSStopTime: Codable, Hashable, Sendable {
     let stopID: String
     let arrivalSeconds: Int
     let departureSeconds: Int
@@ -221,12 +223,13 @@ struct UPGTFSStopTime: Codable, Hashable, Sendable {
 
 // MARK: - GTFS-RT JSON (Metrolinx returns JSON, not protobuf)
 
-struct UPGtfsRealtimeFeed: Codable {
+/// The realtime feed is decoded on a detached task; every type in it is nonisolated.
+nonisolated struct UPGtfsRealtimeFeed: Codable {
     let header: UPGtfsRealtimeHeader?
     let entity: [UPGtfsRealtimeEntity]?
 }
 
-struct UPGtfsRealtimeHeader: Codable {
+nonisolated struct UPGtfsRealtimeHeader: Codable {
     let gtfsRealtimeVersion: String?
     let timestamp: Int?
 
@@ -236,7 +239,7 @@ struct UPGtfsRealtimeHeader: Codable {
     }
 }
 
-struct UPGtfsRealtimeEntity: Codable {
+nonisolated struct UPGtfsRealtimeEntity: Codable {
     let id: String?
     let tripUpdate: UPGtfsTripUpdate?
     let vehicle: UPGtfsVehicleEntity?
@@ -250,7 +253,7 @@ struct UPGtfsRealtimeEntity: Codable {
     }
 }
 
-struct UPGtfsTripUpdate: Codable {
+nonisolated struct UPGtfsTripUpdate: Codable {
     let trip: UPGtfsTripDescriptor?
     let vehicle: UPGtfsVehicleDescriptor?
     let stopTimeUpdate: [UPGtfsStopTimeUpdate]?
@@ -266,7 +269,7 @@ struct UPGtfsTripUpdate: Codable {
     }
 }
 
-struct UPGtfsTripDescriptor: Codable {
+nonisolated struct UPGtfsTripDescriptor: Codable {
     let tripID: String?
     let routeID: String?
     let directionID: Int?
@@ -284,12 +287,12 @@ struct UPGtfsTripDescriptor: Codable {
     }
 }
 
-struct UPGtfsVehicleDescriptor: Codable {
+nonisolated struct UPGtfsVehicleDescriptor: Codable {
     let id: String?
     let label: String?
 }
 
-struct UPGtfsStopTimeUpdate: Codable {
+nonisolated struct UPGtfsStopTimeUpdate: Codable {
     let stopID: String?
     let arrival: UPGtfsTimeEvent?
     let departure: UPGtfsTimeEvent?
@@ -303,13 +306,13 @@ struct UPGtfsStopTimeUpdate: Codable {
     }
 }
 
-struct UPGtfsTimeEvent: Codable {
+nonisolated struct UPGtfsTimeEvent: Codable {
     let delay: Int?
     let time: Int?
     let uncertainty: Int?
 }
 
-struct UPGtfsVehicleEntity: Codable {
+nonisolated struct UPGtfsVehicleEntity: Codable {
     let trip: UPGtfsTripDescriptor?
     let vehicle: UPGtfsVehicleDescriptor?
     let position: UPGtfsPosition?
@@ -328,14 +331,14 @@ struct UPGtfsVehicleEntity: Codable {
     }
 }
 
-struct UPGtfsPosition: Codable {
+nonisolated struct UPGtfsPosition: Codable {
     let latitude: Double?
     let longitude: Double?
     let bearing: Double?
     let speed: Double?
 }
 
-struct UPGtfsAlert: Codable {
+nonisolated struct UPGtfsAlert: Codable {
     let headerText: UPGtfsTranslatedString?
     let descriptionText: UPGtfsTranslatedString?
 
@@ -349,7 +352,7 @@ struct UPGtfsAlert: Codable {
     }
 }
 
-struct UPGtfsTranslatedString: Codable {
+nonisolated struct UPGtfsTranslatedString: Codable {
     let translation: [UPGtfsTranslation]?
 
     var bestText: String? {
@@ -358,7 +361,7 @@ struct UPGtfsTranslatedString: Codable {
     }
 }
 
-struct UPGtfsTranslation: Codable {
+nonisolated struct UPGtfsTranslation: Codable {
     let text: String?
     let language: String?
 }

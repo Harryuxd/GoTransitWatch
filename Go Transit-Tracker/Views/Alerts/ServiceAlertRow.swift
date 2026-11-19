@@ -21,7 +21,7 @@ struct AlertsSectionHeader: View {
         HStack {
             Text(title.uppercased())
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.45))
+                .foregroundStyle(ShellTheme.secondaryText)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
@@ -62,7 +62,7 @@ struct ServiceAlertRow: View {
                     if style != .banner, !alert.relativeTimestamp.isEmpty {
                         Text(alert.relativeTimestamp)
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.paper.opacity(0.38))
+                            .foregroundStyle(ShellTheme.secondaryText)
                             .padding(.top, 2)
                     }
                 }
@@ -205,7 +205,7 @@ struct ServiceAlertDetailSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("AFFECTED LINES")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.paper.opacity(0.38))
+                        .foregroundStyle(ShellTheme.secondaryText)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(lines.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }, id: \.self) { lineName in
@@ -242,7 +242,7 @@ struct ServiceAlertDetailSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("SOURCE")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.38))
+                .foregroundStyle(ShellTheme.secondaryText)
             if let url = URL(string: "https://www.gotransit.com/en/service-updates/service-updates") {
                 Link(destination: url) {
                     HStack(spacing: 4) {
@@ -266,7 +266,7 @@ struct ServiceAlertDetailSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.38))
+                .foregroundStyle(ShellTheme.secondaryText)
             Text(value)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Color.paper.opacity(0.78))

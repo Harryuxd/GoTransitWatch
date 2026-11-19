@@ -255,7 +255,7 @@ struct ShellMapLayer: View {
                 .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
             if let label, !label.isEmpty {
                 Text(label)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
                     .lineLimit(1)
                     .padding(.horizontal, 6)
@@ -414,7 +414,7 @@ struct ShellMapLayer: View {
                                     Circle().stroke(.white, lineWidth: station.stopCode == "UN" ? 2.5 : 2)
                                 )
                             Text(station.stopCode)
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(.primary)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)

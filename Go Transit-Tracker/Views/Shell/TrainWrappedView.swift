@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct TrainWrappedView: View {
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -20,6 +21,12 @@ struct TrainWrappedView: View {
     /// 1-based month; nil shows the whole year.
     @State private var selectedMonth: Int?
     @State private var shareImage: Image?
+    /// Built once per period / history change rather than on every body pass —
+    /// `TransitReplay` groups and sorts the whole ride history.
+    @State private var cachedReplay: CachedReplay?
+    @State private var monthsWithRides: [Int] = []
+    /// Bumped whenever the history gains, loses or enriches a ride.
+    @State private var historyRevision = 0
 
     init(year: Int) {
         self.init(year: year, history: .shared)
@@ -30,12 +37,29 @@ struct TrainWrappedView: View {
         self.history = history
     }
 
-    private var replay: TransitReplay {
-        TransitReplay(trips: history.trips(in: selectedYear, month: selectedMonth))
+    private struct CachedReplay {
+        let key: ReplayKey
+        let replay: TransitReplay
     }
 
-    private var monthsWithRides: [Int] {
-        Set(history.trips(in: selectedYear).map { Calendar.current.component(.month, from: $0.completedAt) })
+    private struct ReplayKey: Hashable {
+        let year: Int
+        let month: Int?
+        let revision: Int
+    }
+
+    private var replayKey: ReplayKey {
+        ReplayKey(year: selectedYear, month: selectedMonth, revision: historyRevision)
+    }
+
+    private var replay: TransitReplay {
+        cachedReplay?.replay ?? TransitReplay(trips: [])
+    }
+
+    private func rebuildReplay(for key: ReplayKey) {
+        let trips = history.trips(in: key.year, month: key.month)
+        cachedReplay = CachedReplay(key: key, replay: TransitReplay(trips: trips))
+        monthsWithRides = Set(history.trips(in: key.year).map { Calendar.current.component(.month, from: $0.completedAt) })
             .sorted()
     }
 
@@ -46,6 +70,7 @@ struct TrainWrappedView: View {
 
     var body: some View {
         let replay = replay
+        let isReady = cachedReplay != nil
         ZStack {
             WrappedBackground()
 
@@ -58,7 +83,9 @@ struct TrainWrappedView: View {
                         .padding(.top, 56)
                         .padding(.bottom, 44)
 
-                    if replay.isEmpty {
+                    if !isReady {
+                        WrappedSectionsSkeleton()
+                    } else if replay.isEmpty {
                         emptyState
                     } else {
                         sections(replay)
@@ -74,11 +101,26 @@ struct TrainWrappedView: View {
         .onAppear {
             AppAnalytics.logEvent(.wrappedOpened(year: selectedYear, rideCount: history.trips(in: selectedYear).count))
         }
-        .task(id: "\(selectedYear)-\(selectedMonth ?? 0)-\(replay.rideCount)") {
-            renderShareImage(replay)
-            await history.enrichDistances(forIDs: history.trips(in: selectedYear, month: selectedMonth).map(\.id))
+        .onReceive(history.$completedTrips.dropFirst()) { _ in
+            historyRevision &+= 1
+        }
+        .task(id: replayKey) {
+            let key = replayKey
+            // Let the sheet (or month switch) paint before grouping the history.
+            await Task.yield()
             guard !Task.isCancelled else { return }
-            renderShareImage(self.replay)
+            rebuildReplay(for: key)
+        }
+        .task(id: ReplayKey(year: selectedYear, month: selectedMonth, revision: 0)) {
+            await history.enrichDistances(forIDs: history.trips(in: selectedYear, month: selectedMonth).map(\.id))
+        }
+        .task(id: cachedReplay?.key) {
+            // The share card is rasterised on the main thread; do it once the
+            // sheet has settled, not during its slide-up or a month switch.
+            guard cachedReplay != nil else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            renderShareImage(replay)
         }
     }
 
@@ -308,6 +350,31 @@ struct TrainWrappedView: View {
         let renderer = ImageRenderer(content: card)
         renderer.scale = displayScale
         shareImage = renderer.uiImage.map { Image(uiImage: $0) }
+    }
+}
+
+/// Placeholder for the recap sections while the history is grouped.
+private struct WrappedSectionsSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(0..<3, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.white.opacity(0.12))
+                    .frame(width: 180, height: 20)
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: WrappedMetrics.cornerRadius, style: .continuous)
+                            .fill(WrappedMetrics.cardFill)
+                            .frame(height: 112)
+                    }
+                }
+                .padding(.bottom, 14)
+            }
+        }
+        .padding(.horizontal, WrappedMetrics.gutter)
+        .shimmering()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading recap")
     }
 }
 

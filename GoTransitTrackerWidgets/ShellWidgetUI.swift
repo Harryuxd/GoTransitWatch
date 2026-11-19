@@ -670,7 +670,7 @@ struct WidgetMyTrainsBoard: View {
 
                 if rows.isEmpty {
                     Spacer(minLength: 0)
-                    Text("No saved trips")
+                    Text("No trips added")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(WidgetShellTheme.primaryText)
                     Text("Tap to plan a trip")

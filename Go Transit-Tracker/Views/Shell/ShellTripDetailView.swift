@@ -160,8 +160,9 @@ struct ShellTripDetailView: View {
                         }
 
                         VStack(spacing: 18) {
-                        tripStatusCard
+                        // Duration / stops / platform first, then the departure countdown.
                         statsRow
+                        tripStatusCard
                         corridorCard
 
                         if let journeyLegs = busJourneyLegs {
@@ -385,7 +386,14 @@ struct ShellTripDetailView: View {
         .shellSheet(item: $dataIssueReport) { report in
             ReportDataIssueSheet(
                 context: report,
-                onSent: { reminderToast = ReminderToast(message: "Report sent. Thanks for your help!", style: .success) },
+                onSent: { outcome in
+                    reminderToast = ReminderToast(
+                        message: outcome == .queued
+                            ? "You're offline. We'll send your report when you're back online."
+                            : "Report sent. Thanks for your help!",
+                        style: .success
+                    )
+                },
                 onEmailInstead: { mail in
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
@@ -398,7 +406,9 @@ struct ShellTripDetailView: View {
             .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
         .shellSheet(item: $stationDetailPoint) { point in
-            StationDetailSheet(station: point, appearance: .shellLight, initialTab: stationDetailInitialTab)
+            ShellPresentedContent(signpost: "open.stationDetail", rows: 6) {
+                StationDetailSheet(station: point, appearance: .shellLight, initialTab: stationDetailInitialTab)
+            }
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(navigation)
@@ -1083,63 +1093,83 @@ struct ShellTripDetailView: View {
         let assetName: String
         let isMoving: Bool
 
-        @State private var isAtRest = true
+        /// Seconds for the strip to travel one full artwork length.
+        private static let loopDuration: Double = 7
+
+        /// When the current run of motion started; nil while stopped. The offset
+        /// is derived from the clock, so parent re-renders (live refreshes every
+        /// 15 s) can't interrupt or snap the loop.
+        @State private var motionStart: Date?
 
         var body: some View {
+            let aspectRatio = TrainConsistArt.artworkAspectRatio(forAsset: assetName)
             GeometryReader { geo in
                 let width = geo.size.width * 2
                 let height = geo.size.height
-                if isMoving {
-                    HStack(spacing: 0) {
-                        trainImage(width: width, height: height)
-                        trainImage(width: width, height: height)
+                ZStack(alignment: .leading) {
+                    if let motionStart {
+                        TimelineView(.animation) { context in
+                            let elapsed = context.date.timeIntervalSince(motionStart)
+                            let progress = elapsed.truncatingRemainder(dividingBy: Self.loopDuration) / Self.loopDuration
+                            movingStrip(width: width, height: height)
+                                .offset(x: -width + CGFloat(progress) * width)
+                        }
+                        .frame(width: geo.size.width, height: height, alignment: .leading)
+                        .clipped()
+                        // A static fade painted over the strip, instead of masking
+                        // the moving content (which re-rendered offscreen each frame).
+                        .overlay(alignment: .trailing) {
+                            LinearGradient(
+                                colors: [ShellTheme.cardBackground.opacity(0), ShellTheme.cardBackground],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: geo.size.width * 0.18)
+                            .allowsHitTesting(false)
+                        }
+                        .transition(.opacity)
+                    } else {
+                        ScrollView(.horizontal) {
+                            trainImage(width: width, height: height)
+                        }
+                        .scrollIndicators(.hidden)
+                        .transition(.opacity)
                     }
-                    .offset(x: isAtRest ? -width : 0)
-                    .frame(width: geo.size.width, height: height, alignment: .leading)
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.82),
-                                .init(color: .clear, location: 1)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .clipped()
-                } else {
-                    ScrollView(.horizontal) {
-                        trainImage(width: width, height: height)
-                    }
-                    .scrollIndicators(.hidden)
                 }
+                .animation(.easeOut(duration: 0.3), value: motionStart == nil)
             }
-            .aspectRatio(TrainConsistArt.artworkAspectRatio / 2, contentMode: .fit)
+            .aspectRatio(aspectRatio / 2, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipped()
             .accessibilityHidden(true)
-            .onAppear { updateAnimation() }
-            .onChange(of: isMoving) { _, _ in updateAnimation() }
+            .onAppear { updateMotion() }
+            .onChange(of: isMoving) { _, _ in updateMotion() }
+        }
+
+        /// Two copies side by side, flattened into one layer so each frame only
+        /// moves a texture rather than re-drawing both images.
+        private func movingStrip(width: CGFloat, height: CGFloat) -> some View {
+            HStack(spacing: 0) {
+                trainImage(width: width, height: height)
+                trainImage(width: width, height: height)
+            }
+            .frame(width: width * 2, height: height)
+            .drawingGroup()
         }
 
         private func trainImage(width: CGFloat, height: CGFloat) -> some View {
             Image(assetName)
                 .resizable()
+                .interpolation(.high)
                 .scaledToFit()
                 .frame(width: width, height: height)
         }
 
-        private func updateAnimation() {
+        private func updateMotion() {
             if isMoving {
-                isAtRest = true
-                withAnimation(.linear(duration: 7).repeatForever(autoreverses: false)) {
-                    isAtRest = false
-                }
+                if motionStart == nil { motionStart = Date() }
             } else {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    isAtRest = true
-                }
+                motionStart = nil
             }
         }
     }
@@ -1208,21 +1238,9 @@ struct ShellTripDetailView: View {
                     .fill(ShellTheme.cardBorder.opacity(0.4))
                 if canMountMap {
                     Map(position: $mapPosition, interactionModes: interactionModes) {
-                        if mapUpcomingCoordinates.count >= 2 {
-                            MapPolyline(coordinates: mapUpcomingCoordinates)
-                                .stroke(
-                                    lineColor.opacity(0.35),
-                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
-                                )
-                        } else if mapPassedCoordinates.count < 2, mapCoordinates.count >= 2 {
+                        // The whole trip route is one solid line; progress shows on the stop dots.
+                        if mapCoordinates.count >= 2 {
                             MapPolyline(coordinates: mapCoordinates)
-                                .stroke(
-                                    lineColor.opacity(0.35),
-                                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
-                                )
-                        }
-                        if mapPassedCoordinates.count >= 2 {
-                            MapPolyline(coordinates: mapPassedCoordinates)
                                 .stroke(
                                     lineColor,
                                     style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
@@ -1377,29 +1395,24 @@ struct ShellTripDetailView: View {
     }
 
     @ViewBuilder
+    /// Same as the stop spine: a white dot on the line, with a line-coloured centre
+    /// once the train has passed. Every dot has a line-coloured ring (thicker at the ends).
     private func mapStopPinView(_ pin: MapStopPin) -> some View {
         let endpoint = pin.isBoardingStop || pin.isDestination
-        let size: CGFloat = endpoint ? 14 : 9
-        if pin.passed {
-            Circle()
-                .fill(lineColor)
-                .frame(width: size, height: size)
-                .overlay { Circle().stroke(Color.white, lineWidth: 2) }
-        } else if pin.isBoardingStop {
-            ZStack {
-                Circle()
-                    .stroke(lineColor, lineWidth: 3)
-                    .frame(width: size + 4, height: size + 4)
-                Circle()
-                    .fill(ShellTheme.sheetBackground)
-                    .frame(width: size, height: size)
+        let size: CGFloat = endpoint ? 14 : 10
+        return Circle()
+            .fill(Color.white)
+            .frame(width: size, height: size)
+            .overlay {
+                Circle().stroke(lineColor, lineWidth: endpoint ? 2.5 : 1.5)
             }
-        } else {
-            Circle()
-                .fill(ShellTheme.sheetBackground)
-                .frame(width: size, height: size)
-                .overlay { Circle().stroke(lineColor.opacity(0.45), lineWidth: 2) }
-        }
+            .overlay {
+                if pin.passed {
+                    Circle()
+                        .fill(lineColor)
+                        .frame(width: endpoint ? 6 : 4, height: endpoint ? 6 : 4)
+                }
+            }
     }
 
     // MARK: - Stops (inside Where's My Train card)
@@ -1419,8 +1432,17 @@ struct ShellTripDetailView: View {
                 .foregroundStyle(ShellTheme.secondaryText)
                 .padding(.top, 8)
         } else {
-            ShellStopSpine(stops: shellStopSpineItems, lineColor: lineColor, now: now)
+            ShellStopSpine(stops: shellStopSpineItems, lineColor: lineColor, now: now, onSelectStop: openSpineStop)
         }
+    }
+
+    /// Tapping a stop in Where's My Train opens that station's detail.
+    private func openSpineStop(_ index: Int) {
+        let timeline = derivedStops
+        guard timeline.indices.contains(index),
+              let station = GOStation.station(forStopCode: timeline[index].code) else { return }
+        stationDetailInitialTab = .facilities
+        openStationDetail(mapStationPoint(for: station))
     }
 
     /// Same spine model as expanded schedule / My Trips rows (`ShellStopSpine`).
@@ -1703,8 +1725,10 @@ struct ShellTripDetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text("REMIND")
-                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
                 .foregroundStyle(ShellTheme.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
         }
         .frame(width: 54, height: 54)
         .contentShape(Rectangle())
@@ -1807,7 +1831,7 @@ struct ShellTripDetailView: View {
         }
 
         TripShareButton(trip: trip, from: from, to: to, depart: scheduledDepartDate, arrive: scheduledArriveDate) {
-            Label("Share", systemImage: "square.and.arrow.up")
+            Label("Share trip", systemImage: "square.and.arrow.up")
         }
 
         if !entitlementManager.hasAccess(to: .tracking) {

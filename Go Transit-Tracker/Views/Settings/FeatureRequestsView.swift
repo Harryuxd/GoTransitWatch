@@ -250,7 +250,7 @@ struct FeatureRequestsView: View {
                     // Status Badge
                     HStack(spacing: 4) {
                         Image(systemName: request.status.icon)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                         Text(request.status.title)
                             .font(.system(size: 11, weight: .semibold))
                     }
@@ -296,16 +296,37 @@ struct FeatureRequestsView: View {
 
     // MARK: - Loading & Empty States
 
+    /// Card-shaped placeholders matching `featureRequestCard`, so the list
+    /// doesn't jump from a spinner to cards when suggestions arrive.
     private var loadingPlaceholder: some View {
         VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.regular)
-            Text("Loading suggestions…")
-                .font(.system(size: 14))
-                .foregroundStyle(ShellTheme.secondaryText)
+            ForEach(0..<4, id: \.self) { index in
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(spacing: 6) {
+                        ShellSkeleton.block(width: 22, height: 14, cornerRadius: 4)
+                        ShellSkeleton.block(width: 26, height: 18, cornerRadius: 5)
+                    }
+                    .frame(width: 44, height: 56)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ShellSkeleton.block(width: index.isMultiple(of: 2) ? 190 : 150, height: 16)
+                        ShellSkeleton.block(height: 11, cornerRadius: 4)
+                        ShellSkeleton.block(width: 120, height: 11, cornerRadius: 4)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ShellTheme.cardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                        .stroke(ShellTheme.cardBorder, lineWidth: 1)
+                )
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
+        .shimmering()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading suggestions")
     }
 
     private var emptyState: some View {

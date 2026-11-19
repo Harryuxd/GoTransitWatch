@@ -85,7 +85,7 @@ struct TrackTrainButton: View {
             .frame(width: size, height: size)
 
             Text(isSaved ? "Tracked" : "Track")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isSaved ? Color.lime : Color.paper.opacity(0.55))
                 .lineLimit(1)
         }

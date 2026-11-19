@@ -18,6 +18,10 @@ struct OnboardingFavouritesPage: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var query = ""
+    /// Each line's stations, A to Z, built once per catalog change. Filtering and
+    /// sorting the whole catalog per line used to run on every keystroke and tap.
+    @State private var sortedStationsByLine: [String: [GOStation]] = [:]
+    @State private var sortedForCatalogCount = -1
 
     private var isPad: Bool { usesWideShellLayout(horizontalSizeClass) }
 
@@ -31,58 +35,100 @@ struct OnboardingFavouritesPage: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Every station served by `line`, ignoring the search query.
+    /// Every line meets at Union, so it gets its own section instead of a chip under
+    /// each line (picking it under Kitchener used to light it up under Barrie too).
+    private static let unionCode = GOStation.union.stopCode.uppercased()
+
+    /// Every station served by `line` except Union, ignoring the search query.
     private func allStations(on line: GOLine) -> [GOStation] {
         stationCatalog.stations.filter { station in
-            line.code == Self.upExpressLine.code
+            guard station.stopCode.uppercased() != Self.unionCode else { return false }
+            return line.code == Self.upExpressLine.code
                 ? Self.upExpressStopCodes.contains(station.stopCode)
                 : station.lines.contains(line.code)
         }
     }
 
-    /// Following a line follows all of its stations; unfollowing it drops the stations no
-    /// other followed line still serves (so shared stops like Union stay selected).
+    private var lineStationCodes: [String: Set<String>] {
+        sortedStationsByLine.mapValues { Set($0.map { $0.stopCode.uppercased() }) }
+    }
+
+    /// Selects every station on a line that isn't fully picked, or clears a fully picked
+    /// line (keeping stops another fully picked line still serves). Line favourites
+    /// then follow the stations, so a line completed by another (UP via Kitchener) ticks too.
     private func toggleLine(_ line: GOLine) {
-        let wasSelected = settings.isFavoriteLine(line.code)
-        settings.toggleFavoriteLine(line.code)
-        let lineStations = allStations(on: line)
-        if wasSelected {
-            let otherLines = lines.filter { $0.code != line.code && settings.isFavoriteLine($0.code) }
-            let stillServed = Set(otherLines.flatMap { allStations(on: $0).map(\.stopCode) })
-            for station in lineStations
-            where settings.isFavoriteStation(station.stopCode) && !stillServed.contains(station.stopCode) {
-                settings.toggleFavoriteStation(station.stopCode)
-            }
-        } else {
-            for station in lineStations where !settings.isFavoriteStation(station.stopCode) {
-                settings.toggleFavoriteStation(station.stopCode)
+        let updated = OnboardingLineSelection.toggling(
+            line.code, lineStations: lineStationCodes, favourites: Set(settings.favoriteStationCodes)
+        )
+        applyStationFavourites(updated)
+    }
+
+    private func toggleStation(_ code: String) {
+        var updated = Set(settings.favoriteStationCodes)
+        let norm = code.uppercased()
+        if updated.contains(norm) { updated.remove(norm) } else { updated.insert(norm) }
+        applyStationFavourites(updated)
+    }
+
+    /// Writes the new station picks (keeping existing order) and syncs line favourites.
+    private func applyStationFavourites(_ updated: Set<String>) {
+        let kept = settings.favoriteStationCodes.filter(updated.contains)
+        let added = updated.subtracting(kept).sorted()
+        settings.favoriteStationCodes = kept + added
+        syncLineFavourites()
+    }
+
+    /// A line is followed exactly when all of its stations are picked.
+    private func syncLineFavourites() {
+        let stationsByLine = lineStationCodes
+        let favourites = Set(settings.favoriteStationCodes)
+        for line in lines {
+            guard let codes = stationsByLine[line.code], !codes.isEmpty else { continue }
+            let complete = OnboardingLineSelection.state(of: codes, favourites: favourites) == .all
+            if complete != settings.isFavoriteLine(line.code) {
+                settings.toggleFavoriteLine(line.code)
             }
         }
     }
 
-    private func stations(on line: GOLine) -> [GOStation] {
-        allStations(on: line)
-            .filter { station in
-                trimmedQuery.isEmpty
-                    || SearchText.matches(station.name, query: trimmedQuery)
-                    || station.stopCode.localizedCaseInsensitiveContains(trimmedQuery)
-            }
-            .sorted { $0.contextMenuName.localizedStandardCompare($1.contextMenuName) == .orderedAscending }
+    private func rebuildSortedStations() {
+        let catalogCount = stationCatalog.stations.count
+        guard catalogCount != sortedForCatalogCount else { return }
+        var result: [String: [GOStation]] = [:]
+        for line in lines {
+            result[line.code] = Self.sortedAZ(allStations(on: line))
+        }
+        sortedStationsByLine = result
+        sortedForCatalogCount = catalogCount
     }
 
-    private func lineMatchesQuery(_ line: GOLine) -> Bool {
-        trimmedQuery.isEmpty || SearchText.matches(line.name, query: trimmedQuery)
+    private static func sortedAZ(_ stations: [GOStation]) -> [GOStation] {
+        stations
+            .map { (name: $0.contextMenuName, station: $0) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .map(\.station)
+    }
+
+    /// Search shows each matching station once, A to Z, with no line grouping.
+    private var searchResults: [GOStation] {
+        var seen = Set<String>()
+        let candidates = [GOStation.union] + sortedStationsByLine.values.flatMap { $0 }
+        let matches = candidates.filter { station in
+            let code = station.stopCode.uppercased()
+            guard !seen.contains(code) else { return false }
+            guard SearchText.matches(station.name, query: trimmedQuery)
+                || station.stopCode.localizedCaseInsensitiveContains(trimmedQuery) else { return false }
+            seen.insert(code)
+            return true
+        }
+        return Self.sortedAZ(matches)
     }
 
     /// Matching feather at the top and bottom of the scrolling list.
     static let edgeFade: CGFloat = 28
 
     var body: some View {
-        let sections = lines.compactMap { line -> (line: GOLine, stations: [GOStation])? in
-            let matches = stations(on: line)
-            guard lineMatchesQuery(line) || !matches.isEmpty else { return nil }
-            return (line, matches)
-        }
+        let favouriteStations = Set(settings.favoriteStationCodes)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -90,15 +136,33 @@ struct OnboardingFavouritesPage: View {
 
                 searchField
 
-                if sections.isEmpty {
-                    Text("No stations match \u{201C}\(trimmedQuery)\u{201D}")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.paper.opacity(0.55))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 8)
+                if !trimmedQuery.isEmpty {
+                    let results = searchResults
+                    if results.isEmpty {
+                        Text("No stations match \u{201C}\(trimmedQuery)\u{201D}")
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.paper.opacity(0.7))
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 8)
+                    } else {
+                        WrappingChipLayout {
+                            ForEach(results, id: \.stopCode) { station in
+                                OnboardingFavouriteChip(
+                                    title: station.contextMenuName,
+                                    color: Color("TransitGreen"),
+                                    selected: favouriteStations.contains(station.stopCode.uppercased())
+                                ) {
+                                    toggleStation(station.stopCode)
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    ForEach(sections, id: \.line.code) { section in
-                        lineSection(section.line, stations: section.stations)
+                    LazyVStack(alignment: .leading, spacing: 28) {
+                        unionSection(favourites: favouriteStations)
+                        ForEach(lines, id: \.code) { line in
+                            lineSection(line, stations: sortedStationsByLine[line.code] ?? [], favourites: favouriteStations)
+                        }
                     }
                 }
             }
@@ -111,6 +175,11 @@ struct OnboardingFavouritesPage: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .onAppear(perform: rebuildSortedStations)
+        .onReceive(NotificationCenter.default.publisher(for: StationCatalog.didUpdateNotification)) { _ in
+            sortedForCatalogCount = -1
+            rebuildSortedStations()
+        }
         .mask {
             VStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
@@ -152,9 +221,9 @@ struct OnboardingFavouritesPage: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.5))
+                .foregroundStyle(Color.paper.opacity(0.6))
 
-            TextField("", text: $query, prompt: Text("Find your station").foregroundColor(Color.paper.opacity(0.45)))
+            TextField("", text: $query, prompt: Text("Find your station").foregroundColor(Color.paper.opacity(0.7)))
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.paper)
                 .autocorrectionDisabled()
@@ -180,18 +249,47 @@ struct OnboardingFavouritesPage: View {
         )
     }
 
-    // MARK: - Line sections
+    // MARK: - Union
 
-    private func lineSection(_ line: GOLine, stations: [GOStation]) -> some View {
+    private func unionSection(favourites: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            lineHeader(line)
-            chipRows(for: line, stations: stations)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Union Station")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.paper)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Every line stops here")
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.paper.opacity(0.7))
+            }
+            OnboardingFavouriteChip(
+                title: GOStation.union.contextMenuName,
+                color: Color("TransitGreen"),
+                selected: favourites.contains(Self.unionCode)
+            ) {
+                toggleStation(Self.unionCode)
+            }
         }
     }
 
-    /// Tapping the header (checkbox, badge or name) follows the whole line.
-    private func lineHeader(_ line: GOLine) -> some View {
-        let selected = settings.isFavoriteLine(line.code)
+    // MARK: - Line sections
+
+    @ViewBuilder
+    private func lineSection(_ line: GOLine, stations: [GOStation], favourites: Set<String>) -> some View {
+        if !stations.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                lineHeader(line, stations: stations, favourites: favourites)
+                chipRows(for: line, stations: stations, favourites: favourites)
+            }
+        }
+    }
+
+    /// Tapping the header (checkbox, badge or name) picks or clears the whole line.
+    /// The checkbox shows a dash when only some of the line's stations are picked.
+    private func lineHeader(_ line: GOLine, stations: [GOStation], favourites: Set<String>) -> some View {
+        let codes = Set(stations.map { $0.stopCode.uppercased() })
+        let state = OnboardingLineSelection.state(of: codes, favourites: favourites)
+        let pickedCount = codes.intersection(favourites).count
         // The UP Express badge is already the wordmark, so it stands alone at title size.
         let isUPExpress = line.code == Self.upExpressLine.code
         return Button {
@@ -201,9 +299,9 @@ struct OnboardingFavouritesPage: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                Image(systemName: state.symbolName)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(selected ? line.displayColor : Color.paper.opacity(0.3))
+                    .foregroundStyle(state == .none ? Color.paper.opacity(0.45) : line.displayColor)
                     .contentTransition(.symbolEffect(.replace))
                 GOLineBadge(lineCode: line.code, logoHeight: isUPExpress ? 24 : 16, fontSize: 15)
                 if !isUPExpress {
@@ -217,12 +315,13 @@ struct OnboardingFavouritesPage: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Whole \(line.name) line")
-        .accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
+        .accessibilityValue("\(pickedCount) of \(codes.count) stations selected")
+        .accessibilityAddTraits(state == .all ? [.isHeader, .isSelected] : .isHeader)
     }
 
     /// Sideways-scrolling rows. Each row is a consecutive A to Z run (top row first),
     /// so every row reads left to right in order.
-    private func chipRows(for line: GOLine, stations: [GOStation]) -> some View {
+    private func chipRows(for line: GOLine, stations: [GOStation], favourites: Set<String>) -> some View {
         let rowCount = min(stations.count, stations.count > 10 ? 3 : 2)
         let perRow = rowCount > 0 ? Int((Double(stations.count) / Double(rowCount)).rounded(.up)) : 0
         let rows = stride(from: 0, to: stations.count, by: max(perRow, 1)).map {
@@ -237,9 +336,9 @@ struct OnboardingFavouritesPage: View {
                             OnboardingFavouriteChip(
                                 title: station.contextMenuName,
                                 color: line.displayColor,
-                                selected: settings.isFavoriteStation(station.stopCode)
+                                selected: favourites.contains(station.stopCode.uppercased())
                             ) {
-                                settings.toggleFavoriteStation(station.stopCode)
+                                toggleStation(station.stopCode)
                             }
                         }
                     }
@@ -280,11 +379,46 @@ private struct OnboardingFavouriteChip: View {
             .foregroundStyle(selected ? Color.white : Color.paper)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .frame(minHeight: 44)
             .background(Capsule().fill(selected ? color : Color.clear))
-            .overlay(Capsule().strokeBorder(selected ? color : Color.paper.opacity(0.18), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(selected ? color : Color.paper.opacity(0.35), lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Whether none, some or all of a line's stations are picked in onboarding.
+enum OnboardingLineSelection: Equatable {
+    case none, partial, all
+
+    var symbolName: String {
+        switch self {
+        case .none: return "circle"
+        case .partial: return "minus.circle.fill"
+        case .all: return "checkmark.circle.fill"
+        }
+    }
+
+    static func state(of lineStations: Set<String>, favourites: Set<String>) -> Self {
+        let picked = lineStations.intersection(favourites).count
+        if lineStations.isEmpty || picked == 0 { return .none }
+        return picked == lineStations.count ? .all : .partial
+    }
+
+    /// The station picks after tapping `line`'s header: a line that isn't fully picked
+    /// gets every station; a fully picked line is cleared, except stops that another
+    /// fully picked line still serves.
+    static func toggling(_ line: String, lineStations: [String: Set<String>], favourites: Set<String>) -> Set<String> {
+        let codes = lineStations[line] ?? []
+        guard state(of: codes, favourites: favourites) == .all else {
+            return favourites.union(codes)
+        }
+        let stillServed = lineStations
+            .filter { $0.key != line && state(of: $0.value, favourites: favourites) == .all }
+            .values
+            .reduce(into: Set<String>()) { $0.formUnion($1) }
+        return favourites.subtracting(codes.subtracting(stillServed))
     }
 }

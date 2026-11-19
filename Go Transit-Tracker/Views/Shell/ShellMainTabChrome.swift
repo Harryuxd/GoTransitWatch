@@ -62,6 +62,7 @@ struct ShellMainTabChrome: View {
         // My Trips, UP Express or Search opens Settings even before Search has loaded.
         .shellSheet(isPresented: settingsSheetBinding,
                     onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
+            // Settings is a static form; it opens instantly without a skeleton.
             SettingsView(sheetTitle: "Settings")
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
@@ -73,7 +74,9 @@ struct ShellMainTabChrome: View {
                 .appPreferredColorScheme()
         }
         .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
-            TrainWrappedView(year: item.year)
+            ShellPresentedContent(signpost: "open.wrapped", rows: 5) {
+                TrainWrappedView(year: item.year)
+            }
                 .environmentObject(settings)
                 .fontDesign(.rounded)
                 .presentationDetents([.large])
@@ -89,7 +92,9 @@ struct ShellMainTabChrome: View {
                 .appPreferredColorScheme()
         }
         .shellSheet(isPresented: alertsInboxBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
-            ShellAlertsView()
+            ShellPresentedContent(signpost: "open.alertsInbox", rows: 6) {
+                ShellAlertsView()
+            }
                 .environmentObject(AlertsFeed.shared)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -104,7 +109,9 @@ struct ShellMainTabChrome: View {
                 .appPreferredColorScheme()
         }
         .shellSheet(item: stationDetailOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { station in
-            StationDetailSheet(station: station, appearance: .shellLight)
+            ShellPresentedContent(signpost: "open.stationDetail", rows: 6) {
+                StationDetailSheet(station: station, appearance: .shellLight)
+            }
                 .environmentObject(settings)
                 .environmentObject(entitlementManager)
                 .environmentObject(appShellNavigation)
@@ -123,6 +130,7 @@ struct ShellMainTabChrome: View {
             openPendingTripDeepLinkIfNeeded()
             scheduleLaunchPaywallIfNeeded()
             logScreen(for: selection)
+            Self.warmSearchCatalogs()
         }
         .onChange(of: selection) { _, newSelection in
             logScreen(for: newSelection)
@@ -284,6 +292,8 @@ struct ShellMainTabChrome: View {
             Tab("UP Express", systemImage: "airplane.departure", value: ShellTab.upExpress) {
                 ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
                     upExpressTabRoot
+                } placeholder: {
+                    ShellBoardTabSkeleton()
                 }
                 .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.upExpress)
             }
@@ -297,6 +307,8 @@ struct ShellMainTabChrome: View {
                         ShellAddRouteFlow()
                             .shellPanelNavigationContent()
                     }
+                } placeholder: {
+                    ShellSearchTabSkeleton()
                 }
                 .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.find)
             }
@@ -338,6 +350,8 @@ struct ShellMainTabChrome: View {
 
             ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
                 upExpressTabRoot
+            } placeholder: {
+                ShellBoardTabSkeleton()
             }
                 .tabItem {
                     Label("UP Express", systemImage: "airplane.departure")
@@ -362,6 +376,8 @@ struct ShellMainTabChrome: View {
                 NavigationStack {
                     ShellAddRouteFlow()
                 }
+            } placeholder: {
+                ShellSearchTabSkeleton()
             }
             .tabItem {
                 Label("Search", systemImage: "magnifyingglass")
@@ -431,6 +447,26 @@ struct ShellMainTabChrome: View {
     /// the Settings gear, so blocking the whole tab would trap free riders out of
     /// Settings. Trip-planner interactions inside it are gated individually
     /// (see `ShellAddRouteFlow`).
+    /// The Search tab's stop and route catalogs decode and sort their bundled
+    /// and cached JSON the first time they're touched. Do that off the main
+    /// thread after launch settles, so the first Search tap doesn't pay for it.
+    private static func warmSearchCatalogs() {
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(2))
+            _ = GOStopSearchCatalog.shared.isEmpty
+            _ = ShellRouteCatalog.shared.isEmpty
+        }
+        // Pre-build the Search and UP Express tab models (and load UP's saved
+        // timetable) once launch has settled, so their first tap shows content
+        // sooner. No network: UP's live feeds still load when the tab opens.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            ShellAddRouteFlowPrewarm.prewarm()
+            await Task.yield()
+            await UPExpressViewModel.prewarm()
+        }
+    }
+
     private static func paywalledTab(_ tab: ShellTab) -> (feature: EntitledFeature, source: PurchaseSource)? {
         switch tab {
         case .section(.union):
@@ -735,21 +771,29 @@ struct ShellSecondaryPaneContent: View {
                 .environmentObject(AlertsFeed.shared)
                 .shellPaywallHost()
         case .stationDetail(let station):
-            StationDetailSheet(station: station, appearance: .shellLight)
+            ShellPresentedContent(signpost: "open.stationDetail", rows: 6) {
+                StationDetailSheet(station: station, appearance: .shellLight)
+            }
                 .shellPaywallHost()
         case .wrapped(let year):
-            TrainWrappedView(year: year)
+            ShellPresentedContent(signpost: "open.wrapped", rows: 5) {
+                TrainWrappedView(year: year)
+            }
         case .serviceAlert(let alert):
             ShellAlertDetailSheet(alert: alert)
         case .serviceAlertsInbox:
-            ShellAlertsView()
+            ShellPresentedContent(signpost: "open.alertsInbox", rows: 6) {
+                ShellAlertsView()
+            }
                 .environmentObject(AlertsFeed.shared)
         case .transitMap(let map):
             TransitMapPDFView(document: map)
         case .legalDocument(let document):
             LegalDocumentView(document: document)
         case .linesAndStations:
-            LinesAndStationsSheet()
+            ShellPresentedContent(signpost: "open.linesAndStations", rows: 8) {
+                LinesAndStationsSheet()
+            }
         }
     }
 }

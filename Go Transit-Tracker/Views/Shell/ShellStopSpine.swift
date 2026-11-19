@@ -52,6 +52,8 @@ struct ShellStopSpine: View {
     var lineColor: Color = ShellTheme.accent
     var now: Date = Date()
     var boardingDetail: AnyView? = nil
+    /// When set, each stop row is tappable (e.g. trip detail opens the station).
+    var onSelectStop: ((Int) -> Void)? = nil
     @State private var boardingDetailHeight: CGFloat = 0
 
     private let rowHeight: CGFloat = 30
@@ -97,8 +99,23 @@ struct ShellStopSpine: View {
                             .foregroundStyle(stop.isNotStopping ? ShellTheme.late.opacity(0.75) : (passed ? ShellTheme.primaryText : ShellTheme.secondaryText))
                             .strikethrough(stop.isNotStopping, color: ShellTheme.late.opacity(0.6))
                     }
+                    if onSelectStop != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(ShellTheme.tertiaryText)
+                            .accessibilityHidden(true)
+                    }
                     }
                     .frame(minHeight: rowHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard let onSelectStop else { return }
+                        ShellHaptics.selection()
+                        onSelectStop(index)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(onSelectStop != nil ? .isButton : [])
+                    .accessibilityHint(onSelectStop != nil ? "Opens station details" : "")
                     if index == 0, let boardingDetail {
                         boardingDetail
                             .padding(.leading, 28)

@@ -134,7 +134,9 @@ struct StationDetailSheet: View {
             }
         }
         .task {
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            // Presenters mount this behind `ShellPresentedContent`, so the sheet
+            // is already moving; a short beat keeps the cache paint off its first frames.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             await viewModel.load()
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
@@ -598,12 +600,12 @@ struct StationDetailSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(title)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .tracking(0.6)
                 .foregroundStyle(p.primary.opacity(0.5))
             Text(caption)
                 .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(p.primary.opacity(0.45))
+                .foregroundStyle(p.primary.opacity(0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -652,7 +654,7 @@ struct StationDetailSheet: View {
                         .frame(width: 18)
                         .accessibilityHidden(true)
                         Text(Self.weekdayLabel(day.day))
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(p.primary.opacity(0.6))
                     }
                     .frame(maxWidth: .infinity)
@@ -693,7 +695,7 @@ struct StationDetailSheet: View {
                             Text("30-day corridor performance" +
                                  (performanceLineFilter == nil ? " across all lines here." : "."))
                                 .font(.system(size: 11, weight: .regular))
-                                .foregroundStyle(p.primary.opacity(0.45))
+                                .foregroundStyle(p.primary.opacity(0.6))
                         }
                     }
                 }
@@ -737,9 +739,9 @@ struct StationDetailSheet: View {
                         performanceLineCard(line)
                     }
                     if let range = performanceDateRange {
-                        Text("\(range) · Data by data.gotrain.cc")
+                        Text(range)
                             .font(.system(size: 11, weight: .regular))
-                            .foregroundStyle(p.primary.opacity(0.45))
+                            .foregroundStyle(p.primary.opacity(0.6))
                     }
                 }
             }
@@ -763,7 +765,7 @@ struct StationDetailSheet: View {
                 }
                 Text("\(m.timedTrips) timed trips · \(m.observedRecords) known records")
                     .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(p.primary.opacity(0.45))
+                    .foregroundStyle(p.primary.opacity(0.6))
             }
         }
     }
@@ -776,8 +778,8 @@ struct StationDetailSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(p.primary.opacity(0.45))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(p.primary.opacity(0.6))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -870,7 +872,7 @@ struct StationDetailSheet: View {
                     .foregroundStyle(p.primary)
                 Text("\(Self.reliabilityTime(trip.start)) · \(trip.destination)")
                     .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(p.primary.opacity(0.45))
+                    .foregroundStyle(p.primary.opacity(0.6))
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -882,23 +884,21 @@ struct StationDetailSheet: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(m.withinFivePercent >= 80 ? ShellTheme.onTime : ShellTheme.late)
                 Text(m.averageDelayMinutes.map { "\(ArrivalForecastMetricsRow.durationText($0)) avg" } ?? "--")
-                    .font(.system(size: 10, weight: .regular))
-                    .foregroundStyle(p.primary.opacity(0.45))
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(p.primary.opacity(0.6))
             }
         }
         .frame(minHeight: 48)
     }
 
-    // Section E — brief methodology (no external links).
+    // Footer — the tab's data sources, named once here rather than under each section.
     private var performanceMethodologySection: some View {
-        stationSection("About this data") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Recent train history reflects whole-trip performance across each corridor from data.gotrain.cc. Station observations are live/7-day stop sightings from the Metrolinx feed, so counts can differ.")
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(p.primary.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        Text("Sources: data.gotrain.cc (30-day train history) and the Metrolinx GO feed (live and 7-day stop observations). Counts can differ between sources.")
+            .font(.system(size: 12, weight: .regular))
+            .foregroundStyle(p.primary.opacity(0.6))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
     }
 
     private static func reliabilityTime(_ clock: String) -> String {
@@ -957,15 +957,23 @@ struct StationDetailSheet: View {
         return "\(months[month - 1]) \(day)"
     }
 
-    private static func weekdayLabel(_ iso: String) -> String {
+    private static let isoDayParser: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_CA_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: iso) else { return "" }
-        let out = DateFormatter()
-        out.locale = Locale(identifier: "en_CA")
-        out.dateFormat = "EEE"
-        return out.string(from: date)
+        return formatter
+    }()
+
+    private static let weekdayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA")
+        formatter.dateFormat = "EEE"
+        return formatter
+    }()
+
+    private static func weekdayLabel(_ iso: String) -> String {
+        guard let date = isoDayParser.date(from: iso) else { return "" }
+        return weekdayFormatter.string(from: date)
     }
 
     // MARK: - Details tab
@@ -1539,8 +1547,8 @@ struct StationDetailSheet: View {
     private func detailRow(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(p.primary.opacity(0.4))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(p.primary.opacity(0.6))
                 .tracking(0.8)
             Text(value)
                 .font(.system(size: 14, weight: .medium))
@@ -1565,13 +1573,13 @@ struct StationDetailSheet: View {
         VStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(p.primary.opacity(0.35))
+                .foregroundStyle(p.primary.opacity(0.5))
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(p.primary.opacity(0.7))
             Text(message)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(p.primary.opacity(0.45))
+                .foregroundStyle(p.primary.opacity(0.6))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -2168,13 +2176,18 @@ final class StationDetailViewModel: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Built once: this runs for every departure and bus row.
+    private static let transitTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_CA_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
     private static func dateFromTransitTime(_ raw: String?, reference: Date) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
 
-        let full = DateFormatter()
-        full.locale = Locale(identifier: "en_CA_POSIX")
-        full.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let date = full.date(from: raw) {
+        if let date = transitTimestampFormatter.date(from: raw) {
             return date
         }
 

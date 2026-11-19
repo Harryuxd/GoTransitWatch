@@ -437,7 +437,7 @@ struct ShellTripListRow: View {
                                         .minimumScaleFactor(0.85)
                                     if let statusSubtext {
                                         Text(statusSubtext)
-                                            .font(.system(size: 10, weight: .medium))
+                                            .font(.system(size: 11, weight: .medium))
                                             .foregroundStyle(ShellTheme.tertiaryText)
                                             .lineLimit(1)
                                             .minimumScaleFactor(0.85)
@@ -484,7 +484,7 @@ struct ShellTripListRow: View {
                                                         // would get clipped in a fixed circle, so let the capsule
                                                         // widen with padding instead of truncating.
                                                         Text(code)
-                                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                                            .font(.system(size: 11, weight: .bold, design: .rounded))
                                                             .foregroundStyle(.white)
                                                             .lineLimit(1)
                                                             .minimumScaleFactor(0.85)
@@ -594,7 +594,7 @@ struct ShellLegCompositionTag: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "arrow.triangle.swap")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
             Text(text)
                 .font(.system(size: 11, weight: .semibold))
                 .lineLimit(1)
@@ -633,7 +633,7 @@ struct ShellTripListStopsControl: View {
             if let text { Text("· \(text)").font(.system(size: 12, weight: .medium)) }
             if canExpand {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
         }
@@ -656,7 +656,7 @@ struct ShellTripListStopsControl: View {
                         Text("· \(text)")
                             .font(.system(size: 12, weight: .medium))
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .rotationEffect(.degrees(isExpanded ? 180 : 0))
                     }
                     .foregroundStyle(ShellTheme.tertiaryText)
@@ -1264,7 +1264,7 @@ private struct ShellSwipeAddToMyTrains: ViewModifier {
                 .foregroundStyle(Color.contrastTextOnLime)
             }
             TripShareButton(trip: trip, from: from, to: to, depart: trip.departDate, arrive: trip.arrivalDate) {
-                Label("Share", systemImage: "square.and.arrow.up")
+                Label("Share trip", systemImage: "square.and.arrow.up")
             }
             .tint(ShellTripLineColor.fill(for: trip.lineCode ?? ""))
         }

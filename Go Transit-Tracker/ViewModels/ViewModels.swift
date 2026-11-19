@@ -2459,7 +2459,9 @@ class GoViewModel: ObservableObject {
         async let unionTransferTask: [GoTrip]? = plansUnionTransfer
             ? RailTransferPlanner.load(service: service, date: serviceDate, from: fromCode, to: toCode)
             : nil
-        await StopNameDirectory.loadIfNeeded(service: service)
+        // First search after launch fetches the stop-name directory; let it run
+        // alongside the bus and Journey requests instead of ahead of them.
+        async let stopNamesReady: Void = StopNameDirectory.loadIfNeeded(service: service)
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyyMMdd"
@@ -2487,34 +2489,26 @@ class GoViewModel: ObservableObject {
             }
         }
 
-        if serviceMode.includesBuses {
-            for busLine in busLinesToCheck {
-                let directBusTrips = await loadDirectBusTrips(
-                    for: serviceDate,
-                    fromCode: fromStation.stopCode,
-                    toCode: toStation.stopCode,
-                    lineCode: busLine
-                )
-                for trip in directBusTrips {
-                    let minuteBucket = Int(trip.departDate.timeIntervalSince1970 / 60)
-                    let key = "\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(minuteBucket)"
-                    if seenKeys.insert(key).inserted {
-                        let journeyTrip = JourneyTrip(
-                            number: trip.tripNumber,
-                            display: trip.lineName,
-                            line: trip.lineCode,
-                            type: "B",
-                            stops: nil
-                        )
-                        let resolved = ResolvedRailJourney(
-                            boardingTrip: journeyTrip,
-                            alightingTrip: journeyTrip,
-                            chain: [journeyTrip]
-                        )
-                        scheduledCandidates.append((trip, resolved))
-                    }
+        // Bus lines load concurrently with each other and with the Journey sweep
+        // below (they used to run one by one before it started). Results are
+        // merged in the original line order so dedupe still prefers the same trip.
+        let busFromCode = fromStation.stopCode
+        let busToCode = toStation.stopCode
+        let busLines = serviceMode.includesBuses ? busLinesToCheck : []
+        async let busTripsByLine: [[GoTrip]] = withTaskGroup(of: (Int, [GoTrip]).self) { group in
+            for (index, busLine) in busLines.enumerated() {
+                group.addTask { @MainActor in
+                    (index, await self.loadDirectBusTrips(
+                        for: serviceDate,
+                        fromCode: busFromCode,
+                        toCode: busToCode,
+                        lineCode: busLine
+                    ))
                 }
             }
+            var ordered = Array(repeating: [GoTrip](), count: busLines.count)
+            for await (index, trips) in group { ordered[index] = trips }
+            return ordered
         }
 
         // 2. Fetch day windows concurrently for Journey API (trains, transfers, general itineraries).
@@ -2554,6 +2548,30 @@ class GoViewModel: ObservableObject {
             return payloads
         }
 
+        // Bus candidates go in first, as before, so dedupe keeps the bus copy.
+        for directBusTrips in await busTripsByLine {
+            for trip in directBusTrips {
+                let minuteBucket = Int(trip.departDate.timeIntervalSince1970 / 60)
+                let key = "\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(minuteBucket)"
+                if seenKeys.insert(key).inserted {
+                    let journeyTrip = JourneyTrip(
+                        number: trip.tripNumber,
+                        display: trip.lineName,
+                        line: trip.lineCode,
+                        type: "B",
+                        stops: nil
+                    )
+                    let resolved = ResolvedRailJourney(
+                        boardingTrip: journeyTrip,
+                        alightingTrip: journeyTrip,
+                        chain: [journeyTrip]
+                    )
+                    scheduledCandidates.append((trip, resolved))
+                }
+            }
+        }
+
+        await stopNamesReady
         var decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
             windowPayloads.compactMap { data in
                 try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
@@ -5045,8 +5063,10 @@ final class TripDetailViewModel: ObservableObject {
             }
 
             liveActiveTrain = match
-            liveAtStationCode = match.atStationCode
-            liveIsInMotion = match.isInMotion
+            // Assign only on change: each @Published write re-renders trip
+            // detail, including the train-length card, on every 15 s poll.
+            if liveAtStationCode != match.atStationCode { liveAtStationCode = match.atStationCode }
+            if liveIsInMotion != match.isInMotion { liveIsInMotion = match.isInMotion }
             if let lat = match.latitude, let lon = match.longitude,
                abs(lat) > 0.01, abs(lon) > 0.01 {
                 liveTrainCoordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
@@ -5057,8 +5077,9 @@ final class TripDetailViewModel: ObservableObject {
             }
 
             if let cars = TrainConsistArt.parseCars(match.cars) {
-                coachCount = cars
-                coachAssetName = TrainConsistArt.assetName(for: cars)
+                if coachCount != cars { coachCount = cars }
+                let assetName = TrainConsistArt.assetName(for: cars)
+                if coachAssetName != assetName { coachAssetName = assetName }
             } else {
                 coachCount = nil
                 coachAssetName = nil
@@ -5817,8 +5838,16 @@ final class UnionViewModel: ObservableObject {
         return isSoonUnionDeparture(trip, now: now)
     }
 
+    /// The live Union feed only lists the next train or two overnight (e.g. just the
+    /// 6:05 at 2am), so it counts as "live" only when a train leaves within this window.
+    /// Otherwise the board shows the full-day schedule.
+    static let liveBoardSoonWindow: TimeInterval = 60 * 60
+
     private func hasSoonUnionDeparture(now: Date) -> Bool {
-        trips.contains { isSoonUnionDeparture($0, now: now) }
+        trips.contains {
+            isSoonUnionDeparture($0, now: now)
+                && ($0.status == .boarding || $0.departDate.timeIntervalSince(now) <= Self.liveBoardSoonWindow)
+        }
     }
 
     // MARK: - Schedule sweep with progressive window loading

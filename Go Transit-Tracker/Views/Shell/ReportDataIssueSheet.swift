@@ -10,8 +10,10 @@ import PhotosUI
 import SwiftUI
 
 struct ReportDataIssueSheet: View {
+    enum Outcome { case sent, queued }
+
     let context: DataIssueReportContext
-    var onSent: () -> Void
+    var onSent: (Outcome) -> Void
     var onEmailInstead: (SupportMail) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -347,19 +349,46 @@ struct ReportDataIssueSheet: View {
         isSending = true
         let categories = DataIssueCategory.allCases.filter(selected.contains)
         let images = includeImages ? attachments.map(\.jpegData) : []
+        let report: DataIssueReportClient.PreparedReport
+        do {
+            report = try DataIssueReportClient.prepare(context: context, categories: categories,
+                                                       details: details, images: images)
+        } catch {
+            fail(error)
+            return
+        }
+        // No signal (common on a moving train): keep it and send once back online,
+        // so the rider isn't left tapping Send at a dead connection.
+        guard NetworkMonitor.shared.isConnected else {
+            queue(report)
+            return
+        }
         Task {
             do {
-                try await DataIssueReportClient.send(context: context, categories: categories,
-                                                     details: details, images: images)
+                try await DataIssueReportClient.post(report.body, hasImages: report.hasImages)
                 ShellHaptics.success()
-                onSent()
+                onSent(.sent)
                 dismiss()
+            } catch where DataIssueReportClient.isConnectivityError(error) {
+                queue(report)
             } catch {
-                ShellHaptics.error()
-                isSending = false
-                errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? DataIssueReportClient.Failure.server.errorDescription
+                fail(error)
             }
         }
+    }
+
+    private func queue(_ report: DataIssueReportClient.PreparedReport) {
+        DataIssueOutbox.shared.enqueue(report)
+        AppAnalytics.logEvent(.dataIssueReportQueued)
+        ShellHaptics.success()
+        onSent(.queued)
+        dismiss()
+    }
+
+    private func fail(_ error: Error) {
+        ShellHaptics.error()
+        isSending = false
+        errorMessage = (error as? LocalizedError)?.errorDescription
+            ?? DataIssueReportClient.Failure.server.errorDescription
     }
 }

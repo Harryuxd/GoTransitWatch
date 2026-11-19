@@ -30,7 +30,7 @@ struct TransitMapPDFView: View {
 
             Group {
                 if let url = document.bundleURL {
-                    TransitMapPDFKitView(url: url)
+                    TransitMapPDFContent(url: url)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     ContentUnavailableView(
@@ -45,8 +45,50 @@ struct TransitMapPDFView: View {
     }
 }
 
-private struct TransitMapPDFKitView: UIViewRepresentable {
+/// Opens the PDF off the main thread (the bundled maps are 1–4 MB) and shows
+/// a page-shaped skeleton until it's ready, so the sheet slides up smoothly.
+private struct TransitMapPDFContent: View {
     let url: URL
+    @State private var loaded: LoadedPDF?
+
+    var body: some View {
+        ZStack {
+            if let loaded, loaded.url == url {
+                TransitMapPDFKitView(document: loaded.document)
+                    .transition(.opacity)
+            } else {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(ShellTheme.fieldBackground)
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .shimmering()
+                    .accessibilityLabel("Loading map")
+            }
+        }
+        .task(id: url) {
+            let document = await LoadedPDF.load(url)
+            withAnimation(.easeOut(duration: 0.2)) { loaded = document }
+        }
+    }
+}
+
+private struct LoadedPDF: @unchecked Sendable {
+    let url: URL
+    let document: PDFDocument?
+
+    nonisolated static func load(_ url: URL) async -> LoadedPDF {
+        await Task.detached(priority: .userInitiated) {
+            let document = PDFDocument(url: url)
+            // Touch the first page so PDFKit parses it here, not during layout.
+            _ = document?.page(at: 0)?.bounds(for: .mediaBox)
+            return LoadedPDF(url: url, document: document)
+        }.value
+    }
+}
+
+private struct TransitMapPDFKitView: UIViewRepresentable {
+    let document: PDFDocument?
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
@@ -54,13 +96,13 @@ private struct TransitMapPDFKitView: UIViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
         view.backgroundColor = .clear
-        view.document = PDFDocument(url: url)
+        view.document = document
         return view
     }
 
     func updateUIView(_ uiView: PDFView, context: Context) {
-        if uiView.document?.documentURL != url {
-            uiView.document = PDFDocument(url: url)
+        if uiView.document !== document {
+            uiView.document = document
         }
     }
 }
@@ -140,7 +182,7 @@ private struct TransitMapPDFInlineView: View {
 
             Group {
                 if let url = document.bundleURL {
-                    TransitMapPDFKitView(url: url)
+                    TransitMapPDFContent(url: url)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     ContentUnavailableView(

@@ -17,8 +17,9 @@
 import SwiftUI
 import Combine
 
-/// Keep every serving route visible, including at terminals with many bus routes.
-private struct SearchRouteChipLayout: Layout {
+/// Wraps chips onto new rows. Keeps every serving route visible at busy terminals
+/// and lays out onboarding station search results.
+struct WrappingChipLayout: Layout {
     private let spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -56,6 +57,33 @@ private struct SearchRouteChipLayout: Layout {
 }
 
 // MARK: - Model
+
+/// Builds the Search tab's models at launch idle so the first tap adopts
+/// ready objects instead of constructing them (and their saved state) on the tap.
+@MainActor
+enum ShellAddRouteFlowPrewarm {
+    private static var model: ShellAddRouteModel?
+    private static var routeViewModel: GoViewModel?
+
+    static func makeRouteViewModel() -> GoViewModel {
+        GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true, offersNextServiceDay: true)
+    }
+
+    static func prewarm() {
+        if model == nil { model = ShellAddRouteModel() }
+        if routeViewModel == nil { routeViewModel = makeRouteViewModel() }
+    }
+
+    static func takeModel() -> ShellAddRouteModel {
+        defer { model = nil }
+        return model ?? ShellAddRouteModel()
+    }
+
+    static func takeRouteViewModel() -> GoViewModel {
+        defer { routeViewModel = nil }
+        return routeViewModel ?? makeRouteViewModel()
+    }
+}
 
 @MainActor
 final class ShellAddRouteModel: ObservableObject {
@@ -313,8 +341,15 @@ final class ShellAddRouteModel: ObservableObject {
         }
     }
 
-    func filteredTrips(_ trips: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
-        trips.filter { Self.tripMatches($0, mode: serviceMode) }
+    /// Direct only hides itineraries with a change. RAPTOR's first round always yields
+    /// the direct options and its Pareto filter only drops trips with more transfers,
+    /// so hiding after the search never loses a direct trip.
+    static func tripMatches(_ trip: GoViewModel.GoTrip, mode: RouteServiceMode, directOnly: Bool) -> Bool {
+        tripMatches(trip, mode: mode) && (!directOnly || trip.transferCount == 0)
+    }
+
+    func filteredTrips(_ trips: [GoViewModel.GoTrip], directOnly: Bool = false) -> [GoViewModel.GoTrip] {
+        trips.filter { Self.tripMatches($0, mode: serviceMode, directOnly: directOnly) }
     }
 
     // MARK: Route path
@@ -1054,10 +1089,12 @@ struct ShellAddRouteFlow: View {
     @Environment(\.shellTabPanelWidth) private var panelWidth
     /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
+    /// The map shows its own Settings button while the sheet is below full height.
+    @Environment(\.shellSettingsOnMap) private var settingsOnMap
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var mapController: ShellMapController
-    @StateObject private var model = ShellAddRouteModel()
-    @StateObject private var routeViewModel = GoViewModel(persistsRouteSelection: false, showsUpcomingDepartures: true, offersNextServiceDay: true)
+    @StateObject private var model = ShellAddRouteFlowPrewarm.takeModel()
+    @StateObject private var routeViewModel = ShellAddRouteFlowPrewarm.takeRouteViewModel()
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var ads = AdsManager.shared
     @FocusState private var searchFocused: Bool
@@ -1096,13 +1133,21 @@ struct ShellAddRouteFlow: View {
             .navigationBarHidden(true)
             .onAppear {
                 now = Date()
-                if navigation.isPresentingFindTab {
-                    Task { await model.prepare() }
+                // Let the tab's first frame commit before the catalogs, results
+                // schedule and map camera update run.
+                Task { @MainActor in
+                    await Task.yield()
+                    if navigation.isPresentingFindTab {
+                        await model.prepare()
+                    }
                 }
-                if model.step == .result {
-                    syncResultsSchedule()
+                Task { @MainActor in
+                    await Task.yield()
+                    if model.step == .result {
+                        syncResultsSchedule()
+                    }
+                    updateMapForCurrentState()
                 }
-                updateMapForCurrentState()
             }
             .onChange(of: navigation.isPresentingFindTab) { _, presenting in
                 if presenting { updateMapForCurrentState() }
@@ -1182,7 +1227,9 @@ struct ShellAddRouteFlow: View {
                     now = Date()
                     Task { await model.prepare() }
                     if model.step == .result {
-                        Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
+                        // Live times refresh; the day's timetable stays cached.
+                        // Forcing here wiped every corridor cache on each reopen.
+                        Task { await routeViewModel.loadTrips() }
                     }
                 } else {
                     routeViewModel.stopAutoRefresh()
@@ -1430,7 +1477,7 @@ struct ShellAddRouteFlow: View {
                         serviceModeToggle
                         Spacer(minLength: 0)
                         // Hidden while Settings is open, so it doesn't read as a second way in.
-                        if panelWidth == nil && !navigation.isPresentingSettings { settingsButton.shellClearsStatusColumn() }
+                        if panelWidth == nil && !settingsOnMap && !navigation.isPresentingSettings { settingsButton.shellClearsStatusColumn() }
                         if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
                     }
                     .padding(.top, 2)
@@ -2185,6 +2232,8 @@ struct ShellAddRouteFlow: View {
                 let from = model.resolveStation(forCode: result.fromCode)
                 let to = model.resolveStation(forCode: result.toCode)
 
+                directOnlyToggle
+
                 if displayedTrips.isEmpty && (!hasRequestedResults || routeViewModel.isLoading || routeViewModel.isSearchingTrips
                     || routeViewModel.fromStation.stopCode != result.fromCode
                     || routeViewModel.toStation.stopCode != result.toCode) {
@@ -2197,6 +2246,20 @@ struct ShellAddRouteFlow: View {
                     nextServiceNotice(notice)
                         .shellScheduleListRowChrome()
                         .listRowSeparator(.hidden)
+                } else if directOnlyHidesAllTrips {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No direct trips on this route.")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                        Text("Turn off Direct trips only to see trips with a transfer.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ShellTheme.horizontalPadding)
+                    .padding(.vertical, 12)
+                    .shellScheduleListRowChrome()
+                    .listRowSeparator(.hidden)
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(routeViewModel.error == nil
@@ -2270,6 +2333,28 @@ struct ShellAddRouteFlow: View {
         }
     }
 
+    /// Hides itineraries with a change, for riders who want a single train or bus.
+    private var directOnlyToggle: some View {
+        Toggle(isOn: Binding(
+            get: { settings.searchDirectOnly },
+            set: { enabled in
+                ShellHaptics.selection()
+                withAnimation(ShellAddRouteModel.chainAnimation) { settings.searchDirectOnly = enabled }
+                AppAnalytics.logEvent(.searchDirectOnlyToggled(enabled: enabled))
+            }
+        )) {
+            Label("Direct trips only", systemImage: "arrow.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+        }
+        .tint(ShellTheme.onTime)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 4)
+        .shellScheduleListRowChrome()
+        .listRowSeparator(.hidden)
+        .accessibilityHint("Hides trips that need a transfer")
+    }
+
     private func nextServiceNotice(_ notice: String) -> some View {
         VStack(spacing: 20) {
             Text(notice)
@@ -2315,7 +2400,16 @@ struct ShellAddRouteFlow: View {
     }
 
     private var displayedTrips: [GoViewModel.GoTrip] {
-        let trips = model.filteredTrips(routeViewModel.trips).filter { trip in
+        trips(directOnly: settings.searchDirectOnly)
+    }
+
+    /// Direct only hid every trip on the selected day (there are trips with a change).
+    private var directOnlyHidesAllTrips: Bool {
+        settings.searchDirectOnly && displayedTrips.isEmpty && !trips(directOnly: false).isEmpty
+    }
+
+    private func trips(directOnly: Bool) -> [GoViewModel.GoTrip] {
+        let trips = model.filteredTrips(routeViewModel.trips, directOnly: directOnly).filter { trip in
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
                 return trip.departDate > now && Calendar.current.isDateInToday(trip.departDate)
@@ -2433,7 +2527,7 @@ struct ShellAddRouteFlow: View {
                         .foregroundStyle(ShellTheme.tertiaryText)
                     let routes = model.servingRouteCodes(for: entry)
                     if !routes.isEmpty {
-                        SearchRouteChipLayout {
+                        WrappingChipLayout {
                             ForEach(routes, id: \.self) { code in
                                 servingRouteChip(code)
                                     .fixedSize()
@@ -2804,7 +2898,7 @@ private struct RouteChainMenuChip: View, Equatable {
                 }
 
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(ShellTheme.secondaryText)
             }
             .font(.system(size: 14, weight: .semibold))

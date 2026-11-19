@@ -25,9 +25,14 @@ struct ShellSearchView: View {
     @State private var fromStation: GOStation = .union
     @State private var toStation: GOStation = GOStation.station(forStopCode: "KI") ?? .union
     @State private var selectedLineCode: String?
+    /// Favourite the rider last picked from the line menu. Cleared when they pick a
+    /// line, so choosing Lakeshore East ticks the line, not a favourite on it.
+    @State private var activeFavoriteID: String?
+    @State private var isEditingFavorites = false
     @State private var hasManuallyChangedFromThisSession: Bool = false
     @State private var routesListViewportHeight: CGFloat = 0
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeenSpotlight = false
+    @AppStorage(ShellSpotlightTour.favoritesSeenKey) private var hasSeenFavoritesSpotlight = false
     @State private var isShowingSpotlight = false
     /// Mirrors `ShellSpotlightTargets.isReady` so the tour re-checks as soon as the
     /// date pill and first train row land on screen, instead of checking once.
@@ -89,8 +94,9 @@ struct ShellSearchView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if usesFloatingLineFilter {
-                HStack {
+                HStack(spacing: 10) {
                     Spacer(minLength: 0)
+                    favoriteRouteButton
                     lineFilterMenu
                         .shellGlassCapsule()
                 }
@@ -99,6 +105,14 @@ struct ShellSearchView: View {
                 .padding(.bottom, 12)
             } else {
                 Color.clear.frame(height: ShellTheme.chromeInset)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // The list's safe area already ends at the top of the tab bar.
+            if !usesFloatingLineFilter {
+                favoriteRouteButton
+                    .padding(.trailing, ShellTheme.horizontalPadding)
+                    .padding(.bottom, 12)
             }
         }
         .refreshable {
@@ -192,14 +206,23 @@ struct ShellSearchView: View {
             Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
         }
         .onReceive(ShellSpotlightTargets.shared.$revision) { _ in
-            guard !hasSeenSpotlight else { return }
-            let ready = ShellSpotlightTargets.shared.isReady
+            guard needsSpotlight else { return }
+            let ready = spotlightReadyNow
             if ready != spotlightTargetsReady { spotlightTargetsReady = ready }
         }
         .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
+        .sheet(isPresented: $isEditingFavorites) {
+            ShellFavoriteRoutesEditor()
+                .environmentObject(settings)
+                .presentationDetents([.medium, .large])
+        }
         .fullScreenCover(isPresented: $isShowingSpotlight) {
-            ShellSpotlightTourView { completed in
-                if completed { hasSeenSpotlight = true }
+            ShellSpotlightTourView(onlySteps: spotlightOnlySteps) { completed in
+                if completed {
+                    // The full tour now includes favourites, so both count as seen.
+                    hasSeenSpotlight = true
+                    hasSeenFavoritesSpotlight = true
+                }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { isShowingSpotlight = false }
@@ -215,8 +238,25 @@ struct ShellSearchView: View {
     }
 
     /// Changes whenever the board might newly be ready for the one-time tour.
+    /// Full tour for new riders; just the favourites step for riders who saw the
+    /// tour before favourites existed.
+    private var spotlightOnlySteps: Set<ShellSpotlightStep>? {
+        hasSeenSpotlight ? [.favoriteRoute] : nil
+    }
+
+    private var needsSpotlight: Bool {
+        !hasSeenSpotlight || !hasSeenFavoritesSpotlight
+    }
+
+    private var spotlightReadyNow: Bool {
+        if let only = spotlightOnlySteps {
+            return ShellSpotlightTargets.shared.isReady(only: only)
+        }
+        return ShellSpotlightTargets.shared.isReady
+    }
+
     private var spotlightTrigger: String {
-        guard !hasSeenSpotlight, settings.hasCompletedOnboarding else { return "off" }
+        guard needsSpotlight, settings.hasCompletedOnboarding else { return "off" }
         return [
             routeViewModel.trips.isEmpty ? "empty" : "trips",
             routeViewModel.isLoading ? "loading" : "idle",
@@ -230,14 +270,14 @@ struct ShellSearchView: View {
     }
 
     private func presentSpotlightIfReady() async {
-        guard !hasSeenSpotlight, settings.hasCompletedOnboarding,
+        guard needsSpotlight, settings.hasCompletedOnboarding,
               !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
               navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
               entitlementManager.presentedPaywallSource == nil, scenePhase == .active,
               !adsManager.isTrackingPromptPending, spotlightTargetsReady else { return }
         // Targets are already on screen; a short beat lets the sheet finish settling.
         try? await Task.sleep(for: .milliseconds(400))
-        guard !Task.isCancelled, !isShowingSpotlight, ShellSpotlightTargets.shared.isReady else { return }
+        guard !Task.isCancelled, !isShowingSpotlight, spotlightReadyNow else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { isShowingSpotlight = true }
@@ -301,10 +341,40 @@ struct ShellSearchView: View {
     private var lineFilterMenu: some View {
         ShellHomeLineFilterMenu(
             selectedLineCode: selectedLineCode,
+            favoriteRoutes: ShellFavoriteRouteItem.items(from: settings.favoriteRouteKeys),
+            currentRouteID: activeFavoriteID == "\(fromStation.stopCode)|\(toStation.stopCode)" ? activeFavoriteID : nil,
+            onSelectFavorite: selectFavoriteRoute,
+            onEditFavorites: { isEditingFavorites = true },
             onSelectAll: clearLineFilter,
             onSelectLine: selectLineFilter
         )
         .equatable()
+    }
+
+    private var isCurrentRouteFavorite: Bool {
+        settings.isFavoriteRoute(from: fromStation.stopCode, to: toStation.stopCode)
+    }
+
+    /// Floating star, bottom right: saves the current from/to pair for quick
+    /// access from the line menu's Favourite Routes section.
+    @ViewBuilder
+    private var favoriteRouteButton: some View {
+        if !sameStation {
+            let isFavorite = isCurrentRouteFavorite
+            Button(action: toggleFavoriteRoute) {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(isFavorite ? Color("StatusWarningIcon") : ShellTheme.primaryText)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 50, height: 50)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .shellGlassCircle()
+            .shellSpotlightTarget(.favoriteRoute)
+            .accessibilityLabel(isFavorite ? "Remove from favourite routes" : "Add to favourite routes")
+            .accessibilityValue("\(fromStation.displayName) to \(toStation.displayName)")
+        }
     }
 
     private var serviceDateMenu: some View {
@@ -372,12 +442,40 @@ struct ShellSearchView: View {
         }
     }
 
+    private func toggleFavoriteRoute() {
+        let saved = settings.toggleFavoriteRoute(from: fromStation.stopCode, to: toStation.stopCode)
+        if saved { ShellHaptics.lightImpact() } else { ShellHaptics.selection() }
+        AppAnalytics.logEvent(.favoriteRouteToggled(saved: saved))
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: saved ? "Added to favourite routes" : "Removed from favourite routes"
+        )
+    }
+
+    private func selectFavoriteRoute(_ route: ShellFavoriteRouteItem) {
+        ShellHaptics.selection()
+        hasManuallyChangedFromThisSession = true
+        fromStation = route.from
+        toStation = route.to
+        // Keep a line scope only when the saved route still runs on it.
+        if let selectedLineCode,
+           !(route.from.lines.contains(selectedLineCode) && route.to.lines.contains(selectedLineCode)) {
+            self.selectedLineCode = nil
+        }
+        activeFavoriteID = route.id
+        settings.recordShellHomeRouteChoice()
+        AppAnalytics.logEvent(.favoriteRouteOpened)
+        syncRouteViewModel()
+    }
+
     private func clearLineFilter() {
+        activeFavoriteID = nil
         selectedLineCode = nil
     }
 
     private func selectLineFilter(_ line: GOLine) {
         hasManuallyChangedFromThisSession = true
+        activeFavoriteID = nil
         selectedLineCode = line.code
         let pair = ShellRouteSearch.routeAfterApplyingLineScope(
             lineCode: line.code,
@@ -697,7 +795,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
         }
         .onAppear { now = Date() }
         .onScheduleResume { _, current in now = current }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { tick in
+        // Row countdowns tick on their own (`ShellDepartureMinuteSchedule`); this
+        // list clock only drops departed trains and checks the service-day
+        // rollover, so it no longer rebuilds every row each second.
+        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { tick in
             let previous = now
             now = tick
             if routeViewModel.needsServiceDayRollover(now: tick) {
@@ -854,12 +955,12 @@ struct ShellRoutesNextServiceDayButtonChrome: ViewModifier {
         } else {
             content
                 .foregroundStyle(Color.contrastTextOnLime)
-                .background(ShellTheme.onTime, in: Capsule())
+                .background(Color.lime, in: Capsule())
         }
         #else
         content
             .foregroundStyle(Color.contrastTextOnLime)
-            .background(ShellTheme.onTime, in: Capsule())
+            .background(Color.lime, in: Capsule())
         #endif
     }
 }

@@ -71,6 +71,9 @@ struct GoTransitTrackerApp: App {
                     switch newPhase {
                     case .active:
                         Task { await NotificationBadgeCoordinator.shared.clearOnOpen() }
+                        // Send data issue reports that were saved while offline.
+                        DataIssueOutbox.shared.startMonitoring()
+                        Task { await DataIssueOutbox.shared.flush() }
                         FavouriteAlertPushManager.shared.refreshRegistration()
                         Task {
                             await entitlementManager.refreshEntitlements()

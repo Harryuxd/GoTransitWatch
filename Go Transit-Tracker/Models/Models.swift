@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import os
 
 // MARK: - API Configuration
 struct APIConfig {
@@ -823,46 +824,71 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
         return labels
     }
 
+    // Formatters are expensive to create and these run for every alert row on
+    // every body pass, so they're built once. Configured formatters are only
+    // read after creation, which Foundation documents as thread-safe.
+    nonisolated(unsafe) private static let isoFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    nonisolated(unsafe) private static let isoPlain: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+    nonisolated private static let fallbackParsers: [DateFormatter] = [
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd",
+        "MM/dd/yyyy HH:mm:ss",
+        "MM/dd/yyyy",
+    ].map { format in
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter
+    }
+    nonisolated private static let displayDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEEE, MMM d"
+        return formatter
+    }()
+    nonisolated private static let displayTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:mma"
+        return formatter
+    }()
+    /// Raw feed strings repeat across alerts and body passes; remember results.
+    nonisolated private static let parsedDates = OSAllocatedUnfairLock(initialState: [String: Date?]())
+
     nonisolated private static func parseAlertDate(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
+        if let cached = parsedDates.withLock({ $0[raw] }) { return cached }
 
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: raw) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: raw) { return date }
-
-        let formats = [
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd",
-            "MM/dd/yyyy HH:mm:ss",
-            "MM/dd/yyyy",
-        ]
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        for format in formats {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: raw) { return date }
+        var parsed: Date? = isoFractional.date(from: raw) ?? isoPlain.date(from: raw)
+        if parsed == nil {
+            for formatter in fallbackParsers {
+                if let date = formatter.date(from: raw) { parsed = date; break }
+            }
         }
-        return nil
+        let result = parsed
+        parsedDates.withLock { cache in
+            if cache.count > 2_000 { cache.removeAll(keepingCapacity: true) }
+            cache[raw] = result
+        }
+        return result
     }
 
     /// Formatted display string for alert start/end/posted dates in "Monday, Sep 10 7:30am" style.
     nonisolated static func formatAlertDisplayDate(_ date: Date?) -> String? {
         guard let date else { return nil }
-        let dayFormatter = DateFormatter()
-        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dayFormatter.dateFormat = "EEEE, MMM d"
-        let dayPart = dayFormatter.string(from: date)
-
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale(identifier: "en_US_POSIX")
-        timeFormatter.dateFormat = "h:mma"
-        let timePart = timeFormatter.string(from: date).lowercased()
-
+        let dayPart = displayDayFormatter.string(from: date)
+        let timePart = displayTimeFormatter.string(from: date).lowercased()
         return "\(dayPart) \(timePart)"
     }
 
@@ -872,10 +898,7 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
         }
         if let date = parseAlertDate(raw) {
             if !raw.contains(":") {
-                let dayFormatter = DateFormatter()
-                dayFormatter.locale = Locale(identifier: "en_US_POSIX")
-                dayFormatter.dateFormat = "EEEE, MMM d"
-                return dayFormatter.string(from: date)
+                return displayDayFormatter.string(from: date)
             }
             return formatAlertDisplayDate(date)
         }
@@ -884,13 +907,20 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
 }
 
 enum AlertRelativeTimestampFormatter {
+    private static func formatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.dateFormat = format
+        return formatter
+    }
+    private static let timeFormatter = formatter("h:mma")
+    private static let weekdayFormatter = formatter("EEE")
+    private static let monthDayFormatter = formatter("MMM d")
+
     static func string(for date: Date?, now: Date = Date()) -> String {
         guard let date else { return "" }
 
         let calendar = Calendar.current
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale.current
-        timeFormatter.dateFormat = "h:mma"
         let time = timeFormatter.string(from: date).lowercased()
 
         if calendar.isDateInToday(date) {
@@ -900,16 +930,10 @@ enum AlertRelativeTimestampFormatter {
             return "Yesterday \(time)"
         }
         if calendar.dateComponents([.day], from: date, to: now).day ?? 0 < 7 {
-            let dayFormatter = DateFormatter()
-            dayFormatter.locale = Locale.current
-            dayFormatter.dateFormat = "EEE"
-            return "\(dayFormatter.string(from: date)) \(time)"
+            return "\(weekdayFormatter.string(from: date)) \(time)"
         }
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale.current
-        dateFormatter.dateFormat = "MMM d"
-        return "\(dateFormatter.string(from: date)) \(time)"
+        return "\(monthDayFormatter.string(from: date)) \(time)"
     }
 }
 

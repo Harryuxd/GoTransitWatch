@@ -71,7 +71,7 @@ struct ShellTripEndpointTimesRow: View {
     private func endpoint(code: String, time: Date, symbol: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(timeColor)
             Text(code)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -102,7 +102,7 @@ struct ShellAccessibleBadge: View {
 
     var body: some View {
         Image(systemName: "figure.roll")
-            .font(.system(size: 10.5, weight: .bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 18, height: 18)
             .background(

@@ -187,7 +187,7 @@ nonisolated enum DataIssueImageProcessor {
 
 enum DataIssueReportClient {
     enum Failure: LocalizedError {
-        case notConfigured, rateLimited, server, imagesRejected
+        case notConfigured, rateLimited, server, imagesRejected, rejected
 
         var errorDescription: String? {
             switch self {
@@ -195,6 +195,7 @@ enum DataIssueReportClient {
             case .rateLimited: return "You've sent a lot of reports. Try again in a little while."
             case .server: return "Couldn't send your report. Check your connection and try again."
             case .imagesRejected: return "Your screenshots couldn't be sent. Remove some or send the report without them."
+            case .rejected: return "Couldn't send your report. Try again or email us instead."
             }
         }
     }
@@ -222,13 +223,18 @@ enum DataIssueReportClient {
     /// Base64 screenshots take most of Vercel's 4.5 MB request limit, so the log shrinks with them.
     private static let maxDiagnosticsBytesWithImages = 256 * 1024
 
-    static func send(context: DataIssueReportContext,
-                     categories: [DataIssueCategory],
-                     details: String,
-                     images: [Data] = []) async throws {
-        guard let base = LiveActivityPushConfig.baseURL, let secret = LiveActivityPushConfig.sharedSecret else {
-            throw Failure.notConfigured
-        }
+    /// A report ready to POST. Built once, so diagnostics reflect the moment the rider
+    /// reported and a queued retry sends the same `reportID`.
+    struct PreparedReport: Sendable {
+        let reportID: String
+        let body: Data
+        let hasImages: Bool
+    }
+
+    static func prepare(context: DataIssueReportContext,
+                        categories: [DataIssueCategory],
+                        details: String,
+                        images: [Data] = []) throws -> PreparedReport {
         let images = Array(images.prefix(DataIssueImageProcessor.maxImages))
         guard images.reduce(0, { $0 + $1.count }) <= DataIssueImageProcessor.maxTotalBytes else {
             throw Failure.imagesRejected
@@ -239,8 +245,9 @@ enum DataIssueReportClient {
         if diagnostics.utf8.count > diagnosticsLimit {
             diagnostics = String(decoding: diagnostics.utf8.suffix(diagnosticsLimit), as: UTF8.self)
         }
+        let reportID = UUID().uuidString
         let body = Body(
-            reportID: UUID().uuidString,
+            reportID: reportID,
             title: context.title,
             categories: categories.map {
                 .init(section: $0.sectionTitle(isBus: context.isBus), label: $0.label(isBus: context.isBus))
@@ -253,22 +260,43 @@ enum DataIssueReportClient {
             app: .init(version: environment.appVersion, build: environment.build,
                        os: environment.osVersion, device: environment.deviceModel)
         )
-
-        var request = URLRequest(url: base.appendingPathComponent("api/data-issues"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = images.isEmpty ? 30 : 60
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try encoder.encode(body)
+        return PreparedReport(reportID: reportID, body: try encoder.encode(body), hasImages: !images.isEmpty)
+    }
 
-        let (_, response) = try await URLSession.shared.data(for: request)
+    /// Sends a prepared report body to the report server.
+    static func post(_ body: Data, hasImages: Bool, session: URLSession = .shared) async throws {
+        guard let base = LiveActivityPushConfig.baseURL, let secret = LiveActivityPushConfig.sharedSecret else {
+            throw Failure.notConfigured
+        }
+        var request = URLRequest(url: base.appendingPathComponent("api/data-issues"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = hasImages ? 60 : 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+        request.httpBody = body
+
+        let (_, response) = try await session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return
         case 429: throw Failure.rateLimited
-        case 400 where !images.isEmpty, 413 where !images.isEmpty: throw Failure.imagesRejected
+        case 400 where hasImages, 413 where hasImages: throw Failure.imagesRejected
+        case 400..<500: throw Failure.rejected
         default: throw Failure.server
+        }
+    }
+
+    /// True for failures that mean "no usable connection right now": worth queueing.
+    static func isConnectivityError(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
+             .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+             .callIsActive, .secureConnectionFailed:
+            return true
+        default:
+            return false
         }
     }
 }

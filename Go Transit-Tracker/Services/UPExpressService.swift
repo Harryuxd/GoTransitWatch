@@ -32,11 +32,14 @@ final class UPExpressService {
 
     /// Returns a parsed GTFS snapshot, refreshing from the network when stale or forced.
     func loadSchedule(forceRefresh: Bool = false) async throws -> UPGTFSSnapshot {
-        if !forceRefresh, let cachedSnapshot {
+        // A snapshot warmed from disk at launch may be stale; only short-circuit
+        // on a fresh one so the usual 12 h refresh still happens.
+        if !forceRefresh, let cachedSnapshot,
+           Date().timeIntervalSince(cachedSnapshot.downloadedAt) < 12 * 3600 {
             return cachedSnapshot
         }
 
-        if let disk = loadSnapshotFromDisk(), !forceRefresh {
+        if !forceRefresh, cachedSnapshot == nil, let disk = await loadSnapshotFromDiskOffMain() {
             cachedSnapshot = disk
             if Date().timeIntervalSince(disk.downloadedAt) < 12 * 3600 {
                 return disk
@@ -56,6 +59,14 @@ final class UPExpressService {
         let snapshot = try await task.value
         cachedSnapshot = snapshot
         return snapshot
+    }
+
+    /// Loads the saved timetable into memory (off the main thread) without
+    /// touching the network, so the first UP Express open skips the disk decode.
+    func warmFromDisk() async {
+        guard cachedSnapshot == nil, let disk = await loadSnapshotFromDiskOffMain(),
+              cachedSnapshot == nil else { return }
+        cachedSnapshot = disk
     }
 
     func fetchTripUpdates() async throws -> UPGtfsRealtimeFeed {
@@ -357,11 +368,17 @@ final class UPExpressService {
             throw APIError.serverError(http.statusCode)
         }
 
-        do {
-            return try JSONDecoder().decode(UPGtfsRealtimeFeed.self, from: data)
-        } catch {
-            throw APIError.decodingError(error)
-        }
+        return try await Self.decodeRealtimeFeed(data)
+    }
+
+    nonisolated private static func decodeRealtimeFeed(_ data: Data) async throws -> UPGtfsRealtimeFeed {
+        try await Task.detached(priority: .userInitiated) {
+            do {
+                return try JSONDecoder().decode(UPGtfsRealtimeFeed.self, from: data)
+            } catch {
+                throw APIError.decodingError(error)
+            }
+        }.value
     }
 
     // MARK: - Disk cache
@@ -393,16 +410,32 @@ final class UPExpressService {
     }
 
     private func loadSnapshotFromDisk() -> UPGTFSSnapshot? {
-        guard let url = try? snapshotURL(),
-              let data = try? Data(contentsOf: url),
+        guard let url = try? snapshotURL() else { return nil }
+        return Self.readSnapshot(at: url)
+    }
+
+    /// The saved snapshot holds every stop time; reading and decoding it on the
+    /// main actor stalled the first UP tab open of each launch.
+    private func loadSnapshotFromDiskOffMain() async -> UPGTFSSnapshot? {
+        guard let url = try? snapshotURL() else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            Self.readSnapshot(at: url)
+        }.value
+    }
+
+    nonisolated private static func readSnapshot(at url: URL) -> UPGTFSSnapshot? {
+        guard let data = try? Data(contentsOf: url),
               let snapshot = try? JSONDecoder().decode(UPGTFSSnapshot.self, from: data) else { return nil }
         // Snapshots parsed before the BOM fix have no service days; treat them as missing.
         return snapshot.serviceIDsByDate.isEmpty ? nil : snapshot
     }
 
     private func saveSnapshotToDisk(_ snapshot: UPGTFSSnapshot) throws {
-        let data = try JSONEncoder().encode(snapshot)
-        try data.write(to: try snapshotURL(), options: .atomic)
+        let url = try snapshotURL()
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     private func loadStoredETag() -> String? {

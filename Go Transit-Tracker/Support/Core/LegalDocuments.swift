@@ -76,7 +76,7 @@ struct LegalDocumentView: View {
                                 Text(section.heading)
                                     .font(.system(size: 17, weight: .bold, design: .rounded))
                                     .foregroundStyle(Color.black)
-                                Text(section.body)
+                                Text(Self.linkedBody(section.body))
                                     .font(.system(size: 15, weight: .regular))
                                     .foregroundStyle(Color.black.opacity(0.72))
                                     .lineSpacing(3)
@@ -94,6 +94,23 @@ struct LegalDocumentView: View {
         }
         .background(Color.white.ignoresSafeArea())
         .preferredColorScheme(.light)
+    }
+
+    /// Dark green link on the white page (about 7:1 contrast).
+    private static let linkColor = Color(red: 0, green: 0.42, blue: 0.22)
+
+    /// Turns the support address into a tappable, underlined mailto link.
+    static func linkedBody(_ body: String) -> AttributedString {
+        var text = AttributedString(body)
+        let email = SupportMail.recipient
+        var searchStart = text.startIndex
+        while let range = text[searchStart...].range(of: email) {
+            text[range].link = URL(string: "mailto:\(email)")
+            text[range].foregroundColor = linkColor
+            text[range].underlineStyle = .single
+            searchStart = range.upperBound
+        }
+        return text
     }
 }
 
@@ -126,7 +143,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Data Issue Reports",
-                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, the app's diagnostics log, and any screenshots or photos you choose to attach to our update server, which forwards it to our private team Discord. The app only sees the photos you pick, and it shrinks and re-saves them so their location and camera details are removed before sending. We use reports only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included."
+                    body: "If you choose to report a data issue on a trip, the app sends the issues you selected, any notes you type, that trip's schedule, live status, platform and stop details, your app version, iOS version and device model, the app's diagnostics log, and any screenshots or photos you choose to attach to our update server, which forwards it to our private team Discord. The app only sees the photos you pick, and it shrinks and re-saves them so their location and camera details are removed before sending. We use reports only to investigate and fix transit data problems. Nothing is sent unless you tap send, and your name, email and location are not included. If you're offline when you send, the report stays on your device and goes out the next time you're connected."
                 ),
                 LegalSection(
                     heading: "Feature Requests Board",
@@ -134,7 +151,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Product Analytics & Session Replay",
-                    body: "Product analytics are on by default and can be turned off anytime with Share usage analytics in Settings. When on, the app sends named screen views and a small set of feature events (such as paywall views, selected plans, purchase outcomes, saved trips, train tracking, and reminders) to PostHog, tied to a random installation identifier rather than your name or Apple ID.\n\nWe also record anonymized session replays so we can find confusing screens and bugs. A replay is a series of screen captures with all text, images, and maps masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs. We do not send your name, email, precise location, route searches, or station choices, and we don't use IP addresses to estimate your location. Analytics data is never used for advertising or cross-app tracking, and PostHog keeps it for up to one year. To request deletion of analytics data for your installation, email harryux@outlook.com."
+                    body: "Product analytics are on by default and can be turned off anytime with Share usage analytics in Settings. When on, the app sends named screen views and a small set of feature events (such as paywall views, selected plans, purchase outcomes, saved trips, train tracking, and reminders) to PostHog, tied to a random installation identifier rather than your name or Apple ID.\n\nWe also record anonymized session replays so we can find confusing screens and bugs. A replay is a series of screen captures with all text, images, and maps masked, plus where you tapped. It does not capture what you type, readable screen text, photos, network requests, or console logs. We do not send your name, email, precise location, route searches, or station choices, and we don't use IP addresses to estimate your location. Analytics data is never used for advertising or cross-app tracking, and PostHog keeps it for up to one year. To request deletion of analytics data for your installation, email \(SupportMail.recipient)."
                 ),
                 LegalSection(
                     heading: "Sharing A Trip",
@@ -162,7 +179,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Contact & Support",
-                    body: "For any questions regarding your data, privacy, or technical support, contact us directly at harryux@outlook.com."
+                    body: "For any questions regarding your data, privacy, or technical support, contact us directly at \(SupportMail.recipient)."
                 ),
             ]
         case .termsAndSupport:
@@ -193,7 +210,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "Support & Feedback",
-                    body: "For technical assistance, bug reports, or feature requests, reach out to harryux@outlook.com from the in-app feedback button. Include your route, device model, and iOS version so we can assist promptly."
+                    body: "For technical assistance, bug reports, or feature requests, reach out to \(SupportMail.recipient) from the in-app feedback button. Include your route, device model, and iOS version so we can assist promptly."
                 ),
             ]
         }

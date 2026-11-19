@@ -166,36 +166,33 @@ struct TripCorridorStaticMap: View {
                 cg.setLineDash(phase: 0, lengths: [])
             }
 
-            if upcoming.count >= 2 {
-                stroke(upcoming, color: lineColor.withAlphaComponent(0.35), width: 4.5)
-            } else if passed.count < 2 {
-                stroke(full, color: lineColor.withAlphaComponent(0.35), width: 4.5)
-            }
-            if passed.count >= 2 {
+            // The whole trip route is one solid line; progress shows on the stop dots.
+            if full.count >= 2 {
+                stroke(full, color: lineColor, width: 4.5)
+            } else {
                 stroke(passed, color: lineColor, width: 4.5)
+                stroke(upcoming, color: lineColor, width: 4.5)
             }
             if let connector {
                 stroke(connector, color: lineColor.withAlphaComponent(0.55), width: 3, dash: [6, 5])
             }
 
-            let dotFill = scheme == .dark ? UIColor(white: 0.12, alpha: 1) : UIColor.white
+            // Same as the stop spine: white dots on the line, with a line-coloured
+            // centre once the train has passed the stop.
             for pin in stopPins {
                 let point = snapshot.point(for: pin.coordinate)
                 let endpoint = pin.isBoarding || pin.isDestination
-                let diameter: CGFloat = endpoint ? 12 : 8
+                let diameter: CGFloat = endpoint ? 12 : 9
                 let rect = CGRect(x: point.x - diameter / 2, y: point.y - diameter / 2, width: diameter, height: diameter)
+                cg.setFillColor(UIColor.white.cgColor)
+                cg.fillEllipse(in: rect)
+                cg.setStrokeColor(lineColor.cgColor)
+                cg.setLineWidth(endpoint ? 2.5 : 1.5)
+                cg.strokeEllipse(in: rect)
                 if pin.passed {
+                    let inner: CGFloat = endpoint ? 5 : 4
                     cg.setFillColor(lineColor.cgColor)
-                    cg.fillEllipse(in: rect)
-                    cg.setStrokeColor(UIColor.white.cgColor)
-                    cg.setLineWidth(2)
-                    cg.strokeEllipse(in: rect)
-                } else {
-                    cg.setFillColor(dotFill.cgColor)
-                    cg.fillEllipse(in: rect)
-                    cg.setStrokeColor(lineColor.withAlphaComponent(pin.isBoarding ? 1 : 0.45).cgColor)
-                    cg.setLineWidth(pin.isBoarding ? 3 : 2)
-                    cg.strokeEllipse(in: rect)
+                    cg.fillEllipse(in: CGRect(x: point.x - inner / 2, y: point.y - inner / 2, width: inner, height: inner))
                 }
             }
 

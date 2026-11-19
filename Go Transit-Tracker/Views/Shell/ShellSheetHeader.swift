@@ -109,7 +109,7 @@ struct ShellHeaderAlertsButton: View {
     var onAlerts: (() -> Void)?
     var alertsUnread: Bool = false
 
-    private static let warningYellow = Color("StatusWarning")
+    private static let warningYellow = Color("StatusWarningIcon")
 
     var body: some View {
         if let onAlerts {
@@ -212,6 +212,19 @@ extension EnvironmentValues {
     var shellStatusColumnInset: CGFloat {
         get { self[ShellStatusColumnInsetKey.self] }
         set { self[ShellStatusColumnInsetKey.self] = newValue }
+    }
+}
+
+/// True while the iPhone map shows its own floating Settings button (sheet below
+/// full height), so tab headers drop their duplicate gear.
+private struct ShellSettingsOnMapKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var shellSettingsOnMap: Bool {
+        get { self[ShellSettingsOnMapKey.self] }
+        set { self[ShellSettingsOnMapKey.self] = newValue }
     }
 }
 

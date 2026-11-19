@@ -141,7 +141,7 @@ struct AppIconSelectionView: View {
 
                         if isCurrentSeason {
                             Text("Current season")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(ShellTheme.accent)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)

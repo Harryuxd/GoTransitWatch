@@ -118,6 +118,11 @@ enum AppAnalytics {
         case paywallPurchaseSuccess(plan: String)
         case paywallPurchaseCancelled
         case onboardingCompleted(method: String)
+        case onboardingFavouritesSkipped
+        case searchDirectOnlyToggled(enabled: Bool)
+        case favoriteRouteToggled(saved: Bool)
+        case favoriteRouteOpened
+        case dataIssueReportQueued
         case featureRequestSubmitted
         case featureRequestVoteChanged(action: String)
         case tripDetailOpened(source: TripDetailSource)
@@ -173,6 +178,23 @@ enum AppAnalytics {
             name = "onboarding_completed"
             properties["method"] = method
             logMessage = "Onboarding completed"
+        case .onboardingFavouritesSkipped:
+            name = "onboarding_favourites_skipped"
+            logMessage = nil
+        case .searchDirectOnlyToggled(let enabled):
+            name = "search_direct_only_toggled"
+            properties["enabled"] = enabled
+            logMessage = nil
+        case .favoriteRouteToggled(let saved):
+            name = "favorite_route_toggled"
+            properties["saved"] = saved
+            logMessage = nil
+        case .favoriteRouteOpened:
+            name = "favorite_route_opened"
+            logMessage = nil
+        case .dataIssueReportQueued:
+            name = "data_issue_report_queued"
+            logMessage = "Data issue report queued offline"
         case .featureRequestSubmitted:
             name = "feature_request_submitted"
             logMessage = "Feature request submitted"
