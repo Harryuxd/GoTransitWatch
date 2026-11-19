@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   preferredPlatformText,
+  samePlatforms,
   trackPlatformIsActual,
   tripPlatformIsActual,
   unionBoardPlatforms,
@@ -38,4 +39,12 @@ test("Schedule/Trip track is confirmed only with Track.Actual", () => {
 test("NextService trip is confirmed only with ActualPlatform", () => {
   assert.equal(tripPlatformIsActual({ ScheduledPlatform: "4" }), false);
   assert.equal(tripPlatformIsActual({ ScheduledPlatform: "4", ActualPlatform: "4" }), true);
+});
+
+test("3205: a \"· was\" schedule label is the same platform, and never narrows Union's shared one", () => {
+  assert.equal(preferredPlatformText("Platform 9 & 10", "Platform 9 · was 04"), "Platform 9 & 10");
+  assert.equal(preferredPlatformText("Platform 9 · was 04", "Platform 9"), "Platform 9 · was 04");
+  assert.equal(preferredPlatformText("Platform 9 · was 04", "9 & 10"), "Platform 9 & 10");
+  assert.equal(preferredPlatformText("Platform 9 · was 04", "Platform 11"), "Platform 11");
+  assert.ok(samePlatforms("Platform 9 · was 04", "Platform 9"));
 });

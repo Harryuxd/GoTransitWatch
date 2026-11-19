@@ -347,6 +347,9 @@ function platformNumberTokens(raw: string): string[] {
     .replace(/scheduled platform /gi, "")
     .replace(/predicted platform /gi, "")
     .replace(/ · scheduled/gi, "")
+    // "Platform 9 · was 04" is platform 9; reading it as "9WAS04" let it replace Union's
+    // "9 & 10" at departure and re-alert "Platform 9" (3205, Nov 18).
+    .replace(/\s*·\s*was\b.*$/i, "")
     .replace(/platform /gi, "")
     .replace(/plat /gi, "")
     .replace(/ and /gi, "&")
