@@ -20,12 +20,18 @@ enum ServiceAlertsStore {
     /// Returns the on-device snapshot when present and within offline retention.
     static func cachedPayload(now: Date = Date()) -> TransitDataCache.AlertsPayload? {
         if !didReadDisk {
-            memoryPayload = TransitDataCache.loadAlerts(now: now)
+            memoryPayload = TransitDataCache.loadAlerts(now: now).map(deduplicated)
             didReadDisk = true
         }
         guard let payload = memoryPayload,
               now.timeIntervalSince(payload.savedAt) <= TransitDataCache.alertsOfflineRetention else { return nil }
         return payload
+    }
+
+    /// Snapshots saved before duplicate merging existed still hold every copy.
+    private static func deduplicated(_ payload: TransitDataCache.AlertsPayload) -> TransitDataCache.AlertsPayload {
+        let merged = ServiceAlert.mergingDuplicates(service: payload.serviceAlerts, info: payload.infoAlerts)
+        return TransitDataCache.AlertsPayload(serviceAlerts: merged.service, infoAlerts: merged.info, savedAt: payload.savedAt)
     }
 
     /// True when the device snapshot is new enough that a network reload is unnecessary.
@@ -54,9 +60,14 @@ enum ServiceAlertsStore {
                 let (s, i) = try await (serviceResponse, infoResponse)
 
                 // Tag severity for Alerts inbox filters; StationDetail filters ignore alertType.
+                // Metrolinx posts one notice per line / bus route / station; show it once.
+                let merged = ServiceAlert.mergingDuplicates(
+                    service: (s.serviceAlerts ?? []).map { $0.tagged(as: "Service") },
+                    info: (i.serviceAlerts ?? []).map { $0.tagged(as: "Information") }
+                )
                 let payload = TransitDataCache.AlertsPayload(
-                    serviceAlerts: (s.serviceAlerts ?? []).map { $0.tagged(as: "Service") },
-                    infoAlerts: (i.serviceAlerts ?? []).map { $0.tagged(as: "Information") },
+                    serviceAlerts: merged.service,
+                    infoAlerts: merged.info,
                     savedAt: Date()
                 )
                 TransitDataCache.saveAlerts(payload)
@@ -64,7 +75,7 @@ enum ServiceAlertsStore {
             } catch {
                 // Soft-fail to stale device cache so concurrent waiters stay painted offline.
                 if let cached = TransitDataCache.loadAlerts() {
-                    return cached
+                    return deduplicated(cached)
                 }
                 throw error
             }
