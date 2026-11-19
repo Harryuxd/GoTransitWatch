@@ -18,6 +18,7 @@ import { waitUntil } from "@vercel/functions";
 import { assertCronAuthorized, handleError, sendJson } from "../../lib/auth.js";
 import { runPollCycle } from "../../lib/poll-runner.js";
 import { collectExternalHistory } from "../../lib/external-history.js";
+import { collectPlannedClosures } from "../../lib/planned-closures.js";
 import { collectStationObservations } from "../../lib/station-dashboard.js";
 import { cronUsesAggressiveFollowUps } from "../../lib/cron-mode.js";
 import { qaShadowEnabled, runShadowQATick } from "../../lib/qa-runner.js";
@@ -42,6 +43,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }));
     waitUntil(collectExternalHistory().catch(error => {
       console.error("[external-history] collection failed", error instanceof Error ? error.message : "Unknown error");
+    }));
+    // GO construction notices: throttled inside to ~3 fetches of each line page a day.
+    waitUntil(collectPlannedClosures().catch(error => {
+      console.error("[planned-closures] collection failed", error instanceof Error ? error.message : "Unknown error");
     }));
     if (qaShadowEnabled()) {
       waitUntil(runShadowQATick().catch(error => {
