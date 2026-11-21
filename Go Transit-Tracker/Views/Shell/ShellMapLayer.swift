@@ -42,10 +42,10 @@ enum ShellMapStyleMode: String, CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .explore: return "Explore"
-        case .standard: return "Transit"
-        case .hybrid: return "Hybrid"
-        case .satellite: return "Satellite"
+        case .explore: return String(localized: "Explore")
+        case .standard: return String(localized: "Transit")
+        case .hybrid: return String(localized: "Hybrid")
+        case .satellite: return String(localized: "Satellite")
         }
     }
 

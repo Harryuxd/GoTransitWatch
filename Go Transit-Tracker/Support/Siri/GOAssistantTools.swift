@@ -36,7 +36,7 @@ enum GOAssistantTools {
             let meters = station.distance(from: location)
             return formatStation(station, distanceMeters: meters)
         }
-        return "Location unavailable. Enable Location Services, or tell me a station name."
+        return String(localized: "Location unavailable. Enable Location Services, or tell me a station name.", comment: "Siri response when location is unavailable")
     }
 
     // MARK: - Next trips on a corridor
@@ -59,14 +59,14 @@ enum GOAssistantTools {
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
         guard let fromStation = GOStation.station(forStopCode: from),
               let toStation = GOStation.station(forStopCode: to) else {
-            return ("I couldn't match those station codes. Try names like Union or Brampton.", [])
+            return (String(localized: "I couldn't match those station codes. Try names like Union or Brampton.", comment: "Siri response when station codes can't be matched. Do not translate the station names 'Union' and 'Brampton'."), [])
         }
 
         do {
             let response = try await service.getNextService(stopCode: from)
             let items = flattenNextService(response.nextService, destinationHint: to)
             if items.isEmpty {
-                return ("No upcoming departures found from \(fromStation.contextMenuName) toward \(toStation.contextMenuName) right now.", [])
+                return (String(localized: "No upcoming departures found from \(fromStation.contextMenuName) toward \(toStation.contextMenuName) right now.", comment: "Siri response when no departures are found. Do not translate the station names."), [])
             }
             let topItems = Array(items.prefix(max(1, min(limit, 5))))
             let phrases = topItems.map { item -> String in
@@ -76,14 +76,13 @@ enum GOAssistantTools {
             }
             let dialog: String
             if phrases.count == 1 {
-                dialog = "The next train from \(fromStation.contextMenuName) to \(toStation.contextMenuName) leaves at \(phrases[0])."
+                dialog = String(localized: "The next train from \(fromStation.contextMenuName) to \(toStation.contextMenuName) leaves at \(phrases[0]).", comment: "Siri response naming the next train departure time. Do not translate the station names.")
             } else {
-                dialog = "Next trains from \(fromStation.contextMenuName) to \(toStation.contextMenuName): "
-                    + phrases.joined(separator: ", ") + "."
+                dialog = String(localized: "Next trains from \(fromStation.contextMenuName) to \(toStation.contextMenuName): \(phrases.joined(separator: ", ")).", comment: "Siri response listing the next train departure times. Do not translate the station names.")
             }
             return (dialog, topItems)
         } catch {
-            return ("Couldn't load live departures: \(error.localizedDescription)", [])
+            return (String(localized: "Couldn't load live departures: \(error.localizedDescription)", comment: "Siri response when live departures fail to load"), [])
         }
     }
 
@@ -92,14 +91,14 @@ enum GOAssistantTools {
     static func stationFacilities(stopCode: String) async -> String {
         let code = GOStation.canonicalStopCode(for: stopCode) ?? stopCode.uppercased()
         guard let station = GOStation.station(forStopCode: code) else {
-            return "Unknown station code \(stopCode)."
+            return String(localized: "Unknown station code \(stopCode).", comment: "Siri response when a station code is not recognized. Do not translate the station code.")
         }
 
         var parts: [String] = ["\(station.name) (\(station.stopCode))"]
 
         let chips = GOStopAmenitiesCatalog.mergedAmenityChips(stopCode: code, stationPage: nil)
         if !chips.isEmpty {
-            parts.append("Amenities: " + chips.map(\.label).joined(separator: ", "))
+            parts.append(String(localized: "Amenities: \(chips.map(\.label).joined(separator: ", "))", comment: "Siri response listing station amenities"))
         }
 
         do {
@@ -112,20 +111,20 @@ enum GOAssistantTools {
                     }
                     return line
                 }
-                parts.append("Parking: " + lots.joined(separator: "; "))
+                parts.append(String(localized: "Parking: \(lots.joined(separator: "; "))", comment: "Siri response listing parking lots at a station"))
             } else if page.facilityFlags.contains(where: {
                 $0.key.lowercased().contains("park") || $0.displayLabel.lowercased().contains("park")
             }) {
-                parts.append("Parking: listed in station facilities.")
+                parts.append(String(localized: "Parking: listed in station facilities.", comment: "Siri response when parking is listed but details are unavailable"))
             } else if chips.isEmpty {
-                parts.append("No parking/amenity details in our catalog for this stop yet.")
+                parts.append(String(localized: "No parking/amenity details in our catalog for this stop yet.", comment: "Siri response when no parking or amenity details are available"))
             }
             if let address = page.info?.address, !address.isEmpty {
-                parts.append("Address: \(address)")
+                parts.append(String(localized: "Address: \(address)", comment: "Siri response showing the station address"))
             }
         } catch {
             if chips.isEmpty {
-                parts.append("Couldn't load gotransit.com station page (\(error.localizedDescription)).")
+                parts.append(String(localized: "Couldn't load gotransit.com station page (\(error.localizedDescription)).", comment: "Siri response when the station page fails to load. Keep 'gotransit.com' untranslated."))
             }
         }
 
@@ -169,15 +168,15 @@ enum GOAssistantTools {
                 let targetName = lineCode.flatMap { GOLine.find(code: $0)?.name }
                     ?? stopCode.flatMap { GOStation.station(forStopCode: $0)?.contextMenuName }
                     ?? "GO Transit"
-                return ("No active service alerts for \(targetName) right now. Everything is running normally.", [])
+                return (String(localized: "No active service alerts for \(targetName) right now. Everything is running normally.", comment: "Siri response when there are no service alerts. Do not translate the line or station name."), [])
             }
             let titles = alerts.prefix(5).map { alert in
-                alert.alertTitle ?? alert.subjectEnglish ?? "Service Alert"
+                alert.alertTitle ?? alert.subjectEnglish ?? String(localized: "Service Alert", comment: "Fallback title for a service alert with no title")
             }
             let lines = titles.map { "• \($0)" }
             return (lines.joined(separator: "\n"), titles)
         } catch {
-            return ("Couldn't load alerts: \(error.localizedDescription)", [])
+            return (String(localized: "Couldn't load alerts: \(error.localizedDescription)", comment: "Siri response when service alerts fail to load"), [])
         }
     }
 
@@ -191,24 +190,24 @@ enum GOAssistantTools {
         let dest = GOStation.canonicalStopCode(for: destinationCode) ?? destinationCode.uppercased()
         guard let atStation = GOStation.station(forStopCode: at),
               let destStation = GOStation.station(forStopCode: dest) else {
-            return ("I couldn't identify the station. Please check the station name.", nil, nil, nil)
+            return (String(localized: "I couldn't identify the station. Please check the station name.", comment: "Siri response when the station can't be identified"), nil, nil, nil)
         }
 
         do {
             let response = try await service.getNextService(stopCode: at)
             let items = flattenNextService(response.nextService, destinationHint: dest)
             guard let first = items.first else {
-                return ("No upcoming departures found toward \(destStation.contextMenuName) from \(atStation.contextMenuName) right now.", nil, nil, nil)
+                return (String(localized: "No upcoming departures found toward \(destStation.contextMenuName) from \(atStation.contextMenuName) right now.", comment: "Siri response when no departures toward the destination are found. Do not translate the station names."), nil, nil, nil)
             }
             if let plat = first.platform, !plat.isEmpty, plat != "-" {
-                let dialog = "The next \(first.lineName) train to \(destStation.contextMenuName) departs from Platform \(plat) at \(first.time)."
+                let dialog = String(localized: "The next \(first.lineName) train to \(destStation.contextMenuName) departs from Platform \(plat) at \(first.time).", comment: "Siri response naming the platform for the next train. Do not translate the line name, station name, or platform value.")
                 return (dialog, plat, first.time, first.lineName)
             } else {
-                let dialog = "The next train to \(destStation.contextMenuName) departs at \(first.time). Platform has not been posted yet (usually 10 minutes prior to departure)."
+                let dialog = String(localized: "The next train to \(destStation.contextMenuName) departs at \(first.time). Platform has not been posted yet (usually 10 minutes prior to departure).", comment: "Siri response when the platform is not yet posted. Do not translate the station name.")
                 return (dialog, nil, first.time, first.lineName)
             }
         } catch {
-            return ("Couldn't check platform: \(error.localizedDescription)", nil, nil, nil)
+            return (String(localized: "Couldn't check platform: \(error.localizedDescription)", comment: "Siri response when the platform lookup fails"), nil, nil, nil)
         }
     }
 
@@ -226,10 +225,10 @@ enum GOAssistantTools {
             formatter.dateFormat = AppSettings.shared.timeFormat == .twentyFourHour ? "HH:mm" : "h:mm a"
             let time = formatter.string(from: first.predictedDepart)
             let status = first.status.label
-            let dialog = "The next UP Express to \(destination) departs \(from) at \(time) (\(status))."
+            let dialog = String(localized: "The next UP Express to \(destination) departs \(from) at \(time) (\(status)).", comment: "Siri response for the next UP Express departure. Keep 'UP Express' untranslated and do not translate the station/place names.")
             return (dialog, time, status)
         }
-        return ("No upcoming UP Express departures found right now.", nil, nil)
+        return (String(localized: "No upcoming UP Express departures found right now.", comment: "Siri response when there are no UP Express departures. Keep 'UP Express' untranslated."), nil, nil)
     }
 
     // MARK: - Line membership
@@ -237,13 +236,13 @@ enum GOAssistantTools {
     static func linesServing(stopCode: String) -> String {
         let code = GOStation.canonicalStopCode(for: stopCode) ?? stopCode.uppercased()
         guard let station = GOStation.station(forStopCode: code) else {
-            return "Unknown station \(stopCode)."
+            return String(localized: "Unknown station \(stopCode).", comment: "Siri response when a station is not recognized. Do not translate the station code.")
         }
         let names = station.lines.compactMap { GOLine.find(code: $0)?.name ?? $0 }
         if names.isEmpty {
-            return "Line list unavailable for \(station.name)."
+            return String(localized: "Line list unavailable for \(station.name).", comment: "Siri response when the line list is unavailable. Do not translate the station name.")
         }
-        return "\(station.name) is on: " + names.joined(separator: ", ")
+        return String(localized: "\(station.name) is on: \(names.joined(separator: ", "))", comment: "Siri response listing which GO lines serve a station. Do not translate the station or line names.")
     }
 
     /// Resolve a free-text station name or code to a stop code.
@@ -458,14 +457,14 @@ enum GOAssistantTools {
         var line = "\(station.name) (\(station.stopCode))"
         if let distanceMeters {
             if distanceMeters < 1000 {
-                line += String(format: " · ~%.0f m away", distanceMeters)
+                line += String(localized: " · ~\(Int(distanceMeters.rounded())) m away", comment: "Siri suffix showing distance in metres to a station, e.g. ' · ~800 m away'")
             } else {
-                line += String(format: " · ~%.1f km away", distanceMeters / 1000)
+                line += String(localized: " · ~\(String(format: "%.1f", distanceMeters / 1000)) km away", comment: "Siri suffix showing distance in kilometres to a station, e.g. ' · ~2.4 km away'")
             }
         }
         let lines = station.lines.compactMap { GOLine.find(code: $0)?.name ?? $0 }
         if !lines.isEmpty {
-            line += "\nLines: " + lines.joined(separator: ", ")
+            line += "\n" + String(localized: "Lines: \(lines.joined(separator: ", "))", comment: "Siri label listing the GO lines serving a station. Do not translate the line names.")
         }
         return line
     }

@@ -19,6 +19,8 @@ enum EntitledFeature: String, Codable, CaseIterable, Hashable {
     case autoStation
     /// Full-day schedule beyond the free next-N preview.
     case fullSchedule
+    /// Saving and opening favourite routes from the line menu.
+    case favoriteRoutes
 }
 
 enum SubscriptionState: String, Codable {
@@ -54,6 +56,7 @@ enum PurchaseSource: String, Codable, Hashable, Identifiable {
     case autoStation
     case fullSchedule
     case removeAds
+    case favoriteRoutes
 
     var id: String { rawValue }
 

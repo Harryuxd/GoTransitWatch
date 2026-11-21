@@ -52,7 +52,7 @@ struct ShellSubpageHeader<Trailing: View>: View {
 
             Spacer(minLength: 8)
 
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(ShellTheme.primaryText)
                 .lineLimit(1)

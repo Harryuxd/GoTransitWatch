@@ -61,17 +61,17 @@ enum TripShareLink {
 
     static func dateLabel(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA")
+        formatter.locale = .autoupdatingCurrent
         formatter.timeZone = TimeZone(identifier: "America/Toronto")
-        formatter.dateFormat = "EEE, MMM d, yyyy"
+        formatter.setLocalizedDateFormatFromTemplate("EEE MMM d yyyy")
         return formatter.string(from: date)
     }
 
     static func timeLabel(_ date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA")
+        formatter.locale = .autoupdatingCurrent
         formatter.timeZone = TimeZone(identifier: "America/Toronto")
-        formatter.dateFormat = "h:mm a"
+        formatter.setLocalizedDateFormatFromTemplate("j mm")
         return formatter.string(from: date)
     }
 }

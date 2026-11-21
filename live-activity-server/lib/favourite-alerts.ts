@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeLocale, type SupportedLocale } from "./i18n/index.js";
 
 export interface AlertSubscription {
   installationID: string;
@@ -11,6 +12,7 @@ export interface AlertSubscription {
   deliveredFingerprints: string[];
   updatedAt?: number;
   revision: number;
+  locale?: SupportedLocale;
 }
 export interface FavouriteAlert {
   id: string;
@@ -18,6 +20,7 @@ export interface FavouriteAlert {
   legacyFingerprint?: string;
   detail?: string;
   title: string;
+  hasExplicitTitle?: boolean;
   body: string;
   lineCodes: string[];
   stationCodes: string[];
@@ -56,7 +59,7 @@ export function parseFavouriteAlerts(feed: unknown): FavouriteAlert[] {
     const lineCodes = new Set(list(a.Lines).map(v => normalizeLine(text(object(v).Code) ?? "")).filter(code => code in lines));
     for (const [code, name] of Object.entries(lines)) if (corpus.includes(name)) lineCodes.add(code);
     return {
-      id, fingerprint, legacyFingerprint, detail: body, title: title ?? "Service alert",
+      id, fingerprint, legacyFingerprint, detail: body, title: title ?? "Service alert", hasExplicitTitle: Boolean(title),
       body: Array.from(body).length > 180 ? Array.from(body).slice(0, 177).join("") + "…" : body,
       lineCodes: [...lineCodes],
       stationCodes: list(a.Stops).map(v => (text(object(v).Code) ?? "").trim().toUpperCase()).filter(Boolean),
@@ -90,5 +93,6 @@ export function validateSubscription(raw: unknown): AlertSubscription {
     lineCodes: [...new Set((b.lineCodes as string[]).map(normalizeLine))],
     stationCodes: [...new Set((b.stationCodes as string[]).map(c => c.trim().toUpperCase()))],
     deliveredFingerprints: b.deliveredFingerprints as string[], revision: Number(b.revision),
+    ...(b.locale !== undefined ? { locale: normalizeLocale(b.locale) } : {}),
   };
 }

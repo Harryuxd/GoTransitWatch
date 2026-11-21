@@ -29,19 +29,19 @@ final class AppIconManager: ObservableObject {
 
         var displayName: String {
             switch self {
-            case .primary: return "Default"
-            case .fall: return "Fall"
-            case .winter: return "Winter"
-            case .spring: return "Spring"
+            case .primary: return String(localized: "Default")
+            case .fall: return String(localized: "Fall")
+            case .winter: return String(localized: "Winter")
+            case .spring: return String(localized: "Spring")
             }
         }
 
         var seasonName: String {
             switch self {
-            case .primary: return "Summer"
-            case .fall: return "Fall"
-            case .winter: return "Winter"
-            case .spring: return "Spring"
+            case .primary: return String(localized: "Summer")
+            case .fall: return String(localized: "Fall")
+            case .winter: return String(localized: "Winter")
+            case .spring: return String(localized: "Spring")
             }
         }
 
@@ -49,13 +49,13 @@ final class AppIconManager: ObservableObject {
             let currentYear = Calendar.current.component(.year, from: Date())
             switch self {
             case .primary:
-                return currentYear <= 2026 ? "Jun – Sep (Summer)" : "Jun – Aug (Summer)"
+                return currentYear <= 2026 ? String(localized: "Jun – Sep (Summer)") : String(localized: "Jun – Aug (Summer)")
             case .fall:
-                return currentYear <= 2026 ? "Oct – Nov (Fall)" : "Sep – Nov (Fall)"
+                return currentYear <= 2026 ? String(localized: "Oct – Nov (Fall)") : String(localized: "Sep – Nov (Fall)")
             case .winter:
-                return "Dec – Mar (Winter)"
+                return String(localized: "Dec – Mar (Winter)")
             case .spring:
-                return "Apr – May (Spring)"
+                return String(localized: "Apr – May (Spring)")
             }
         }
 

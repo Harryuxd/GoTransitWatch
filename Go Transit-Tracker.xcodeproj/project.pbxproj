@@ -31,6 +31,7 @@
 		70A000B02F80410000A1B001 /* ShellWidgetUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */; };
 		7AC0F1A12FA0000000A1B001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */; };
 		AB01F0001000000000000003 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = AB01F0001000000000000002 /* Lottie */; };
+		AC10CA7A0000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AC10CA7A0000000000000001 /* Localizable.xcstrings */; };
 		AD0B0A000100000000000003 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = AD0B0A000100000000000002 /* GoogleMobileAds */; };
 		BADC00000000000000000006 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000004 /* NotificationService.swift */; };
 		BADC00000000000000000007 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */; };
@@ -105,6 +106,7 @@
 		7D4048020FBAE8F1CE21B229 /* GoogleService-Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; name = "GoogleService-Info.plist"; path = "Go Transit-Tracker/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		80B000022F90010000A1B001 /* Go Transit-TrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		90C000022F90020000A1B001 /* Go Transit-TrackerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC10CA7A0000000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		BADC00000000000000000002 /* GoTransitNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = GoTransitNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BADC00000000000000000004 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift"; sourceTree = SOURCE_ROOT; };
@@ -213,6 +215,7 @@
 			children = (
 				70A0000B2F80410000A1B001 /* GoTransitTrackerWidgets.swift */,
 				70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */,
+				AC10CA7A0000000000000001 /* Localizable.xcstrings */,
 				70A0000C2F80410000A1B001 /* Info.plist */,
 				70A0000D2F80410000A1B001 /* GoTransitTrackerWidgets.entitlements */,
 				7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */,
@@ -368,7 +371,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2630;
-				LastUpgradeCheck = 2700;
+				LastUpgradeCheck = 2710;
 				TargetAttributes = {
 					5E72A57F2F7F477C0099BDBA = {
 						CreatedOnToolsVersion = 26.3;
@@ -392,6 +395,12 @@
 			knownRegions = (
 				en,
 				Base,
+				"fr-CA",
+				"zh-Hans",
+				"zh-Hant",
+				pa,
+				"es-MX",
+				hi,
 			);
 			mainGroup = 5E72A5772F7F477C0099BDBA;
 			minimizedProjectReferenceProxies = 1;
@@ -431,6 +440,7 @@
 			files = (
 				5E4A4E5D2F841A20003D9C6F /* Media.xcassets in Resources */,
 				7AC0F1A12FA0000000A1B001 /* PrivacyInfo.xcprivacy in Resources */,
+				AC10CA7A0000000000000002 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -541,6 +551,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -609,6 +620,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
@@ -674,7 +686,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -706,7 +718,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				OTHER_LDFLAGS = "-ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
 				PRODUCT_MODULE_NAME = Go_Transit_Tracker;
@@ -735,7 +747,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -767,7 +779,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				OTHER_LDFLAGS = "-ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker;
 				PRODUCT_MODULE_NAME = Go_Transit_Tracker;
@@ -792,13 +804,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "GO transit watch";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -806,6 +818,7 @@
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GO_WIDGET_EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -817,13 +830,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "GO transit watch";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.GoTransitTrackerWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -831,6 +844,7 @@
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) GO_WIDGET_EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -841,7 +855,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -850,7 +864,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -866,7 +880,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -875,7 +889,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -890,7 +904,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -899,7 +913,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -914,7 +928,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -923,7 +937,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -940,12 +954,12 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitNotificationService/GoTransitNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -963,12 +977,12 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitNotificationService/GoTransitNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 274;
+				CURRENT_PROJECT_VERSION = 276;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.harryuxd.gotransittracker.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

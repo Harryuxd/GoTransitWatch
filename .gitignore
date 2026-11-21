@@ -37,3 +37,6 @@ skills-lock.json
 # FAQ React component build dependencies
 site/ui/node_modules/
 /node_modules/
+
+# Claude Code worktrees (full repo copies)
+.claude/worktrees/

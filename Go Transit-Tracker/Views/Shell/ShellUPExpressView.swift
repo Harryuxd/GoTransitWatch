@@ -219,19 +219,19 @@ private struct ShellUPHomeRouteSelectors: View, Equatable {
 
     var body: some View {
         ShellFromToSelectorRow(
-            fromLabel: "From",
+            fromLabel: String(localized: "From"),
             fromFieldTitle: fromStation.shortName,
             fromSelectedID: fromStation.stopID,
             fromOptions: menuOptions(excluding: toStation.stopID),
             onPickFrom: { pick($0, handler: onPickFrom) },
-            toLabel: "To",
+            toLabel: String(localized: "To"),
             toFieldTitle: toStation.shortName,
             toSelectedID: toStation.stopID,
             toOptions: menuOptions(excluding: fromStation.stopID),
             onPickTo: { pick($0, handler: onPickTo) },
             canSwap: canSwap,
             onSwap: onSwap,
-            swapAccessibilityLabel: "Swap stations"
+            swapAccessibilityLabel: String(localized: "Swap stations")
         )
     }
 
@@ -310,11 +310,6 @@ private struct ShellUPUpcomingTrainsSection: View {
                 Spacer(minLength: 8)
                 if let updated = viewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
-                }
-                if viewModel.isShowingCachedData {
-                    Text("Cached")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(ShellTheme.tertiaryText)
                 }
             }
             .textCase(nil)

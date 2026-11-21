@@ -119,7 +119,9 @@ final class FreePreviewTests: XCTestCase {
         XCTAssertFalse(manager.isGracePeriodActive)
         XCTAssertFalse(manager.isInGracePeriod)
         XCTAssertFalse(manager.isProActive)
-        XCTAssertEqual(manager.freeTripLimit, 2)
+        // Ad-supported free tier keeps full schedules; the 2-trip cap only applies when it's off.
+        XCTAssertEqual(manager.freeTripLimit,
+                       EntitlementManager.freeTierIncludesFullSchedules ? nil : EntitlementManager.freeTripPreviewLimit)
         XCTAssertFalse(EntitlementManager().isGracePeriodActive,
                        "Restarting must not restore an intentionally ended preview")
     }

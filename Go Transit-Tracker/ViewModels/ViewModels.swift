@@ -515,6 +515,9 @@ class GoViewModel: ObservableObject {
     private let persistsRouteSelection: Bool
     private let showsUpcomingDepartures: Bool
     private let offersNextServiceDay: Bool
+    /// On-device RAPTOR reads the real GTFS feed from disk, not `service`. Tests
+    /// that feed a fake timetable turn it off so real trains don't leak in.
+    var plansWithLocalNetwork = true
     private let platformPatternsKey = SharedDefaults.platformPatternsKey
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
@@ -726,14 +729,14 @@ class GoViewModel: ObservableObject {
         /// Short composition label for cards: "Bus + Train", "2 buses", "Bus", nil for a single train.
         var legCompositionLabel: String? {
             guard let journeyLegs, journeyLegs.count > 1 else {
-                return mode == .bus ? "Bus" : nil
+                return mode == .bus ? String(localized: "Bus", comment: "Trip composition label for a bus-only trip") : nil
             }
             let busCount = journeyLegs.filter { $0.mode == .bus }.count
             let trainCount = journeyLegs.filter { $0.mode == .train }.count
-            if busCount > 0 && trainCount > 0 { return "Bus + Train" }
-            if busCount > 1 { return "\(busCount) buses" }
-            if trainCount > 1 { return "\(trainCount) trains" }
-            return mode == .bus ? "Bus" : nil
+            if busCount > 0 && trainCount > 0 { return String(localized: "Bus + Train", comment: "Trip composition label for a trip that uses both a bus and a train") }
+            if busCount > 1 { return String(localized: "\(busCount) buses", comment: "Trip composition label for a trip with multiple bus legs") }
+            if trainCount > 1 { return String(localized: "\(trainCount) trains", comment: "Trip composition label for a trip with multiple train legs") }
+            return mode == .bus ? String(localized: "Bus", comment: "Trip composition label for a bus-only trip") : nil
         }
 
         /// Union board / trip list — still boarding or yet to depart.
@@ -1758,12 +1761,19 @@ class GoViewModel: ObservableObject {
         let toName = compactStationName(toStation)
         let time = nextTrip.departDate.formattedTransitTime(using: settings.timeFormat)
         let calendar = Calendar.current
-        let service = serviceMode == .trains ? "direct trains" : "trips"
         if calendar.isDateInTomorrow(nextTrip.departDate) {
-            return "No upcoming \(service) from \(fromName) to \(toName) today. Next departure is \(time) tomorrow."
+            if serviceMode == .trains {
+                return String(localized: "No upcoming direct trains from \(fromName) to \(toName) today. Next departure is \(time) tomorrow.", comment: "Banner notice when today's direct trains have ended and next departure is tomorrow. Do not translate station names.")
+            } else {
+                return String(localized: "No upcoming trips from \(fromName) to \(toName) today. Next departure is \(time) tomorrow.", comment: "Banner notice when today's trips have ended and next departure is tomorrow. Do not translate station names.")
+            }
         } else {
-            let dayName = nextTrip.departDate.formatted(.dateTime.weekday(.wide))
-            return "No upcoming \(service) from \(fromName) to \(toName) today. Next departure is \(time) on \(dayName)."
+            let dayName = nextTrip.departDate.formatted(.dateTime.weekday(.wide).locale(.autoupdatingCurrent))
+            if serviceMode == .trains {
+                return String(localized: "No upcoming direct trains from \(fromName) to \(toName) today. Next departure is \(time) on \(dayName).", comment: "Banner notice when today's direct trains have ended and next departure is on a later weekday. Do not translate station names.")
+            } else {
+                return String(localized: "No upcoming trips from \(fromName) to \(toName) today. Next departure is \(time) on \(dayName).", comment: "Banner notice when today's trips have ended and next departure is on a later weekday. Do not translate station names.")
+            }
         }
     }
 
@@ -1870,9 +1880,14 @@ class GoViewModel: ObservableObject {
 
     /// Fills missing platform chips using Schedule/Trip (same path as My Trips refresh).
     private func enrichPlatformsFromTripSchedule(_ trips: [GoTrip]) async -> [GoTrip] {
-        guard EntitlementManager.shared.hasAccess(to: .platformNumbers) else { return trips }
+        // Free riders only see the next train's platform, so only look that one up.
+        let hasPlatformAccess = EntitlementManager.shared.hasAccess(to: .platformNumbers)
+        let freeNextID = hasPlatformAccess ? nil : ProFeatureGate.freeNextTripID(in: trips)
+        guard hasPlatformAccess || freeNextID != nil else { return trips }
 
-        let candidates = trips.enumerated().filter { tripNeedsSchedulePlatformEnrichment($0.element) }
+        let candidates = trips.enumerated().filter {
+            (hasPlatformAccess || $0.element.id == freeNextID) && tripNeedsSchedulePlatformEnrichment($0.element)
+        }
         guard !candidates.isEmpty else { return trips }
 
         var updated = trips
@@ -1984,11 +1999,11 @@ class GoViewModel: ObservableObject {
         let toName = compactStationName(toStation)
 
         if calendar.isDateInToday(originalDate), calendar.isDateInTomorrow(nextDate) {
-            return "No upcoming direct trains from \(fromName) to \(toName) today. Tomorrow’s first trains are listed below."
+            return String(localized: "No upcoming direct trains from \(fromName) to \(toName) today. Tomorrow’s first trains are listed below.", comment: "Banner notice when showing tomorrow's first trains after today's service has ended. Do not translate station names.")
         }
 
-        let nextLabel = nextDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-        return "No direct trains from \(fromName) to \(toName) were found for that day. Showing service for \(nextLabel)."
+        let nextLabel = nextDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().locale(.autoupdatingCurrent))
+        return String(localized: "No direct trains from \(fromName) to \(toName) were found for that day. Showing service for \(nextLabel).", comment: "Banner notice when showing service for the next available service date. Do not translate station names.")
     }
 
     private func compactStationName(_ station: GOStation) -> String {
@@ -2756,7 +2771,7 @@ class GoViewModel: ObservableObject {
 
         // RAPTOR plans first; the Union and bus planners only run when it can't
         // (no GTFS feed), since its itineraries replace theirs.
-        let planned = AppSettings.plansWithRaptor && Self.plansConnections(around: journeyTrips, mode: serviceMode)
+        let planned = plansWithLocalNetwork && AppSettings.plansWithRaptor && Self.plansConnections(around: journeyTrips, mode: serviceMode)
             ? await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
             : nil
         if let raptorTrips = planned {
@@ -4468,7 +4483,7 @@ final class GoTripTimelineLoader: ObservableObject {
                 loadedTripKey = tripKey
                 saveTimelineCache(matchedStops, for: trip)
             } else if stops.isEmpty {
-                error = "No stop-by-stop data available for this trip yet."
+                error = String(localized: "No stop-by-stop data available for this trip yet.", comment: "Error shown when a trip has no detailed stop timeline yet")
             }
         } catch {
             if stops.isEmpty {
@@ -4816,10 +4831,10 @@ class AlertsViewModel: ObservableObject {
 
         var sections: [AlertsSection] = []
         if !recent.isEmpty {
-            sections.append(AlertsSection(id: "recent", title: "Recent", alerts: recent))
+            sections.append(AlertsSection(id: "recent", title: String(localized: "Recent", comment: "Section header for recent service alerts"), alerts: recent))
         }
         if !earlier.isEmpty {
-            sections.append(AlertsSection(id: "earlier", title: "Earlier", alerts: earlier))
+            sections.append(AlertsSection(id: "earlier", title: String(localized: "Earlier", comment: "Section header for earlier service alerts"), alerts: earlier))
         }
         return sections
     }
@@ -4979,7 +4994,7 @@ final class TripDetailViewModel: ObservableObject {
 
     func loadTripStops() async {
         guard let tripNumber else {
-            error = "No trip number available for stop times."
+            error = String(localized: "No trip number available for stop times.", comment: "Error shown when a trip is missing the trip number needed to load stop times")
             stops = []
             return
         }
@@ -5013,7 +5028,7 @@ final class TripDetailViewModel: ObservableObject {
             let sliced = sliceTimelineStops(parsed, fromCode: fromStopCode, toCode: toStopCode)
             stops = applyScheduleExceptions(to: sliced)
             if stops.isEmpty {
-                error = "No stop-by-stop data available for this trip yet."
+                error = String(localized: "No stop-by-stop data available for this trip yet.", comment: "Error shown when a trip has no detailed stop timeline yet")
             }
         } catch {
             self.error = error.localizedDescription
@@ -5324,8 +5339,8 @@ final class UnionViewModel: ObservableObject {
 
         var title: String {
             switch self {
-            case .all: return "All"
-            case .train: return "Train"
+            case .all: return String(localized: "All", comment: "Union board filter: show all departures")
+            case .train: return String(localized: "Train", comment: "Union board filter: show train departures only")
             }
         }
     }
@@ -5339,8 +5354,8 @@ final class UnionViewModel: ObservableObject {
 
         var title: String {
             switch self {
-            case .departures: return "Departures"
-            case .arrivals: return "Arrivals"
+            case .departures: return String(localized: "Departures", comment: "Union board direction: trains leaving Union Station")
+            case .arrivals: return String(localized: "Arrivals", comment: "Union board direction: trains arriving into Union Station")
             }
         }
     }

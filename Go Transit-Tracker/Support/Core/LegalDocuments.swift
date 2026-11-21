@@ -31,9 +31,9 @@ enum LegalDocument: String, Identifiable {
     var title: String {
         switch self {
         case .privacyPolicy:
-            return "Privacy Policy"
+            return String(localized: "Privacy Policy")
         case .termsAndSupport:
-            return "Terms & Support"
+            return String(localized: "Terms & Support")
         }
     }
 

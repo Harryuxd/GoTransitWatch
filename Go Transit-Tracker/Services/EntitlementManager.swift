@@ -283,20 +283,20 @@ final class EntitlementManager: ObservableObject {
     }
 
     var monthlyPurchaseButtonTitle: String {
-        if let product = monthlyProduct { return "Subscribe for \(product.displayPrice)/month" }
-        return "Subscribe monthly"
+        if let product = monthlyProduct { return String(localized: "Subscribe for \(product.displayPrice)/month") }
+        return String(localized: "Subscribe monthly")
     }
 
     var yearlyPurchaseButtonTitle: String {
-        if let product = yearlyProduct { return "Subscribe for \(product.displayPrice)/year" }
-        return "Subscribe yearly"
+        if let product = yearlyProduct { return String(localized: "Subscribe for \(product.displayPrice)/year") }
+        return String(localized: "Subscribe yearly")
     }
 
     var lifetimePurchaseButtonTitle: String {
         if let product = lifetimeProduct {
-            return "Unlock lifetime for \(product.displayPrice)"
+            return String(localized: "Unlock lifetime for \(product.displayPrice)")
         }
-        return "Unlock lifetime"
+        return String(localized: "Unlock lifetime")
     }
 
     var manageSubscriptionsURL: URL? {

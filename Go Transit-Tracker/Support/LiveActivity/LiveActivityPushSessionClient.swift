@@ -22,6 +22,7 @@ enum LiveActivityPushSessionClient {
         let notificationPreferences: TripNotificationPreferences
         let stopNotificationHistory: TrackedTripNotificationManager.StopNotificationHistory
         let environment: String
+        let locale: String
     }
 
     /// Static ActivityAttributes fields the server needs for spine + routing.
@@ -88,7 +89,8 @@ enum LiveActivityPushSessionClient {
             contentState: contentState,
             notificationPreferences: TripNotificationPreferences.current,
             stopNotificationHistory: TrackedTripNotificationManager.shared.stopNotificationHistory(for: payload.id),
-            environment: apnsEnvironmentLabel
+            environment: apnsEnvironmentLabel,
+            locale: AppLocaleResolver.current
         )
 
         var request = URLRequest(url: baseURL.appendingPathComponent("api/sessions"))
@@ -188,6 +190,7 @@ enum LiveActivityPushSessionClient {
         /// Encoded exactly as ActivityKit decodes it on the device.
         let attributes: TripReminderActivityAttributes
         let contentState: TripReminderActivityAttributes.ContentState
+        let locale: String
     }
 
     /// Ask the server to start this trip's Live Activity at `startAt` (push-to-start).
@@ -210,7 +213,8 @@ enum LiveActivityPushSessionClient {
             startAt: Int(startAt.timeIntervalSince1970),
             payload: payload,
             attributes: attributes,
-            contentState: contentState
+            contentState: contentState,
+            locale: AppLocaleResolver.current
         )
         var request = URLRequest(url: baseURL.appendingPathComponent("api/scheduled-starts"))
         request.httpMethod = "POST"

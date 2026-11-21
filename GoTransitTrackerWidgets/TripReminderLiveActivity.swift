@@ -239,37 +239,43 @@ private struct LiveActivityBusJourneyCard: View {
         .padding(.vertical, 8)
         .background(expandedIsland ? Color(hex: leg.colorHex) : .white.opacity(0.22),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityLabel("\(leg.mode == "bus" ? "Bus" : "Train") \(leg.route)")
+        .accessibilityLabel(leg.mode == "bus"
+            ? String(localized: "Bus \(leg.route)", comment: "Accessibility label for a bus leg. Do not translate the route code.")
+            : String(localized: "Train \(leg.route)", comment: "Accessibility label for a train leg. Do not translate the route code."))
     }
 
     private var isCancelled: Bool { state.statusLabel.localizedCaseInsensitiveContains("cancel") }
 
     private func headline(_ guidance: TripLiveActivityJourneyProgress.Guidance) -> String {
-        if isCancelled { return "Trip cancelled" }
+        if isCancelled { return String(localized: "Trip cancelled", comment: "Live Activity headline when the trip is cancelled") }
         let leg = legs[guidance.legIndex]
         switch guidance.phase {
-        case .boarding: return "Board at \(compactStationName(leg.boardingName))"
-        case .transfer: return "Change at \(compactStationName(leg.boardingName))"
-        case .arrived: return "Arrived"
+        case .boarding: return String(localized: "Board at \(compactStationName(leg.boardingName))", comment: "Live Activity headline telling the rider where to board. Do not translate the station name.")
+        case .transfer: return String(localized: "Change at \(compactStationName(leg.boardingName))", comment: "Live Activity headline telling the rider where to transfer. Do not translate the station name.")
+        case .arrived: return String(localized: "Arrived", comment: "Live Activity headline when the trip has arrived")
         case .riding:
-            guard let stops = guidance.remainingStops else { return "Ride to \(compactStationName(leg.alightingName))" }
-            return stops == 1 ? "1 more stop" : "\(stops) more stops"
+            guard let stops = guidance.remainingStops else { return String(localized: "Ride to \(compactStationName(leg.alightingName))", comment: "Live Activity headline while riding toward the destination. Do not translate the station name.") }
+            return String(localized: "\(stops) more stops", comment: "Live Activity headline with number of remaining stops, e.g. '3 more stops'")
         }
     }
 
     private func subtitle(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg) -> String {
-        let vehicle = leg.mode == "bus" ? "Bus \(leg.route)" : "\(GOLine.find(code: leg.route)?.name ?? leg.route) train"
+        let vehicle = leg.mode == "bus"
+            ? String(localized: "Bus \(leg.route)", comment: "Live Activity vehicle label for a bus. Do not translate the route code.")
+            : String(localized: "\(GOLine.find(code: leg.route)?.name ?? leg.route) train", comment: "Live Activity vehicle label for a train, e.g. 'Lakeshore West train'. Do not translate the line name.")
         switch guidance.phase {
         case .boarding:
             let label = liveActivityCompactPlatformLabel(state.fromPlatformText)
             let platform = leg.mode != "bus" && liveActivityHasKnownPlatform(state.fromPlatformText)
-                ? "Platform \(label.hasPrefix("P") ? String(label.dropFirst()) : label) · " : ""
-            return "\(platform)\(vehicle) to \(compactStationName(leg.alightingName))"
+                ? String(localized: "Platform \(label.hasPrefix("P") ? String(label.dropFirst()) : label) · ", comment: "Live Activity platform prefix for the boarding subtitle. Do not translate the platform value.") : ""
+            return String(localized: "\(platform)\(vehicle) to \(compactStationName(leg.alightingName))", comment: "Live Activity boarding subtitle: optional platform prefix, vehicle, and destination. Do not translate station, platform, or vehicle names.")
         case .transfer:
-            let time = leg.departure.map { " at \(liveActivityClockTimeString($0))" } ?? ""
+            let time = leg.departure.map { String(localized: " at \(liveActivityClockTimeString($0))", comment: "Time suffix appended to a vehicle label, e.g. ' at 4:57 PM'") } ?? ""
             return "\(vehicle)\(time)"
         case .riding:
-            return guidance.remainingStops == nil ? "Scheduled times" : "until \(compactStationName(leg.alightingName))"
+            return guidance.remainingStops == nil
+                ? String(localized: "Scheduled times", comment: "Live Activity subtitle when only scheduled (non-live) times are available")
+                : String(localized: "until \(compactStationName(leg.alightingName))", comment: "Live Activity subtitle, e.g. 'until Union Station'. Do not translate the station name.")
         case .arrived:
             return compactStationName(attributes.toName)
         }
@@ -288,16 +294,16 @@ private struct LiveActivityBusJourneyCard: View {
         let right: Text?
         switch guidance.phase {
         case .arrived:
-            left = "Arrived at \(liveActivityClockTimeString(arrival))"
+            left = String(localized: "Arrived at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing arrival time, e.g. 'Arrived at 4:57 PM'")
             right = nil
         case .boarding, .transfer:
-            left = "Arrive at \(liveActivityClockTimeString(arrival))"
+            left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
             right = leg.departure.map { date in
                 date.timeIntervalSince(now) <= OriginBoardingState.departsNowSeconds
                     ? Text("Departs now") : Text("Leaves in ") + countdown(to: date)
             }
         case .riding:
-            left = "Arrive at \(liveActivityClockTimeString(arrival))"
+            left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
             right = arrival.timeIntervalSince(now) <= 60 ? Text("Now") : countdown(to: arrival)
         }
         return HStack {
@@ -892,7 +898,7 @@ private struct TripLiveActivitySmallFamilyView: View {
                     // The departure clock and platform are more useful than the eventual
                     // destination or a route-progress arc.
                     smallPreDepartureCard(mode: mode, now: now)
-                } else if mode == .arriving || mode == .arrived || center.label == "Arrived" {
+                } else if mode == .arriving || mode == .arrived || center.isArrived {
                     smallArrivalCard(mode: mode, now: now)
                 } else {
                     VStack(spacing: 2) {
@@ -991,7 +997,9 @@ private struct TripLiveActivitySmallFamilyView: View {
             return compact.isEmpty ? attributes.toCode.uppercased() : liveActivityReadableStationName(compact)
         }()
         let isArrived = (mode == .arrived)
-        let headline = isArrived ? "Arrived at \(destName)" : "Arriving at \(destName)"
+        let headline = isArrived
+            ? String(localized: "Arrived at \(destName)", comment: "Live Activity arrival card headline when arrived. Do not translate the station name.")
+            : String(localized: "Arriving at \(destName)", comment: "Live Activity arrival card headline when arriving. Do not translate the station name.")
 
         return VStack(spacing: 0) {
             smallFamilyHeaderBar()
@@ -1457,6 +1465,8 @@ private struct LiveActivitySmallFamilyCenterPhase {
     let targetDate: Date
     let showCountdown: Bool
     var countdownColor: Color?
+    /// Semantic flag so callers can branch without comparing the localized `label`.
+    var isArrived: Bool = false
 }
 
 /// Uppercase center copy and countdown target — reuses origin/arrival journey helpers.
@@ -1470,7 +1480,7 @@ private func liveActivitySmallFamilyCenterPhase(
     if statusLower.contains("cancel")
         || DepartureStatus(fromString: state.statusLabel) == .cancelled {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "CANCELLED",
+            label: String(localized: "CANCELLED", comment: "Live Activity small family center label when the trip is cancelled"),
             targetDate: state.departureDate,
             showCountdown: false,
             countdownColor: LiveActivityTheme.delayed
@@ -1479,7 +1489,7 @@ private func liveActivitySmallFamilyCenterPhase(
 
     if state.kind == .reminder {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "LEAVE IN",
+            label: String(localized: "LEAVE IN", comment: "Live Activity small family center label above a countdown to when the rider should leave"),
             targetDate: state.departureDate,
             showCountdown: true
         )
@@ -1488,16 +1498,17 @@ private func liveActivitySmallFamilyCenterPhase(
     if commuteMode == .arrived
         || liveActivityEffectivelyArrived(state: state, toCode: attributes.toCode, now: now, isStale: false) {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "Arrived",
+            label: String(localized: "Arrived", comment: "Live Activity small family center label when the trip has arrived"),
             targetDate: state.arrivalDate,
-            showCountdown: false
+            showCountdown: false,
+            isArrived: true
         )
     }
 
     if statusLower.contains("unavailable")
         || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "SCHEDULED",
+            label: String(localized: "SCHEDULED", comment: "Live Activity small family center label when only scheduled times are available"),
             targetDate: state.arrivalDate,
             showCountdown: false
         )
@@ -1511,7 +1522,7 @@ private func liveActivitySmallFamilyCenterPhase(
     )
     if hasLeft || commuteMode == .onBoard {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "ARRIVES IN",
+            label: String(localized: "ARRIVES IN", comment: "Live Activity small family center label above a countdown to arrival"),
             targetDate: liveActivityNextStopArrivalDate(
                 state: state,
                 fromCode: attributes.fromCode,
@@ -1528,14 +1539,14 @@ private func liveActivitySmallFamilyCenterPhase(
         now: now
     ) || commuteMode == .atOriginPreDeparture {
         return LiveActivitySmallFamilyCenterPhase(
-            label: "BOARDING",
+            label: String(localized: "BOARDING", comment: "Live Activity small family center label when the train is boarding"),
             targetDate: state.departureDate,
             showCountdown: true
         )
     }
 
     return LiveActivitySmallFamilyCenterPhase(
-        label: "DEPARTS IN",
+        label: String(localized: "DEPARTS IN", comment: "Live Activity small family center label above a countdown to departure"),
         targetDate: state.departureDate,
         showCountdown: true
     )
@@ -1833,7 +1844,7 @@ private struct LiveActivityTripCardView: View {
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                            .accessibilityLabel("Arrival platform \(liveActivityCompactPlatformLabel(destPlatform)), \(destinationStatusUnderTimeLabel)")
+                            .accessibilityLabel(String(localized: "Arrival platform \(liveActivityCompactPlatformLabel(destPlatform)), \(destinationStatusUnderTimeLabel)", comment: "Accessibility label for the arrival platform and status. Do not translate the platform value."))
                     } else {
                         Text(destinationStatusUnderTimeLabel)
                             .font(.system(size: 13, weight: .semibold))
@@ -1915,17 +1926,17 @@ private struct LiveActivityTripCardView: View {
     }
 
     private var originStatusUnderTimeLabel: String {
-        if isCancelledStatus { return "Cancelled" }
-        if isUnavailableStatus { return "Scheduled" }
-        if hasLeftOrigin { return "Departed" }
+        if isCancelledStatus { return String(localized: "Cancelled", comment: "Departure status: trip is cancelled") }
+        if isUnavailableStatus { return String(localized: "Scheduled", comment: "Departure status shown under a clock time when live tracking is unavailable") }
+        if hasLeftOrigin { return String(localized: "Departed", comment: "Departure status: train has already left") }
         if isBoardingAtOrigin {
-            return "Boarding"
+            return String(localized: "Boarding", comment: "Departure status: train is boarding now")
         }
         if isDelayedStatus {
             if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 return liveActivityFormatDelayDetail(detail)
             }
-            return "Delayed"
+            return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
         }
         return liveActivityStatusUnderTimeLabel(state)
     }
@@ -1940,10 +1951,14 @@ private struct LiveActivityTripCardView: View {
         return liveActivityStatusUnderTimeColor(state, attributes: attributes)
     }
 
+    private var isDestinationDelayed: Bool {
+        isDelayedStatus || liveActivityIsDestinationDelayed(state: state, attributes: attributes)
+    }
+
     private var destinationArriveTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
         if hasArrived || isUnavailableStatus { return LiveActivityTheme.muted }
-        if isDelayedStatus || destinationStatusUnderTimeLabel.contains("late") || destinationStatusUnderTimeLabel == "Delayed" {
+        if isDestinationDelayed {
             return LiveActivityTheme.delayed
         }
         return liveActivityDepartTimeColor(state, attributes: attributes)
@@ -1957,27 +1972,27 @@ private struct LiveActivityTripCardView: View {
             now: now,
             isStale: isStale
         ) {
-            return "Arrived"
+            return String(localized: "Arrived", comment: "Live Activity status when the trip has arrived")
         }
-        if isCancelledStatus { return "Cancelled" }
-        if hasArrived { return "Arrived" }
-        if isUnavailableStatus { return "Scheduled" }
-        if isStale { return "Estimated" }
+        if isCancelledStatus { return String(localized: "Cancelled", comment: "Departure status: trip is cancelled") }
+        if hasArrived { return String(localized: "Arrived", comment: "Live Activity status when the trip has arrived") }
+        if isUnavailableStatus { return String(localized: "Scheduled", comment: "Departure status shown under a clock time when live tracking is unavailable") }
+        if isStale { return String(localized: "Estimated", comment: "Live Activity arrival status when the feed is stale") }
         if !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, attributes.toCode) && now >= state.arrivalDate {
-            return "Last estimate"
+            return String(localized: "Last estimate", comment: "Live Activity arrival status when past ETA without destination arrival")
         }
         if isDelayedStatus {
             if let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
                 return liveActivityFormatDelayDetail(detail)
             }
-            return "Delayed"
+            return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
         }
         return liveActivityDestinationStatusLabel(state: state, attributes: attributes)
     }
 
     private var destinationStatusUnderTimeColor: Color {
         if isCancelledStatus { return LiveActivityTheme.delayed }
-        if destinationStatusUnderTimeLabel == "Estimated" { return LiveActivityTheme.muted.opacity(0.85) }
+        if isStale { return LiveActivityTheme.muted.opacity(0.85) }
         if isDelayedStatus { return LiveActivityTheme.delayed }
         if isUnavailableStatus { return LiveActivityTheme.muted.opacity(0.85) }
         return liveActivityDestinationStatusUnderTimeColor(state: state, attributes: attributes)
@@ -2105,7 +2120,7 @@ private struct LiveActivityStatusStrip: View {
                         Text("––")
                             .font(.system(size: 22, weight: .black, design: .rounded))
                             .foregroundStyle(content.usesDelayedBarColor ? LiveActivityTheme.paper.opacity(0.5) : LiveActivityTheme.ink)
-                            .accessibilityLabel("Platform unknown")
+                            .accessibilityLabel(String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
                     }
                 }
                 // Match leading icon width on arrived so station + “Arrived” centers in the strip.
@@ -2269,7 +2284,7 @@ private struct LiveActivityStatusStripPlatformChip: View {
         .padding(.horizontal, paddingH)
         .padding(.vertical, paddingV)
         .background(fill, in: RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous))
-        .accessibilityLabel(hasKnown ? "Platform \(label)" : "Platform unknown")
+        .accessibilityLabel(hasKnown ? String(localized: "Platform \(label)", comment: "Accessibility label for a known platform. Do not translate the platform value.") : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
     }
 }
 
@@ -2823,7 +2838,7 @@ private struct LiveActivityTrainApproachProgressLine: View {
         let percent = Int((fill * 100).rounded())
         let boarding = compactStationName(fromName)
         if let km = state.trainDistanceToOriginLabel() {
-            return "\(km) to \(boarding), \(percent) percent of approach"
+            return String(localized: "\(km) to \(boarding), \(percent) percent of approach", comment: "Accessibility label describing distance to the boarding station and approach progress. Do not translate the station name.")
         }
         if let fallback = state.trainApproachingOriginFallbackLabel(
             fromCode: fromCode,
@@ -2833,9 +2848,9 @@ private struct LiveActivityTrainApproachProgressLine: View {
                 fallback,
                 boardingStation: boarding
             )
-            return "\(phrase), \(percent) percent of approach"
+            return String(localized: "\(phrase), \(percent) percent of approach", comment: "Accessibility label describing the train's approach phrase and approach progress")
         }
-        return "Approaching \(boarding), \(percent) percent of approach"
+        return String(localized: "Approaching \(boarding), \(percent) percent of approach", comment: "Accessibility label describing approach toward the boarding station. Do not translate the station name.")
     }
 }
 
@@ -2945,7 +2960,9 @@ private struct LiveActivityCompactTrailing: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .frame(width: isLimitedInWidth ? 28 : 62, alignment: .trailing)
-                    .accessibilityLabel("Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now))\(isStale ? ", based on last live update" : "")")
+                    .accessibilityLabel(isStale
+                        ? String(localized: "Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now)), based on last live update", comment: "Accessibility label for the countdown, with a note that it is based on the last live update. Do not translate the station name.")
+                        : String(localized: "Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now))", comment: "Accessibility label for the countdown to the destination. Do not translate the station name."))
             } else {
                 let display = liveActivityDisplayedPlatform(state: state,
                                                           fromCode: attributes.fromCode,
@@ -2958,7 +2975,7 @@ private struct LiveActivityCompactTrailing: View {
 
     static func remainingLabel(until arrival: Date, now: Date, narrow: Bool = false) -> String {
         let seconds = arrival.timeIntervalSince(now)
-        guard seconds > 0 else { return "Now" }
+        guard seconds > 0 else { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
         let minutes = Int((seconds / 60).rounded(.up))
         if minutes < 60 { return narrow ? "\(minutes)m" : "\(minutes)min" }
         let hours = minutes / 60
@@ -3065,8 +3082,8 @@ private struct LiveActivityCompactDepartureCountdown: View {
             .frame(width: isLimitedInWidth ? 28 : 48, alignment: isLimitedInWidth ? .center : .leading)
             .padding(.leading, isLimitedInWidth ? 0 : 2)
             .accessibilityLabel(isStale
-                ? "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable"
-                : "Departs at \(departure.formatted(date: .omitted, time: .shortened))")
+                ? String(localized: "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable", comment: "Accessibility label for the departure time when the live update is unavailable")
+                : String(localized: "Departs at \(departure.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
     }
 }
 
@@ -3099,8 +3116,8 @@ private struct LiveActivityMinimalTimeLeft: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .accessibilityLabel(departed
-                        ? "Arrives at \(state.arrivalDate.formatted(date: .omitted, time: .shortened))"
-                        : "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))")
+                        ? String(localized: "Arrives at \(state.arrivalDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the arrival time")
+                        : String(localized: "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
             } else {
                 Image(systemName: attributes.vehicleSymbol)
                     .font(.system(size: 11, weight: .bold))
@@ -3113,7 +3130,7 @@ private struct LiveActivityMinimalTimeLeft: View {
     static func label(until target: Date, now: Date, nowWithin: TimeInterval = 60) -> String? {
         let seconds = target.timeIntervalSince(now)
         if seconds < -60 { return nil }
-        if seconds <= nowWithin { return "Now" }
+        if seconds <= nowWithin { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
         let minutes = Int((seconds / 60).rounded(.up))
         return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h"
     }
@@ -3157,10 +3174,10 @@ private func liveActivityCompactLeadingAccessibility(
     let pct = Int((progress * 100).rounded())
     let dest = compactStationName(attributes.toName)
     if progress >= 0.98 {
-        return "Arrived at \(dest)"
+        return String(localized: "Arrived at \(dest)", comment: "Accessibility label when the trip has arrived. Do not translate the station name.")
     }
     let remaining = liveActivityFormatCountdown(until: state.arrivalDate, now: now)
-    return "Trip \(pct) percent complete, \(remaining) until \(dest)"
+    return String(localized: "Trip \(pct) percent complete, \(remaining) until \(dest)", comment: "Accessibility label describing trip progress and time remaining to the destination. Do not translate the station name.")
 }
 
 // MARK: - Platform pill (compact trailing + expanded bottom)
@@ -3544,7 +3561,9 @@ private func liveActivityInboundTrainStatusSubtext(
 ) -> String? {
     if DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable
         || state.statusLabel.localizedCaseInsensitiveContains("unavailable") {
-        return state.statusDetail == "Scheduled times" ? "Scheduled times" : "Live tracking unavailable"
+        return state.statusDetail == "Scheduled times"
+            ? String(localized: "Scheduled times", comment: "Live Activity subtext when only scheduled (non-live) times are available")
+            : String(localized: "Live tracking unavailable", comment: "Live Activity subtext when real-time tracking is unavailable")
     }
 
     let boardingStation = compactStationName(fromName)
@@ -3552,20 +3571,20 @@ private func liveActivityInboundTrainStatusSubtext(
     let fallback = fallbackLabel ?? state.trainApproachingOriginFallbackLabel(fromCode: fromCode, toCode: toCode)
 
     if let dist {
-        let base = "Inbound train is \(dist) away"
-        return isDelayed ? "\(base) · Delayed" : base
+        let base = String(localized: "Inbound train is \(dist) away", comment: "Live Activity subtext showing the inbound train's distance, e.g. 'Inbound train is 8.5 km away'")
+        return isDelayed ? String(localized: "\(base) · Delayed", comment: "Live Activity subtext with a delayed suffix appended") : base
     }
 
     if let fallback {
         let approach = liveActivityApproachFallbackDisplay(fallback, boardingStation: boardingStation)
-        let base = "Inbound train \(approach)"
-        return isDelayed ? "\(base) · Delayed" : base
+        let base = String(localized: "Inbound train \(approach)", comment: "Live Activity subtext describing the inbound train's approach, e.g. 'Inbound train at Malton'. Do not translate the station name.")
+        return isDelayed ? String(localized: "\(base) · Delayed", comment: "Live Activity subtext with a delayed suffix appended") : base
     }
 
     if let at = state.atStationName, !at.isEmpty,
        !LiveActivityStopProgress.passengerCodesMatch(state.atStationCode, fromCode) {
-        let base = "Inbound train at \(at)"
-        return isDelayed ? "\(base) · Delayed" : base
+        let base = String(localized: "Inbound train at \(at)", comment: "Live Activity subtext showing where the inbound train currently is. Do not translate the station name.")
+        return isDelayed ? String(localized: "\(base) · Delayed", comment: "Live Activity subtext with a delayed suffix appended") : base
     }
 
     if let prev = state.prevStopCode, !prev.isEmpty,
@@ -3573,23 +3592,23 @@ private func liveActivityInboundTrainStatusSubtext(
        let prevName = liveActivityResolvedStationName(code: prev) {
         // Only name the origin when the code maps to a real passenger station.
         // Internal track/segment codes (e.g. "WICE") must never surface as copy.
-        let base = "Inbound train en route from \(prevName)"
-        return isDelayed ? "\(base) · Delayed" : base
+        let base = String(localized: "Inbound train en route from \(prevName)", comment: "Live Activity subtext showing where the inbound train departed from. Do not translate the station name.")
+        return isDelayed ? String(localized: "\(base) · Delayed", comment: "Live Activity subtext with a delayed suffix appended") : base
     }
 
     if isDelayed {
         let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !detail.isEmpty {
-            return "Inbound train delayed \(detail)"
+            return String(localized: "Inbound train delayed \(detail)", comment: "Live Activity subtext showing the inbound train is delayed with a detail value")
         }
-        return "Inbound train delayed"
+        return String(localized: "Inbound train delayed", comment: "Live Activity subtext when the inbound train is delayed")
     }
 
     if Date() >= state.departureDate {
-        return "Live tracking unavailable"
+        return String(localized: "Live tracking unavailable", comment: "Live Activity subtext when real-time tracking is unavailable")
     }
 
-    return "Inbound train on schedule"
+    return String(localized: "Inbound train on schedule", comment: "Live Activity subtext when the inbound train is on schedule")
 }
 
 private func liveActivityBannerContent(
@@ -3609,7 +3628,7 @@ private func liveActivityBannerContent(
     if isCancelled {
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.delayed,
-            primary: "Train has been cancelled",
+            primary: String(localized: "Train has been cancelled", comment: "Live Activity banner primary text when the train is cancelled"),
             emphasizedStation: nil,
             secondary: nil,
             usesDelayedBarColor: false,
@@ -3638,15 +3657,19 @@ private func liveActivityBannerContent(
         let primary: String
         let countdownTarget: Date?
         if seconds > (hasLeft ? 60 : OriginBoardingState.departsNowSeconds) {
-            primary = hasLeft ? "Arriving in " : "Departure in "
+            primary = hasLeft
+                ? String(localized: "Arriving in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Arriving in 5 min'. Keep the trailing space.")
+                : String(localized: "Departure in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Departure in 5 min'. Keep the trailing space.")
             countdownTarget = target
         } else {
-            primary = hasLeft ? "Arriving shortly" : "Departs now"
+            primary = hasLeft
+                ? String(localized: "Arriving shortly", comment: "Live Activity banner primary text when arrival is imminent")
+                : String(localized: "Departs now", comment: "Live Activity banner primary text when departure is imminent")
             countdownTarget = nil
         }
         // Same calm look as the scheduled-times state: a short signal drop shouldn't read as "tracking stopped".
-        let secondary = state.observedAt.map { "Estimated from last update at \(liveActivityClockTimeString($0))" }
-            ?? "Estimated from GO's latest times"
+        let secondary = state.observedAt.map { String(localized: "Estimated from last update at \(liveActivityClockTimeString($0))", comment: "Live Activity banner secondary text noting the last live update time") }
+            ?? String(localized: "Estimated from GO's latest times", comment: "Live Activity banner secondary text when estimating from schedule. Keep 'GO' untranslated.")
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.ink,
             primary: primary,
@@ -3680,13 +3703,13 @@ private func liveActivityBannerContent(
         let target = beforeDeparture ? state.departureDate : scheduledArrival
         let hasTime = target.timeIntervalSince(now) > (beforeDeparture ? OriginBoardingState.departsNowSeconds : 60)
         let primary = beforeDeparture
-            ? (hasTime ? "Departure in " : "Departs now")
-            : (hasTime ? "Scheduled arrival in " : "Arriving shortly")
+            ? (hasTime ? String(localized: "Departure in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Departure in 5 min'. Keep the trailing space.") : String(localized: "Departs now", comment: "Live Activity banner primary text when departure is imminent"))
+            : (hasTime ? String(localized: "Scheduled arrival in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Scheduled arrival in 5 min'. Keep the trailing space.") : String(localized: "Arriving shortly", comment: "Live Activity banner primary text when arrival is imminent"))
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.ink,
             primary: primary,
             emphasizedStation: nil,
-            secondary: "Scheduled times, no live data from GO",
+            secondary: String(localized: "Scheduled times, no live data from GO", comment: "Live Activity banner secondary text when only scheduled times are known. Keep 'GO' untranslated."),
             usesDelayedBarColor: false,
             leadingIcon: .none,
             platformStyle: liveActivityHeadingChip(state: state, fromCode: fromCode, toCode: toCode),
@@ -3701,13 +3724,13 @@ private func liveActivityBannerContent(
         let countdownTarget: Date?
         if seconds <= 0 {
             // Still on its way to the rider's stop; the secondary line shows how far.
-            primary = "Running late"
+            primary = String(localized: "Running late", comment: "Live Activity banner primary text when the inbound train is behind schedule")
             countdownTarget = nil
         } else if seconds <= OriginBoardingState.departsNowSeconds {
-            primary = "Departs now"
+            primary = String(localized: "Departs now", comment: "Live Activity banner primary text when departure is imminent")
             countdownTarget = nil
         } else {
-            primary = "Departure in "
+            primary = String(localized: "Departure in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Departure in 5 min'. Keep the trailing space.")
             countdownTarget = state.departureDate
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
@@ -3735,7 +3758,7 @@ private func liveActivityBannerContent(
         let secondary = OriginBoardingState.departsSecondaryPhrase(until: departureDate, now: now)
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Boarding at ",
+            primary: String(localized: "Boarding at ", comment: "Live Activity banner prefix before the boarding station name. Keep the trailing space."),
             emphasizedStation: station,
             secondary: secondary,
             usesDelayedBarColor: isDelayed,
@@ -3747,7 +3770,7 @@ private func liveActivityBannerContent(
     case .justDepartedOrigin(let station):
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Train departed ",
+            primary: String(localized: "Train departed ", comment: "Live Activity banner prefix before the departed station name. Keep the trailing space."),
             emphasizedStation: station,
             secondary: liveActivityStripSecondary(
                 state: state,
@@ -3769,13 +3792,13 @@ private func liveActivityBannerContent(
         if seconds <= -OriginBoardingState.departsNowSeconds {
             // A train GO shows at the platform reads "Boarding" instead, so past the dwell grace
             // with no position the train has almost always gone and GO hasn't confirmed it.
-            primary = "Likely departed"
+            primary = String(localized: "Likely departed", comment: "Live Activity banner primary text when the train has probably departed but GO hasn't confirmed")
             countdownTarget = nil
         } else if seconds <= OriginBoardingState.departsNowSeconds {
-            primary = "Departs now"
+            primary = String(localized: "Departs now", comment: "Live Activity banner primary text when departure is imminent")
             countdownTarget = nil
         } else {
-            primary = "Departure in "
+            primary = String(localized: "Departure in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Departure in 5 min'. Keep the trailing space.")
             countdownTarget = target
         }
         let secondary = liveActivityInboundTrainStatusSubtext(
@@ -3802,7 +3825,7 @@ private func liveActivityBannerContent(
     case .atStation(let label):
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Arrived at ",
+            primary: String(localized: "Arrived at ", comment: "Live Activity banner prefix before the current station name. Keep the trailing space."),
             emphasizedStation: label,
             secondary: liveActivityStripSecondary(
                 state: state,
@@ -3819,7 +3842,7 @@ private func liveActivityBannerContent(
     case .nextStop(let label):
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Next stop ",
+            primary: String(localized: "Next stop ", comment: "Live Activity banner prefix before the next station name. Keep the trailing space."),
             emphasizedStation: label,
             secondary: liveActivityStripSecondary(
                 state: state,
@@ -3836,7 +3859,7 @@ private func liveActivityBannerContent(
     case .arriving(let label):
         return LiveActivityBannerContent(
             barColor: stripBgColor,
-            primary: "Arriving at ",
+            primary: String(localized: "Arriving at ", comment: "Live Activity banner prefix before the destination station name. Keep the trailing space."),
             emphasizedStation: label,
             secondary: nil,
             usesDelayedBarColor: isDelayed,
@@ -3855,9 +3878,9 @@ private func liveActivityBannerContent(
         let station = dest.isEmpty ? toCode.uppercased() : dest
         return LiveActivityBannerContent(
             barColor: LiveActivityTheme.lime,
-            primary: station.isEmpty ? "Destination" : station,
+            primary: station.isEmpty ? String(localized: "Destination", comment: "Live Activity banner primary text fallback when the destination station name is unknown") : station,
             emphasizedStation: nil,
-            secondary: "Arrived",
+            secondary: String(localized: "Arrived", comment: "Live Activity banner secondary text when the trip has arrived"),
             usesDelayedBarColor: false,
             leadingIcon: .arrivedCheckmark,
             platformStyle: liveActivityDestinationPlatformChip(
@@ -3873,13 +3896,13 @@ private func liveActivityBannerContent(
         let primary: String
         let countdownTarget: Date?
         if seconds <= 0 {
-            primary = "Arrived"
+            primary = String(localized: "Arrived", comment: "Live Activity banner primary text when the trip has arrived")
             countdownTarget = nil
         } else if seconds <= 120 {
-            primary = "Arriving shortly"
+            primary = String(localized: "Arriving shortly", comment: "Live Activity banner primary text when arrival is imminent")
             countdownTarget = nil
         } else {
-            primary = "Arrives in "
+            primary = String(localized: "Arrives in ", comment: "Live Activity banner prefix before a countdown timer, e.g. 'Arrives in 5 min'. Keep the trailing space.")
             countdownTarget = state.arrivalDate
         }
         return LiveActivityBannerContent(
@@ -3912,7 +3935,7 @@ private func liveActivityStopsLeftSecondary(
         fromCode: fromCode,
         toCode: toCode
     ) else { return nil }
-    return remaining == 1 ? "1 stop left" : "\(remaining) stops left"
+    return String(localized: "\(remaining) stops left", comment: "Live Activity secondary text with number of stops remaining, e.g. '3 stops left'")
 }
 
 /// Secondary strip hint for destination platform when it differs from the heading chip.
@@ -3933,7 +3956,7 @@ private func liveActivityArrivalPlatformSecondary(
        liveActivityCompactPlatformLabel(heading) == destLabel {
         return nil
     }
-    return "Arrive · \(destLabel)"
+    return String(localized: "Arrive · \(destLabel)", comment: "Live Activity secondary hint showing the arrival platform, e.g. 'Arrive · P5'. Do not translate the platform value.")
 }
 
 /// Strip secondary: destination platform hint when known, else stops remaining.
@@ -4040,8 +4063,10 @@ private struct LiveActivityPlatformPill: View {
         .foregroundStyle(Color.black.opacity(isKnown ? 1 : 0.55))
         .accessibilityLabel(
             isKnown
-                ? (role == .arrival ? "Arrival platform \(label)" : "Platform \(label)")
-                : "Platform unknown"
+                ? (role == .arrival
+                    ? String(localized: "Arrival platform \(label)", comment: "Accessibility label for the arrival platform. Do not translate the platform value.")
+                    : String(localized: "Platform \(label)", comment: "Accessibility label for a platform. Do not translate the platform value."))
+                : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown")
         )
     }
 }
@@ -4093,7 +4118,7 @@ private struct LiveActivityExpandedOriginColumn: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
 
-            Text(hasLeftOrigin ? "Departed" : liveActivityStatusUnderTimeLabel(state))
+            Text(hasLeftOrigin ? String(localized: "Departed", comment: "Live Activity status when the train has left the origin") : liveActivityStatusUnderTimeLabel(state))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(hasLeftOrigin ? LiveActivityTheme.muted.opacity(0.85) : liveActivityStatusUnderTimeColor(state, attributes: attributes))
                 .lineLimit(1)
@@ -4152,7 +4177,7 @@ private struct LiveActivityExpandedDestinationColumn: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .accessibilityLabel(
-                        "Arrival platform \(liveActivityCompactPlatformLabel(destPlatform)), \(liveActivityDestinationStatusLabel(state: state, attributes: attributes))"
+                        String(localized: "Arrival platform \(liveActivityCompactPlatformLabel(destPlatform)), \(liveActivityDestinationStatusLabel(state: state, attributes: attributes))", comment: "Accessibility label for the arrival platform and status. Do not translate the platform value.")
                     )
             } else {
                 Text(liveActivityDestinationStatusLabel(state: state, attributes: attributes))
@@ -4219,7 +4244,7 @@ private struct LiveActivityExpandedStatusBar: View {
 private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
     // Never show "0m" — under a minute (or due) reads as Now.
-    if seconds <= 60 { return "Now" }
+    if seconds <= 60 { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
     let totalMinutes = max(1, Int(round(seconds / 60)))
     let hours = totalMinutes / 60
     let minutes = totalMinutes % 60
@@ -4234,7 +4259,7 @@ private func liveActivityCompactCountdownLabel(until date: Date, now: Date) -> S
 /// Unified countdown for Lock Screen banner and status strip: `15 min` / `1h` / `1h 05 min`.
 private func liveActivityFormatCountdown(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
-    if seconds <= 60 { return "Now" }
+    if seconds <= 60 { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
     let totalMinutes = max(1, Int(round(seconds / 60)))
     let hours = totalMinutes / 60
     let minutes = totalMinutes % 60
@@ -4286,7 +4311,7 @@ private func liveActivityNextStopCountdownLabel(
             toCode
         )
     if isDestination && (now >= date || liveActivityIsStoppedAtDestination(state: state, toCode: toCode)) {
-        return "Arrived"
+        return String(localized: "Arrived", comment: "CarPlay next-stop countdown when arrived at the destination")
     }
 
     if liveActivityIsConfirmedAtNextStop(
@@ -4295,7 +4320,9 @@ private func liveActivityNextStopCountdownLabel(
         toCode: toCode,
         now: now
     ) || secondsPast >= 90 {
-        return isDestination ? "Arrived" : "Arriving"
+        return isDestination
+            ? String(localized: "Arrived", comment: "CarPlay next-stop countdown when arrived")
+            : String(localized: "Arriving", comment: "CarPlay next-stop countdown when arriving")
     }
     return "0sec"
 }
@@ -4431,9 +4458,9 @@ private struct LiveActivitySmallFamilyNextStopProgressBar: View {
 /// Sentence-case “Next stop Exhibition” for CarPlay — never all-caps shout.
 private func liveActivityCarPlayNextStopPhrase(_ label: String?) -> String {
     guard let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        return "Next stop"
+        return String(localized: "Next stop", comment: "CarPlay label when the next stop name is unknown")
     }
-    return "Next stop \(liveActivityReadableStationName(label))"
+    return String(localized: "Next stop \(liveActivityReadableStationName(label))", comment: "CarPlay label naming the next stop, e.g. 'Next stop Exhibition'. Do not translate the station name.")
 }
 
 /// Title-cases ALL-CAPS glance/station strings; leaves mixed-case names alone.
@@ -4662,27 +4689,23 @@ private func liveActivityIsWithinArrivingWindow(
     return delta <= 12 * 60 && delta >= -5 * 60
 }
 
-/// Formats delay detail into format: "9 min late" or "Delayed".
+/// Formats delay detail into localized "9 min late" or "Delayed".
 private func liveActivityFormatDelayDetail(_ raw: String) -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return "Delayed" }
-    let lower = trimmed.lowercased()
-    if lower.contains("late") {
-        return trimmed
+    guard !trimmed.isEmpty else {
+        return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
     }
-    let digits = lower
+    let digits = trimmed.lowercased()
         .replacingOccurrences(of: "delayed", with: "")
+        .replacingOccurrences(of: "late", with: "")
         .replacingOccurrences(of: "+", with: "")
         .replacingOccurrences(of: "min", with: "")
         .replacingOccurrences(of: "m", with: "")
         .trimmingCharacters(in: .whitespacesAndNewlines)
     if let mins = Int(digits), mins > 0 {
-        return "\(mins) min late"
+        return String(localized: "\(mins) min late", comment: "Suffix showing how many minutes late a trip is, e.g. '9 min late'")
     }
-    if lower.contains("delay") {
-        return trimmed
-    }
-    return trimmed.hasPrefix("+") ? "\(trimmed) late" : "Delayed \(trimmed)"
+    return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
 }
 
 private func liveActivityIsDelayed(
@@ -4723,8 +4746,8 @@ private func liveActivityDestinationStatusUnderTimeColor(
         || Date() >= state.arrivalDate {
         return LiveActivityTheme.muted.opacity(0.85)
     }
-    let destLabel = liveActivityDestinationStatusLabel(state: state, attributes: attributes)
-    if destLabel == "Delayed" || liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
+    if liveActivityIsDestinationDelayed(state: state, attributes: attributes)
+        || liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
@@ -4733,44 +4756,56 @@ private func liveActivityDestinationStatusUnderTimeColor(
     return liveActivityDestinationStatusColor(state, attributes: attributes)
 }
 
-private func liveActivityDestinationStatusLabel(
+private func liveActivityIsDestinationDelayed(
     state: TripReminderActivityAttributes.ContentState,
     attributes: TripReminderActivityAttributes
-) -> String {
+) -> Bool {
+    let key = state.resolvedStatusKey
     let lower = state.statusLabel.lowercased()
-    if lower.contains("cancel")
-        || DepartureStatus(fromString: state.statusLabel) == .cancelled {
-        return "Cancelled"
-    }
-    if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
-        || state.statusLabel.localizedCaseInsensitiveContains("arrived")
-        || Date() >= state.arrivalDate {
-        return "Arrived"
-    }
-    if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
-        return "Arriving"
-    }
-    let status = DepartureStatus(fromString: state.statusLabel)
-    if status == .trackingUnavailable || lower.contains("unavailable") {
-        return "Scheduled"
-    }
     let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    // En route we keep statusLabel = Departed and put delay in statusDetail (+Nm).
-    if status == .delayed
+    return key == .delayed
+        || DepartureStatus(fromString: state.statusLabel) == .delayed
         || lower.contains("delay")
         || lower.contains("late")
         || detail.hasPrefix("+")
         || detail.lowercased().contains("delay")
-        || detail.lowercased().contains("late") {
-        return "Delayed"
+        || detail.lowercased().contains("late")
+}
+
+private func liveActivityDestinationStatusLabel(
+    state: TripReminderActivityAttributes.ContentState,
+    attributes: TripReminderActivityAttributes
+) -> String {
+    let key = state.resolvedStatusKey
+    let lower = state.statusLabel.lowercased()
+    if key == .cancelled || lower.contains("cancel")
+        || DepartureStatus(fromString: state.statusLabel) == .cancelled {
+        return String(localized: "Cancelled", comment: "Departure status: trip is cancelled")
     }
-    if !detail.isEmpty, status == .early || detail.hasPrefix("−") || detail.hasPrefix("-") {
+    if key == .arrived
+        || liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
+        || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+        || Date() >= state.arrivalDate {
+        return String(localized: "Arrived", comment: "Live Activity status when the trip has arrived")
+    }
+    if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
+        return String(localized: "Arriving", comment: "Live Activity status when approaching the destination")
+    }
+    let status = DepartureStatus(fromString: state.statusLabel)
+    if key == .trackingUnavailable || status == .trackingUnavailable || lower.contains("unavailable") {
+        return String(localized: "Scheduled", comment: "Departure status shown under a clock time when live tracking is unavailable")
+    }
+    if liveActivityIsDestinationDelayed(state: state, attributes: attributes) {
+        return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
+    }
+    let detail = state.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !detail.isEmpty, key == .early || status == .early || detail.hasPrefix("−") || detail.hasPrefix("-") {
         return DepartureStatus.early.statusUnderTimeLabel(detail: detail)
     }
-    if status == .scheduled {
-        return "Scheduled"
+    if key == .scheduled || status == .scheduled {
+        return String(localized: "Scheduled", comment: "Departure status shown under a clock time when live tracking is unavailable")
     }
-    return "On Time"
+    return String(localized: "On Time", comment: "Departure status: train is running on schedule")
 }
 
 private func liveActivityDestinationStatusColor(
@@ -4825,17 +4860,19 @@ private func liveActivityExpandedStatusMessage(
     if liveActivityIsStoppedAtDestination(state: state, toCode: attributes.toCode)
         || state.statusLabel.localizedCaseInsensitiveContains("arrived") {
         let status = liveActivityStatusUnderTimeLabel(state)
-        if status.localizedCaseInsensitiveContains("early")
+        let key = state.resolvedStatusKey
+        if key == .early || key == .delayed
+            || status.localizedCaseInsensitiveContains("early")
             || status.localizedCaseInsensitiveContains("late")
             || status.localizedCaseInsensitiveContains("delay") {
-            return "Arrived · \(status)"
+            return String(localized: "Arrived · \(status)", comment: "Dynamic Island status: arrived, with an early/late detail appended")
         }
-        return "Arrived"
+        return String(localized: "Arrived", comment: "Dynamic Island status when the trip has arrived")
     }
 
     if state.statusLabel.localizedCaseInsensitiveContains("unavailable")
         || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
-        return "Live tracking unavailable"
+        return String(localized: "Live tracking unavailable", comment: "Dynamic Island status when real-time tracking is unavailable")
     }
 
     if !liveActivityHasLeftOrigin(
@@ -4862,13 +4899,13 @@ private func liveActivityExpandedStatusMessage(
                 until: state.departureDate,
                 now: now
             )
-            return "Boarding at \(station) · \(departs)"
+            return String(localized: "Boarding at \(station) · \(departs)", comment: "Dynamic Island status while boarding at the origin, with a departure phrase. Do not translate the station name.")
         }
 
         if state.kind == .tracking {
             if let km = state.trainDistanceToOriginLabel() {
                 let from = compactStationName(attributes.fromName)
-                return "\(km) to \(from)"
+                return String(localized: "\(km) to \(from)", comment: "Dynamic Island status showing distance to the boarding station, e.g. '8.5 km to Union'. Do not translate the station name.")
             }
             if let fallback = state.trainApproachingOriginFallbackLabel(
                 fromCode: attributes.fromCode,
@@ -4884,13 +4921,13 @@ private func liveActivityExpandedStatusMessage(
         // Leave reminder — schedule countdown until departure.
         let seconds = state.departureDate.timeIntervalSince(now)
         if seconds <= -OriginBoardingState.departsNowSeconds {
-            return "Likely departed"
+            return String(localized: "Likely departed", comment: "Dynamic Island status when the train has probably departed")
         }
         if seconds <= OriginBoardingState.departsNowSeconds {
-            return "Departs now"
+            return String(localized: "Departs now", comment: "Dynamic Island status when departure is imminent")
         }
         let phrase = liveActivityCountdownPhrase(until: state.departureDate, now: now)
-        return "Departure in \(phrase)"
+        return String(localized: "Departure in \(phrase)", comment: "Dynamic Island status showing time until departure, e.g. 'Departure in 5 min'")
     }
 
     if liveActivityIsApproachingDestination(state: state, attributes: attributes) {
@@ -4898,9 +4935,9 @@ private func liveActivityExpandedStatusMessage(
             code: attributes.toCode,
             name: attributes.toName
         ) {
-            return "Arriving at \(destLabel)"
+            return String(localized: "Arriving at \(destLabel)", comment: "Dynamic Island status while approaching the destination. Do not translate the station name.")
         }
-        return "Arriving"
+        return String(localized: "Arriving", comment: "Dynamic Island status while approaching the destination")
     }
 
     // En route — never “Arrived at” the boarding origin after departure.
@@ -4918,14 +4955,14 @@ private func liveActivityExpandedStatusMessage(
             ),
             attributes.fromCode
            ) {
-            return "Next stop \(nextLabel)"
+            return String(localized: "Next stop \(nextLabel)", comment: "Dynamic Island status showing the next stop. Do not translate the station name.")
         }
         let originLabel = liveActivityStopDisplayLabel(
             code: attributes.fromCode,
             name: attributes.fromName
         ) ?? compactStationName(attributes.fromName)
         let station = originLabel.isEmpty ? attributes.fromCode.uppercased() : originLabel
-        return "Train departed \(station)"
+        return String(localized: "Train departed \(station)", comment: "Dynamic Island status after the train left the origin. Do not translate the station name.")
     }
 
     if state.isInMotion == false,
@@ -4933,7 +4970,7 @@ private func liveActivityExpandedStatusMessage(
            code: state.atStationCode,
            name: state.atStationName
        ) {
-            return "Arrived at \(atLabel)"
+            return String(localized: "Arrived at \(atLabel)", comment: "Dynamic Island status when stopped at an intermediate station. Do not translate the station name.")
     }
 
     if let nextLabel = liveActivityNextStopDisplayLabel(
@@ -4941,10 +4978,10 @@ private func liveActivityExpandedStatusMessage(
         fromCode: attributes.fromCode,
         toCode: attributes.toCode
     ) {
-        return "Next Stop \(nextLabel)"
+        return String(localized: "Next Stop \(nextLabel)", comment: "Dynamic Island status showing the next stop. Do not translate the station name.")
     }
 
-    return "On the way"
+    return String(localized: "On the way", comment: "Dynamic Island status fallback while en route")
 }
 
 /// Formats glance fallback tokens for the approach strip (no “Train ·” prefix).
@@ -4966,11 +5003,13 @@ private func liveActivityApproachFallbackDisplay(
                 return String(first).uppercased() + part.dropFirst().lowercased()
             }
             .joined(separator: " ")
-        return station.isEmpty ? "At station" : "At \(station)"
+        return station.isEmpty
+            ? String(localized: "At station", comment: "Live Activity approach display when the inbound train is at an unnamed station")
+            : String(localized: "At \(station)", comment: "Live Activity approach display when the inbound train is at a named station. Do not translate the station name.")
     }
 
     if upper == "1 STOP AWAY" {
-        return "1 stop from \(boardingStation)"
+        return String(localized: "1 stop from \(boardingStation)", comment: "Live Activity approach display: one stop from the boarding station. Do not translate the station name.")
     }
 
     let parts = upper.split(separator: " ")
@@ -4978,7 +5017,7 @@ private func liveActivityApproachFallbackDisplay(
        let count = Int(parts[0]),
        parts[1] == "STOPS",
        parts[2] == "AWAY" {
-        return "\(count) stops from \(boardingStation)"
+        return String(localized: "\(count) stops from \(boardingStation)", comment: "Live Activity approach display: N stops from the boarding station. Do not translate the station name.")
     }
 
     return trimmed
@@ -4994,7 +5033,7 @@ private func compactStationName(_ name: String) -> String {
 
 private func liveActivityPlatformCapsule(_ raw: String?) -> String {
     guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        return "Platform --"
+        return String(localized: "Platform --", comment: "Live Activity placeholder for an unknown platform")
     }
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.lowercased().hasPrefix("platform")
@@ -5002,7 +5041,7 @@ private func liveActivityPlatformCapsule(_ raw: String?) -> String {
         || trimmed.lowercased().hasPrefix("predicted") {
         return trimmed
     }
-    return "Platform \(trimmed)"
+    return String(localized: "Platform \(trimmed)", comment: "Live Activity platform label, e.g. 'Platform 5'. Do not translate the platform value.")
 }
 
 private func liveActivityClockTimeString(_ date: Date) -> String {
@@ -5011,17 +5050,17 @@ private func liveActivityClockTimeString(_ date: Date) -> String {
 
 private func liveActivityCountdownPhrase(until date: Date, now: Date) -> String {
     let seconds = date.timeIntervalSince(now)
-    if seconds <= 0 { return "Departed" }
+    if seconds <= 0 { return String(localized: "Departed", comment: "Live Activity countdown phrase when the train has departed") }
     let totalMinutes = max(1, Int(ceil(seconds / 60)))
     let hours = totalMinutes / 60
     let minutes = totalMinutes % 60
     if hours == 0 {
-        return totalMinutes == 1 ? "1 min" : "\(totalMinutes) min"
+        return String(localized: "\(totalMinutes) min", comment: "Short duration in minutes, e.g. '5 min'")
     }
     if minutes == 0 {
-        return hours == 1 ? "1 hr" : "\(hours) hr"
+        return String(localized: "\(hours) hr", comment: "Short duration in whole hours, e.g. '2 hr'")
     }
-    return "\(hours) hr \(minutes) min"
+    return String(localized: "\(hours) hr \(minutes) min", comment: "Short duration in hours and minutes, e.g. '1 hr 20 min'")
 }
 
 private func liveActivityRideDurationText(from departure: Date, to arrival: Date) -> String {
@@ -5029,16 +5068,16 @@ private func liveActivityRideDurationText(from departure: Date, to arrival: Date
     let hours = minutes / 60
     let rem = minutes % 60
     if hours == 0 {
-        return minutes == 1 ? "1 min" : "\(minutes) mins"
+        return String(localized: "\(minutes) mins", comment: "Ride duration in minutes, e.g. '45 mins'")
     }
     if rem == 0 {
-        return hours == 1 ? "1 hr" : "\(hours) hr"
+        return String(localized: "\(hours) hr", comment: "Ride duration in whole hours, e.g. '2 hr'")
     }
-    return "\(hours) hr \(rem) mins"
+    return String(localized: "\(hours) hr \(rem) mins", comment: "Ride duration in hours and minutes, e.g. '1 hr 20 mins'")
 }
 
 private func liveActivityRideSummary(from departure: Date, to arrival: Date) -> String {
-    "Ride · \(liveActivityRideDurationText(from: departure, to: arrival))"
+    String(localized: "Ride · \(liveActivityRideDurationText(from: departure, to: arrival))", comment: "Live Activity footer ride summary, e.g. 'Ride · 45 mins'")
 }
 
 /// Compact route label for the Live Activity footer: "Union – Brampton".
@@ -5087,21 +5126,21 @@ private func liveActivityPreDepartureStatus(
     let lower = raw.lowercased()
 
     if mode == .atOriginPreDeparture || lower == "boarding" || lower == "b" {
-        return "Boarding"
+        return String(localized: "Boarding", comment: "CarPlay pre-departure status: boarding now")
     }
     if lower.contains("cancel") || DepartureStatus(fromString: raw) == .cancelled {
-        return "Cancelled"
+        return String(localized: "Cancelled", comment: "CarPlay pre-departure status: cancelled")
     }
     if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
-        return "Delayed"
+        return String(localized: "Delayed", comment: "CarPlay pre-departure status: delayed")
     }
     if lower.contains("unavailable") || DepartureStatus(fromString: raw) == .trackingUnavailable {
-        return "Scheduled"
+        return String(localized: "Scheduled", comment: "CarPlay pre-departure status: scheduled")
     }
     if raw.isEmpty || DepartureStatus(fromString: raw) == .scheduled {
-        return "Scheduled"
+        return String(localized: "Scheduled", comment: "CarPlay pre-departure status: scheduled")
     }
-    return "On Time"
+    return String(localized: "On Time", comment: "CarPlay pre-departure status: on time")
 }
 
 private func liveActivityPreDepartureStatusColor(
@@ -5163,10 +5202,13 @@ private func liveActivityIslandTimeColor(
 }
 
 private func liveActivityStatusUnderTimeLabel(_ state: TripReminderActivityAttributes.ContentState) -> String {
+    if state.resolvedStatusKey == .delayed {
+        return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
+    }
     let status = DepartureStatus(fromString: state.statusLabel)
     // Live Activity: never append “· +2m” — strip / under-time just say Delayed.
     if status == .delayed {
-        return "Delayed"
+        return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
     }
     return status.statusUnderTimeLabel(detail: state.statusDetail)
 }

@@ -28,9 +28,9 @@ struct ShellWheresMyTrainSection<MapContent: View, StopsContent: View>: View {
     private var sectionTitle: String {
         switch mode {
         case .bus:
-            return "Where's My Bus?"
+            return String(localized: "Where's My Bus?")
         case .train:
-            return "Where's My Train?"
+            return String(localized: "Where's My Train?")
         }
     }
 

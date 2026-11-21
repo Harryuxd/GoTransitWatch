@@ -4,6 +4,17 @@
 
 export type TripLiveActivityKind = "tracking" | "reminder";
 
+export type TripStatusKey =
+  | "onTime"
+  | "early"
+  | "delayed"
+  | "cancelled"
+  | "boarding"
+  | "departed"
+  | "arrived"
+  | "scheduled"
+  | "trackingUnavailable";
+
 export interface TripReminderPayload {
   id: string;
   routeLabel: string;
@@ -48,6 +59,7 @@ export interface ContentState {
   lineCode: string | null;
   statusLabel: string;
   statusDetail: string | null;
+  statusKey?: TripStatusKey | null;
   fromPlatformText: string | null;
   toPlatformText: string | null;
   stopPlatforms: Record<string, string>;
@@ -83,6 +95,7 @@ export interface RegisterSessionBody {
   attributes: ActivityAttributesPayload;
   contentState: ContentState;
   environment: "sandbox" | "production";
+  locale?: string;
 }
 
 export interface LiveActivitySession extends RegisterSessionBody {
@@ -116,6 +129,7 @@ export interface TripSnapshot {
   arrivalDate: number;
   statusLabel: string;
   statusDetail: string | null;
+  statusKey?: TripStatusKey | null;
   fromPlatformText: string | null;
   toPlatformText: string | null;
   stopPlatforms: Record<string, string>;
@@ -148,6 +162,7 @@ export interface ScheduledStartBody {
   /** Device-wide ActivityKit push-to-start token (hex). */
   pushToStartToken: string;
   environment: "sandbox" | "production";
+  locale?: string;
   /** Unix seconds when the Live Activity should appear. */
   startAt: number;
   payload: TripReminderPayload;

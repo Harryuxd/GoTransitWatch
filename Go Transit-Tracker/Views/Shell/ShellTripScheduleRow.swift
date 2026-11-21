@@ -700,6 +700,8 @@ struct ShellTripScheduleRow: View {
     var fastestTrainMinutes: Int? = nil
     var fareDual: RouteFareDual? = nil
     var now: Date = Date()
+    /// Free riders see the platform for the next train only; the list sets this on that row.
+    var unlocksPlatform: Bool = false
     let onTap: () -> Void
 
     @State private var isExpanded = false
@@ -750,19 +752,19 @@ struct ShellTripScheduleRow: View {
         let tripMinutes = max(1, Int(trip.arrivalDate.timeIntervalSince(trip.departDate) / 60))
         let delta = tripMinutes - trainMinutes
         guard delta >= 15 else { return nil }
-        return "Train ~\(delta) min faster"
+        return String(localized: "Train ~\(delta) min faster")
     }
 
     /// Planner-parity transfer summary shown on bus/mixed cards when there are transfers.
     /// Identify direct bus service as well as transfers, matching the GO planner.
     private var transferDetailLabel: String? {
         guard involvesBus else { return nil }
-        guard let legs = trip.journeyLegs, legs.count > 1 else { return "Direct Trip" }
+        guard let legs = trip.journeyLegs, legs.count > 1 else { return String(localized: "Direct Trip") }
         let transfers = legs.count - 1
         if transfers == 1, let point = legs.first?.alightStopName, !point.isEmpty {
-            return "Transfer at \(point)"
+            return String(localized: "Transfer at \(point)")
         }
-        return "\(transfers) transfers"
+        return String(localized: "\(transfers) transfers")
     }
 
     var body: some View {
@@ -777,7 +779,7 @@ struct ShellTripScheduleRow: View {
             platformText: ProFeatureGate.platformChipRawText(
                 platform: trip.platform,
                 likelyPlatform: trip.likelyPlatform,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                hasPlatformAccess: unlocksPlatform || ProFeatureGate.hasPlatformAccess(entitlementManager),
                 route: ProFeatureGate.RouteContext(
                     fromStop: from.stopCode,
                     toStop: to.stopCode,
@@ -1017,6 +1019,11 @@ struct ShellTripReminderRow: View {
             isCompleted: completed,
             hasDeparted: hasDeparted,
             isExpress: payload.isExpress,
+            endsAtLabel: TripCorridorTerminus.endsAtLabel(
+                trip: ShellTripFactory.goTrip(from: payload, now: now),
+                from: fromStation,
+                to: toStation
+            ),
             stopsSummary: ShellTripListStopData.stopsSummary(
                 stopCodes: payload.stopCodes,
                 lineCode: payload.lineCode,
@@ -1057,9 +1064,9 @@ struct ShellTripReminderRow: View {
 
     private var savedTransferDetail: String? {
         guard let legs = BusJourneyLegStore.shared.legs(forID: payload.id), !legs.isEmpty else { return nil }
-        if legs.count == 1 { return legs[0].mode == .bus ? "Direct Trip" : nil }
-        if legs.count == 2, let point = legs[0].alightStopName { return "Transfer at \(point)" }
-        return "\(legs.count - 1) transfers"
+        if legs.count == 1 { return legs[0].mode == .bus ? String(localized: "Direct Trip") : nil }
+        if legs.count == 2, let point = legs[0].alightStopName { return String(localized: "Transfer at \(point)") }
+        return String(localized: "\(legs.count - 1) transfers")
     }
 
     private var routeTitle: String {
@@ -1083,9 +1090,9 @@ struct ShellTripReminderRow: View {
         // "Arrived" label on the right of a completed row.
         if completed { return "" }
         switch DepartureStatus(fromString: label) {
-        case .cancelled: return "Cancelled"
-        case .delayed: return "Delayed"
-        case .early: return "Early"
+        case .cancelled: return String(localized: "Cancelled")
+        case .delayed: return String(localized: "Delayed")
+        case .early: return String(localized: "Early")
         default: return ""
         }
     }

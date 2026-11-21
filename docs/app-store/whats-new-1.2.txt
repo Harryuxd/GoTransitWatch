@@ -1,3 +1,5 @@
+• Bug fixes
+• Localized in French, Simplified & Traditional Chinese, Punjabi, Spanish and Hindi for Ontario riders.
 • New Performance & Stats: explore station observations, train reliability, delay patterns and historical Arrival Forecasts, with separate weekday and weekend schedules.
 • Clearer Trip Details with refined departure and arrival status cards. Swipe between station detail tabs and see compact platform badges and easy-to-read times.
 • Dynamic Island now shows time remaining to your destination during a trip. Improved boarding, delayed departures and stop-by-stop progress, with fewer repeated alerts.

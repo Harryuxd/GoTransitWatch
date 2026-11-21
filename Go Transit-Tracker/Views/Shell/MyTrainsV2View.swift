@@ -15,8 +15,8 @@ enum MyTripsScope: CaseIterable {
 
     var title: String {
         switch self {
-        case .current: return "Current"
-        case .past: return "Past"
+        case .current: return String(localized: "Current")
+        case .past: return String(localized: "Past")
         }
     }
 }

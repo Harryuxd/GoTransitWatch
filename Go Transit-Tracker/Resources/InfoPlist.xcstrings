@@ -1,0 +1,176 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "comment": "Bundle display name",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "GO transit watch"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "CFBundleName": {
+      "comment": "Bundle name",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "GO transit watch"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "NSCalendarsWriteOnlyAccessUsageDescription": {
+      "comment": "Permission prompt shown when saving a departure to the calendar.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GO transit watch adds departures you save to your calendar so you can leave for the station on time."
+          }
+        },
+        "es-MX": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch agrega las salidas que guardas a tu calendario para que puedas salir a tiempo hacia la estación."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch ajoute les départs que vous enregistrez à votre calendrier pour que vous puissiez partir à temps vers la gare."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch आपके द्वारा सहेजी गई प्रस्थान जानकारी को आपके कैलेंडर में जोड़ता है ताकि आप समय पर स्टेशन के लिए निकल सकें।"
+          }
+        },
+        "pa": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch ਤੁਹਾਡੇ ਵੱਲੋਂ ਸੰਭਾਲੀਆਂ ਰਵਾਨਗੀਆਂ ਤੁਹਾਡੇ ਕੈਲੰਡਰ ਵਿੱਚ ਜੋੜਦਾ ਹੈ ਤਾਂ ਜੋ ਤੁਸੀਂ ਸਮੇਂ ਸਿਰ ਸਟੇਸ਼ਨ ਲਈ ਨਿਕਲ ਸਕੋ।"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch 会将您保存的发车时间添加到日历中，以便您按时前往车站。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch 會將您儲存的班次加入行事曆，讓您準時前往車站。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "comment": "Permission prompt shown when requesting location for nearby stations.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GO transit watch uses your location to suggest nearby stations and optionally auto-select your departure station."
+          }
+        },
+        "es-MX": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch usa tu ubicación para sugerir estaciones cercanas y, de forma opcional, seleccionar automáticamente tu estación de salida."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch utilise votre position pour suggérer des gares à proximité et, au besoin, sélectionner automatiquement votre gare de départ."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch आपके स्थान का उपयोग आस-पास के स्टेशन सुझाने और वैकल्पिक रूप से आपका प्रस्थान स्टेशन स्वतः चुनने के लिए करता है।"
+          }
+        },
+        "pa": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch ਤੁਹਾਡੀ ਟਿਕਾਣਾ ਵਰਤ ਕੇ ਨੇੜਲੇ ਸਟੇਸ਼ਨ ਸੁਝਾਉਂਦਾ ਹੈ ਅਤੇ ਚੋਣਵੇਂ ਤੌਰ 'ਤੇ ਤੁਹਾਡਾ ਰਵਾਨਗੀ ਸਟੇਸ਼ਨ ਆਪਣੇ-ਆਪ ਚੁਣਦਾ ਹੈ।"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch 使用您的位置来推荐附近的车站，并可自动选择您的出发车站。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "GO transit watch 會使用您的位置來建議附近的車站，並可自動選取您的出發車站。"
+          }
+        }
+      }
+    },
+    "NSUserTrackingUsageDescription": {
+      "comment": "App Tracking Transparency prompt shown for personalized ads.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data will be used to show you more relevant ads. You can change this at any time in Settings."
+          }
+        },
+        "es-MX": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Tus datos se usarán para mostrarte anuncios más relevantes. Puedes cambiar esto en cualquier momento en Configuración."
+          }
+        },
+        "fr-CA": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Vos données serviront à vous présenter des publicités plus pertinentes. Vous pouvez modifier ce choix à tout moment dans les Réglages."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "आपके डेटा का उपयोग आपको अधिक प्रासंगिक विज्ञापन दिखाने के लिए किया जाएगा। आप इसे कभी भी सेटिंग्स में बदल सकते हैं।"
+          }
+        },
+        "pa": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ਤੁਹਾਡੇ ਡੇਟੇ ਦੀ ਵਰਤੋਂ ਤੁਹਾਨੂੰ ਵਧੇਰੇ ਢੁਕਵੇਂ ਇਸ਼ਤਿਹਾਰ ਦਿਖਾਉਣ ਲਈ ਕੀਤੀ ਜਾਵੇਗੀ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਿਸੇ ਵੀ ਵੇਲੇ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲ ਸਕਦੇ ਹੋ।"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "您的数据将用于向您展示更相关的广告。您可以随时在“设置”中更改此选项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "您的資料將用於向您顯示更相關的廣告。您可以隨時在「設定」中變更此選項。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

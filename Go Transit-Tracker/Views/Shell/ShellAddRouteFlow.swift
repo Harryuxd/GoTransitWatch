@@ -196,6 +196,7 @@ final class ShellAddRouteModel: ObservableObject {
         )
         Task { @MainActor in
             AppSettings.shared.recordShellRecentSearch(record)
+            AppStoreReviewPromptCoordinator.shared.registerSearchCompleted()
         }
     }
 
@@ -1111,6 +1112,23 @@ struct ShellAddRouteFlow: View {
         entitlementManager.hasAccess(to: .tripPlanner)
     }
 
+    /// Opens a bus route handed over from elsewhere (station Buses tab).
+    private func consumePendingBusRoute() {
+        guard let code = navigation.pendingBusRouteCode else { return }
+        navigation.pendingBusRouteCode = nil
+        Task { @MainActor in
+            // Let the closing station sheet finish so the paywall (free riders) can present.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard gateTripPlanner() else { return }
+            await model.prepare()
+            let base = String(code.prefix(while: \.isNumber))
+            let catalog = ShellRouteCatalog.shared
+            guard let entry = catalog.entry(forCode: code, kind: .bus)
+                ?? catalog.entry(forCode: base, kind: .bus) else { return }
+            model.selectRoute(entry)
+        }
+    }
+
     /// Gate a trip-planning interaction. Returns `false` (and shows the paywall)
     /// for free riders — the Search tab itself stays open so Settings is reachable.
     @discardableResult
@@ -1152,6 +1170,8 @@ struct ShellAddRouteFlow: View {
             .onChange(of: navigation.isPresentingFindTab) { _, presenting in
                 if presenting { updateMapForCurrentState() }
             }
+            .onChange(of: navigation.pendingBusRouteCode) { _, _ in consumePendingBusRoute() }
+            .task { consumePendingBusRoute() }
             .onChange(of: entitlementManager.isProActive) { _, isPro in
                 if isPro {
                     Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
@@ -1744,7 +1764,7 @@ struct ShellAddRouteFlow: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ShellTheme.tertiaryText)
 
-            TextField(placeholder, text: text)
+            TextField(LocalizedStringKey(placeholder), text: text)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(ShellTheme.primaryText)
                 .autocorrectionDisabled()
@@ -1811,14 +1831,14 @@ struct ShellAddRouteFlow: View {
         } label: {
             Group {
                 if isActive {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(ShellTheme.primaryText)
                         .padding(.horizontal, 16)
                         .frame(height: 34)
                         .shellGlassCapsule()
                 } else {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(ShellTheme.secondaryText)
                         .padding(.horizontal, 16)
@@ -2169,12 +2189,12 @@ struct ShellAddRouteFlow: View {
     /// guardrail at work, rather than looking like a broken search (e.g.
     /// Brampton → Milton: no direct connection, so nothing to suggest).
     private var innerStopEmptyMessage: String {
-        guard !model.innerStopQuery.isEmpty else { return "Start typing to search stops" }
+        guard !model.innerStopQuery.isEmpty else { return String(localized: "Start typing to search stops") }
         if model.step == .corridorTo, let from = model.corridorFrom,
            let reachable = model.corridorReachableCodes, reachable.isEmpty {
-            return "No stops connect directly from \(from.displayName)."
+            return String(localized: "No stops connect directly from \(from.displayName).")
         }
-        return "No stops match your search."
+        return String(localized: "No stops match your search.")
     }
 
     // MARK: Destination list (single-stop path)
@@ -2263,13 +2283,15 @@ struct ShellAddRouteFlow: View {
                 } else if displayedTrips.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(routeViewModel.error == nil
-                            ? (model.serviceMode == .trains ? "No upcoming trains on this corridor." : "No upcoming trips on this route.")
-                            : "Schedule unavailable")
+                            ? (model.serviceMode == .trains
+                                ? String(localized: "No upcoming trains on this corridor.", comment: "Empty state title when no trains are scheduled on the selected corridor")
+                                : String(localized: "No upcoming trips on this route.", comment: "Empty state title when no trips are scheduled on the selected route"))
+                            : String(localized: "Schedule unavailable", comment: "Error title when the schedule could not be loaded"))
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
                         Text(routeViewModel.error ?? (model.serviceMode == .both
-                            ? "Try another destination or choose a different date."
-                            : "Try All to include other service types, or choose a different date."))
+                            ? String(localized: "Try another destination or choose a different date.", comment: "Empty state subtitle suggesting another destination or date")
+                            : String(localized: "Try All to include other service types, or choose a different date.", comment: "Empty state subtitle suggesting switching filter to All or choosing another date")))
                             .font(.system(size: 13))
                             .foregroundStyle(ShellTheme.secondaryText)
                     }
@@ -2280,6 +2302,7 @@ struct ShellAddRouteFlow: View {
                     .listRowSeparator(.hidden)
                 } else {
                     let rows = visibleTrips
+                    let nextFreeID = ProFeatureGate.freeNextTripID(in: rows, now: now)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                         if showsDateHeader(for: trip) {
                             Text(trip.departDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
@@ -2296,6 +2319,7 @@ struct ShellAddRouteFlow: View {
                             to: to,
                             fareDual: routeViewModel.routeFareDual,
                             now: now,
+                            unlocksPlatform: trip.id == nextFreeID,
                             onTap: { handleTripRowTap(trip, from: from, to: to) }
                         )
                         .onAppear { handleResultRowAppear(for: trip) }
@@ -2385,8 +2409,10 @@ struct ShellAddRouteFlow: View {
     }
 
     private func nextServiceDayLabel(_ date: Date) -> String {
-        if Calendar.current.isDateInTomorrow(date) { return "tomorrow's" }
-        return date.formatted(.dateTime.weekday(.wide))
+        if Calendar.current.isDateInTomorrow(date) {
+            return String(localized: "tomorrow's", comment: "Possessive word for tomorrow in 'See tomorrow's departures'")
+        }
+        return date.formatted(.dateTime.weekday(.wide).locale(.autoupdatingCurrent))
     }
 
     private func showsDateHeader(for trip: GoViewModel.GoTrip) -> Bool {
@@ -2566,7 +2592,7 @@ struct ShellAddRouteFlow: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .frame(width: 24)
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(ShellTheme.primaryText)
                 Spacer(minLength: 8)
@@ -2583,7 +2609,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private func sectionHeader(_ text: String) -> some View {
-        Text(text)
+        Text(LocalizedStringKey(text))
             .font(.system(size: 12, weight: .semibold))
             .tracking(ShellTheme.sectionLabelTracking)
             .foregroundStyle(ShellTheme.tertiaryText)
@@ -2592,13 +2618,13 @@ struct ShellAddRouteFlow: View {
 
     private func loadingRow(_ text: String) -> some View {
         ShellSearchListSkeletonRow()
-            .accessibilityLabel(text)
+            .accessibilityLabel(LocalizedStringKey(text))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
     private func emptyRow(_ text: String) -> some View {
-        Text(text)
+        Text(LocalizedStringKey(text))
             .font(.system(size: 14))
             .foregroundStyle(ShellTheme.secondaryText)
             .listRowBackground(Color.clear)
@@ -2614,7 +2640,7 @@ struct ShellAddRouteFlow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
+        .accessibilityLabel(LocalizedStringKey(text))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -2623,7 +2649,7 @@ struct ShellAddRouteFlow: View {
             Image(systemName: "mappin.slash")
                 .font(.system(size: 26))
                 .foregroundStyle(ShellTheme.tertiaryText)
-            Text(text)
+            Text(LocalizedStringKey(text))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(ShellTheme.primaryText)
                 .multilineTextAlignment(.center)
@@ -2637,7 +2663,7 @@ struct ShellAddRouteFlow: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 26))
                 .foregroundStyle(ShellTheme.tertiaryText)
-            Text(text)
+            Text(LocalizedStringKey(text))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(ShellTheme.primaryText)
                 .multilineTextAlignment(.center)

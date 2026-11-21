@@ -121,8 +121,8 @@ enum FavouriteAlertNotifier {
     ) async {
         let content = UNMutableNotificationContent()
         content.badge = 1
-        content.title = "\(alerts.count) service alerts"
-        content.body = "There are \(alerts.count) alerts on your favourited lines and stations. Check for delays."
+        content.title = String(localized: "\(alerts.count) service alerts", comment: "Batched notification title for several service alerts, e.g. '3 service alerts'")
+        content.body = String(localized: "There are \(alerts.count) alerts on your favourited lines and stations. Check for delays.", comment: "Batched notification body summarising alerts on favourited lines and stations")
         content.sound = .default
         content.interruptionLevel = .active
         content.relevanceScore = 0.7

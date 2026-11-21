@@ -13,8 +13,8 @@ enum ServiceAlertPushDeliveryMode: String, Codable, CaseIterable {
 
     var settingsLabel: String {
         switch self {
-        case .summary: return "One summary per update"
-        case .individual: return "Each alert separately"
+        case .summary: return String(localized: "One summary per update")
+        case .individual: return String(localized: "Each alert separately")
         }
     }
 }

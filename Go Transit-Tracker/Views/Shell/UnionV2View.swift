@@ -193,11 +193,6 @@ struct UnionV2View: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .bold))
                 Spacer(minLength: 8)
-                if viewModel.isShowingCachedData {
-                    Text("Cached")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(ShellTheme.tertiaryText)
-                }
                 if let updated = viewModel.lastUpdated {
                     ShellRelativeUpdatedLabel(updated: updated)
                 }
@@ -230,6 +225,7 @@ struct UnionV2View: View {
             }
 
             let rows = boardTrips
+            let nextFreeID = ProFeatureGate.freeNextTripID(in: rows, now: now)
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 let endpoints = viewModel.rowEndpoints(for: trip)
                 ShellTripScheduleRow(
@@ -238,6 +234,7 @@ struct UnionV2View: View {
                     to: endpoints.to,
                     titleStyle: viewModel.boardDirection == .arrivals ? .originOnly : .destinationOnly,
                     now: now,
+                    unlocksPlatform: trip.id == nextFreeID,
                     onTap: {
                         ShellScheduleRowActions.handleRowTap(
                             trip: trip,

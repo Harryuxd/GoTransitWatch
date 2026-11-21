@@ -21,17 +21,17 @@ enum ReminderError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .departedTrip:
-            return "This service has already departed."
+            return String(localized: "This service has already departed.", comment: "Error when trying to set a reminder for a trip that already left")
         case .pastReminder:
-            return "That reminder time has already passed."
+            return String(localized: "That reminder time has already passed.", comment: "Error when the chosen reminder time is in the past")
         case .notificationDenied:
-            return "Notifications are turned off for \(AppBranding.displayName)."
+            return String(localized: "Notifications are turned off for \(AppBranding.displayName).", comment: "Error when notifications are disabled. Do not translate the app name.")
         case .calendarDenied:
-            return "Calendar access is turned off for \(AppBranding.displayName)."
+            return String(localized: "Calendar access is turned off for \(AppBranding.displayName).", comment: "Error when calendar access is disabled. Do not translate the app name.")
         case .activitiesUnavailable:
-            return "Live Activities are unavailable on this device right now."
+            return String(localized: "Live Activities are unavailable on this device right now.", comment: "Error when Live Activities cannot be used on the device")
         case .premiumRequired:
-            return "GO transit watch Pro is required for trip reminders and train tracking."
+            return String(localized: "GO transit watch Pro is required for trip reminders and train tracking.", comment: "Error when a Pro subscription is required. Keep 'GO transit watch Pro' untranslated.")
         }
     }
 }
@@ -120,7 +120,7 @@ final class ReminderManager: ObservableObject {
         pendingReminders.insert(newReminder, at: 0)
         savePendingReminders()
 
-        return "Reminder set for \(leadTime.label) before departure"
+        return String(localized: "Reminder set for \(leadTime.label) before departure", comment: "Confirmation that a reminder was set, e.g. 'Reminder set for 15 minutes before departure'")
     }
 
     func cleanupExpiredReminders() {
@@ -201,7 +201,7 @@ final class ReminderManager: ObservableObject {
         let content = UNMutableNotificationContent()
         content.badge = 1
         content.title = payload.routeLabel
-        var bodyParts = ["Departs at \(payload.departureSummary)", payload.lineName]
+        var bodyParts = [String(localized: "Departs at \(payload.departureSummary)", comment: "Reminder body fragment with departure time"), payload.lineName]
         if let raw = payload.platformText, !raw.isEmpty,
            let platformText = ShellPlatformChip.displayLabel(raw) {
             bodyParts.append(platformText)
@@ -270,7 +270,7 @@ final class CalendarManager {
         event.calendar = store.defaultCalendarForNewEvents
         event.notes = payload.notesText
         try store.save(event, span: .thisEvent)
-        return "Added to Calendar"
+        return String(localized: "Added to Calendar", comment: "Confirmation that a trip was added to the system calendar")
     }
 
     private func requestAccessIfNeeded() async throws -> Bool {

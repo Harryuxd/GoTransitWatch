@@ -44,7 +44,7 @@ struct ShellSheetHeader<Trailing: View>: View {
                 if let leadingPaneClose {
                     ShellPaneCloseButton(action: leadingPaneClose)
                 }
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
                     .lineLimit(1)

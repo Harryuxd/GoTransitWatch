@@ -75,6 +75,7 @@ enum ShellTripFactory {
             mode: mode,
             timelineStops: nil,
             isExpress: payload.isExpress,
+            terminusStopCode: payload.terminusStopCode,
             journeyLegs: BusJourneyLegStore.shared.legs(forID: payload.id)
         )
     }

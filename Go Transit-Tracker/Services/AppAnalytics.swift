@@ -136,6 +136,8 @@ enum AppAnalytics {
         case wrappedPeriodChanged(year: Int, period: String)
         case wrappedShareTapped(period: String)
         case wrappedTripTapped(rank: Int)
+        case reviewPromptRequested(trigger: String, appVersion: String?)
+        case reviewLinkTapped(source: String)
     }
 
     /// Where a trip detail was opened from (`trip_detail_opened.source`).
@@ -243,6 +245,15 @@ enum AppAnalytics {
         case .wrappedTripTapped(let rank):
             name = "wrapped_trip_tapped"
             properties["rank"] = rank
+            logMessage = nil
+        case .reviewPromptRequested(let trigger, let appVersion):
+            name = "review_prompt_requested"
+            properties["trigger"] = trigger
+            if let appVersion { properties["app_version"] = appVersion }
+            logMessage = nil
+        case .reviewLinkTapped(let source):
+            name = "review_link_tapped"
+            properties["source"] = source
             logMessage = nil
         }
 

@@ -21,18 +21,18 @@ enum RouteServiceMode: String, CaseIterable, Identifiable {
     /// Contextual-menu label.
     var menuTitle: String {
         switch self {
-        case .trains: return "Trains"
-        case .buses: return "Buses"
-        case .both: return "Trains & buses"
+        case .trains: return String(localized: "Trains")
+        case .buses: return String(localized: "Buses")
+        case .both: return String(localized: "Trains & buses")
         }
     }
 
     /// Uppercase section header for the Upcoming list.
     var upcomingHeader: String {
         switch self {
-        case .trains: return "UPCOMING TRAINS"
-        case .buses: return "UPCOMING BUSES"
-        case .both: return "UPCOMING"
+        case .trains: return String(localized: "UPCOMING TRAINS")
+        case .buses: return String(localized: "UPCOMING BUSES")
+        case .both: return String(localized: "UPCOMING")
         }
     }
 
@@ -78,9 +78,9 @@ final class AppSettings: ObservableObject {
 
         var title: String {
             switch self {
-            case .system: "System"
-            case .light: "Light"
-            case .dark: "Dark"
+            case .system: String(localized: "System")
+            case .light: String(localized: "Light")
+            case .dark: String(localized: "Dark")
             }
         }
 
@@ -122,8 +122,8 @@ final class AppSettings: ObservableObject {
 
         var title: String {
             switch self {
-            case .twelveHour: "12-hour"
-            case .twentyFourHour: "24-hour"
+            case .twelveHour: String(localized: "12-hour")
+            case .twentyFourHour: String(localized: "24-hour")
             }
         }
 

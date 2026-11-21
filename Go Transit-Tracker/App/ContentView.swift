@@ -13,8 +13,8 @@ struct RootLaunchGate: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @State private var animationFinished = false
 
-    /// Riders who finished onboarding see the brand animation on every launch, so keep it short.
-    private static let returningSplashDuration: TimeInterval = 2.8
+    /// Every launch plays the brand animation (new riders as onboarding's welcome), so keep it short.
+    static let returningSplashDuration: TimeInterval = 2.8
 
     private var showsSplash: Bool {
         // Keep the brand animation to its own duration. The route board warms in

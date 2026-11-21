@@ -295,8 +295,10 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "unverified",
-                    title: "Can't confirm your \(payload.mode == "bus" ? "bus" : "train")",
-                    body: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule. Check GO Transit before you head out.",
+                    title: payload.mode == "bus"
+                        ? String(localized: "Can't confirm your bus", comment: "Notification title when GO Transit is not reporting the tracked bus")
+                        : String(localized: "Can't confirm your train", comment: "Notification title when GO Transit is not reporting the tracked train"),
+                    body: String(localized: "GO isn't reporting the \(payload.lineName) \(depTimeStr) from \(originName) to \(payload.toName) right now. It may be cancelled or running off-schedule. Check GO Transit before you head out.", comment: "Notification body warning the rider that a trip cannot be confirmed. Do not translate the line name or station names. Keep 'GO Transit' untranslated."),
                     payload: payload
                 )
             }
@@ -319,8 +321,8 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "platform_assigned",
-                    title: "\(platform) Assigned",
-                    body: "\(payload.lineName) to \(payload.toName)\nDeparts from \(payload.fromName) at \(depTimeStr).",
+                    title: String(localized: "\(platform) Assigned", comment: "Notification title when a platform or gate is assigned, e.g. 'Platform 5 Assigned'"),
+                    body: String(localized: "\(payload.lineName) to \(payload.toName)\nDeparts from \(payload.fromName) at \(depTimeStr).", comment: "Notification body for a platform assignment. Do not translate the line name or station names."),
                     payload: payload
                 )
             } else if let previous = tripState.lastNotifiedPlatform,
@@ -329,8 +331,10 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "platform_changed",
-                    title: "\(payload.mode == "bus" ? "Gate" : "Platform") Changed: \(platform)",
-                    body: "Changed from \(previous) at \(payload.fromName).\nDeparts at \(depTimeStr) to \(payload.toName).",
+                    title: payload.mode == "bus"
+                        ? String(localized: "Gate Changed: \(platform)", comment: "Notification title when a bus gate changes, e.g. 'Gate Changed: 12'")
+                        : String(localized: "Platform Changed: \(platform)", comment: "Notification title when a train platform changes, e.g. 'Platform Changed: 5'"),
+                    body: String(localized: "Changed from \(previous) at \(payload.fromName).\nDeparts at \(depTimeStr) to \(payload.toName).", comment: "Notification body for a platform/gate change. Do not translate station names."),
                     payload: payload
                 )
             }
@@ -357,13 +361,13 @@ final class TrackedTripNotificationManager {
         if let currentDelayMinutes, !tripState.hasNotifiedArrivedDestination {
             if Self.shouldAlertDelay(currentDelayMinutes, lastAlerted: tripState.lastNotifiedDelayMinutes, departed: isDeparted) {
                 tripState.lastNotifiedDelayMinutes = currentDelayMinutes
-                let lateSuffix = "\(currentDelayMinutes) min late"
-                let title = "Delayed \(currentDelayMinutes) min"
+                let lateSuffix = String(localized: "\(currentDelayMinutes) min late", comment: "Suffix showing how many minutes late, e.g. '5 min late'")
+                let title = String(localized: "Delayed \(currentDelayMinutes) min", comment: "Notification title for a delay update, e.g. 'Delayed 5 min'")
                 let body: String
                 if !isDeparted {
-                    body = "New Departure: \(fromCode) \(depTimeStr) (\(lateSuffix))\nNew Arrival: \(toCode) \(arrTimeStr) (\(lateSuffix))"
+                    body = String(localized: "New Departure: \(fromCode) \(depTimeStr) (\(lateSuffix))\nNew Arrival: \(toCode) \(arrTimeStr) (\(lateSuffix))", comment: "Notification body for a delay update before departure. Do not translate the station codes.")
                 } else {
-                    body = "New Arrival: \(toCode) \(arrTimeStr) (\(lateSuffix))"
+                    body = String(localized: "New Arrival: \(toCode) \(arrTimeStr) (\(lateSuffix))", comment: "Notification body for a delay update after departure. Do not translate the station code.")
                 }
 
                 await postNotification(
@@ -393,18 +397,27 @@ final class TrackedTripNotificationManager {
                 let originName = GOStation.station(forStopCode: fromCode)?.contextMenuName ?? payload.fromName
                 // "Arrived" only when we watched it pull in; a train already at the platform
                 // when tracking starts is simply boarding.
-                let verb = tripState.hasSeenTrainAwayFromOrigin ? "Arrived at" : "Boarding at"
-                if let detail = snapshot.statusDetail, !detail.isEmpty {
-                    title = "\(payload.mode == "bus" ? "Bus" : "Train") \(verb) \(originName) (\(detail))"
+                let baseTitle: String
+                if payload.mode == "bus" {
+                    baseTitle = tripState.hasSeenTrainAwayFromOrigin
+                        ? String(localized: "Bus Arrived at \(originName)", comment: "Notification title when the bus has arrived at the origin station. Do not translate the station name.")
+                        : String(localized: "Bus Boarding at \(originName)", comment: "Notification title when the bus is boarding at the origin station. Do not translate the station name.")
                 } else {
-                    title = "\(payload.mode == "bus" ? "Bus" : "Train") \(verb) \(originName)"
+                    baseTitle = tripState.hasSeenTrainAwayFromOrigin
+                        ? String(localized: "Train Arrived at \(originName)", comment: "Notification title when the train has arrived at the origin station. Do not translate the station name.")
+                        : String(localized: "Train Boarding at \(originName)", comment: "Notification title when the train is boarding at the origin station. Do not translate the station name.")
+                }
+                if let detail = snapshot.statusDetail, !detail.isEmpty {
+                    title = "\(baseTitle) (\(detail))"
+                } else {
+                    title = baseTitle
                 }
 
                 let body: String
                 if snapshot.departureDate.timeIntervalSince(now) > OriginBoardingState.departsNowSeconds {
-                    body = "Preparing for boarding at \(originName).\nExpected departure in \(minutesUntilDeparture) min."
+                    body = String(localized: "Preparing for boarding at \(originName).\nExpected departure in \(minutesUntilDeparture) min.", comment: "Notification body while preparing to board at the origin station. Do not translate the station name.")
                 } else {
-                    body = "Now boarding at \(originName).\nDeparts now."
+                    body = String(localized: "Now boarding at \(originName).\nDeparts now.", comment: "Notification body when boarding is underway at the origin station. Do not translate the station name.")
                 }
 
                 await postNotification(
@@ -429,7 +442,7 @@ final class TrackedTripNotificationManager {
             if !deliveredIDs.contains(fallbackID) {
                 let title = TripNotificationCopy.departureTitle(for: payload)
                 let toStationName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
-                let body = "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr)."
+                let body = String(localized: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).", comment: "Notification body after departure showing destination and estimated arrival. Do not translate the station name.")
 
                 await postNotification(
                     tripID: payload.id,
@@ -488,8 +501,8 @@ final class TrackedTripNotificationManager {
                     await postNotification(
                         tripID: payload.id,
                         type: "approaching_stop",
-                        title: "Approaching \(stopName)",
-                        body: "Next stop on the \(payload.lineName).",
+                        title: String(localized: "Approaching \(stopName)", comment: "Notification title when approaching an intermediate stop. Do not translate the stop name."),
+                        body: String(localized: "Next stop on the \(payload.lineName).", comment: "Notification body naming the GO line of the next stop. Do not translate the line name."),
                         payload: payload
                     )
                 }
@@ -517,12 +530,12 @@ final class TrackedTripNotificationManager {
                 if !deliveredIDs.contains(fallbackID) {
                     let destName = GOStation.station(forStopCode: toCode)?.contextMenuName ?? payload.toName
                     let minutesUntilArrival = max(1, Int(ceil(snapshot.arrivalDate.timeIntervalSince(now) / 60)))
-                    let title = "Approaching \(destName)"
+                    let title = String(localized: "Approaching \(destName)", comment: "Notification title when approaching the destination station. Do not translate the station name.")
                     let bodyText: String
                     if let destPlatform = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode], !destPlatform.isEmpty {
-                        bodyText = "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival) min."
+                        bodyText = String(localized: "Next stop is your destination (\(destPlatform)).\nArriving in ~\(minutesUntilArrival) min.", comment: "Notification body when the destination is the next stop, with platform. Do not translate the platform value.")
                     } else {
-                        bodyText = "Next stop is your destination.\nArriving in ~\(minutesUntilArrival) min."
+                        bodyText = String(localized: "Next stop is your destination.\nArriving in ~\(minutesUntilArrival) min.", comment: "Notification body when the destination is the next stop")
                     }
 
                     await postNotification(
@@ -585,9 +598,9 @@ final class TrackedTripNotificationManager {
 
                     let title: String
                     if let weatherBadge {
-                        title = "Welcome to \(destName)! \(weatherBadge)"
+                        title = String(localized: "Welcome to \(destName)! \(weatherBadge)", comment: "Arrival notification title with a weather badge. Do not translate the station name or the weather badge.")
                     } else {
-                        title = "Welcome to \(destName)!"
+                        title = String(localized: "Welcome to \(destName)!", comment: "Arrival notification title. Do not translate the station name.")
                     }
 
                     // Delay / Early / On-time calculation
@@ -595,27 +608,37 @@ final class TrackedTripNotificationManager {
                     let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
                     let timingNote: String
                     if diffSeconds >= 120 {
-                        timingNote = "(\(diffMins) min late)"
+                        timingNote = String(localized: "(\(diffMins) min late)", comment: "Arrival timing note showing minutes late, e.g. '(5 min late)'")
                     } else if diffSeconds <= -120 {
-                        timingNote = "(\(diffMins) min early)"
+                        timingNote = String(localized: "(\(diffMins) min early)", comment: "Arrival timing note showing minutes early, e.g. '(5 min early)'")
                     } else {
-                        timingNote = "(On time)"
+                        timingNote = String(localized: "(On time)", comment: "Arrival timing note when the trip is on time")
                     }
 
-                    let platformText = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode]
-                    let platformPrefix: String
-                    if let platformText = platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !platformText.isEmpty {
-                        if platformText.localizedCaseInsensitiveContains("platform") {
-                            platformPrefix = "on \(platformText) "
+                    let rawPlatform = (snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode])?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let placePhrase: String?
+                    if let rawPlatform, !rawPlatform.isEmpty {
+                        if rawPlatform.localizedCaseInsensitiveContains("platform") {
+                            placePhrase = rawPlatform
+                        } else if payload.mode == "bus" {
+                            placePhrase = String(localized: "Gate \(rawPlatform)", comment: "Bus gate label, e.g. 'Gate 12'")
                         } else {
-                            platformPrefix = "\(payload.mode == "bus" ? "at Gate" : "on Platform") \(platformText) "
+                            placePhrase = String(localized: "Platform \(rawPlatform)", comment: "Train platform label, e.g. 'Platform 5'")
                         }
                     } else {
-                        platformPrefix = ""
+                        placePhrase = nil
                     }
 
-                    let actionVerb = isAlreadyArrived ? "Arrived" : "Arriving"
-                    let body = "\(actionVerb) \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
+                    let body: String
+                    if let placePhrase {
+                        body = isAlreadyArrived
+                            ? String(localized: "Arrived on \(placePhrase) at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body after arriving at a platform/gate. Keep 'PRESTO' untranslated.")
+                            : String(localized: "Arriving on \(placePhrase) at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body while arriving at a platform/gate. Keep 'PRESTO' untranslated.")
+                    } else {
+                        body = isAlreadyArrived
+                            ? String(localized: "Arrived at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body after arriving, no platform. Keep 'PRESTO' untranslated.")
+                            : String(localized: "Arriving at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body while arriving, no platform. Keep 'PRESTO' untranslated.")
+                    }
 
                     await postNotification(
                         tripID: payload.id,
@@ -815,16 +838,16 @@ final class TrackedTripNotificationManager {
         let body: String
         if boardingSkipped {
             let stopName = ScheduleExceptionMatcher.displayName(forStopCode: payload.fromCode)
-            title = "Your stop won’t be served"
-            body = "Train \(tripNumber) isn’t stopping at \(stopName). Check GO before you leave for the station."
+            title = String(localized: "Your stop won’t be served", comment: "Notification title when the rider's boarding stop is being skipped")
+            body = String(localized: "Train \(tripNumber) isn’t stopping at \(stopName). Check GO before you leave for the station.", comment: "Notification body when the boarding stop is skipped. Do not translate the train number or stop name. Keep 'GO' untranslated.")
         } else if destinationSkipped {
             let stopName = ScheduleExceptionMatcher.displayName(forStopCode: payload.toCode)
-            title = "Destination stop skipped"
-            body = "Train \(tripNumber) won’t stop at \(stopName). You may need a different trip to get there."
+            title = String(localized: "Destination stop skipped", comment: "Notification title when the rider's destination stop is being skipped")
+            body = String(localized: "Train \(tripNumber) won’t stop at \(stopName). You may need a different trip to get there.", comment: "Notification body when the destination stop is skipped. Do not translate the train number or stop name.")
         } else {
             let names = newlyAffected.map { ScheduleExceptionMatcher.displayName(forStopCode: $0) }.prefix(2).joined(separator: ", ")
-            title = "Stops skipped on your train"
-            body = "Train \(tripNumber) is running but won’t stop at \(names). Open the trip for the full list."
+            title = String(localized: "Stops skipped on your train", comment: "Notification title when one or more intermediate stops are skipped")
+            body = String(localized: "Train \(tripNumber) is running but won’t stop at \(names). Open the trip for the full list.", comment: "Notification body when intermediate stops are skipped. Do not translate the train number or stop names.")
         }
 
         let timeSensitive = boardingSkipped || destinationSkipped
@@ -1114,13 +1137,13 @@ final class TrackedTripNotificationManager {
            leaveSoonFireDate.timeIntervalSince(now) > 30 {
             let platform = snapshot.fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let title = platform.isEmpty || platform == "--"
-                ? "Leaves in 15 minutes"
-                : "Leaves in 15 minutes from Platform \(platform)"
+                ? String(localized: "Leaves in 15 minutes", comment: "Scheduled reminder title 15 minutes before departure")
+                : String(localized: "Leaves in 15 minutes from Platform \(platform)", comment: "Scheduled reminder title 15 minutes before departure, with platform. Do not translate the platform value.")
             scheduleMilestone(
                 identifier: leaveSoonID,
                 type: "leave_soon",
                 title: title,
-                body: "\(payload.fromName) → \(payload.toName) at \(timeFormatter.string(from: snapshot.departureDate)).",
+                body: String(localized: "\(payload.fromName) → \(payload.toName) at \(timeFormatter.string(from: snapshot.departureDate)).", comment: "Scheduled reminder body with origin, destination, and departure time. Do not translate the station names."),
                 fireDate: leaveSoonFireDate,
                 payload: payload
             )
@@ -1153,7 +1176,9 @@ final class TrackedTripNotificationManager {
                     identifier: departedID,
                     type: "departed",
                     title: TripNotificationCopy.departureTitle(for: payload, scheduled: true),
-                    body: payload.mode == "bus" ? "Scheduled departure from \(payload.fromName). Planned arrival at \(toStationName) at \(arrTimeStr)." : "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).",
+                    body: payload.mode == "bus"
+                        ? String(localized: "Scheduled departure from \(payload.fromName). Planned arrival at \(toStationName) at \(arrTimeStr).", comment: "Scheduled departure notification body for a bus. Do not translate station names.")
+                        : String(localized: "En route to \(toStationName).\nEstimated arrival at \(arrTimeStr).", comment: "Scheduled departure notification body for a train. Do not translate the station name."),
                     fireDate: fireDate,
                     payload: payload
                 )
@@ -1187,8 +1212,10 @@ final class TrackedTripNotificationManager {
             scheduleMilestone(
                 identifier: approachingID,
                 type: "approaching_dest",
-                title: "Approaching \(destName)",
-                body: payload.mode == "bus" ? "Your trip is scheduled to arrive in about 5 minutes." : "Your stop is coming up next.",
+                title: String(localized: "Approaching \(destName)", comment: "Notification title when approaching the destination station. Do not translate the station name."),
+                body: payload.mode == "bus"
+                    ? String(localized: "Your trip is scheduled to arrive in about 5 minutes.", comment: "Scheduled approaching-destination body for a bus trip")
+                    : String(localized: "Your stop is coming up next.", comment: "Scheduled approaching-destination body for a train trip"),
                 fireDate: approachingFireDate,
                 payload: payload
             )
@@ -1199,8 +1226,8 @@ final class TrackedTripNotificationManager {
         if snapshot.statusDetail == "Scheduled times", snapshot.arrivalDate > now, !tripState.hasNotifiedArrivedDestination,
            TripNotificationPreferences.current.allows("arrived_dest") {
             scheduleMilestone(identifier: scheduledArrivalID, type: "arrived_dest",
-                title: "Scheduled Arrival: \(payload.toName)",
-                body: "Your trip is scheduled to arrive now. Remember to tap off your PRESTO or card!",
+                title: String(localized: "Scheduled Arrival: \(payload.toName)", comment: "Scheduled arrival notification title. Do not translate the station name."),
+                body: String(localized: "Your trip is scheduled to arrive now. Remember to tap off your PRESTO or card!", comment: "Scheduled arrival notification body. Keep 'PRESTO' untranslated."),
                 fireDate: snapshot.arrivalDate, payload: payload)
         } else {
             NotificationBadgeCoordinator.shared.removePendingNotificationRequests(withIdentifiers: [scheduledArrivalID])
@@ -1308,35 +1335,42 @@ final class TrackedTripNotificationManager {
         let destName = destStation?.contextMenuName ?? payload.toName
         let title: String
         if let weatherBadge {
-            title = "Welcome to \(destName)! \(weatherBadge)"
+            title = String(localized: "Welcome to \(destName)! \(weatherBadge)", comment: "Arrival notification title with a weather badge. Do not translate the station name or the weather badge.")
         } else {
-            title = "Welcome to \(destName)!"
+            title = String(localized: "Welcome to \(destName)!", comment: "Arrival notification title. Do not translate the station name.")
         }
 
         let diffSeconds = Int(snapshot.arrivalDate.timeIntervalSince(payload.arrivalDate))
         let diffMins = max(1, Int(round(Double(abs(diffSeconds)) / 60.0)))
         let timingNote: String
         if diffSeconds >= 120 {
-            timingNote = "(\(diffMins) min late)"
+            timingNote = String(localized: "(\(diffMins) min late)", comment: "Arrival timing note showing minutes late, e.g. '(5 min late)'")
         } else if diffSeconds <= -120 {
-            timingNote = "(\(diffMins) min early)"
+            timingNote = String(localized: "(\(diffMins) min early)", comment: "Arrival timing note showing minutes early, e.g. '(5 min early)'")
         } else {
-            timingNote = "(On time)"
+            timingNote = String(localized: "(On time)", comment: "Arrival timing note when the trip is on time")
         }
 
-        let platformText = snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode]
-        let platformPrefix: String
-        if let platformText = platformText?.trimmingCharacters(in: .whitespacesAndNewlines), !platformText.isEmpty {
-            if platformText.localizedCaseInsensitiveContains("platform") {
-                platformPrefix = "on \(platformText) "
+        let rawPlatform = (snapshot.toPlatformText ?? snapshot.stopPlatforms[toCode])?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let placePhrase: String?
+        if let rawPlatform, !rawPlatform.isEmpty {
+            if rawPlatform.localizedCaseInsensitiveContains("platform") {
+                placePhrase = rawPlatform
+            } else if payload.mode == "bus" {
+                placePhrase = String(localized: "Gate \(rawPlatform)", comment: "Bus gate label, e.g. 'Gate 12'")
             } else {
-                platformPrefix = "\(payload.mode == "bus" ? "at Gate" : "on Platform") \(platformText) "
+                placePhrase = String(localized: "Platform \(rawPlatform)", comment: "Train platform label, e.g. 'Platform 5'")
             }
         } else {
-            platformPrefix = ""
+            placePhrase = nil
         }
 
-        let body = "Arriving \(platformPrefix)at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!"
+        let body: String
+        if let placePhrase {
+            body = String(localized: "Arriving on \(placePhrase) at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body with platform/gate. Keep 'PRESTO' untranslated.")
+        } else {
+            body = String(localized: "Arriving at \(arrTimeStr) \(timingNote). Remember to tap off your PRESTO or card!", comment: "Arrival notification body without platform. Keep 'PRESTO' untranslated.")
+        }
 
         let fingerprint = ArrivalWelcomeFingerprint(title: title, body: body, fireDate: fireDate)
         guard arrivalRequests[payload.id] != fingerprint else { return }
@@ -1415,7 +1449,7 @@ final class TrackedTripNotificationManager {
             timeSensitive: true,
             ignorePreferences: true
         )
-        return posted ? nil : "Couldn't post the notification. Check Diagnostics for details."
+        return posted ? nil : String(localized: "Couldn't post the notification. Check Diagnostics for details.", comment: "Error shown when a debug notification fails to post")
     }
 
     @available(*, deprecated, message: "Use sendDebugTrackedTripNotification(.arrivalWelcome)")
@@ -1430,11 +1464,11 @@ final class TrackedTripNotificationManager {
             return nil
         case .notDetermined:
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            return granted ? nil : "Notification permission denied. Allow alerts in the system prompt, then try again."
+            return granted ? nil : String(localized: "Notification permission denied. Allow alerts in the system prompt, then try again.", comment: "Error shown when notification permission is denied during a debug test")
         case .denied:
-            return "Notifications are off for GO transit watch. Enable them in Settings → Notifications."
+            return String(localized: "Notifications are off for GO transit watch. Enable them in Settings → Notifications.", comment: "Error shown when notifications are disabled. Keep 'GO transit watch' and 'Settings → Notifications' untranslated as they are the app name and iOS path.")
         @unknown default:
-            return "Notifications aren't available right now."
+            return String(localized: "Notifications aren't available right now.", comment: "Error shown when notifications are unavailable")
         }
     }
 
@@ -1455,8 +1489,8 @@ final class TrackedTripNotificationManager {
         let isNight = hour >= 20 || hour < 6
         let fallbackSuffix = isNight ? " 🌙 15°" : " ☀️ 19°"
         let weatherSuffix = weather.map { " \($0.badgeText)" } ?? fallbackSuffix
-        let title = "Welcome to \(stationName)!\(weatherSuffix)"
-        let body = "Arrived on Platform 5 at 8:14 AM (2m early). Remember to tap off your PRESTO or card!"
+        let title = String(localized: "Welcome to \(stationName)!\(weatherSuffix)", comment: "Debug arrival notification title. Do not translate the station name or the weather badge.")
+        let body = String(localized: "Arrived on Platform 5 at 8:14 AM (2m early). Remember to tap off your PRESTO or card!", comment: "Debug arrival notification body sample. Keep 'PRESTO' untranslated.")
 
         let posted = await postNotification(
             tripID: payload.id,
@@ -1466,7 +1500,7 @@ final class TrackedTripNotificationManager {
             payload: payload,
             ignorePreferences: true
         )
-        return posted ? nil : "Couldn't post the arrival notification. Check Diagnostics for details."
+        return posted ? nil : String(localized: "Couldn't post the arrival notification. Check Diagnostics for details.", comment: "Error shown when a debug arrival notification fails to post")
     }
     #endif
 }

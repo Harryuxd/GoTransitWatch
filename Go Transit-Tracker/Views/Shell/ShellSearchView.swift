@@ -263,6 +263,7 @@ struct ShellSearchView: View {
             navigation.isPresentingSearchTab ? "routes" : "away",
             navigation.shellOverlays.isEmpty ? "clear" : "covered",
             entitlementManager.presentedPaywallSource == nil ? "free" : "paywall",
+            navigation.isShowingWhatsNew ? "whatsnew" : "nowhatsnew",
             scenePhase == .active ? "active" : "inactive",
             adsManager.isTrackingPromptPending ? "att" : "noatt",
             spotlightTargetsReady ? "ready" : "notready"
@@ -273,7 +274,8 @@ struct ShellSearchView: View {
         guard needsSpotlight, settings.hasCompletedOnboarding,
               !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
               navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
-              entitlementManager.presentedPaywallSource == nil, scenePhase == .active,
+              entitlementManager.presentedPaywallSource == nil, !navigation.isShowingWhatsNew,
+              scenePhase == .active,
               !adsManager.isTrackingPromptPending, spotlightTargetsReady else { return }
         // Targets are already on screen; a short beat lets the sheet finish settling.
         try? await Task.sleep(for: .milliseconds(400))
@@ -323,6 +325,7 @@ struct ShellSearchView: View {
                 onPickTo: { picked in
                     toStation = picked
                     settings.recordShellHomeRouteChoice()
+                    AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
                     syncRouteViewModel()
                 },
                 onSwap: {
@@ -345,10 +348,26 @@ struct ShellSearchView: View {
             currentRouteID: activeFavoriteID == "\(fromStation.stopCode)|\(toStation.stopCode)" ? activeFavoriteID : nil,
             onSelectFavorite: selectFavoriteRoute,
             onEditFavorites: { isEditingFavorites = true },
+            onUnlockFavorites: favoritesUnlockAction,
             onSelectAll: clearLineFilter,
             onSelectLine: selectLineFilter
         )
         .equatable()
+    }
+
+    private var hasFavoriteRoutesAccess: Bool {
+        entitlementManager.hasAccess(to: .favoriteRoutes)
+    }
+
+    /// Non-nil only for free riders: the line menu then locks its favourites.
+    private var favoritesUnlockAction: (() -> Void)? {
+        guard !hasFavoriteRoutesAccess else { return nil }
+        let manager = entitlementManager
+        return { manager.presentPaywall(source: .favoriteRoutes, bypassSessionLimit: true) }
+    }
+
+    private func presentFavoritesPaywall() {
+        entitlementManager.presentPaywall(source: .favoriteRoutes, bypassSessionLimit: true)
     }
 
     private var isCurrentRouteFavorite: Bool {
@@ -371,8 +390,18 @@ struct ShellSearchView: View {
             }
             .buttonStyle(.plain)
             .shellGlassCircle()
+            .overlay(alignment: .bottomTrailing) {
+                if !hasFavoriteRoutesAccess {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .offset(x: -9, y: -9)
+                        .accessibilityHidden(true)
+                }
+            }
             .shellSpotlightTarget(.favoriteRoute)
             .accessibilityLabel(isFavorite ? "Remove from favourite routes" : "Add to favourite routes")
+            .accessibilityHint(hasFavoriteRoutesAccess ? "" : "Requires GO transit watch Pro")
             .accessibilityValue("\(fromStation.displayName) to \(toStation.displayName)")
         }
     }
@@ -443,6 +472,7 @@ struct ShellSearchView: View {
     }
 
     private func toggleFavoriteRoute() {
+        guard hasFavoriteRoutesAccess else { return presentFavoritesPaywall() }
         let saved = settings.toggleFavoriteRoute(from: fromStation.stopCode, to: toStation.stopCode)
         if saved { ShellHaptics.lightImpact() } else { ShellHaptics.selection() }
         AppAnalytics.logEvent(.favoriteRouteToggled(saved: saved))
@@ -453,6 +483,7 @@ struct ShellSearchView: View {
     }
 
     private func selectFavoriteRoute(_ route: ShellFavoriteRouteItem) {
+        guard hasFavoriteRoutesAccess else { return presentFavoritesPaywall() }
         ShellHaptics.selection()
         hasManuallyChangedFromThisSession = true
         fromStation = route.from
@@ -464,6 +495,7 @@ struct ShellSearchView: View {
         }
         activeFavoriteID = route.id
         settings.recordShellHomeRouteChoice()
+        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         AppAnalytics.logEvent(.favoriteRouteOpened)
         syncRouteViewModel()
     }
@@ -513,6 +545,7 @@ struct ShellSearchView: View {
             currentLineScope: selectedLineCode
         )
         settings.recordShellHomeRouteChoice()
+        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         syncRouteViewModel()
     }
 
@@ -524,6 +557,7 @@ struct ShellSearchView: View {
         fromStation = newFrom
         toStation = newTo
         settings.recordShellHomeRouteChoice()
+        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         syncRouteViewModel()
     }
 
@@ -550,7 +584,7 @@ struct ShellSearchView: View {
             trip: trip,
             from: from,
             to: to,
-            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+            hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id)
         )
         if let legs = trip.journeyLegs, !legs.isEmpty {
             BusJourneyLegStore.shared.store(legs, forID: payload.id)
@@ -613,7 +647,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
 
     var body: some View {
         ShellFromToSelectorRow(
-            fromLabel: "From",
+            fromLabel: String(localized: "From"),
             fromFieldTitle: fromStation.contextMenuName,
             fromSelectedID: fromStation.stopCode,
             fromOptions: ShellRouteSearch.sortedFromStations(
@@ -633,7 +667,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
                 guard let station = GOStation.station(forStopCode: option.id) else { return }
                 onPickFrom(station)
             },
-            toLabel: "To",
+            toLabel: String(localized: "To"),
             toFieldTitle: toStation.contextMenuName,
             toSelectedID: toStation.stopCode,
             toOptions: ShellRouteSearch.validDestinations(
@@ -692,7 +726,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
     @State private var displayedTripCount: Int = 6
 
     private var sectionHeaderTitle: String {
-        "UPCOMING TRAINS"
+        String(localized: "UPCOMING TRAINS")
     }
 
     private var viewingToday: Bool {
@@ -741,10 +775,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
     /// "tomorrow" when the next service day is literally the following day.
     private func nextServiceDayLabel(for date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInTomorrow(date) { return "tomorrow's" }
+        if calendar.isDateInTomorrow(date) { return String(localized: "tomorrow's") }
         let formatter = DateFormatter()
         formatter.dateFormat = "EEEE"
-        formatter.locale = .current
+        formatter.locale = .autoupdatingCurrent
         return formatter.string(from: date)
     }
 
@@ -887,10 +921,10 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .listRowSeparator(.hidden)
         } else if displayedTrips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(routeViewModel.error == nil ? "No upcoming trains on this corridor." : "Schedule unavailable")
+                Text(routeViewModel.error == nil ? String(localized: "No upcoming trains on this corridor.") : String(localized: "Schedule unavailable"))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
-                Text(routeViewModel.error ?? "Try another destination or check again later.")
+                Text(routeViewModel.error ?? String(localized: "Try another destination or check again later."))
                     .font(.system(size: 13))
                     .foregroundStyle(ShellTheme.secondaryText)
             }
@@ -901,6 +935,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
             .listRowSeparator(.hidden)
         } else {
             let rows = visibleTrips
+            let nextFreeID = ProFeatureGate.freeNextTripID(in: rows, now: now)
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, trip in
                 ShellTripScheduleRow(
                     trip: trip,
@@ -908,6 +943,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     to: toStation,
                     fareDual: routeViewModel.routeFareDual,
                     now: now,
+                    unlocksPlatform: trip.id == nextFreeID,
                     onTap: { onRowTap(trip) }
                 )
                 .environment(\.shellSpotlightPlatformChip, index == 0)

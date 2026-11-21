@@ -33,7 +33,7 @@ struct ArrivalForecastBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ShellTheme.primaryText)
                 .frame(width: 72, alignment: .leading)
@@ -75,7 +75,7 @@ struct ArrivalForecastMetric: View {
                 .foregroundStyle(ShellTheme.primaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(caption)
+            Text(LocalizedStringKey(caption))
                 .font(.system(size: 11, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)

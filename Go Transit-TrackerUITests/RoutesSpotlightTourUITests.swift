@@ -1,7 +1,7 @@
 import XCTest
 
 /// A brand-new rider should land on Routes after onboarding and see the one-time
-/// 3-step tour straight away, without a second visit or tab switch.
+/// tour straight away, without a second visit or tab switch.
 final class RoutesSpotlightTourUITests: XCTestCase {
     func testTourAppearsRightAfterOnboarding() {
         continueAfterFailure = false
@@ -9,13 +9,9 @@ final class RoutesSpotlightTourUITests: XCTestCase {
         app.launchArguments = ["-UITesting", "-UITestOnboarding", "-SuppressMetalHUD"]
         app.launch()
 
-        let getStarted = app.buttons["Get started"]
-        XCTAssertTrue(getStarted.waitForExistence(timeout: 30), "Onboarding welcome did not appear")
-        getStarted.tap()
-
-        // Favourites: Continue stays disabled until a station or line is picked.
+        // The welcome splash advances to favourites on its own.
         let station = app.buttons["Burlington"].firstMatch
-        XCTAssertTrue(station.waitForExistence(timeout: 8), "Favourites page did not appear")
+        XCTAssertTrue(station.waitForExistence(timeout: 30), "Favourites page did not appear")
         station.tap()
         app.buttons["Continue"].tap()
 
@@ -34,19 +30,37 @@ final class RoutesSpotlightTourUITests: XCTestCase {
             return false
         }
         let tourTitle = app.staticTexts["Change the day"]
-        let deadline = Date().addingTimeInterval(30)
+        let paywallClose = app.buttons["Close"]
+        let deadline = Date().addingTimeInterval(45)
         while Date() < deadline, !tourTitle.exists {
-            // Interruption monitors only run when the test interacts with the app;
-            // tap the status bar strip, which does nothing in the app itself.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            if paywallClose.exists {
+                paywallClose.tap()
+            } else {
+                // Interruption monitors only run when the test interacts with the app;
+                // tap the status bar strip, which does nothing in the app itself.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            }
             _ = tourTitle.waitForExistence(timeout: 2)
         }
 
+        attachScreenshot(app, name: "After onboarding")
+        XCTAssertTrue(tourTitle.exists, "Routes tour did not appear within 45 s of finishing onboarding")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists)
+
+        // Walk every step so each bubble's layout is captured.
+        var step = 1
+        while app.buttons["Next"].exists, step < 5 {
+            app.buttons["Next"].tap()
+            step += 1
+            sleep(2)
+            attachScreenshot(app, name: "Tour step \(step)")
+        }
+    }
+
+    private func attachScreenshot(_ app: XCUIApplication, name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "After onboarding"
+        shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(tourTitle.exists, "Routes tour did not appear within 30 s of finishing onboarding")
-        XCTAssertTrue(app.staticTexts["1 of 3"].exists || app.staticTexts["1 of 2"].exists)
     }
 }

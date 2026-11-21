@@ -94,7 +94,7 @@ struct PlannedClosure: Codable, Identifiable, Hashable {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_CA")
+        formatter.locale = .autoupdatingCurrent
         formatter.setLocalizedDateFormatFromTemplate("EEE MMM d")
         return formatter
     }()

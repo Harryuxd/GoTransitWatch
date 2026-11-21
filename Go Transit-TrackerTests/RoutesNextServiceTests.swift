@@ -51,12 +51,27 @@ final class RoutesNextServiceTests: XCTestCase {
         }
     }
 
+    /// The view model paints from the Union → Bramalea board saved on disk before
+    /// it calls the fake service. Clear it so a board saved by the app or an
+    /// earlier run can't decide what these tests see.
+    private func clearSavedUnionBramaleaBoards() {
+        let store = SharedDefaults.userDefaults()
+        for key in store.dictionaryRepresentation().keys
+        where key.hasPrefix("transit.cache.v1.trips.v2.UN|BR|") {
+            store.removeObject(forKey: key)
+        }
+    }
+
+    override func setUp() async throws { clearSavedUnionBramaleaBoards() }
+    override func tearDown() async throws { clearSavedUnionBramaleaBoards() }
+
     func testNextServiceAfterLongWeekendSurvivesRefreshAndCanBeOpened() async throws {
         let target = Calendar.current.date(byAdding: .day, value: 4, to: Date())!
         let service = WeekdayService(target: target)
         let settings = AppSettings(defaults: UserDefaults(suiteName: "NextService-\(UUID())")!)
         settings.autoRefreshDepartures = false
         let model = GoViewModel(service: service, settings: settings, persistsRouteSelection: false)
+        model.plansWithLocalNetwork = false
         model.fromStation = .union
         model.toStation = try XCTUnwrap(GOStation.station(forStopCode: "BR"))
         await model.loadTrips(forceScheduleRefresh: true)
@@ -88,6 +103,7 @@ final class RoutesNextServiceTests: XCTestCase {
         settings.autoRefreshDepartures = false
         let model = GoViewModel(service: service, settings: settings, persistsRouteSelection: false,
                                 showsUpcomingDepartures: true, offersNextServiceDay: true)
+        model.plansWithLocalNetwork = false
         model.fromStation = .union
         model.toStation = try XCTUnwrap(GOStation.station(forStopCode: "BR"))
         let load = Task { await model.loadTrips(forceScheduleRefresh: true) }
@@ -116,6 +132,7 @@ final class RoutesNextServiceTests: XCTestCase {
         let settings = AppSettings(defaults: UserDefaults(suiteName: "RemovedService-\(UUID())")!)
         settings.autoRefreshDepartures = false
         let model = GoViewModel(service: service, settings: settings, persistsRouteSelection: false)
+        model.plansWithLocalNetwork = false
         model.fromStation = .union
         model.toStation = try XCTUnwrap(GOStation.station(forStopCode: "BR"))
         await model.loadTrips(forceScheduleRefresh: true)

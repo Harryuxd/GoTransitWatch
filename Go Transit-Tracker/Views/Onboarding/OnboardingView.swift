@@ -25,7 +25,7 @@ import UserNotifications
 struct OnboardingView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// Set once Get started is tapped. The splash isn't a pager page, so riders
+    /// Set once the welcome splash finishes. The splash isn't a pager page, so riders
     /// can't swipe back to it.
     @State private var hasStarted = false
     @State private var page = Step.favourites.rawValue
@@ -57,19 +57,6 @@ struct OnboardingView: View {
     }
     private var isWelcomePage: Bool { !hasStarted }
     private var notificationsStep: Int { Step.notifications.rawValue }
-
-    /// Keeps Get started above the dark track band at the bottom of the splash art,
-    /// which scales with the window width (390pt-wide canvas).
-    private var welcomeCTABottomPadding: CGFloat {
-        // The band's top edge is ~139pt above the bottom of the 390×844 canvas. Phones
-        // scale the canvas to the window width; wide windows (Duo outer, iPad) to its height.
-        let bandTop: CGFloat = 139
-        let gap: CGFloat = 16
-        guard windowSize.width > 0, windowSize.height > 0 else { return bandTop + gap }
-        let isWide = windowSize.width / windowSize.height > (390.0 / 844.0) * 1.2
-        let scale = isWide ? windowSize.height / 844 : windowSize.width / 390
-        return bandTop * scale + gap
-    }
 
     /// Lime splash / notification slides use the green underlay beneath the page host.
     private var usesSplashTabUnderlay: Bool {
@@ -124,10 +111,6 @@ struct OnboardingView: View {
                 }
                 .ignoresSafeArea(.keyboard)
             }
-
-            if isWelcomePage {
-                onboardingWelcomeFloatingCTA
-            }
         }
         .ignoresSafeArea(edges: .bottom)
         .onGeometryChange(for: CGSize.self) { proxy in
@@ -144,10 +127,27 @@ struct OnboardingView: View {
 
     // MARK: - Pages
 
-    /// Welcome plays the looping GO splash animation; the Get started CTA floats over it.
+    /// Welcome plays the GO splash once, for the same time as a returning launch, then
+    /// moves straight on to favourites.
     private var welcomePage: some View {
-        GOSplashAnimationView(wordmarkStyle: .centeredNative)
-            .ignoresSafeArea()
+        GOSplashAnimationView(
+            wordmarkStyle: .centeredNative,
+            playsOnce: true,
+            maxDuration: RootLaunchGate.returningSplashDuration
+        ) { finished in
+            if finished { finishWelcome() }
+        }
+        .ignoresSafeArea()
+        .task {
+            try? await Task.sleep(for: .seconds(RootLaunchGate.returningSplashDuration + 0.2))
+            finishWelcome()
+        }
+    }
+
+    private func finishWelcome() {
+        guard !hasStarted else { return }
+        page = Step.favourites.rawValue
+        withAnimation(.easeInOut(duration: 0.3)) { hasStarted = true }
     }
 
     // MARK: - Bottom chrome (dots + actions)
@@ -235,37 +235,6 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Welcome CTA (floating, Liquid Glass on iOS 26+)
-
-    private var onboardingWelcomeFloatingCTA: some View {
-        VStack {
-            Spacer()
-            Button {
-                ShellHaptics.lightImpact()
-                page = Step.favourites.rawValue
-                withAnimation(.easeInOut(duration: 0.3)) { hasStarted = true }
-            } label: {
-                HStack(spacing: 10) {
-                    Text("Get started")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 16, weight: .bold))
-                }
-                .foregroundStyle(Color(uiColor: .systemBackground))
-                .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .onboardingPrimaryGlass(tint: Color.paper)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: chromeMaxWidth)
-            .padding(.horizontal, 24)
-            // Clear of the dark track band at the bottom of the splash art.
-            .padding(.bottom, welcomeCTABottomPadding)
-            .accessibilityLabel("Get started")
-        }
-        .allowsHitTesting(true)
-    }
-
     // MARK: - Navigation / actions
 
     private func goToPage(_ index: Int) {
@@ -285,6 +254,8 @@ struct OnboardingView: View {
     private func finish(method: String) {
         AppAnalytics.logEvent(.onboardingCompleted(method: method))
         settings.completeOnboarding()
+        // New riders just saw the app fresh; What's New is for updates only.
+        WhatsNewRelease.markSeen()
     }
 
     /// Skip for now on favourites drops any picks and moves on to notifications.
@@ -462,7 +433,7 @@ private struct OnboardingFooterActions: View {
                         Image(systemName: primarySystemImage)
                             .font(.system(size: 18, weight: .bold))
                     }
-                    Text(primaryTitle)
+                    Text(LocalizedStringKey(primaryTitle))
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -485,7 +456,7 @@ private struct OnboardingFooterActions: View {
                     ShellHaptics.lightImpact()
                     secondaryAction()
                 } label: {
-                    Text(secondaryTitle)
+                    Text(LocalizedStringKey(secondaryTitle))
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(secondaryLabel)
                         .frame(maxWidth: .infinity)

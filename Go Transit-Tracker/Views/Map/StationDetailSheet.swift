@@ -93,7 +93,7 @@ struct StationDetailSheet: View {
         station: MapStationPoint,
         userLocation: CLLocation? = nil,
         appearance: StationDetailAppearance = .mapDark,
-        initialTab: StationDetailViewModel.Tab = .facilities
+        initialTab: StationDetailViewModel.Tab = .details
     ) {
         self.station = station
         self.userLocation = userLocation
@@ -133,6 +133,9 @@ struct StationDetailSheet: View {
                     .appPreferredColorScheme()
             }
         }
+        .onAppear {
+            AppStoreReviewPromptCoordinator.shared.registerStationDetailViewed()
+        }
         .task {
             // Presenters mount this behind `ShellPresentedContent`, so the sheet
             // is already moving; a short beat keeps the cache paint off its first frames.
@@ -141,7 +144,7 @@ struct StationDetailSheet: View {
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
             now = tick
-            if viewModel.selectedTab == .departures || viewModel.selectedTab == .details {
+            if viewModel.selectedTab == .departures || viewModel.selectedTab == .buses {
                 Task { await viewModel.refreshDepartures() }
             }
         }
@@ -367,7 +370,7 @@ struct StationDetailSheet: View {
 
     private var headerLocalTime: String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA")
+        formatter.locale = .autoupdatingCurrent
         formatter.dateFormat = settings.timeFormat.dateFormat
         formatter.timeZone = .current
         let time = formatter.string(from: Date())
@@ -450,8 +453,8 @@ struct StationDetailSheet: View {
         switch tab {
         case .details:
             detailsTab
-        case .facilities:
-            facilitiesTab
+        case .buses:
+            busesTab
         case .performance:
             performanceTab
         case .departures:
@@ -599,11 +602,11 @@ struct StationDetailSheet: View {
                 .foregroundStyle(p.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 11, weight: .bold))
                 .tracking(0.6)
                 .foregroundStyle(p.primary.opacity(0.5))
-            Text(caption)
+            Text(LocalizedStringKey(caption))
                 .font(.system(size: 11, weight: .regular))
                 .foregroundStyle(p.primary.opacity(0.6))
                 .lineLimit(1)
@@ -719,7 +722,7 @@ struct StationDetailSheet: View {
         return Button {
             withAnimation(.easeInOut(duration: 0.15)) { performanceLineFilter = code }
         } label: {
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.system(size: 13, weight: isSelected ? .bold : .medium))
                 .foregroundStyle(isSelected ? p.primary : p.primary.opacity(0.5))
                 .padding(.horizontal, 12)
@@ -777,7 +780,7 @@ struct StationDetailSheet: View {
                 .foregroundStyle(p.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(label)
+            Text(LocalizedStringKey(label))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(p.primary.opacity(0.6))
         }
@@ -966,7 +969,7 @@ struct StationDetailSheet: View {
 
     private static let weekdayFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA")
+        formatter.locale = .autoupdatingCurrent
         formatter.dateFormat = "EEE"
         return formatter
     }()
@@ -979,16 +982,14 @@ struct StationDetailSheet: View {
     // MARK: - Details tab
 
     @ViewBuilder
+    /// Facilities (amenities, parking, fares) and station info in one tab.
     private var detailsTab: some View {
         let page = viewModel.stationPage
         let info = page?.info
 
-        busConnectionsSection
-            .padding(.bottom, 20)
-
-        if viewModel.isLoadingPage && page == nil {
+        if viewModel.isLoadingPage && page == nil && !hasFacilitiesContent {
             tabShimmer
-        } else if page == nil, viewModel.stationPageError != nil {
+        } else if page == nil, !hasFacilitiesContent, viewModel.stationPageError != nil {
             emptyState(
                 icon: "building.2",
                 title: "Couldn't load station details",
@@ -996,6 +997,9 @@ struct StationDetailSheet: View {
             )
         } else {
             VStack(alignment: .leading, spacing: 20) {
+                facilitiesSections
+
+                if page != nil {
                 stationSection("About") {
                     sectionCard {
                         if let type = info?.transportType ?? info?.locationType {
@@ -1006,6 +1010,7 @@ struct StationDetailSheet: View {
                             detailRow(label: "Staffed hours", value: hours.joined(separator: "\n"))
                         }
                     }
+                }
                 }
 
                 if let connections = sortedTransitConnections, !connections.isEmpty {
@@ -1072,67 +1077,104 @@ struct StationDetailSheet: View {
         }
     }
 
-    private var busConnectionsSection: some View {
-        stationSection("Bus connections") {
-            sectionCard {
-                if station.stopCode == "BR" {
-                    Text("Board at Brampton Bus Terminal · Nearby")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(p.primary.opacity(0.65))
-                } else if station.stopCode.uppercased() == "UN" {
-                    Text("Union Station Bus Terminal · Bay Street")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(p.primary.opacity(0.65))
+    // MARK: - Buses tab
+
+    /// GO buses from this station (or its paired terminal), in the same row style as
+    /// Search. Tapping a row opens that route in Search to pick a stop.
+    @ViewBuilder
+    private var busesTab: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let terminalNote = busTerminalNote {
+                Text(terminalNote)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .padding(.bottom, 8)
+            }
+            if viewModel.isLoadingBuses && viewModel.busConnections.isEmpty {
+                TripDetailLoadingSkeleton(label: "Loading buses")
+            } else if viewModel.busConnections.isEmpty {
+                emptyState(
+                    icon: "bus",
+                    title: "No upcoming buses",
+                    message: (viewModel.busError != nil || viewModel.errorMessage != nil)
+                        ? String(localized: "Buses are temporarily unavailable. Pull down to retry.", comment: "Station detail empty state message when bus departures fail to load")
+                        : String(localized: "No GO buses are due here right now. Nearby stops may have more service.", comment: "Station detail empty state message when no GO buses are scheduled soon")
+                )
+            } else {
+                ForEach(viewModel.busConnections) { bus in
+                    busConnectionRow(bus)
+                    if bus.id != viewModel.busConnections.last?.id {
+                        Divider().overlay(ShellTheme.cardBorder)
+                    }
                 }
-                if viewModel.isLoadingBuses && viewModel.busConnections.isEmpty {
-                    TripDetailLoadingSkeleton(label: "Loading bus connections")
-                } else if viewModel.busConnections.isEmpty {
-                    Text((viewModel.busError != nil || viewModel.errorMessage != nil)
-                         ? "Bus connections are temporarily unavailable. Pull down to retry."
-                         : "No upcoming buses returned for this station. Nearby bus stops may have additional service.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(p.primary.opacity(0.65))
-                } else {
-                    ForEach(viewModel.busConnections) { bus in
-                        busConnectionRow(bus)
-                    }
-                    if viewModel.busesAreCached || viewModel.busError != nil {
-                        Text("Saved departures · Pull down to refresh")
-                            .font(.system(size: 12))
-                            .foregroundStyle(p.primary.opacity(0.65))
-                    }
+                if viewModel.busesAreCached || viewModel.busError != nil {
+                    Text("Saved departures · Pull down to refresh")
+                        .font(.system(size: 12))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .padding(.top, 12)
                 }
             }
         }
     }
 
-    private func busConnectionRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Text(bus.route)
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(p.primary)
-                .frame(minWidth: 52, alignment: .leading)
-                .accessibilityLabel("Route \(bus.route)")
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Towards \(bus.destination)")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(p.primary)
-                if let platform = bus.platform {
-                    ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Text(bus.departure.formattedTransitTime(using: settings.timeFormat))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(p.primary)
-                .monospacedDigit()
+    private var busTerminalNote: String? {
+        switch station.stopCode.uppercased() {
+        case "BR": return String(localized: "Board at Brampton Bus Terminal · Nearby", comment: "Note shown on Brampton GO station buses tab. Keep 'Brampton Bus Terminal' untranslated.")
+        case "UN": return String(localized: "Union Station Bus Terminal · Bay Street", comment: "Note shown on Union Station buses tab. Keep 'Union Station Bus Terminal · Bay Street' untranslated.")
+        default: return nil
         }
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func busConnectionRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
+        let time = bus.departure.formattedTransitTime(using: settings.timeFormat)
+        return Button {
+            openBusRouteInSearch(bus)
+        } label: {
+            HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
+                ShellTripListCountdownColumn(departure: bus.departure, now: now)
+                    .frame(width: ShellTripListLayout.countdownWidth)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    GOLineBadge(lineCode: bus.route)
+                    Text(bus.destination)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(ShellTheme.primaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(time)
+                            .font(.system(size: 15, weight: .semibold))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(ShellTheme.onTime)
+                    if let platform = bus.platform {
+                        ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                    .padding(.top, 4)
+            }
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Route \(bus.route) to \(bus.destination), departs \(time)")
+        .accessibilityHint("Opens this bus route in Search")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func openBusRouteInSearch(_ bus: StationDetailViewModel.BusConnection) {
+        ShellHaptics.selection()
+        navigation.openBusRouteInSearch(code: bus.route)
+        dismiss()
     }
 
     /// GO Transit connections first (logo above VIA), then VIA, then everything else.
@@ -1165,23 +1207,20 @@ struct StationDetailSheet: View {
 
     // MARK: - Facilities tab
 
+    private var hasFacilitiesContent: Bool {
+        !viewModel.amenityChips.isEmpty
+            || !(viewModel.stationPage?.parkingLots ?? []).isEmpty
+            || viewModel.fareToUnion != nil
+            || station.stopCode.uppercased() == "UN"
+    }
+
+    /// Amenities, parking and fares (formerly the Facilities tab), shown in Details.
     @ViewBuilder
-    private var facilitiesTab: some View {
+    private var facilitiesSections: some View {
         let page = viewModel.stationPage
         let amenityChips = viewModel.amenityChips
         let parkingLots = page?.parkingLots ?? []
-        let hasFareContent = viewModel.fareToUnion != nil || station.stopCode.uppercased() == "UN"
-        let hasAnyContent = !amenityChips.isEmpty || !parkingLots.isEmpty || hasFareContent
-
-        if viewModel.isLoading && !hasAnyContent {
-            tabShimmer
-        } else if !hasAnyContent {
-            emptyState(
-                icon: "wrench.and.screwdriver",
-                title: "No facilities yet",
-                message: "Station amenities will appear here when available."
-            )
-        } else {
+        Group {
             VStack(alignment: .leading, spacing: 20) {
                 if !amenityChips.isEmpty {
                     stationSection("Amenities") {
@@ -1267,13 +1306,17 @@ struct StationDetailSheet: View {
     private func directionLabel(_ destination: GOStation) -> String {
         guard let origin = goStation,
               let line = origin.lines.first(where: { destination.lines.contains($0) }) else {
-            return "Towards \(destination.displayName)"
+            return String(localized: "Towards \(destination.displayName)", comment: "Direction filter option towards a destination station. Do not translate station name.")
         }
         let increasing = directionAxis(destination, line: line) > directionAxis(origin, line: line)
         let direction = ["BR", "RH", "ST"].contains(line)
-            ? (increasing ? "Northbound" : "Southbound")
-            : (increasing ? "Eastbound" : "Westbound")
-        return "\(direction) towards \(destination.displayName)"
+            ? (increasing
+                ? String(localized: "Northbound", comment: "Cardinal direction: Northbound")
+                : String(localized: "Southbound", comment: "Cardinal direction: Southbound"))
+            : (increasing
+                ? String(localized: "Eastbound", comment: "Cardinal direction: Eastbound")
+                : String(localized: "Westbound", comment: "Cardinal direction: Westbound"))
+        return String(localized: "\(direction) towards \(destination.displayName)", comment: "Direction filter option with cardinal direction and destination station. Do not translate station name.")
     }
 
     private var filteredDepartureItems: [StationDetailViewModel.DepartureItem] {
@@ -1302,7 +1345,7 @@ struct StationDetailSheet: View {
         } label: {
             HStack(spacing: 8) {
                 Text(boardDestinations.first { $0.stopCode == selectedDestinationCode }
-                    .map { directionLabel($0) } ?? "All directions")
+                    .map { directionLabel($0) } ?? String(localized: "All directions", comment: "Direction filter option showing all directions"))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .semibold))
             }
@@ -1383,6 +1426,7 @@ struct StationDetailSheet: View {
                 .padding(.horizontal, 20)
             } else if let fromStation = goStation {
                 List {
+                    let nextFreeID = ProFeatureGate.freeNextTripID(in: filteredDepartureItems.map(\.trip), now: now)
                     ForEach(filteredDepartureItems) { item in
                         ShellTripScheduleRow(
                             trip: item.trip,
@@ -1390,6 +1434,7 @@ struct StationDetailSheet: View {
                             to: item.destination,
                             titleStyle: .destinationOnly,
                             now: now,
+                            unlocksPlatform: item.trip.id == nextFreeID,
                             onTap: { openDepartureDetail(item, from: fromStation) }
                         )
                         .shellSwipeAddToMyTrains(trip: item.trip, from: fromStation, to: item.destination, isSaved: tracker.isSaved(tripID: item.trip.id)) {
@@ -1546,11 +1591,11 @@ struct StationDetailSheet: View {
 
     private func detailRow(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label.uppercased())
+            Text(String(localized: String.LocalizationValue(label)).uppercased())
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(p.primary.opacity(0.6))
                 .tracking(0.8)
-            Text(value)
+            Text(LocalizedStringKey(value))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(p.primary.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
@@ -1574,10 +1619,10 @@ struct StationDetailSheet: View {
             Image(systemName: icon)
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(p.primary.opacity(0.5))
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(p.primary.opacity(0.7))
-            Text(message)
+            Text(LocalizedStringKey(message))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(p.primary.opacity(0.6))
                 .multilineTextAlignment(.center)
@@ -1600,21 +1645,21 @@ struct StationDetailSheet: View {
 @MainActor
 final class StationDetailViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
-        case facilities
-        case performance
         case details
+        case performance
         case departures
+        case buses
         case alerts
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
-            case .details: return "Details"
-            case .facilities: return "Facilities"
-            case .performance: return "Performance & Stats"
-            case .departures: return "Trains"
-            case .alerts: return "Alerts"
+            case .details: return String(localized: "Details")
+            case .performance: return String(localized: "Performance & Stats")
+            case .departures: return String(localized: "Trains")
+            case .buses: return String(localized: "Buses")
+            case .alerts: return String(localized: "Alerts")
             }
         }
     }
@@ -1672,7 +1717,7 @@ final class StationDetailViewModel: ObservableObject {
         Self.groupedAlertSections(from: alerts)
     }
 
-    init(stopCode: String, stationName: String, servedLines: [String], initialTab: Tab = .facilities) {
+    init(stopCode: String, stationName: String, servedLines: [String], initialTab: Tab = .details) {
         self.stopCode = stopCode
         self.stationName = stationName
         self.servedLines = servedLines
@@ -1882,10 +1927,10 @@ final class StationDetailViewModel: ObservableObject {
 
         var sections: [AlertsSection] = []
         if !recent.isEmpty {
-            sections.append(AlertsSection(id: "recent", title: "Recent", alerts: recent))
+            sections.append(AlertsSection(id: "recent", title: String(localized: "Recent", comment: "Section header for recent service alerts"), alerts: recent))
         }
         if !earlier.isEmpty {
-            sections.append(AlertsSection(id: "earlier", title: "Earlier", alerts: earlier))
+            sections.append(AlertsSection(id: "earlier", title: String(localized: "Earlier", comment: "Section header for earlier service alerts"), alerts: earlier))
         }
         return sections
     }

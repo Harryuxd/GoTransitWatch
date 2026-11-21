@@ -7,6 +7,15 @@ final class NotificationBadgeTests: XCTestCase {
     private let center = UNUserNotificationCenter.current()
     private let badges = NotificationBadgeCoordinator.shared
 
+    /// These tests use the real notification center. If the simulator has
+    /// notifications turned off for the app, `add` fails with UNErrorDomain 2003,
+    /// which is a device setting rather than an app bug, so skip instead of failing.
+    override func setUp() async throws {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        try XCTSkipIf(status == .denied,
+                      "Notifications are turned off for the app on this simulator (Settings › GO transit watch › Notifications).")
+    }
+
     private func request(_ id: String, delay: TimeInterval? = nil) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = "Badge fixture"

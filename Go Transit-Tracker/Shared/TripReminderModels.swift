@@ -28,11 +28,14 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
     /// Ordered stop codes from origin → destination when known (Live Activity spine).
     let stopCodes: [String]?
     let isExpress: Bool
+    /// Where this train ends (e.g. Mount Pleasant on a short-turn), so saved rows can show
+    /// "Train ends at …" like search results. Nil for older saves and buses.
+    let terminusStopCode: String?
 
     enum CodingKeys: String, CodingKey {
         case id, routeLabel, fromCode, toCode, fromName, toName
         case departureDate, arrivalDate, lineName, lineCode, tripNumber
-        case platformText, statusLabel, statusDetail, mode, stopCodes, isExpress
+        case platformText, statusLabel, statusDetail, mode, stopCodes, isExpress, terminusStopCode
     }
 
     init(
@@ -52,7 +55,8 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         statusDetail: String?,
         mode: String,
         stopCodes: [String]? = nil,
-        isExpress: Bool = false
+        isExpress: Bool = false,
+        terminusStopCode: String? = nil
     ) {
         self.id = id
         self.routeLabel = routeLabel
@@ -71,6 +75,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         self.mode = mode
         self.stopCodes = stopCodes
         self.isExpress = isExpress
+        self.terminusStopCode = terminusStopCode
     }
 
     init(from decoder: Decoder) throws {
@@ -94,6 +99,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         mode = try container.decode(String.self, forKey: .mode)
         stopCodes = try container.decodeIfPresent([String].self, forKey: .stopCodes)
         isExpress = try container.decodeIfPresent(Bool.self, forKey: .isExpress) ?? false
+        terminusStopCode = try container.decodeIfPresent(String.self, forKey: .terminusStopCode)
     }
 
     /// Stop list for Live Activity seeding — timeline codes, or from/to fallback.
@@ -115,12 +121,12 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
     var notesText: String {
         var lines: [String] = [
             routeLabel,
-            "Departure: \(departureSummary)",
-            "Line: \(lineName)"
+            String(localized: "Departure: \(departureSummary)", comment: "Calendar note line showing the departure time"),
+            String(localized: "Line: \(lineName)", comment: "Calendar note line showing the GO line name. Do not translate the line name itself.")
         ]
 
         if let tripNumber, !tripNumber.isEmpty {
-            lines.append("Trip: \(tripNumber)")
+            lines.append(String(localized: "Trip: \(tripNumber)", comment: "Calendar note line showing the trip number"))
         }
         if let platformText, !platformText.isEmpty {
             lines.append(platformText)
@@ -132,7 +138,7 @@ struct TripReminderPayload: Codable, Hashable, Identifiable {
         } else {
             statusText = statusLabel
         }
-        lines.append("Status: \(statusText)")
+        lines.append(String(localized: "Status: \(statusText)", comment: "Calendar note line showing the trip status"))
 
         return lines.joined(separator: "\n")
     }
@@ -177,13 +183,13 @@ enum ReminderLeadTime: Hashable, Codable, Identifiable, CaseIterable {
 
     var label: String {
         switch self {
-        case .fiveMinutes: return "5 minutes"
-        case .tenMinutes: return "10 minutes"
-        case .fifteenMinutes: return "15 minutes"
-        case .thirtyMinutes: return "30 minutes"
-        case .fortyFiveMinutes: return "45 minutes"
-        case .oneHour: return "1 hour"
-        case .custom(let minutes): return "\(minutes) min"
+        case .fiveMinutes: return String(localized: "5 minutes")
+        case .tenMinutes: return String(localized: "10 minutes")
+        case .fifteenMinutes: return String(localized: "15 minutes")
+        case .thirtyMinutes: return String(localized: "30 minutes")
+        case .fortyFiveMinutes: return String(localized: "45 minutes")
+        case .oneHour: return String(localized: "1 hour")
+        case .custom(let minutes): return String(localized: "\(minutes) min")
         }
     }
 }
@@ -215,6 +221,59 @@ enum TripLiveActivityKind: String, Codable, Hashable {
     case tracking
 }
 
+/// Locale-independent status key mirrored in `live-activity-server/lib/types.ts`.
+nonisolated enum TripStatusKey: String, Codable, Hashable {
+    case onTime
+    case early
+    case delayed
+    case cancelled
+    case boarding
+    case departed
+    case arrived
+    case scheduled
+    case trackingUnavailable
+
+    init(statusLabel: String?) {
+        let raw = (statusLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if raw.contains("cancel") || raw == "c" { self = .cancelled }
+        else if raw.contains("arrived") { self = .arrived }
+        else if raw.contains("unavailable") { self = .trackingUnavailable }
+        else if raw.contains("boarding") || raw == "b" { self = .boarding }
+        else if raw.contains("departed") || raw == "x" { self = .departed }
+        else if raw.contains("delay") || raw.contains("late") || raw == "d" { self = .delayed }
+        else if raw.contains("early") || raw == "e" { self = .early }
+        else if raw == "scheduled" { self = .scheduled }
+        else { self = .onTime }
+    }
+}
+
+/// Resolves the preferred supported locale tag (`en`, `fr-CA`, `zh-Hans`, `zh-Hant`, `pa`, `es-MX`, `hi`).
+nonisolated enum AppLocaleResolver {
+    static let supported: [String] = ["en", "fr-CA", "zh-Hans", "zh-Hant", "pa", "es-MX", "hi"]
+
+    static var current: String {
+        resolve(from: Locale.preferredLanguages)
+    }
+
+    static func resolve(from identifiers: [String]) -> String {
+        for raw in identifiers {
+            let tag = raw.replacingOccurrences(of: "_", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let exact = supported.first(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+                return exact
+            }
+            let lower = tag.lowercased()
+            if lower.hasPrefix("en") { return "en" }
+            if lower.hasPrefix("fr") { return "fr-CA" }
+            if lower.hasPrefix("zh-hant") || lower.hasPrefix("zh-hk") || lower.hasPrefix("zh-tw") || lower.hasPrefix("zh-mo") { return "zh-Hant" }
+            if lower.hasPrefix("zh") { return "zh-Hans" }
+            if lower.hasPrefix("pa") { return "pa" }
+            if lower.hasPrefix("es") { return "es-MX" }
+            if lower.hasPrefix("hi") { return "hi" }
+        }
+        return "en"
+    }
+}
+
 /// ActivityKit reads attributes and content states outside the app's main actor.
 /// Keep this contract nonisolated even though the app target defaults to MainActor isolation.
 nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
@@ -227,6 +286,11 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         let lineCode: String?
         let statusLabel: String
         let statusDetail: String?
+        var statusKey: TripStatusKey?
+
+        var resolvedStatusKey: TripStatusKey {
+            statusKey ?? TripStatusKey(statusLabel: statusLabel)
+        }
         /// Departure platform at the from station.
         let fromPlatformText: String?
         /// Arrival platform at the to station when known.
@@ -262,7 +326,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
 
         enum CodingKeys: String, CodingKey {
             case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
-            case statusLabel, statusDetail, fromPlatformText, toPlatformText, stopPlatforms
+            case statusLabel, statusDetail, statusKey, fromPlatformText, toPlatformText, stopPlatforms
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
             case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
             case fromPlatformConfirmed, stopTimes
@@ -277,6 +341,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             lineCode: String?,
             statusLabel: String,
             statusDetail: String?,
+            statusKey: TripStatusKey? = nil,
             fromPlatformText: String?,
             toPlatformText: String?,
             stopPlatforms: [String: String] = [:],
@@ -300,6 +365,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             self.lineCode = lineCode
             self.statusLabel = statusLabel
             self.statusDetail = statusDetail
+            self.statusKey = statusKey ?? TripStatusKey(statusLabel: statusLabel)
             self.fromPlatformText = fromPlatformText
             self.toPlatformText = toPlatformText
             self.stopPlatforms = stopPlatforms
@@ -327,6 +393,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             lineCode = try container.decodeIfPresent(String.self, forKey: .lineCode)
             statusLabel = try container.decode(String.self, forKey: .statusLabel)
             statusDetail = try container.decodeIfPresent(String.self, forKey: .statusDetail)
+            statusKey = try container.decodeIfPresent(TripStatusKey.self, forKey: .statusKey) ?? TripStatusKey(statusLabel: statusLabel)
             fromPlatformText = try container.decodeIfPresent(String.self, forKey: .fromPlatformText)
             toPlatformText = try container.decodeIfPresent(String.self, forKey: .toPlatformText)
             stopPlatforms = try container.decodeIfPresent([String: String].self, forKey: .stopPlatforms) ?? [:]
@@ -354,6 +421,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             lineCode: String?,
             statusLabel: String,
             statusDetail: String?,
+            statusKey: TripStatusKey? = nil,
             fromPlatformText: String?,
             toPlatformText: String? = nil,
             stopPlatforms: [String: String] = [:],
@@ -388,6 +456,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             lineCode: String?,
             statusLabel: String,
             statusDetail: String?,
+            statusKey: TripStatusKey? = nil,
             fromPlatformText: String?,
             toPlatformText: String? = nil,
             isInMotion: Bool?,
@@ -1416,7 +1485,7 @@ enum PassengerStopCount {
     }
 
     nonisolated static func label(_ count: Int) -> String {
-        "\(count) stop\(count == 1 ? "" : "s")"
+        String(localized: "\(count) stops", comment: "Count of remaining stops on a leg, e.g. '3 stops'")
     }
 }
 
@@ -1433,8 +1502,8 @@ nonisolated struct TripLiveActivityJourneyLeg: Codable, Hashable {
 
     var departure: Date? { stopTimes.first ?? nil }
     var arrival: Date? { stopTimes.last ?? nil }
-    var boardingName: String { stopNames.first ?? "Boarding stop" }
-    var alightingName: String { stopNames.last ?? "Destination" }
+    var boardingName: String { stopNames.first ?? String(localized: "Boarding stop", comment: "Fallback name for the first stop of a leg when no stop name is known") }
+    var alightingName: String { stopNames.last ?? String(localized: "Destination", comment: "Fallback name for the last stop of a leg when no stop name is known") }
 }
 
 /// Schedule-based bus guidance. Never infer a stop count from endpoint-only fallback data.

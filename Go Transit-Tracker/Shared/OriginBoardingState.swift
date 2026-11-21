@@ -47,10 +47,10 @@ nonisolated enum OriginBoardingState {
     static func departsSecondaryPhrase(until departureDate: Date, now: Date = Date()) -> String {
         let seconds = departureDate.timeIntervalSince(now)
         if seconds <= departsNowSeconds {
-            return "Departs now"
+            return String(localized: "Departs now", comment: "Boarding secondary line when the train departs within two minutes")
         }
         let phrase = countdownPhrase(until: departureDate, now: now)
-        return "Departs in \(phrase)"
+        return String(localized: "Departs in \(phrase)", comment: "Boarding secondary line showing time until departure, e.g. 'Departs in 5 min'")
     }
 
     /// Trip Detail hero secondary — same timing rules, title case “min”.
@@ -119,16 +119,16 @@ nonisolated enum OriginBoardingState {
 
     private static func countdownPhrase(until date: Date, now: Date) -> String {
         let seconds = date.timeIntervalSince(now)
-        if seconds <= 0 { return "shortly" }
+        if seconds <= 0 { return String(localized: "shortly", comment: "Countdown fallback when the departure is imminent, e.g. 'Departs in shortly'") }
         let totalMinutes = max(1, Int(ceil(seconds / 60)))
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         if hours == 0 {
-            return totalMinutes == 1 ? "1 min" : "\(totalMinutes) min"
+            return String(localized: "\(totalMinutes) min", comment: "Short duration in minutes, e.g. '5 min'")
         }
         if minutes == 0 {
-            return hours == 1 ? "1 hr" : "\(hours) hr"
+            return String(localized: "\(hours) hr", comment: "Short duration in whole hours, e.g. '2 hr'")
         }
-        return "\(hours) hr \(minutes) min"
+        return String(localized: "\(hours) hr \(minutes) min", comment: "Short duration in hours and minutes, e.g. '1 hr 20 min'")
     }
 }

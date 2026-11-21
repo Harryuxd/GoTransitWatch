@@ -3,6 +3,7 @@ import { canonicalPassengerCode } from "./trip-updater.js";
 import { STATION_NAMES } from "./station-names.js";
 import { samePlatforms } from "./go-transit.js";
 import { decodeSwiftDate, TRANSIT_TIME_ZONE } from "./swift-date.js";
+import { msg, type SupportedLocale } from "./i18n/index.js";
 
 export interface AttentionHistory {
   platform?: string;
@@ -32,7 +33,7 @@ export interface AttentionAlert { title: string; body: string; sound: string; qu
 export function attentionUpdate(previous: ContentState, next: ContentState, payload: TripReminderPayload,
   history: AttentionHistory = {}, now = Date.now() / 1000 - 978307200,
   preferences: NotificationPreferences = { platforms: true, delays: true, milestones: true },
-  isUnverifiedGhost = false) {
+  isUnverifiedGhost = false, locale: SupportedLocale | string = "en") {
   const updated = { ...history };
   let alert: AttentionAlert | undefined;
   if (next.statusDetail === "Scheduled times") return { alert, history: updated };
@@ -47,9 +48,10 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
       // A trip already reported cancelled doesn't also get the hedged warning.
       if (preferences.milestones && !history.cancelled) {
         updated.unverifiedNotified = true;
+        const isBus = payload.mode === "bus";
         alert = {
-          title: "Can't confirm your train",
-          body: `GO isn't reporting the ${payload.lineName} train from ${payload.fromName} to ${payload.toName} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.`,
+          title: msg(isBus ? "unconfirmed_bus.title" : "unconfirmed_train.title", locale),
+          body: msg(isBus ? "unconfirmed_bus.body" : "unconfirmed_train.body", locale, { line: payload.lineName, from: payload.fromName, to: payload.toName }),
           sound: "default",
           quiet: true,
         };
@@ -72,48 +74,51 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   // Confirmed cancellation (NextService status C, UP trip update): alert once, under Delay updates.
   // Riders who already got "Can't confirm" for this trip don't get a second alert. While the card
   // shows Cancelled, platform/boarding/arrival alerts would be noise, so nothing else fires.
-  if (/cancel/i.test(next.statusLabel)) {
+  if (next.statusKey === "cancelled" || /cancel/i.test(next.statusLabel)) {
     if (!history.cancelled) {
       updated.cancelled = true;
       if (!history.unverifiedNotified && !history.unverified) {
-        const vehicle = payload.mode === "bus" ? "bus" : "train";
-        offer("delays", "Trip cancelled",
-          `GO has cancelled the ${departureClock(payload.departureDate)} ${payload.lineName} ${vehicle} from ${payload.fromName} to ${payload.toName}. Check the next departure.`, true);
+        const isBus = payload.mode === "bus";
+        offer("delays", msg("cancelled.title", locale),
+          msg(isBus ? "cancelled_bus.body" : "cancelled_train.body", locale, { time: departureClock(payload.departureDate), line: payload.lineName, from: payload.fromName, to: payload.toName }), true);
       }
     }
     return { alert, history: updated };
   }
   const originIndex = next.stopCodes.indexOf(payload.fromCode);
-  const departed = /departed/i.test(next.statusLabel) || (originIndex >= 0 && next.lastPassedIndex >= originIndex);
+  const departed = next.statusKey === "departed" || /departed/i.test(next.statusLabel) || (originIndex >= 0 && next.lastPassedIndex >= originIndex);
   const platform = next.fromPlatformText?.trim();
   const priorPlatform = history.platform ?? previous.fromPlatformText?.trim();
   if (!departed && platform && !/unknown|pending|^[-–]+$/i.test(platform)) {
-    if (priorPlatform && !samePlatforms(platform, priorPlatform)) offer("platforms", `Platform Changed: ${platform}`, `${payload.fromName} to ${payload.toName}`, true);
+    if (priorPlatform && !samePlatforms(platform, priorPlatform)) offer("platforms", msg("platform_changed.title", locale, { platform }), msg("route.body", locale, { from: payload.fromName, to: payload.toName }), true);
     updated.platform = platform;
   }
   const destinationIndex = next.stopCodes.indexOf(payload.toCode);
-  const arrivedNow = /arrived/i.test(next.statusLabel)
+  const arrivedNow = next.statusKey === "arrived" || /arrived/i.test(next.statusLabel)
     || (destinationIndex >= 0 && next.lastPassedIndex >= destinationIndex);
   const detail = next.statusDetail?.match(/^\+(\d+)/);
   const delay = detail ? Number(detail[1]) : Math.floor((next.arrivalDate - payload.arrivalDate) / 60);
   if (delay >= 3 && !arrivedNow && !history.arrived
-    && /delay|late/i.test(next.statusLabel + (next.statusDetail?.startsWith("+") ? " delayed" : ""))
+    && (next.statusKey === "delayed" || /delay|late/i.test(next.statusLabel + (next.statusDetail?.startsWith("+") ? " delayed" : "")))
     && shouldAlertDelay(delay, history.delay, departed)) {
-    if (offer("delays", `Delayed ${delay}m`, `${payload.fromName} to ${payload.toName}`, true, true)) updated.delay = delay;
+    if (offer("delays", msg("delayed.title", locale, { minutes: delay }), msg("route.body", locale, { from: payload.fromName, to: payload.toName }), true, true)) updated.delay = delay;
   }
-  const atOrigin = (state: ContentState) => state.atStationCode === payload.fromCode || /boarding/i.test(state.statusLabel);
+  const atOrigin = (state: ContentState) => state.atStationCode === payload.fromCode || state.statusKey === "boarding" || /boarding/i.test(state.statusLabel);
   if (!departed && !history.boarded && atOrigin(next)) {
     // "Arrived" only when we saw it pull in; one already at the platform is just boarding.
-    const verb = atOrigin(previous) ? "Boarding at" : "Arrived at";
-    const vehicle = payload.mode === "bus" ? "bus" : "train";
+    const arrived = !atOrigin(previous);
+    const isBus = payload.mode === "bus";
     const minutes = Math.ceil((next.departureDate - now) / 60);
-    const body = minutes > 2 ? `Departs in ${minutes} min.` : "Departs now.";
-    if (offer("milestones", `${vehicle === "bus" ? "Bus" : "Train"} ${verb} ${payload.fromName}`, verb === "Arrived at" ? `Prepare to board your ${vehicle}. ${body}` : body, true, true)) updated.boarded = true;
+    const titleKey = arrived ? (isBus ? "origin_arrived_bus.title" : "origin_arrived_train.title") : (isBus ? "origin_boarding_bus.title" : "origin_boarding_train.title");
+    const bodyKey = arrived
+      ? (minutes > 2 ? (isBus ? "origin_arrived_bus_mins.body" : "origin_arrived_train_mins.body") : (isBus ? "origin_arrived_bus_now.body" : "origin_arrived_train_now.body"))
+      : (minutes > 2 ? "departs_mins.body" : "departs_now.body");
+    if (offer("milestones", msg(titleKey, locale, { station: payload.fromName }), msg(bodyKey, locale, { minutes }), true, true)) updated.boarded = true;
   }
   const remaining = next.arrivalDate - now;
   if (departed && !history.approaching && remaining > 0 && remaining <= 720
     && ((destinationIndex > 0 && next.lastPassedIndex === destinationIndex - 1) || remaining <= 300)) {
-    if (offer("milestones", `Approaching ${payload.toName}`, `Arriving in ~${Math.ceil(remaining / 60)}m.`, false, true)) updated.approaching = true;
+    if (offer("milestones", msg("approaching.title", locale, { station: payload.toName }), msg("approaching_dest.body", locale, { minutes: Math.ceil(remaining / 60) }), false, true)) updated.approaching = true;
   }
   // Welcome to destination — fires once as the train reaches/arrives. Routed
   // through the same server push pipeline (rather than only the client's local
@@ -122,14 +127,14 @@ export function attentionUpdate(previous: ContentState, next: ContentState, payl
   if (arrivedNow && !history.arrived) {
     const diffSeconds = Math.round(next.arrivalDate - payload.arrivalDate);
     const diffMins = Math.max(1, Math.round(Math.abs(diffSeconds) / 60));
-    const timingNote = diffSeconds >= 120 ? `${diffMins}m late` : diffSeconds <= -120 ? `${diffMins}m early` : "on time";
-    if (offer("milestones", `Welcome to ${payload.toName}!`, `Arrived (${timingNote}). Remember to tap off your PRESTO or card!`, true)) updated.arrived = true;
+    const welcomeKey = diffSeconds >= 120 ? "welcome_late.body" : diffSeconds <= -120 ? "welcome_early.body" : "welcome_ontime.body";
+    if (offer("milestones", msg("welcome.title", locale, { station: payload.toName }), msg(welcomeKey, locale, { minutes: diffMins }), true)) updated.arrived = true;
   }
   // Intermediate stops alert only on approach; the card itself shows when the train is stopped.
   const stops = intermediateStopNotificationCodes(next, payload, now);
   if (stops.approaching && !(history.approachingStops ?? []).includes(stops.approaching)) {
     const name = STATION_NAMES[stops.approaching] ?? stops.approaching;
-    if (offer("stopAnnouncements", `Approaching ${name}`, `Next stop on the ${payload.lineName}.`)) {
+    if (offer("stopAnnouncements", msg("approaching.title", locale, { station: name }), msg("next_stop.body", locale, { line: payload.lineName }))) {
       updated.approachingStops = [...(history.approachingStops ?? []), stops.approaching];
     }
   }
@@ -155,7 +160,7 @@ export function intermediateStopNotificationCodes(state: ContentState, payload: 
   };
   const origin = index(payload.fromCode), destination = index(payload.toCode);
   const empty = { approaching: null, reached: null };
-  const departed = /departed/i.test(state.statusLabel) || (origin >= 0 && state.lastPassedIndex >= origin)
+  const departed = state.statusKey === "departed" || /departed/i.test(state.statusLabel) || (origin >= 0 && state.lastPassedIndex >= origin)
     || (state.isInMotion === true && now >= state.departureDate - 30);
   if (origin < 0 || destination <= origin + 1 || !departed || now >= state.arrivalDate) return empty;
   const at = index(state.atStationCode), prev = index(state.prevStopCode);

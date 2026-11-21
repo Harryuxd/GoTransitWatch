@@ -126,8 +126,23 @@ struct ShellMainTabChrome: View {
                 .fontDesign(.rounded)
                 .environmentObject(entitlementManager)
         }
+        .sheet(isPresented: $appShellNavigation.isShowingWhatsNew) {
+            ShellWhatsNewSheet {
+                appShellNavigation.isShowingWhatsNew = false
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+            .appPreferredColorScheme()
+            .fontDesign(.rounded)
+        }
+        .onChange(of: appShellNavigation.isShowingWhatsNew) { _, showing in
+            // Dismissed by Continue or a swipe: either way it has been seen.
+            if !showing { WhatsNewRelease.markSeen() }
+        }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
+            presentWhatsNewIfNeeded()
             scheduleLaunchPaywallIfNeeded()
             logScreen(for: selection)
             Self.warmSearchCatalogs()
@@ -213,7 +228,21 @@ struct ShellMainTabChrome: View {
     /// interrupting a trip/notification/widget open. `isProActive` (subscribers,
     /// lifetime, grace period) is checked inside
     /// `presentLaunchPaywallIfNeeded`, so this never fires for those users.
+    /// Once per release, for riders who updated (fresh installs mark it seen in onboarding).
+    private func presentWhatsNewIfNeeded() {
+        guard appShellNavigation.pendingTripDeepLink == nil,
+              WhatsNewRelease.shouldShow(hasCompletedOnboarding: settings.hasCompletedOnboarding) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard appShellNavigation.shellOverlays.isEmpty,
+                  entitlementManager.presentedPaywallSource == nil else { return }
+            appShellNavigation.isShowingWhatsNew = true
+        }
+    }
+
     private func scheduleLaunchPaywallIfNeeded() {
+        // What's New takes this launch's moment; the paywall can wait.
+        guard !WhatsNewRelease.shouldShow(hasCompletedOnboarding: settings.hasCompletedOnboarding) else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
             // Resolve verified purchases and preview access before showing a paywall.

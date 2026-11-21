@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Central helpers for GO transit watch Pro gating: platform numbers, tracking,
-//  reminders, and widgets. Free riders see schedules without platform numbers.
+//  reminders, and widgets. Free riders see the platform for the next train only.
 //  Platform chips stay short (`Platform 2`) — never dump raw Metrolinx
 //  “Scheduled platform: 1 · WAS S” strings into the badge.
 //
@@ -28,6 +28,39 @@ enum ProFeatureGate {
 
     static func hasPlatformAccess(_ entitlement: EntitlementManager) -> Bool {
         entitlement.hasAccess(to: .platformNumbers)
+    }
+
+    // MARK: Free next-trip platform
+
+    /// Trips whose platform a free rider has been shown in a list, so the same
+    /// trip keeps its platform when opened in trip detail.
+    @MainActor private static var freeNextTripIDs: [String] = []
+
+    /// The first train in a list that hasn't left yet. Free riders see the
+    /// platform for this one trip; every other row stays locked.
+    @MainActor
+    static func freeNextTripID(in trips: [GoViewModel.GoTrip], now: Date = Date()) -> String? {
+        let cutoff = now.addingTimeInterval(-OriginBoardingState.departsNowSeconds)
+        guard let id = trips.first(where: {
+            $0.mode != .bus && $0.status != .cancelled && $0.status != .departed && $0.departDate > cutoff
+        })?.id else { return nil }
+        if !freeNextTripIDs.contains(id) {
+            freeNextTripIDs.append(id)
+            if freeNextTripIDs.count > 40 { freeNextTripIDs.removeFirst(freeNextTripIDs.count - 40) }
+        }
+        return id
+    }
+
+    /// Whether a free rider was shown this trip as the next train in a list.
+    @MainActor
+    static func isFreeNextTrip(_ tripID: String) -> Bool {
+        freeNextTripIDs.contains(tripID)
+    }
+
+    /// Pro, or the trip is the next train a free rider was shown.
+    @MainActor
+    static func hasPlatformAccess(_ entitlement: EntitlementManager, tripID: String) -> Bool {
+        hasPlatformAccess(entitlement) || isFreeNextTrip(tripID)
     }
 
     static func hasTrackingAccess(_ entitlement: EntitlementManager) -> Bool {

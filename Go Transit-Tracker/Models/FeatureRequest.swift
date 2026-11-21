@@ -19,10 +19,10 @@ enum FeatureRequestStatus: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .underReview: return "Under Review"
-        case .planned: return "Planned"
-        case .inProgress: return "In Progress"
-        case .completed: return "Completed"
+        case .underReview: return String(localized: "Under Review")
+        case .planned: return String(localized: "Planned")
+        case .inProgress: return String(localized: "In Progress")
+        case .completed: return String(localized: "Completed")
         }
     }
 

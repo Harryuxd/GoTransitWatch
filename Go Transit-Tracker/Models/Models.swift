@@ -198,21 +198,21 @@ enum DepartureStatus {
 
     var label: String {
         switch self {
-        case .onTime:   return "On Time"
-        case .early:    return "Early"
-        case .delayed:  return "Delayed"
-        case .cancelled:return "Cancelled"
-        case .boarding: return "Boarding"
-        case .departed: return "Departed"
-        case .scheduled:return "On Time"
-        case .trackingUnavailable: return "Live tracking unavailable"
+        case .onTime:   return String(localized: "On Time", comment: "Departure status: train is running on schedule")
+        case .early:    return String(localized: "Early", comment: "Departure status: train is ahead of schedule")
+        case .delayed:  return String(localized: "Delayed", comment: "Departure status: train is behind schedule")
+        case .cancelled:return String(localized: "Cancelled", comment: "Departure status: trip is cancelled")
+        case .boarding: return String(localized: "Boarding", comment: "Departure status: train is boarding now")
+        case .departed: return String(localized: "Departed", comment: "Departure status: train has already left")
+        case .scheduled:return String(localized: "On Time", comment: "Departure status: train is running on schedule")
+        case .trackingUnavailable: return String(localized: "Live tracking unavailable", comment: "Departure status: real-time tracking data is not available")
         }
     }
 
     /// Plain status under a clock time — e.g. "Delayed · +5 min", "Early 1 min", "Scheduled".
     func statusUnderTimeLabel(detail: String?) -> String {
         if self == .trackingUnavailable {
-            return "Scheduled"
+            return String(localized: "Scheduled", comment: "Departure status shown under a clock time when live tracking is unavailable")
         }
         let base = label
         guard self == .delayed || self == .early,
@@ -224,9 +224,9 @@ enum DepartureStatus {
         if self == .early {
             let digits = detail.filter(\.isNumber)
             if let minutes = Int(digits), minutes > 0 {
-                return "Early \(minutes) min"
+                return String(localized: "Early \(minutes) min", comment: "Departure status with early amount, e.g. 'Early 1 min'")
             }
-            return "Early"
+            return String(localized: "Early", comment: "Departure status: train is ahead of schedule")
         }
         return "\(base) · \(detail)"
     }

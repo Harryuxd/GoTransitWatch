@@ -28,19 +28,19 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
 
     func label(isBus: Bool) -> String {
         switch self {
-        case .platform: return isBus ? "Gate or bay is wrong or missing" : "Platform is wrong or missing"
-        case .departureStatus: return "Departure status is wrong or missing"
-        case .arrivalStatus: return "Arrival status is wrong or missing"
-        case .missingDelay: return "Not showing a delay"
-        case .wrongTimes: return "Departure or arrival time is wrong"
-        case .missingCancellation: return "Not showing a cancellation"
-        case .wronglyCancelled: return "Incorrectly showing as cancelled"
-        case .vehicleLocation: return isBus ? "Bus location is wrong" : "Train location is wrong"
-        case .stops: return "Stops are wrong or missing"
-        case .liveActivity: return "Live Activity is wrong or stopped updating"
-        case .widget: return "Widget is wrong or not updating"
-        case .carPlay: return "CarPlay is wrong or not updating"
-        case .other: return "Other issue"
+        case .platform: return isBus ? String(localized: "Gate or bay is wrong or missing") : String(localized: "Platform is wrong or missing")
+        case .departureStatus: return String(localized: "Departure status is wrong or missing")
+        case .arrivalStatus: return String(localized: "Arrival status is wrong or missing")
+        case .missingDelay: return String(localized: "Not showing a delay")
+        case .wrongTimes: return String(localized: "Departure or arrival time is wrong")
+        case .missingCancellation: return String(localized: "Not showing a cancellation")
+        case .wronglyCancelled: return String(localized: "Incorrectly showing as cancelled")
+        case .vehicleLocation: return isBus ? String(localized: "Bus location is wrong") : String(localized: "Train location is wrong")
+        case .stops: return String(localized: "Stops are wrong or missing")
+        case .liveActivity: return String(localized: "Live Activity is wrong or stopped updating")
+        case .widget: return String(localized: "Widget is wrong or not updating")
+        case .carPlay: return String(localized: "CarPlay is wrong or not updating")
+        case .other: return String(localized: "Other issue")
         }
     }
 
@@ -52,17 +52,17 @@ nonisolated enum DataIssueCategory: String, CaseIterable, Identifiable, Sendable
 
     static func sections(isBus: Bool) -> [Section] {
         [
-            Section(title: isBus ? "Gate & status" : "Platform & status",
+            Section(title: isBus ? String(localized: "Gate & status") : String(localized: "Platform & status"),
                     categories: [.platform, .departureStatus, .arrivalStatus]),
-            Section(title: "Delay or cancellation",
+            Section(title: String(localized: "Delay or cancellation"),
                     categories: [.missingDelay, .wrongTimes, .missingCancellation, .wronglyCancelled]),
-            Section(title: "Live tracking & stops", categories: [.vehicleLocation, .stops]),
-            Section(title: "Live Activity, widgets & CarPlay", categories: [.liveActivity, .widget, .carPlay]),
+            Section(title: String(localized: "Live tracking & stops"), categories: [.vehicleLocation, .stops]),
+            Section(title: String(localized: "Live Activity, widgets & CarPlay"), categories: [.liveActivity, .widget, .carPlay]),
         ]
     }
 
     func sectionTitle(isBus: Bool) -> String {
-        Self.sections(isBus: isBus).first { $0.categories.contains(self) }?.title ?? "Other"
+        Self.sections(isBus: isBus).first { $0.categories.contains(self) }?.title ?? String(localized: "Other")
     }
 }
 
@@ -191,11 +191,11 @@ enum DataIssueReportClient {
 
         var errorDescription: String? {
             switch self {
-            case .notConfigured: return "Reporting isn't available in this build."
-            case .rateLimited: return "You've sent a lot of reports. Try again in a little while."
-            case .server: return "Couldn't send your report. Check your connection and try again."
-            case .imagesRejected: return "Your screenshots couldn't be sent. Remove some or send the report without them."
-            case .rejected: return "Couldn't send your report. Try again or email us instead."
+            case .notConfigured: return String(localized: "Reporting isn't available in this build.")
+            case .rateLimited: return String(localized: "You've sent a lot of reports. Try again in a little while.")
+            case .server: return String(localized: "Couldn't send your report. Check your connection and try again.")
+            case .imagesRejected: return String(localized: "Your screenshots couldn't be sent. Remove some or send the report without them.")
+            case .rejected: return String(localized: "Couldn't send your report. Try again or email us instead.")
             }
         }
     }

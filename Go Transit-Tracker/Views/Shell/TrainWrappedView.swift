@@ -219,7 +219,7 @@ struct TrainWrappedView: View {
             selectedMonth = month
             AppAnalytics.logEvent(.wrappedPeriodChanged(year: selectedYear, period: analyticsPeriod))
         } label: {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 17, weight: .semibold))
                 .tracking(-0.43)
                 .foregroundStyle(isSelected ? WrappedMetrics.primaryText : WrappedMetrics.dimText)
@@ -290,7 +290,7 @@ struct TrainWrappedView: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
             Text(count.formatted()).font(.system(size: 28, weight: .bold, design: .rounded))
-            Text(label).font(.system(size: 12, weight: .semibold))
+            Text(LocalizedStringKey(label)).font(.system(size: 12, weight: .semibold))
         }
         .foregroundStyle(WrappedMetrics.primaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -451,7 +451,7 @@ private struct WrappedSectionHeader: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 17, weight: .bold))
                 .tracking(-0.43)
             Image(systemName: "chevron.right")

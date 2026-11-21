@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import type { ContentState, LiveActivitySession, RegisterSessionBody } from "./types.js";
+import { normalizeLocale } from "./i18n/index.js";
 
 const SESSIONS_KEY = "live-activity:sessions";
 const SESSION_PREFIX = "live-activity:session:";
@@ -19,6 +20,7 @@ export async function upsertSession(body: RegisterSessionBody): Promise<LiveActi
   const existing = await getSession(body.sessionID);
   const session: LiveActivitySession = {
     ...body,
+    locale: normalizeLocale(body.locale ?? existing?.locale),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     lastPushedAt: existing?.lastPushedAt ?? null,

@@ -1,0 +1,290 @@
+{
+  "unconfirmed_train.title": {
+    "en": "Can't confirm your train",
+    "fr-CA": "Impossible de confirmer votre train",
+    "zh-Hans": "无法确认您的列车",
+    "zh-Hant": "無法確認您的列車",
+    "pa": "ਤੁਹਾਡੀ ਟ੍ਰੇਨ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ",
+    "es-MX": "No se puede confirmar tu tren",
+    "hi": "आपकी ट्रेन की पुष्टि नहीं हो सकी"
+  },
+  "unconfirmed_bus.title": {
+    "en": "Can't confirm your bus",
+    "fr-CA": "Impossible de confirmer votre autobus",
+    "zh-Hans": "无法确认您的巴士",
+    "zh-Hant": "無法確認您的巴士",
+    "pa": "ਤੁਹਾਡੀ ਬੱਸ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ",
+    "es-MX": "No se puede confirmar tu autobús",
+    "hi": "आपकी बस की पुष्टि नहीं हो सकी"
+  },
+  "unconfirmed_train.body": {
+    "en": "GO isn't reporting the {line} train from {from} to {to} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.",
+    "fr-CA": "GO ne signale pas le train {line} de {from} à {to} en ce moment. Il est peut-être annulé ou hors horaire — vérifiez auprès de GO Transit avant de partir.",
+    "zh-Hans": "GO 目前未报告从 {from} 到 {to} 的 {line} 列车，可能已取消或偏离时刻表——出发前请查看 GO Transit。",
+    "zh-Hant": "GO 目前未回報從 {from} 到 {to} 的 {line} 列車，可能已取消或偏離時刻表——出發前請查看 GO Transit。",
+    "pa": "GO ਇਸ ਵੇਲੇ {from} ਤੋਂ {to} ਵਾਲੀ {line} ਟ੍ਰੇਨ ਦੀ ਜਾਣਕਾਰੀ ਨਹੀਂ ਦੇ ਰਿਹਾ। ਇਹ ਰੱਦ ਜਾਂ ਬੇ-ਸਮਾਂ ਹੋ ਸਕਦੀ ਹੈ — ਨਿਕਲਣ ਤੋਂ ਪਹਿਲਾਂ GO Transit ਚੈੱਕ ਕਰੋ।",
+    "es-MX": "GO no reporta el tren {line} de {from} a {to} en este momento. Puede estar cancelado o fuera de horario — revisa GO Transit antes de salir.",
+    "hi": "GO इस समय {from} से {to} की {line} ट्रेन की जानकारी नहीं दे रहा है। यह रद्द या समय से अलग हो सकती है — निकलने से पहले GO Transit देखें।"
+  },
+  "unconfirmed_bus.body": {
+    "en": "GO isn't reporting the {line} bus from {from} to {to} right now. It may be cancelled or running off-schedule — check GO Transit before you head out.",
+    "fr-CA": "GO ne signale pas l’autobus {line} de {from} à {to} en ce moment. Il est peut-être annulé ou hors horaire — vérifiez auprès de GO Transit avant de partir.",
+    "zh-Hans": "GO 目前未报告从 {from} 到 {to} 的 {line} 巴士，可能已取消或偏离时刻表——出发前请查看 GO Transit。",
+    "zh-Hant": "GO 目前未回報從 {from} 到 {to} 的 {line} 巴士，可能已取消或偏離時刻表——出發前請查看 GO Transit。",
+    "pa": "GO ਇਸ ਵੇਲੇ {from} ਤੋਂ {to} ਵਾਲੀ {line} ਬੱਸ ਦੀ ਜਾਣਕਾਰੀ ਨਹੀਂ ਦੇ ਰਿਹਾ। ਇਹ ਰੱਦ ਜਾਂ ਬੇ-ਸਮਾਂ ਹੋ ਸਕਦੀ ਹੈ — ਨਿਕਲਣ ਤੋਂ ਪਹਿਲਾਂ GO Transit ਚੈੱਕ ਕਰੋ।",
+    "es-MX": "GO no reporta el autobús {line} de {from} a {to} en este momento. Puede estar cancelado o fuera de horario — revisa GO Transit antes de salir.",
+    "hi": "GO इस समय {from} से {to} की {line} बस की जानकारी नहीं दे रहा है। यह रद्द या समय से अलग हो सकती है — निकलने से पहले GO Transit देखें।"
+  },
+  "cancelled.title": {
+    "en": "Trip cancelled",
+    "fr-CA": "Trajet annulé",
+    "zh-Hans": "行程已取消",
+    "zh-Hant": "行程已取消",
+    "pa": "ਯਾਤਰਾ ਰੱਦ",
+    "es-MX": "Viaje cancelado",
+    "hi": "यात्रा रद्द"
+  },
+  "cancelled_train.body": {
+    "en": "GO has cancelled the {time} {line} train from {from} to {to}. Check the next departure.",
+    "fr-CA": "GO a annulé le train {line} de {time} de {from} à {to}. Consultez le prochain départ.",
+    "zh-Hans": "GO 已取消 {time} 从 {from} 到 {to} 的 {line} 列车。请查看下一班次。",
+    "zh-Hant": "GO 已取消 {time} 從 {from} 到 {to} 的 {line} 列車。請查看下一班次。",
+    "pa": "GO ਨੇ {from} ਤੋਂ {to} ਜਾਣ ਵਾਲੀ {time} {line} ਟ੍ਰੇਨ ਰੱਦ ਕਰ ਦਿੱਤੀ ਹੈ। ਅਗਲੀ ਰਵਾਨਗੀ ਦੇਖੋ।",
+    "es-MX": "GO canceló el tren {line} de las {time} de {from} a {to}. Revisa la siguiente salida.",
+    "hi": "GO ने {from} से {to} जाने वाली {time} {line} ट्रेन रद्द कर दी है। अगला प्रस्थान देखें।"
+  },
+  "cancelled_bus.body": {
+    "en": "GO has cancelled the {time} {line} bus from {from} to {to}. Check the next departure.",
+    "fr-CA": "GO a annulé l’autobus {line} de {time} de {from} à {to}. Consultez le prochain départ.",
+    "zh-Hans": "GO 已取消 {time} 从 {from} 到 {to} 的 {line} 巴士。请查看下一班次。",
+    "zh-Hant": "GO 已取消 {time} 從 {from} 到 {to} 的 {line} 巴士。請查看下一班次。",
+    "pa": "GO ਨੇ {from} ਤੋਂ {to} ਜਾਣ ਵਾਲੀ {time} {line} ਬੱਸ ਰੱਦ ਕਰ ਦਿੱਤੀ ਹੈ। ਅਗਲੀ ਰਵਾਨਗੀ ਦੇਖੋ।",
+    "es-MX": "GO canceló el autobús {line} de las {time} de {from} a {to}. Revisa la siguiente salida.",
+    "hi": "GO ने {from} से {to} जाने वाली {time} {line} बस रद्द कर दी है। अगला प्रस्थान देखें।"
+  },
+  "platform_changed.title": {
+    "en": "Platform Changed: {platform}",
+    "fr-CA": "Quai modifié : {platform}",
+    "zh-Hans": "站台变更：{platform}",
+    "zh-Hant": "月台變更：{platform}",
+    "pa": "ਪਲੇਟਫਾਰਮ ਬਦਲਿਆ: {platform}",
+    "es-MX": "Cambio de andén: {platform}",
+    "hi": "प्लेटफ़ॉर्म बदला: {platform}"
+  },
+  "route.body": {
+    "en": "{from} to {to}",
+    "fr-CA": "{from} vers {to}",
+    "zh-Hans": "{from} 至 {to}",
+    "zh-Hant": "{from} 至 {to}",
+    "pa": "{from} ਤੋਂ {to}",
+    "es-MX": "{from} a {to}",
+    "hi": "{from} से {to}"
+  },
+  "delayed.title": {
+    "en": "Delayed {minutes}m",
+    "fr-CA": "Retard de {minutes} min",
+    "zh-Hans": "延误 {minutes} 分钟",
+    "zh-Hant": "延誤 {minutes} 分鐘",
+    "pa": "{minutes} ਮਿੰਟ ਦੇਰੀ",
+    "es-MX": "Retrasado {minutes} min",
+    "hi": "{minutes} मि. देरी"
+  },
+  "origin_arrived_train.title": {
+    "en": "Train Arrived at {station}",
+    "fr-CA": "Train arrivé à {station}",
+    "zh-Hans": "列车已到达 {station}",
+    "zh-Hant": "列車已到達 {station}",
+    "pa": "ਟ੍ਰੇਨ {station} ਪਹੁੰਚ ਗਈ",
+    "es-MX": "El tren llegó a {station}",
+    "hi": "ट्रेन {station} पहुँची"
+  },
+  "origin_arrived_bus.title": {
+    "en": "Bus Arrived at {station}",
+    "fr-CA": "Autobus arrivé à {station}",
+    "zh-Hans": "巴士已到达 {station}",
+    "zh-Hant": "巴士已到達 {station}",
+    "pa": "ਬੱਸ {station} ਪਹੁੰਚ ਗਈ",
+    "es-MX": "El autobús llegó a {station}",
+    "hi": "बस {station} पहुँची"
+  },
+  "origin_boarding_train.title": {
+    "en": "Train Boarding at {station}",
+    "fr-CA": "Embarquement du train à {station}",
+    "zh-Hans": "{station} 列车正在登车",
+    "zh-Hant": "{station} 列車正在登車",
+    "pa": "{station} ’ਤੇ ਟ੍ਰੇਨ ਬੋਰਡਿੰਗ",
+    "es-MX": "Abordando tren en {station}",
+    "hi": "{station} पर ट्रेन बोर्डिंग"
+  },
+  "origin_boarding_bus.title": {
+    "en": "Bus Boarding at {station}",
+    "fr-CA": "Embarquement de l’autobus à {station}",
+    "zh-Hans": "{station} 巴士正在登车",
+    "zh-Hant": "{station} 巴士正在登車",
+    "pa": "{station} ’ਤੇ ਬੱਸ ਬੋਰਡਿੰਗ",
+    "es-MX": "Abordando autobús en {station}",
+    "hi": "{station} पर बस बोर्डिंग"
+  },
+  "origin_arrived_train_mins.body": {
+    "en": "Prepare to board your train. Departs in {minutes} min.",
+    "fr-CA": "Préparez-vous à monter à bord du train. Départ dans {minutes} min.",
+    "zh-Hans": "请准备登车。{minutes} 分钟后发车。",
+    "zh-Hant": "請準備登車。{minutes} 分鐘後發車。",
+    "pa": "ਆਪਣੀ ਟ੍ਰੇਨ ਵਿੱਚ ਚੜ੍ਹਨ ਲਈ ਤਿਆਰ ਰਹੋ। {minutes} ਮਿੰਟ ਵਿੱਚ ਰਵਾਨਗੀ।",
+    "es-MX": "Prepárate para abordar tu tren. Sale en {minutes} min.",
+    "hi": "अपनी ट्रेन में चढ़ने के लिए तैयार रहें। {minutes} मिनट में प्रस्थान।"
+  },
+  "origin_arrived_bus_mins.body": {
+    "en": "Prepare to board your bus. Departs in {minutes} min.",
+    "fr-CA": "Préparez-vous à monter dans l’autobus. Départ dans {minutes} min.",
+    "zh-Hans": "请准备登车。{minutes} 分钟后发车。",
+    "zh-Hant": "請準備登車。{minutes} 分鐘後發車。",
+    "pa": "ਆਪਣੀ ਬੱਸ ਵਿੱਚ ਚੜ੍ਹਨ ਲਈ ਤਿਆਰ ਰਹੋ। {minutes} ਮਿੰਟ ਵਿੱਚ ਰਵਾਨਗੀ।",
+    "es-MX": "Prepárate para abordar tu autobús. Sale en {minutes} min.",
+    "hi": "अपनी बस में चढ़ने के लिए तैयार रहें। {minutes} मिनट में प्रस्थान।"
+  },
+  "origin_arrived_train_now.body": {
+    "en": "Prepare to board your train. Departs now.",
+    "fr-CA": "Préparez-vous à monter à bord du train. Départ imminent.",
+    "zh-Hans": "请准备登车。即将发车。",
+    "zh-Hant": "請準備登車。即將發車。",
+    "pa": "ਆਪਣੀ ਟ੍ਰੇਨ ਵਿੱਚ ਚੜ੍ਹਨ ਲਈ ਤਿਆਰ ਰਹੋ। ਹੁਣੇ ਰਵਾਨਾ ਹੋ ਰਹੀ ਹੈ।",
+    "es-MX": "Prepárate para abordar tu tren. Sale ahora.",
+    "hi": "अपनी ट्रेन में चढ़ने के लिए तैयार रहें। अभी प्रस्थान।"
+  },
+  "origin_arrived_bus_now.body": {
+    "en": "Prepare to board your bus. Departs now.",
+    "fr-CA": "Préparez-vous à monter dans l’autobus. Départ imminent.",
+    "zh-Hans": "请准备登车。即将发车。",
+    "zh-Hant": "請準備登車。即將發車。",
+    "pa": "ਆਪਣੀ ਬੱਸ ਵਿੱਚ ਚੜ੍ਹਨ ਲਈ ਤਿਆਰ ਰਹੋ। ਹੁਣੇ ਰਵਾਨਾ ਹੋ ਰਹੀ ਹੈ।",
+    "es-MX": "Prepárate para abordar tu autobús. Sale ahora.",
+    "hi": "अपनी बस में चढ़ने के लिए तैयार रहें। अभी प्रस्थान।"
+  },
+  "departs_mins.body": {
+    "en": "Departs in {minutes} min.",
+    "fr-CA": "Départ dans {minutes} min.",
+    "zh-Hans": "{minutes} 分钟后发车。",
+    "zh-Hant": "{minutes} 分鐘後發車。",
+    "pa": "{minutes} ਮਿੰਟ ਵਿੱਚ ਰਵਾਨਗੀ।",
+    "es-MX": "Sale en {minutes} min.",
+    "hi": "{minutes} मिनट में प्रस्थान।"
+  },
+  "departs_now.body": {
+    "en": "Departs now.",
+    "fr-CA": "Départ imminent.",
+    "zh-Hans": "即将发车。",
+    "zh-Hant": "即將發車。",
+    "pa": "ਹੁਣੇ ਰਵਾਨਗੀ।",
+    "es-MX": "Sale ahora.",
+    "hi": "अभी प्रस्थान।"
+  },
+  "approaching.title": {
+    "en": "Approaching {station}",
+    "fr-CA": "Approche de {station}",
+    "zh-Hans": "即将到达 {station}",
+    "zh-Hant": "即將到達 {station}",
+    "pa": "{station} ਦੇ ਨੇੜੇ",
+    "es-MX": "Llegando a {station}",
+    "hi": "{station} के करीब"
+  },
+  "approaching_dest.body": {
+    "en": "Arriving in ~{minutes}m.",
+    "fr-CA": "Arrivée dans ~{minutes} min.",
+    "zh-Hans": "约 {minutes} 分钟后到达。",
+    "zh-Hant": "約 {minutes} 分鐘後到達。",
+    "pa": "~{minutes} ਮਿੰਟ ਵਿੱਚ ਪਹੁੰਚ ਰਹੀ ਹੈ।",
+    "es-MX": "Llegando en ~{minutes} min.",
+    "hi": "~{minutes} मि. में आगमन।"
+  },
+  "next_stop.body": {
+    "en": "Next stop on the {line}.",
+    "fr-CA": "Prochain arrêt sur la ligne {line}.",
+    "zh-Hans": "{line} 下一站。",
+    "zh-Hant": "{line} 下一站。",
+    "pa": "{line} ’ਤੇ ਅਗਲਾ ਸਟਾਪ।",
+    "es-MX": "Próxima parada en la línea {line}.",
+    "hi": "{line} पर अगला स्टॉप।"
+  },
+  "welcome.title": {
+    "en": "Welcome to {station}!",
+    "fr-CA": "Bienvenue à {station} !",
+    "zh-Hans": "欢迎来到 {station}！",
+    "zh-Hant": "歡迎來到 {station}！",
+    "pa": "{station} ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ!",
+    "es-MX": "¡Bienvenido a {station}!",
+    "hi": "{station} में आपका स्वागत है!"
+  },
+  "welcome_ontime.body": {
+    "en": "Arrived (on time). Remember to tap off your PRESTO or card!",
+    "fr-CA": "Arrivé (à l’heure). N’oubliez pas de valider votre carte PRESTO ou bancaire à la sortie !",
+    "zh-Hans": "已准点到达。别忘了刷 PRESTO 或银行卡出站！",
+    "zh-Hant": "已準點到達。別忘了拍 PRESTO 或銀行卡出站！",
+    "pa": "ਪਹੁੰਚ ਗਏ (ਸਮੇਂ ਸਿਰ)। ਆਪਣਾ PRESTO ਜਾਂ ਕਾਰਡ ਟੈਪ ਆਫ਼ ਕਰਨਾ ਯਾਦ ਰੱਖੋ!",
+    "es-MX": "Llegaste (a tiempo). ¡Recuerda pasar tu PRESTO o tarjeta al salir!",
+    "hi": "समय पर पहुँचे। अपना PRESTO या कार्ड टैप ऑफ़ करना न भूलें!"
+  },
+  "welcome_late.body": {
+    "en": "Arrived ({minutes}m late). Remember to tap off your PRESTO or card!",
+    "fr-CA": "Arrivé ({minutes} min de retard). N’oubliez pas de valider votre carte PRESTO ou bancaire à la sortie !",
+    "zh-Hans": "已到达（晚点 {minutes} 分钟）。别忘了刷 PRESTO 或银行卡出站！",
+    "zh-Hant": "已到達（延誤 {minutes} 分鐘）。別忘了拍 PRESTO 或銀行卡出站！",
+    "pa": "ਪਹੁੰਚ ਗਏ ({minutes} ਮਿੰਟ ਦੇਰੀ)। ਆਪਣਾ PRESTO ਜਾਂ ਕਾਰਡ ਟੈਪ ਆਫ਼ ਕਰਨਾ ਯਾਦ ਰੱਖੋ!",
+    "es-MX": "Llegaste ({minutes} min tarde). ¡Recuerda pasar tu PRESTO o tarjeta al salir!",
+    "hi": "पहुँचे ({minutes} मि. देरी)। अपना PRESTO या कार्ड टैप ऑफ़ करना न भूलें!"
+  },
+  "welcome_early.body": {
+    "en": "Arrived ({minutes}m early). Remember to tap off your PRESTO or card!",
+    "fr-CA": "Arrivé ({minutes} min d’avance). N’oubliez pas de valider votre carte PRESTO ou bancaire à la sortie !",
+    "zh-Hans": "已到达（提前 {minutes} 分钟）。别忘了刷 PRESTO 或银行卡出站！",
+    "zh-Hant": "已到達（提早 {minutes} 分鐘）。別忘了拍 PRESTO 或銀行卡出站！",
+    "pa": "ਪਹੁੰਚ ਗਏ ({minutes} ਮਿੰਟ ਜਲਦੀ)। ਆਪਣਾ PRESTO ਜਾਂ ਕਾਰਡ ਟੈਪ ਆਫ਼ ਕਰਨਾ ਯਾਦ ਰੱਖੋ!",
+    "es-MX": "Llegaste ({minutes} min temprano). ¡Recuerda pasar tu PRESTO o tarjeta al salir!",
+    "hi": "पहुँचे ({minutes} मि. पहले)। अपना PRESTO या कार्ड टैप ऑफ़ करना न भूलें!"
+  },
+  "scheduled_start.title": {
+    "en": "{line} trip is coming up",
+    "fr-CA": "Votre trajet {line} approche",
+    "zh-Hans": "{line} 行程即将开始",
+    "zh-Hant": "{line} 行程即將開始",
+    "pa": "{line} ਯਾਤਰਾ ਦਾ ਸਮਾਂ ਨੇੜੇ ਹੈ",
+    "es-MX": "Tu viaje de {line} se acerca",
+    "hi": "{line} यात्रा का समय करीब है"
+  },
+  "scheduled_start.body": {
+    "en": "{from} → {to}. Live updates are on your Lock Screen.",
+    "fr-CA": "{from} → {to}. Les mises à jour en direct sont sur votre écran verrouillé.",
+    "zh-Hans": "{from} → {to}。实时更新已显示在锁定屏幕上。",
+    "zh-Hant": "{from} → {to}。即時更新已顯示在鎖定畫面上。",
+    "pa": "{from} → {to}। ਲਾਈਵ ਅਪਡੇਟ ਤੁਹਾਡੀ ਲੌਕ ਸਕ੍ਰੀਨ ’ਤੇ ਹਨ।",
+    "es-MX": "{from} → {to}. Las actualizaciones en vivo están en tu pantalla bloqueada.",
+    "hi": "{from} → {to}। लाइव अपडेट आपकी लॉक स्क्रीन पर हैं।"
+  },
+  "service_alert.default_title": {
+    "en": "Service alert",
+    "fr-CA": "Alerte de service",
+    "zh-Hans": "服务警报",
+    "zh-Hant": "服務警報",
+    "pa": "ਸੇਵਾ ਅਲਰਟ",
+    "es-MX": "Alerta de servicio",
+    "hi": "सेवा अलर्ट"
+  },
+  "service_alerts.batch_title": {
+    "en": "{count} service alerts",
+    "fr-CA": "{count} alertes de service",
+    "zh-Hans": "{count} 条服务警报",
+    "zh-Hant": "{count} 則服務警報",
+    "pa": "{count} ਸੇਵਾ ਅਲਰਟ",
+    "es-MX": "{count} alertas de servicio",
+    "hi": "{count} सेवा अलर्ट"
+  },
+  "service_alerts.batch_body": {
+    "en": "There are {count} alerts on your favourited lines and stations — check for delays.",
+    "fr-CA": "Il y a {count} alertes sur vos lignes et gares favorites — vérifiez les retards.",
+    "zh-Hans": "您收藏的线路和车站有 {count} 条警报——请留意延误。",
+    "zh-Hant": "您收藏的路線與車站有 {count} 則警報——請留意延誤。",
+    "pa": "ਤੁਹਾਡੀਆਂ ਮਨਪਸੰਦ ਲਾਈਨਾਂ ਅਤੇ ਸਟੇਸ਼ਨਾਂ ’ਤੇ {count} ਅਲਰਟ ਹਨ — ਦੇਰੀ ਲਈ ਚੈੱਕ ਕਰੋ।",
+    "es-MX": "Hay {count} alertas en tus líneas y estaciones favoritas — revisa posibles retrasos.",
+    "hi": "आपकी पसंदीदा लाइनों और स्टेशनों पर {count} अलर्ट हैं — देरी के लिए देखें।"
+  }
+}

@@ -58,12 +58,12 @@ struct ShellProPreviewTeaser: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(ink.opacity(0.85))
 
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.system(size: 16, weight: .bold, design: .rounded))
                 .foregroundStyle(ink.opacity(0.95))
                 .multilineTextAlignment(.center)
 
-            Text(subtitle)
+            Text(LocalizedStringKey(subtitle))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(ink.opacity(isDark ? 0.75 : 0.6))
                 .multilineTextAlignment(.center)

@@ -165,7 +165,7 @@ final class ShellMapCorridorTests: XCTestCase {
         XCTAssertEqual(firstSection.categories, [.platform, .departureStatus, .arrivalStatus])
         XCTAssertEqual(
             DataIssueCategory.sections(isBus: false).map(\.title),
-            ["Platform & status", "Delay or cancellation", "Live tracking & stops"]
+            ["Platform & status", "Delay or cancellation", "Live tracking & stops", "Live Activity, widgets & CarPlay"]
         )
         XCTAssertEqual(
             DataIssueCategory.sections(isBus: false)[1].categories,
@@ -177,6 +177,7 @@ final class ShellMapCorridorTests: XCTestCase {
                 .platform, .departureStatus, .arrivalStatus,
                 .missingDelay, .wrongTimes, .missingCancellation, .wronglyCancelled,
                 .vehicleLocation, .stops,
+                .liveActivity, .widget, .carPlay,
                 .other,
             ]
         )

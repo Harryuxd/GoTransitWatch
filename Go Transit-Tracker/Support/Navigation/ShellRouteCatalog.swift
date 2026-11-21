@@ -37,11 +37,11 @@ nonisolated struct ShellRouteDirection: Codable, Hashable, Sendable {
 
     var cardinalDirection: String {
         switch direction.uppercased() {
-        case "E": return "Eastbound"
-        case "W": return "Westbound"
-        case "N": return "Northbound"
-        case "S": return "Southbound"
-        default:  return direction.isEmpty ? "Direction" : direction
+        case "E": return String(localized: "Eastbound")
+        case "W": return String(localized: "Westbound")
+        case "N": return String(localized: "Northbound")
+        case "S": return String(localized: "Southbound")
+        default:  return direction.isEmpty ? String(localized: "Direction") : direction
         }
     }
 }
@@ -79,7 +79,7 @@ nonisolated struct ShellRouteEntry: Codable, Identifiable, Hashable, Sendable {
     }
 
     var subtitle: String {
-        kind == .bus ? "Bus route" : "Train line"
+        kind == .bus ? String(localized: "Bus route") : String(localized: "Train line")
     }
 
     var systemImage: String {

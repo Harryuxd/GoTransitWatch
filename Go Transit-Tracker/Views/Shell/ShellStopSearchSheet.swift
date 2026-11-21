@@ -53,9 +53,9 @@ struct ShellStopSearchSheet: View {
 
     private var placeholder: String {
         switch mode {
-        case .trains: return "Search stations"
-        case .buses:  return "Search stops & terminals"
-        case .both:   return "Search stops & stations"
+        case .trains: return String(localized: "Search stations")
+        case .buses:  return String(localized: "Search stops & terminals")
+        case .both:   return String(localized: "Search stops & stations")
         }
     }
 

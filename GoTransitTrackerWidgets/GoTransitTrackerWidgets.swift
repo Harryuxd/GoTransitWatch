@@ -228,10 +228,6 @@ struct NextDeparturesLockScreenView: View {
                         Image(systemName: "arrow.right")
                             .font(.system(size: 9, weight: .bold))
                         Text(entry.snapshot.selection.toStation.stopCode.uppercased())
-                        Spacer(minLength: 0)
-                        Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
-                            .font(WidgetShellTheme.departureTimeFont(size: 13))
-                            .foregroundStyle(WidgetShellTheme.accent)
                     }
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
 
@@ -244,7 +240,17 @@ struct NextDeparturesLockScreenView: View {
                         }
                     }
                     .foregroundStyle(.secondary)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(departure.departDate.formattedTransitTime(using: entry.timeFormat))
+                            .font(WidgetShellTheme.departureTimeFont(size: 13))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(WidgetShellTheme.accent)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.snapshot.selection.routeLabel)

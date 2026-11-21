@@ -12,6 +12,7 @@ import {
 } from "./scheduled-start-store.js";
 import { buildContentState, refreshTripSnapshot } from "./trip-updater.js";
 import type { ContentState, ScheduledStart } from "./types.js";
+import { msg } from "./i18n/index.js";
 
 /** Give up on a start that keeps failing (APNs outage, bad payload) after this many tries. */
 const MAX_ATTEMPTS = 5;
@@ -28,12 +29,12 @@ const dependencies = {
   refreshTripSnapshot, sendLiveActivityStart,
 };
 
-export function scheduledStartAlert(record: Pick<ScheduledStart, "payload">): { title: string; body: string } {
-  const { payload } = record;
+export function scheduledStartAlert(record: Pick<ScheduledStart, "payload"> & { locale?: string }): { title: string; body: string } {
+  const { payload, locale } = record;
   const line = payload.lineName?.trim() || "GO";
   return {
-    title: `${line} trip is coming up`,
-    body: `${payload.fromName} → ${payload.toName}. Live updates are on your Lock Screen.`,
+    title: msg("scheduled_start.title", locale, { line }),
+    body: msg("scheduled_start.body", locale, { from: payload.fromName, to: payload.toName }),
   };
 }
 

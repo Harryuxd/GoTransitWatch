@@ -61,7 +61,7 @@ struct ShellTripDetailView: View {
     @State private var scrollTarget: String?
     @State private var stationDetailPoint: MapStationPoint?
     /// Tab to pre-select when opening the station sheet (e.g. from the status container).
-    @State private var stationDetailInitialTab: StationDetailViewModel.Tab = .facilities
+    @State private var stationDetailInitialTab: StationDetailViewModel.Tab = .details
     /// 30-day data.gotrain.cc history for this train, and live/7-day obs for the origin.
     @State private var performanceTripHistory: ExternalHistorySnapshot?
     @State private var performanceOriginStation: StationObservationSnapshot?
@@ -279,7 +279,7 @@ struct ShellTripDetailView: View {
                     trip: trip,
                     from: from,
                     to: to,
-                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager)
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id)
                 )
             }
 
@@ -885,7 +885,7 @@ struct ShellTripDetailView: View {
     private func endpointLeadingStatus(event: RelativeEvent) -> String {
         switch event {
         case .depart:
-            if isBoardingAtOrigin { return "Boarding" }
+            if isBoardingAtOrigin { return String(localized: "Boarding") }
             return corridorStatusWord(includeBoarding: true)
         case .arrive:
             return arrivalStatusWord
@@ -931,14 +931,14 @@ struct ShellTripDetailView: View {
     }
 
     private func corridorStatusWord(includeBoarding: Bool) -> String {
-        if includeBoarding, isBoardingAtOrigin { return "Boarding" }
+        if includeBoarding, isBoardingAtOrigin { return String(localized: "Boarding") }
         switch displayedStatus {
-        case .delayed:   return "Delayed"
-        case .early:     return "Early"
-        case .cancelled: return "Cancelled"
-        case .departed:  return "Departed"
-        case .boarding:  return "Boarding"
-        default:         return "On Time"
+        case .delayed:   return String(localized: "Delayed")
+        case .early:     return String(localized: "Early")
+        case .cancelled: return String(localized: "Cancelled")
+        case .departed:  return String(localized: "Departed")
+        case .boarding:  return String(localized: "Boarding")
+        default:         return String(localized: "On Time")
         }
     }
 
@@ -950,13 +950,13 @@ struct ShellTripDetailView: View {
             statusLabel: displayedStatus.label,
             statusDetail: displayedStatusDetail
         ) {
-            return arrived ? "Arrived late" : "Delayed"
+            return arrived ? String(localized: "Arrived late") : String(localized: "Delayed")
         }
         switch displayedStatus {
-        case .early:     return arrived ? "Arrived early" : "Early"
-        case .delayed:   return arrived ? "Arrived late" : "Delayed"
-        case .cancelled: return "Cancelled"
-        default:         return arrived ? "Arrived" : "On Time"
+        case .early:     return arrived ? String(localized: "Arrived early") : String(localized: "Early")
+        case .delayed:   return arrived ? String(localized: "Arrived late") : String(localized: "Delayed")
+        case .cancelled: return String(localized: "Cancelled")
+        default:         return arrived ? String(localized: "Arrived") : String(localized: "On Time")
         }
     }
 
@@ -993,7 +993,7 @@ struct ShellTripDetailView: View {
 
     private var corridorMetaText: String {
         let stopsPart = passengerStopCount == 0 ? nil : PassengerStopCount.label(passengerStopCount)
-        let transferPart = trip.transferCount == 0 ? "Direct trip" : "\(trip.transferCount) \(trip.transferCount == 1 ? "transfer" : "transfers")"
+        let transferPart = trip.transferCount == 0 ? String(localized: "Direct trip") : (trip.transferCount == 1 ? String(localized: "1 transfer") : String(localized: "\(trip.transferCount) transfers"))
         return [displayedDuration, stopsPart, transferPart].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1001,16 +1001,16 @@ struct ShellTripDetailView: View {
 
     private var statsRow: some View {
         HStack(spacing: 12) {
-            statCard(title: "DURATION", value: displayedDuration)
-            statCard(title: "STOPS", value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)")
+            statCard(title: String(localized: "DURATION"), value: displayedDuration)
+            statCard(title: String(localized: "STOPS"), value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)")
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
                 .shimmering(active: !hasLoadedStops && derivedStops.isEmpty)
             statCard(
-                title: firstServiceMode == .bus ? "GATE" : "PLATFORM",
+                title: firstServiceMode == .bus ? String(localized: "GATE") : String(localized: "PLATFORM"),
                 value: ProFeatureGate.platformStatValue(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
-                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id),
                     isBus: firstServiceMode == .bus,
                     fromStop: from.stopCode,
                     toStop: to.stopCode,
@@ -1020,7 +1020,7 @@ struct ShellTripDetailView: View {
                 platform: ProFeatureGate.platformChipRawText(
                     platform: resolvedPlatform,
                     likelyPlatform: resolvedLikelyPlatform,
-                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                    hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id),
                     route: .init(fromStop: from.stopCode, toStop: to.stopCode,
                                  lineCode: trip.lineCode, destination: to.stopCode)
                 )
@@ -1033,11 +1033,21 @@ struct ShellTripDetailView: View {
             && platform != ProFeatureGate.noPlatformInfoBadge
         let scheduled = knownPlatform && ShellPlatformChip.isScheduledPlatform(platform)
         let yellow = knownPlatform && !scheduled
+        let locked = platform != nil && value == ProFeatureGate.lockedPlatformBadge
         return VStack(alignment: .leading, spacing: 6) {
-            Text(value)
-                .font(.system(size: 18, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            Group {
+                if locked {
+                    // Free riders: a lock instead of the word "Pro".
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 17, weight: .bold))
+                        .frame(height: 22)
+                } else {
+                    Text(value)
+                        .font(.system(size: 18, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
             .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -1056,6 +1066,15 @@ struct ShellTripDetailView: View {
                     .stroke(ShellTheme.cardBorder, lineWidth: 1)
             }
         }
+        .contentShape(RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
+        .onTapGesture {
+            guard locked else { return }
+            entitlementManager.presentPaywall(source: .platformNumbers, bypassSessionLimit: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(locked ? "\(title.capitalized), locked" : "\(title.capitalized), \(value)")
+        .accessibilityHint(locked ? "Platform numbers for later trains need GO transit watch Pro" : "")
+        .accessibilityAddTraits(locked ? .isButton : [])
     }
 
     // MARK: - Coach consist
@@ -1330,18 +1349,18 @@ struct ShellTripDetailView: View {
 
     private var wheresMyTrainLiveCaption: String? {
         if viewModel.liveTrainCoordinate != nil || viewModel.liveAtStationCode != nil {
-            if viewModel.liveIsInMotion == true { return "Live · Moving" }
-            if viewModel.liveIsInMotion == false { return "Live · Stopped" }
-            return "Live position"
+            if viewModel.liveIsInMotion == true { return String(localized: "Live · Moving") }
+            if viewModel.liveIsInMotion == false { return String(localized: "Live · Stopped") }
+            return String(localized: "Live position")
         }
-        if viewModel.liveActiveTrain != nil { return "Live tracking" }
+        if viewModel.liveActiveTrain != nil { return String(localized: "Live tracking") }
         return nil
     }
 
     private var wheresMyTrainLocationText: String? {
         if let atCode = viewModel.liveAtStationCode,
            GOStation.glanceStopCodesMatch(atCode, from.stopCode), isBoardingAtOrigin {
-            return "At \(from.routeHeadlineName)"
+            return String(localized: "At \(from.routeHeadlineName)")
         }
         let train = viewModel.liveActiveTrain
         if let location = LiveTrainLocationText.description(
@@ -1355,7 +1374,7 @@ struct ShellTripDetailView: View {
         }
         if let gpsDetail = liveTrainMapDetail { return gpsDetail }
         if hasLoadedLive {
-            return "Live location unavailable · awaiting a train update"
+            return String(localized: "Live location unavailable · awaiting a train update")
         }
         return nil
     }
@@ -1370,31 +1389,30 @@ struct ShellTripDetailView: View {
             let meters = board.distance(from: trainLocation)
             if meters < 450 {
                 if viewModel.liveIsInMotion == false {
-                    return "At or near \(boardName)"
+                    return String(localized: "At or near \(boardName)")
                 }
-                return "Passing \(boardName)"
+                return String(localized: "Passing \(boardName)")
             }
             if now < displayedDepartDate {
                 let km = meters / 1000
                 let distance = km >= 1
                     ? String(format: "%.1f km away", km)
                     : "\(max(1, Int(meters.rounded()))) m away"
-                return "\(distance) · heading to pick you up at \(boardName)"
+                return String(localized: "\(distance) · heading to pick you up at \(boardName)")
             }
         }
 
         if let dest = GOStation.station(forStopCode: trainDestinationCode) {
             let meters = dest.distance(from: trainLocation)
-            if meters < 450 { return "Near \(destName)" }
+            if meters < 450 { return String(localized: "Near \(destName)") }
         }
 
         if displayedStatus == .departed || now >= displayedDepartDate {
-            return "En route to \(destName)"
+            return String(localized: "En route to \(destName)")
         }
-        return "Train position · your trip is \(boardName) to \(destName)"
+        return String(localized: "Train position · your trip is \(boardName) to \(destName)")
     }
 
-    @ViewBuilder
     /// Same as the stop spine: a white dot on the line, with a line-coloured centre
     /// once the train has passed. Every dot has a line-coloured ring (thicker at the ends).
     private func mapStopPinView(_ pin: MapStopPin) -> some View {
@@ -1441,7 +1459,7 @@ struct ShellTripDetailView: View {
         let timeline = derivedStops
         guard timeline.indices.contains(index),
               let station = GOStation.station(forStopCode: timeline[index].code) else { return }
-        stationDetailInitialTab = .facilities
+        stationDetailInitialTab = .details
         openStationDetail(mapStationPoint(for: station))
     }
 
@@ -1683,11 +1701,18 @@ struct ShellTripDetailView: View {
                 .accessibilityLabel("Set a reminder")
             }
 
-            Menu {
+            // Live data refreshes this screen every few seconds. Rebuilding an open menu
+            // dropped taps (Report data issue often needed several tries), so the menu
+            // only rebuilds when one of its options actually changes.
+            ShellStableMenu(key: [
+                isTrackedOnMyTrains, isLiveActivityOn, firstServiceMode == .train,
+                entitlementManager.hasAccess(to: .tracking), vertical,
+            ]) {
                 ellipsisMenuItems
             } label: {
                 clusterIcon("ellipsis", vertical: vertical)
             }
+            .equatable()
             .accessibilityLabel("More options")
         }
         .padding(.horizontal, vertical ? 0 : 6)
@@ -1769,7 +1794,13 @@ struct ShellTripDetailView: View {
         }
 
         Button {
-            reportDataIssue()
+            // Present after the menu finishes closing. Setting the sheet while the menu is
+            // still animating away sometimes made UIKit drop the presentation (tap did nothing).
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard dataIssueReport == nil else { return }
+                reportDataIssue()
+            }
         } label: {
             Label("Report data issue", systemImage: "exclamationmark.bubble")
         }
@@ -2101,7 +2132,7 @@ struct ShellTripDetailView: View {
             trip: alternate,
             from: from,
             to: to,
-            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
+            hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: alternate.id)
         )
         guard let selection = ShellTripFactory.selection(from: payload) else { return }
         navigation.presentTripDetail(selection, source: .alternateTrip)
@@ -2406,7 +2437,7 @@ struct ShellTripDetailView: View {
     private var reminderPayload: TripReminderPayload {
         if busJourneyLegs != nil {
             return TripPayloadFactory.makePayload(trip: trip, from: from, to: to,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager))
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id))
         }
         let codes = derivedStops.map(\.code).filter { !$0.isEmpty }
         let scheduled = viewModel.scheduledCorridorDates(fallbackDepart: trip.departDate, fallbackArrive: trip.arrivalDate)
@@ -2425,7 +2456,7 @@ struct ShellTripDetailView: View {
             platformText: ProFeatureGate.platformTextForPayload(
                 platform: resolvedPlatform,
                 likelyPlatform: resolvedLikelyPlatform,
-                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager),
+                hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id),
                 fromStop: from.stopCode,
                 toStop: to.stopCode,
                 lineCode: trip.lineCode,
@@ -2434,7 +2465,8 @@ struct ShellTripDetailView: View {
             statusLabel: displayedStatus.label,
             statusDetail: displayedStatusDetail,
             mode: "train",
-            stopCodes: codes.count >= 2 ? codes : [from.stopCode, to.stopCode]
+            stopCodes: codes.count >= 2 ? codes : [from.stopCode, to.stopCode],
+            terminusStopCode: TripCorridorTerminus.resolvedTerminusStopCode(for: trip)
         )
     }
 
@@ -2586,7 +2618,7 @@ struct TripDetailLoadingSkeleton: View {
         .frame(maxWidth: .infinity)
         .shimmering()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(LocalizedStringKey(label)))
     }
 }
 
@@ -2610,5 +2642,20 @@ extension EnvironmentValues {
     var shellPaneClose: (() -> Void)? {
         get { self[ShellPaneCloseKey.self] }
         set { self[ShellPaneCloseKey.self] = newValue }
+    }
+}
+
+
+/// A `Menu` that skips re-rendering while `key` is unchanged, so parent refreshes
+/// don't rebuild it (and swallow taps) while it is open.
+struct ShellStableMenu<Content: View, MenuLabel: View>: View, Equatable {
+    let key: [AnyHashable]
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let label: () -> MenuLabel
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
+    var body: some View {
+        Menu(content: content, label: label)
     }
 }

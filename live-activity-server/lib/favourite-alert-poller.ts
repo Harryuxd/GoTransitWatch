@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { msg } from "./i18n/index.js";
 import { APNsAlertError, sendFavouriteAlertPush } from "./apns.js";
 import { fetchFavouriteAlertFeeds } from "./go-transit.js";
 import { matchingNewAlerts, parseFavouriteAlerts, type AlertSubscription, type FavouriteAlert } from "./favourite-alerts.js";
@@ -29,8 +30,12 @@ export async function deliverSubscriptionAlerts(
   const fingerprints = eligible.map(a => a.fingerprint);
   await dependencies.send({
     pushToken: subscription.pushToken, environment: subscription.environment,
-    title: eligible.length === 1 ? first.title : `${eligible.length} service alerts`,
-    body: eligible.length === 1 ? first.body : `There are ${eligible.length} alerts on your favourited lines and stations — check for delays.`,
+    title: eligible.length === 1
+      ? (first.hasExplicitTitle === false && first.title === "Service alert" ? msg("service_alert.default_title", subscription.locale) : first.title)
+      : msg("service_alerts.batch_title", subscription.locale, { count: eligible.length }),
+    body: eligible.length === 1
+      ? first.body
+      : msg("service_alerts.batch_body", subscription.locale, { count: eligible.length }),
     alertIDs: eligible.map(a => a.id),
     alertDetail: eligible.length === 1 ? first.detail : undefined,
     collapseID: createHash("sha256").update(fingerprints.slice().sort().join(":")).digest("hex"),

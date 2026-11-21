@@ -35,7 +35,20 @@ import {
 import { isScheduledOnlyTrip } from "./push-policy.js";
 import { trainDistanceToOriginKm } from "./station-coords.js";
 import { decodeSwiftDate, encodeSwiftDate, nowSwiftDate } from "./swift-date.js";
-import type { ContentState, TripReminderPayload, TripSnapshot } from "./types.js";
+import type { ContentState, TripReminderPayload, TripSnapshot, TripStatusKey } from "./types.js";
+
+export function statusKeyFromLabel(label: string | null | undefined): TripStatusKey {
+  const raw = (label ?? "").trim().toLowerCase();
+  if (raw.includes("cancel") || raw === "c") return "cancelled";
+  if (raw.includes("arrived")) return "arrived";
+  if (raw.includes("unavailable")) return "trackingUnavailable";
+  if (raw.includes("boarding") || raw === "b") return "boarding";
+  if (raw.includes("departed") || raw === "x") return "departed";
+  if (raw.includes("delay") || raw.includes("late") || raw === "d") return "delayed";
+  if (raw.includes("early") || raw === "e") return "early";
+  if (raw === "scheduled") return "scheduled";
+  return "onTime";
+}
 
 const DEPARTURE = {
   onTime: "On Time",
@@ -295,7 +308,7 @@ function hasEvidenceLeftBoardingOrigin(
   delayMinutes: number | null = null,
   nextStopCode: string | null = null
 ): boolean {
-  if ((statusLabel ?? "").toLowerCase() === "departed") {
+  if ((statusLabel ?? "").toLowerCase() === "departed" || statusKeyFromLabel(statusLabel) === "departed") {
     return true;
   }
   // Trains don't reverse: once a poll proved the train left, a between-stations
@@ -602,6 +615,7 @@ export function buildContentState(
     lineCode: payload.lineCode,
     statusLabel: displayStatus,
     statusDetail: displayStatus === "Arrived" ? null : snapshot.statusDetail,
+    statusKey: statusKeyFromLabel(displayStatus),
     fromPlatformText: snapshot.fromPlatformText,
     toPlatformText: snapshot.toPlatformText,
     stopPlatforms: snapshot.stopPlatforms ?? {},

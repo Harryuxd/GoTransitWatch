@@ -60,13 +60,13 @@ enum AppTheme {
         if trimmed.lowercased().hasSuffix(" line") {
             return trimmed
         }
-        return "\(trimmed) line"
+        return String(localized: "\(trimmed) line", comment: "Appends the word 'line' to a GO line name, e.g. 'Stouffville line'. Do not translate the line name itself.")
     }
 
     /// Formats delay detail like "+2", "2", or the stored "+2m" into "Delayed +2 min".
     static func delayLabel(detail: String?) -> String {
         guard let raw = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return "Delayed"
+            return String(localized: "Delayed", comment: "Trip status when a departure is delayed")
         }
         let lower = raw.lowercased()
         if lower.hasPrefix("delayed") { return raw }
@@ -76,15 +76,15 @@ enum AppTheme {
             .replacingOccurrences(of: "m", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let minutes = Int(digits) {
-            return "Delayed +\(minutes) min"
+            return String(localized: "Delayed +\(minutes) min", comment: "Trip status with delay amount in minutes, e.g. 'Delayed +2 min'")
         }
-        return "Delayed \(raw)"
+        return String(localized: "Delayed \(raw)", comment: "Trip status when delayed with a raw detail value appended")
     }
 
     /// Formats early detail into "Early 1 min" (no bullet, no minus sign).
     static func earlyLabel(detail: String?) -> String {
         guard let raw = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return "Early"
+            return String(localized: "Early", comment: "Trip status when a departure is ahead of schedule")
         }
         let digits = raw
             .replacingOccurrences(of: "−", with: "")
@@ -94,9 +94,9 @@ enum AppTheme {
             .replacingOccurrences(of: "early", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let minutes = Int(digits), minutes > 0 {
-            return "Early \(minutes) min"
+            return String(localized: "Early \(minutes) min", comment: "Trip status with early amount in minutes, e.g. 'Early 2 min'")
         }
-        return "Early"
+        return String(localized: "Early", comment: "Trip status when a departure is ahead of schedule")
     }
 
     /// Compact ride length for trip cards: `45 min`, `1hr`, `1hr 1 min`.
@@ -105,23 +105,22 @@ enum AppTheme {
         let total = max(1, minutes)
         if total > 24 * 60 {
             let days = total / (24 * 60)
-            return "\(days) \(days == 1 ? "day" : "days")"
+            return String(localized: "\(days) days", comment: "Trip duration in whole days")
         }
         let hours = total / 60
         let mins = total % 60
-        if hours == 0 { return "\(mins) min" }
-        if mins == 0 { return "\(hours)hr" }
-        return "\(hours)hr \(mins) min"
+        if hours == 0 { return String(localized: "\(mins) min", comment: "Trip duration in minutes, e.g. '45 min'") }
+        if mins == 0 { return String(localized: "\(hours)hr", comment: "Compact trip duration in whole hours, e.g. '1hr'") }
+        return String(localized: "\(hours)hr \(mins) min", comment: "Compact trip duration in hours and minutes, e.g. '1hr 5 min'")
     }
 
     /// Card subtitle: "Ride 6 stops (45m)" when stop count is known.
     static func rideSummary(stopCount: Int?, duration: String) -> String {
         let friendly = friendlyDuration(duration)
         guard let stopCount, stopCount > 0 else {
-            return "Ride · \(friendly)"
+            return String(localized: "Ride · \(friendly)", comment: "Trip card subtitle with only the ride duration, e.g. 'Ride · 45 min'")
         }
-        let noun = stopCount == 1 ? "stop" : "stops"
-        return "Ride \(stopCount) \(noun) (\(friendly))"
+        return String(localized: "Ride \(stopCount) stops (\(friendly))", comment: "Trip card subtitle with stop count and duration, e.g. 'Ride 6 stops (45 min)'")
     }
 
     /// Normalizes stored duration strings (`90m`, `1h 5m`, `1 hr 5 mins`) into card form.

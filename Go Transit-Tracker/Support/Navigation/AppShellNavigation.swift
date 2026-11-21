@@ -21,11 +21,11 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .myTrains: return "My Trips"
-        case .trips:    return "Trips"
-        case .tracked:  return "Tracking"
-        case .map:      return "Map"
-        case .settings: return "Settings"
+        case .myTrains: return String(localized: "My Trips")
+        case .trips:    return String(localized: "Trips")
+        case .tracked:  return String(localized: "Tracking")
+        case .map:      return String(localized: "Map")
+        case .settings: return String(localized: "Settings")
         case .union:    return "Union"
         }
     }
@@ -74,7 +74,7 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
     /// Tab-bar label in the V2 shell (e.g. Settings → “More”).
     var v2TabTitle: String {
         switch self {
-        case .settings: return "More"
+        case .settings: return String(localized: "More")
         default: return title
         }
     }
@@ -127,6 +127,8 @@ final class AppShellNavigationModel: ObservableObject {
     /// V2 shell overlay stack (trip detail / wrapped). Rendered above the native
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
+    /// The once-per-update What's New sheet; launch paywall and tours wait for it.
+    @Published var isShowingWhatsNew = false
 
     /// Set by the root shell in the wide layout (iPhone Duo inner display, iPad):
     /// overlays and Settings show in a live pane beside the panel instead of as
@@ -224,6 +226,16 @@ final class AppShellNavigationModel: ObservableObject {
         isPresentingFindTab = false
         isPresentingUPExpressTab = true
         prefersLargeHomeSheet = true
+    }
+
+    /// Bus route the Search tab should open on (e.g. tapped in a station's Buses tab).
+    @Published var pendingBusRouteCode: String?
+
+    /// Closes sheets and opens Search on a bus route so the rider can pick a stop.
+    func openBusRouteInSearch(code: String) {
+        clearOverlays()
+        pendingBusRouteCode = code
+        presentFind()
     }
 
     /// Selects the rightmost Find tab (Add Route flow).

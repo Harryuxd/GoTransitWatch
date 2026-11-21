@@ -45,6 +45,8 @@ struct ShellHomeLineFilterMenu: View, Equatable {
     var currentRouteID: String?
     var onSelectFavorite: ((ShellFavoriteRouteItem) -> Void)?
     var onEditFavorites: (() -> Void)?
+    /// Set for free riders: favourites show a lock and open the paywall instead.
+    var onUnlockFavorites: (() -> Void)?
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
 
@@ -53,6 +55,7 @@ struct ShellHomeLineFilterMenu: View, Equatable {
             && lhs.allowsCompactLabel == rhs.allowsCompactLabel
             && lhs.favoriteRoutes == rhs.favoriteRoutes
             && lhs.currentRouteID == rhs.currentRouteID
+            && (lhs.onUnlockFavorites == nil) == (rhs.onUnlockFavorites == nil)
     }
 
     /// Only one row carries the check: a matching favourite wins over the line scope.
@@ -75,14 +78,23 @@ struct ShellHomeLineFilterMenu: View, Equatable {
     }
 
     private var lineLabel: String {
-        selectedLine?.name ?? "All lines"
+        selectedLine?.name ?? String(localized: "All lines")
     }
 
     var body: some View {
         Menu {
             if let onSelectFavorite {
                 Section("Favourite Routes") {
-                    if favoriteRoutes.isEmpty {
+                    if let onUnlockFavorites, favoriteRoutes.isEmpty {
+                        Button(action: onUnlockFavorites) {
+                            Label {
+                                Text("Favourite routes")
+                                Text("Save routes for quick access")
+                            } icon: {
+                                Image(systemName: "lock.fill")
+                            }
+                        }
+                    } else if favoriteRoutes.isEmpty {
                         Button {} label: {
                             Text("No favourites yet")
                             Text("Tap the star on Routes to save one")
@@ -91,8 +103,10 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                     } else {
                         ForEach(favoriteRoutes) { route in
                             Button {
-                                onSelectFavorite(route)
+                                if let onUnlockFavorites { onUnlockFavorites() } else { onSelectFavorite(route) }
                             } label: {
+                                // Star marks a saved route; free riders see a lock instead.
+                                Image(systemName: onUnlockFavorites != nil ? "lock.fill" : "star.fill")
                                 Group {
                                     if route.id == selectedFavoriteID {
                                         checkedTitle(route.title)
@@ -107,8 +121,8 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                             }
                         }
                         if let onEditFavorites {
-                            Button(action: onEditFavorites) {
-                                Label("Edit Favourites", systemImage: "pencil")
+                            Button(action: onUnlockFavorites ?? onEditFavorites) {
+                                Label("Edit Favourites", systemImage: onUnlockFavorites == nil ? "pencil" : "lock.fill")
                             }
                         }
                     }

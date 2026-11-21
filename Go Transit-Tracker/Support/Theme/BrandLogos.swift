@@ -59,7 +59,7 @@ extension BrandLogoAsset {
         case goTransit
         case viaRail
         case upExpress
-        case miWay, ttc, yrt, durham, oakville
+        case miWay, ttc, yrt, durham, oakville, brampton
     }
 
     /// Maps free-text connection / amenity names onto a carrier when obvious.
@@ -73,6 +73,7 @@ extension BrandLogoAsset {
         if text.contains("yrt") || text.contains("york region transit") || text.contains("viva") { return .yrt }
         if text.contains("durham") || text == "drt" { return .durham }
         if text.contains("oakville") { return .oakville }
+        if text.contains("brampton transit") || text.contains("züm") || text.contains("zum") { return .brampton }
         if text.contains("via rail") || text == "via" {
             return .viaRail
         }
@@ -93,6 +94,7 @@ extension BrandLogoAsset {
         case .yrt: return "YRT"
         case .durham: return "DurhamTransit"
         case .oakville: return "OakvilleTransit"
+        case .brampton: return "BramptonTransit"
         case .none: return nil
         }
     }
@@ -123,6 +125,10 @@ struct CarrierLogoView: View {
             BrandLogoImage(assetName: "DurhamTransit", height: height)
         case .oakville:
             BrandLogoImage(assetName: "OakvilleTransit", height: height)
+        case .brampton:
+            // Wide wordmark: a touch taller so "Brampton" stays legible.
+            BrandLogoImage(assetName: "BramptonTransit", height: height * 1.4)
+                .accessibilityLabel("Brampton Transit Züm")
         }
     }
 }

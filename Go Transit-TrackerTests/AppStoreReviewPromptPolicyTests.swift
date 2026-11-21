@@ -119,4 +119,31 @@ final class AppStoreReviewPromptPolicyTests: XCTestCase {
             AppStoreReviewPromptPolicy.shouldPresent(state: threeDays, trigger: .repeatCommuter)
         )
     }
+
+    func testBrowsingTriggersRespectVersionAndCooldown() {
+        let fresh = AppStoreReviewPromptPolicy.State(
+            hasPresented: false,
+            armedTripIdentity: nil,
+            tripFinishedPending: false,
+            currentVersion: "1.2"
+        )
+        let alreadyThisVersion = AppStoreReviewPromptPolicy.State(
+            hasPresented: true,
+            armedTripIdentity: nil,
+            tripFinishedPending: false,
+            lastPresentedVersion: "1.2",
+            lastPresentedAt: Date(),
+            currentVersion: "1.2"
+        )
+        for trigger in [AppStoreReviewPromptPolicy.Trigger.routeChanged, .searchCompleted, .stationDetailViewed] {
+            XCTAssertTrue(AppStoreReviewPromptPolicy.shouldPresent(state: fresh, trigger: trigger))
+            XCTAssertFalse(AppStoreReviewPromptPolicy.shouldPresent(state: alreadyThisVersion, trigger: trigger))
+        }
+    }
+
+    func testTriggerAnalyticsNames() {
+        XCTAssertEqual(AppStoreReviewPromptPolicy.Trigger.routeChanged.analyticsName, "route_changed")
+        XCTAssertEqual(AppStoreReviewPromptPolicy.Trigger.searchCompleted.analyticsName, "search_completed")
+        XCTAssertEqual(AppStoreReviewPromptPolicy.Trigger.stationDetailViewed.analyticsName, "station_detail_viewed")
+    }
 }

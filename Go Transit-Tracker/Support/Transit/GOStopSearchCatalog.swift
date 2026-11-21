@@ -49,11 +49,11 @@ nonisolated struct GOStopEntry: Codable, Identifiable, Hashable, Sendable {
         /// Human label for the suggestion subtitle.
         var label: String {
             switch self {
-            case .trainStation: return "Train station"
-            case .trainAndBusStation: return "Train & bus station"
-            case .busTerminal: return "Bus terminal"
-            case .busStop: return "Bus stop"
-            case .parkAndRide: return "Park & Ride"
+            case .trainStation: return String(localized: "Train station")
+            case .trainAndBusStation: return String(localized: "Train & bus station")
+            case .busTerminal: return String(localized: "Bus terminal")
+            case .busStop: return String(localized: "Bus stop")
+            case .parkAndRide: return String(localized: "Park & Ride")
             }
         }
 

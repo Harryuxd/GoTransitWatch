@@ -264,7 +264,7 @@ struct ServiceAlertDetailSheet: View {
 
     private func metadataRow(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title.uppercased())
+            Text(String(localized: String.LocalizationValue(title)).uppercased())
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(ShellTheme.secondaryText)
             Text(value)

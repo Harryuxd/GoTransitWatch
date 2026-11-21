@@ -117,10 +117,10 @@ struct ProPaywallView: View {
         if entitlementManager.isInGracePeriod, let end = entitlementManager.gracePeriodEndsAt {
             let endText = end.formatted(date: .abbreviated, time: .omitted)
             let days = entitlementManager.graceDaysRemaining
-            let remaining = days == 1 ? "1 day left" : "\(days) days left"
-            return "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features."
+            let remaining = days == 1 ? String(localized: "1 day left") : String(localized: "\(days) days left")
+            return String(localized: "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features.")
         }
-        return "Remove ads and unlock platform numbers, train tracking, widgets, and trip reminders. Subscribe yearly or monthly, or unlock lifetime."
+        return String(localized: "Remove ads and unlock platform numbers for every train, favourite routes, train tracking, widgets, and trip reminders. Subscribe yearly or monthly, or unlock lifetime.")
     }
 
     private var comparisonSection: some View {
@@ -398,10 +398,10 @@ struct ProPaywallView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(sectionTitleColor)
-                    Text(subtitle)
+                    Text(LocalizedStringKey(subtitle))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(bodyTextColor)
                         .fixedSize(horizontal: false, vertical: true)
@@ -409,7 +409,7 @@ struct ProPaywallView: View {
 
                 Spacer(minLength: 12)
 
-                Text(badge)
+                Text(LocalizedStringKey(badge))
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(isSelected ? selectedBadgeTextColor : bodyTextColor)
                     .padding(.horizontal, 10)
@@ -459,9 +459,9 @@ struct ProPaywallView: View {
     }
 
     private var purchaseButtonTitle: String {
-        if entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts { return "Loading prices…" }
-        if isProcessingPurchase || entitlementManager.isPurchasing { return "Connecting…" }
-        return selectedProduct == nil ? "Retry loading prices" : "Continue"
+        if entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts { return String(localized: "Loading prices…") }
+        if isProcessingPurchase || entitlementManager.isPurchasing { return String(localized: "Connecting…") }
+        return selectedProduct == nil ? String(localized: "Retry loading prices") : String(localized: "Continue")
     }
 
     private var selectedProduct: Product? {

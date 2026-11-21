@@ -73,7 +73,8 @@ enum TripPayloadFactory {
             statusDetail: trip.statusDetail,
             mode: (trip.journeyLegs?.first?.mode ?? trip.mode) == .bus ? "bus" : "train",
             stopCodes: stopCodes.count >= 2 ? stopCodes : [from.stopCode, to.stopCode],
-            isExpress: trip.isExpress
+            isExpress: trip.isExpress,
+            terminusStopCode: TripCorridorTerminus.resolvedTerminusStopCode(for: trip)
         )
     }
 }

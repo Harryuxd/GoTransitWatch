@@ -76,12 +76,14 @@ struct ShellLastRouteUpcomingSection: View {
                         .padding(.vertical, 12)
                 } else {
                     List {
+                        let nextFreeID = ProFeatureGate.freeNextTripID(in: activeTrips, now: now)
                         ForEach(activeTrips, id: \.id) { trip in
                             ShellTripScheduleRow(
                                 trip: trip,
                                 from: corridor.from,
                                 to: corridor.to,
                                 now: now,
+                                unlocksPlatform: trip.id == nextFreeID,
                                 onTap: { onOpenTrip(trip, corridor.from, corridor.to) }
                             )
                             .shellSwipeAddToMyTrains(trip: trip, from: corridor.from, to: corridor.to, isSaved: tracker.isSaved(trip: trip, from: corridor.from, to: corridor.to)) {

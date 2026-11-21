@@ -37,6 +37,7 @@ final class FavouriteAlertPushManager {
         var announcementsEnabled: Bool = false
         let deliveredFingerprints: [String]
         var revision: Int64 = 0
+        var locale: String = AppLocaleResolver.current
     }
 
     /// Once the server takes ownership, app-open refreshes must not replay its pushes.
@@ -62,6 +63,8 @@ final class FavouriteAlertPushManager {
             started = true
             AppSettings.shared.$favoriteLineCodes.combineLatest(AppSettings.shared.$favoriteStationCodes)
                 .dropFirst().sink { [weak self] _ in self?.scheduleSync() }.store(in: &observers)
+            NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+                .sink { [weak self] _ in self?.scheduleSync(force: true) }.store(in: &observers)
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
                 .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
                 .sink { [weak self] _ in

@@ -104,6 +104,9 @@ nonisolated struct GOStationFacilityFlag: Codable, Hashable, Identifiable, Senda
     let description: String
 
     var displayLabel: String {
+        if let known = Self.knownLocalizedLabel(for: key) {
+            return known
+        }
         let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         return Self.fallbackLabel(for: key)
@@ -113,35 +116,41 @@ nonisolated struct GOStationFacilityFlag: Codable, Hashable, Identifiable, Senda
         Self.icon(for: key)
     }
 
-    static func fallbackLabel(for key: String) -> String {
+    static func knownLocalizedLabel(for key: String) -> String? {
         switch key {
-        case "HasAtm": return "ATM"
-        case "HasElevator": return "Elevators"
-        case "HasBikeRack": return "Bike racks"
-        case "HasWifi": return "Wi‑Fi"
-        case "HasWaitingRoom": return "Waiting room"
-        case "HasPublicWashroom": return "Washrooms"
-        case "HasCarpool": return "Carpool"
-        case "HasReservedParking": return "Reserved parking"
-        case "HasKissAndRide": return "Kiss & Ride"
-        case "HasTicketVendingMachine": return "Ticket vending"
-        case "HasPrestoTicketVendingMachine": return "PRESTO TVM"
-        case "HasSelfServeReloadMachine": return "PRESTO reload"
-        case "HasBusTrainShelter": return "Shelters"
-        case "HasPayPhone": return "Pay phones"
-        case "HasViaRail": return "VIA Rail"
-        case "HasContactlessPayment": return "Contactless payment"
-        case "HasTaxiStand": return "Taxi stand"
-        case "HasHeatedShelter": return "Heated shelter"
-        case "HasFoodBeverageSales": return "Food & beverage"
-        case "HasBench": return "Benches"
+        case "HasAtm": return String(localized: "ATM", comment: "Station facility chip: ATM")
+        case "HasElevator": return String(localized: "Elevators", comment: "Station facility chip: elevators")
+        case "HasBikeRack": return String(localized: "Bike racks", comment: "Station amenity chip: bike racks")
+        case "HasWifi": return String(localized: "Wi‑Fi", comment: "Station facility chip: Wi-Fi")
+        case "HasWaitingRoom": return String(localized: "Waiting room", comment: "Station facility chip: waiting room")
+        case "HasPublicWashroom": return String(localized: "Washrooms", comment: "Station amenity chip: washrooms")
+        case "HasCarpool": return String(localized: "Carpool", comment: "Station facility chip: carpool")
+        case "HasReservedParking": return String(localized: "Reserved parking", comment: "Station facility chip: reserved parking")
+        case "HasKissAndRide": return String(localized: "Kiss & Ride", comment: "Station facility chip: Kiss & Ride")
+        case "HasTicketVendingMachine": return String(localized: "Ticket vending", comment: "Station facility chip: ticket vending machine")
+        case "HasPrestoTicketVendingMachine": return String(localized: "PRESTO TVM", comment: "Station facility chip: PRESTO ticket vending machine")
+        case "HasSelfServeReloadMachine": return String(localized: "PRESTO reload", comment: "Station facility chip: PRESTO self-serve reload machine")
+        case "HasBusTrainShelter": return String(localized: "Shelters", comment: "Station facility chip: shelters")
+        case "HasPayPhone": return String(localized: "Pay phones", comment: "Station facility chip: pay phones")
+        case "HasViaRail": return String(localized: "VIA Rail", comment: "Connecting carrier name: VIA Rail")
+        case "HasContactlessPayment": return String(localized: "Contactless payment", comment: "Station facility chip: contactless payment")
+        case "HasTaxiStand": return String(localized: "Taxi stand", comment: "Station facility chip: taxi stand")
+        case "HasHeatedShelter": return String(localized: "Heated shelter", comment: "Station facility chip: heated shelter")
+        case "HasFoodBeverageSales": return String(localized: "Food & beverage", comment: "Station facility chip: food and beverage sales")
+        case "HasBench": return String(localized: "Benches", comment: "Station amenity chip: benches")
         case "HasZipCar": return "Zipcar"
         case "HasPcExpress": return "PC Express"
-        default:
-            return key
-                .replacingOccurrences(of: "Has", with: "")
-                .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+        default: return nil
         }
+    }
+
+    static func fallbackLabel(for key: String) -> String {
+        if let known = knownLocalizedLabel(for: key) {
+            return known
+        }
+        return key
+            .replacingOccurrences(of: "Has", with: "")
+            .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
     }
 
     static func icon(for key: String) -> String {

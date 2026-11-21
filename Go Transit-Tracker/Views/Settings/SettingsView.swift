@@ -178,7 +178,7 @@ struct SettingsView: View {
             }
             .frame(height: 44)
 
-            Text(sheetTitle)
+            Text(LocalizedStringKey(sheetTitle))
                 .font(.system(size: 32, weight: .bold))
                 .foregroundStyle(ShellTheme.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -232,13 +232,13 @@ struct SettingsView: View {
     private var proStatusText: String {
         if entitlementManager.isInGracePeriod {
             let days = entitlementManager.graceDaysRemaining
-            return days == 1 ? "1 day left" : "\(days) days left"
+            return days == 1 ? String(localized: "1 day left") : String(localized: "\(days) days left")
         }
-        if entitlementManager.hasLifetimePurchase { return "Lifetime" }
+        if entitlementManager.hasLifetimePurchase { return String(localized: "Lifetime") }
         #if DEBUG
         if entitlementManager.debugGrantPro && entitlementManager.isProActive { return "Debug Pro" }
         #endif
-        return entitlementManager.isProActive ? "Subscribed" : "Get Pro"
+        return entitlementManager.isProActive ? String(localized: "Subscribed") : String(localized: "Get Pro")
     }
 
     private var subscriptionsSection: some View {
@@ -338,6 +338,7 @@ struct SettingsView: View {
             sectionTitle("Support & feedback")
             settingsCard {
                 actionRow(icon: "star", title: "Rate \(AppBranding.displayName)") {
+                    AppAnalytics.logEvent(.reviewLinkTapped(source: "settings"))
                     openURL(AppStoreReviewPromptCoordinator.appStoreWriteReviewURL)
                 }
                 cardDivider
@@ -507,7 +508,7 @@ struct SettingsView: View {
     // MARK: - Card Building Blocks (Matches reference UI)
 
     private func sectionTitle(_ text: String, isFirst: Bool = false) -> some View {
-        Text(text)
+        Text(LocalizedStringKey(text))
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(ShellTheme.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -550,11 +551,11 @@ struct SettingsView: View {
                 .frame(width: 24, height: 24, alignment: .center)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(LocalizedStringKey(title))
                     .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(ShellTheme.primaryText)
                 if let subtitle {
-                    Text(subtitle)
+                    Text(LocalizedStringKey(subtitle))
                         .font(.system(size: 13))
                         .foregroundStyle(ShellTheme.secondaryText)
                 }
@@ -586,7 +587,7 @@ struct SettingsView: View {
     }
 
     private var pushNotificationsStatusLabel: String {
-        pushNotificationsAreEnabled ? "On" : "Off"
+        pushNotificationsAreEnabled ? String(localized: "On") : String(localized: "Off")
     }
 
     @ViewBuilder

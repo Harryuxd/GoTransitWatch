@@ -101,9 +101,9 @@ struct GOLineBadge: View {
 
     private var accessibilityLabelText: String {
         if isUPExpress { return UPExpressBrand.displayName }
-        if isBus { return "GO bus route \(normalizedCode)" }
-        if let line { return "\(line.name) line" }
-        return "GO line"
+        if isBus { return String(localized: "GO bus route \(normalizedCode)") }
+        if let line { return String(localized: "\(line.name) line") }
+        return String(localized: "GO line")
     }
 
     @ViewBuilder
@@ -242,12 +242,35 @@ struct ShellPlatformChip: View {
 
     private var chipLabel: String {
         let label = presentation.label
-        guard compactPlatformLabel, !isBus, presentation.isKnown,
-              label.hasPrefix("Platform ") else { return label }
-        return label.dropFirst("Platform ".count)
-            .split(separator: "|")
-            .map { "P" + $0.trimmingCharacters(in: .whitespaces) }
-            .joined(separator: " | ")
+        if compactPlatformLabel, !isBus, presentation.isKnown,
+           label.hasPrefix("Platform ") {
+            return label.dropFirst("Platform ".count)
+                .split(separator: "|")
+                .map { "P" + $0.trimmingCharacters(in: .whitespaces) }
+                .joined(separator: " | ")
+        }
+        return Self.localizedChipLabel(label)
+    }
+
+    private static func localizedChipLabel(_ label: String) -> String {
+        if label == ProFeatureGate.noPlatformInfoBadge {
+            return String(localized: "No platform info")
+        }
+        if label == "Platform --" {
+            return String(localized: "Platform --")
+        }
+        if label == "Gate --" {
+            return String(localized: "Gate --")
+        }
+        if label.hasPrefix("Platform ") {
+            let tail = String(label.dropFirst("Platform ".count))
+            return String(localized: "Platform \(tail)")
+        }
+        if label.hasPrefix("Gate ") {
+            let tail = String(label.dropFirst("Gate ".count))
+            return String(localized: "Gate \(tail)")
+        }
+        return label
     }
 
     var body: some View {
@@ -283,7 +306,7 @@ struct ShellPlatformChip: View {
                 .scheduledPlatformAppearance(active: presentation.isScheduled, borderLineWidth: 1.2)
             default:
                 filledChip(
-                    label: presentation.label,
+                    label: Self.localizedChipLabel(presentation.label),
                     isKnown: false,
                     isScheduled: false,
                     isLocked: presentation.isLocked
@@ -291,7 +314,7 @@ struct ShellPlatformChip: View {
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .accessibilityLabel(presentation.accessibilityLabel)
+        .accessibilityLabel(Self.localizedChipLabel(presentation.accessibilityLabel))
     }
 
     private func filledChip(
@@ -312,7 +335,7 @@ struct ShellPlatformChip: View {
                     .font(.system(size: iconSize, weight: iconWeight))
             }
             if isLocked {
-                Text(isBus ? "Gate" : "Platform")
+                Text(isBus ? String(localized: "Gate") : String(localized: "Platform"))
                     .font(.system(size: textSize, weight: textWeight, design: .rounded))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)

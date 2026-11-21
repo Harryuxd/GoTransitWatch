@@ -30,16 +30,16 @@ struct GOStopAmenities: Hashable, Codable {
     var chips: [StationAmenityChip] {
         var result: [StationAmenityChip] = []
         if hasShelter {
-            result.append(.gtfs(id: "gtfs.shelter", label: "Shelter", systemImage: "house"))
+            result.append(.gtfs(id: "gtfs.shelter", label: String(localized: "Shelter", comment: "Station amenity chip: shelter"), systemImage: "house"))
         }
         if hasWashroom {
-            result.append(.gtfs(id: "gtfs.washroom", label: "Washrooms", systemImage: "toilet"))
+            result.append(.gtfs(id: "gtfs.washroom", label: String(localized: "Washrooms", comment: "Station amenity chip: washrooms"), systemImage: "toilet"))
         }
         if hasBikeRack {
-            result.append(.gtfs(id: "gtfs.bike_rack", label: "Bike racks", systemImage: "bicycle"))
+            result.append(.gtfs(id: "gtfs.bike_rack", label: String(localized: "Bike racks", comment: "Station amenity chip: bike racks"), systemImage: "bicycle"))
         }
         if hasBench {
-            result.append(.gtfs(id: "gtfs.bench", label: "Benches", systemImage: "chair"))
+            result.append(.gtfs(id: "gtfs.bench", label: String(localized: "Benches", comment: "Station amenity chip: benches"), systemImage: "chair"))
         }
         return result
     }

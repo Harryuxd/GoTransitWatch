@@ -34,7 +34,7 @@ struct ShellRouteStationPickerField: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if !isShrunk {
-                    Text(label)
+                    Text(LocalizedStringKey(label))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(ShellTheme.tertiaryText)
                         .transition(.opacity)

@@ -13,7 +13,7 @@
 import SwiftUI
 
 struct ShellCompactServiceDatePicker<Label: View>: View {
-    var accessibilityTitle: String = "Service date"
+    var accessibilityTitle: String = String(localized: "Service date")
     @Binding var selection: Date
     var allowedRange: ClosedRange<Date> = Self.defaultAllowedRange
     var tint: Color = ShellTheme.accent
@@ -80,7 +80,7 @@ struct ShellServiceDateChevronLabel: View {
 
     private var title: String {
         if Calendar.current.isDateInToday(date) {
-            return "Today"
+            return String(localized: "Today")
         }
         return date.formatted(.dateTime.month(.abbreviated).day().year())
     }

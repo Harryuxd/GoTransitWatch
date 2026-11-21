@@ -5,6 +5,7 @@
 
 import { Redis } from "@upstash/redis";
 import type { ScheduledStart, ScheduledStartBody } from "./types.js";
+import { normalizeLocale } from "./i18n/index.js";
 
 const INDEX_KEY = "live-activity:scheduled-starts";
 const RECORD_PREFIX = "live-activity:scheduled-start:";
@@ -20,7 +21,7 @@ function redis(): Redis {
 
 export async function upsertScheduledStart(body: ScheduledStartBody): Promise<ScheduledStart> {
   const client = redis();
-  const record: ScheduledStart = { ...body, createdAt: Date.now(), attempts: 0 };
+  const record: ScheduledStart = { ...body, locale: normalizeLocale(body.locale), createdAt: Date.now(), attempts: 0 };
   await client.set(`${RECORD_PREFIX}${body.sessionID}`, record);
   await client.zadd(INDEX_KEY, { score: body.startAt, member: body.sessionID });
   return record;

@@ -77,10 +77,10 @@ struct ShellMapLinesSheet: View {
                     .foregroundStyle(ShellTheme.accent)
                     .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(ShellTheme.primaryText)
-                    Text(subtitle)
+                    Text(LocalizedStringKey(subtitle))
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.secondaryText)
                 }

@@ -297,7 +297,7 @@ struct SwapCommuteRouteIntent: AppIntent {
 
         let fromName = GOStation.station(forStopCode: oldTo)?.contextMenuName ?? oldTo
         let toName = GOStation.station(forStopCode: oldFrom)?.contextMenuName ?? oldFrom
-        let message = "Swapped commute direction. Your route is now \(fromName) to \(toName)."
+        let message = String(localized: "Swapped commute direction. Your route is now \(fromName) to \(toName).", comment: "Siri response after swapping the commute direction. Do not translate the station names.")
         return .result(value: message, dialog: IntentDialog(stringLiteral: message))
     }
 }

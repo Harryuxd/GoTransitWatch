@@ -26,23 +26,23 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .serviceDate: return "Change the day"
-        case .platformChip: return "Platform colours"
-        case .saveTrip: return "Add to My Trips"
-        case .favoriteRoute: return "Favourite routes"
+        case .serviceDate: return String(localized: "Change the day")
+        case .platformChip: return String(localized: "Platform colours")
+        case .saveTrip: return String(localized: "Add to My Trips")
+        case .favoriteRoute: return String(localized: "Favourite routes")
         }
     }
 
     var message: String {
         switch self {
         case .serviceDate:
-            return "Tap the date to see trains for another day, up to two weeks ahead."
+            return String(localized: "Tap the date to see trains for another day, up to two weeks ahead.")
         case .platformChip:
-            return "The colour shows how sure the platform is."
+            return String(localized: "The colour shows how sure the platform is.")
         case .saveTrip:
-            return "Swipe left on a train to add it. Or tap the train, then tap Add to My Trips."
+            return String(localized: "Swipe left on a train to add it. Or tap the train, then tap Add to My Trips.")
         case .favoriteRoute:
-            return "Tap the star to save this route. Jump back to it from the All lines menu."
+            return String(localized: "Tap the star to save this route. Jump back to it from the All lines menu.")
         }
     }
 
@@ -223,8 +223,18 @@ private struct ShellSpotlightPopoverPresenter<Content: View>: UIViewControllerRe
             self.sourceRect = sourceRect
             self.arrowEdge = arrowEdge
             makeContent = content
-            if let step, step == shownStep {
-                hosting?.rootView = content(step)
+            if let step, step == shownStep, let hosting {
+                let nextView = content(step)
+                hosting.rootView = nextView
+                let fitting = hosting.sizeThatFits(
+                    in: CGSize(width: 320, height: UIView.layoutFittingExpandedSize.height)
+                )
+                hosting.preferredContentSize = CGSize(width: 320, height: ceil(fitting.height))
+                let direction = arrowDirection(forContentHeight: ceil(fitting.height))
+                if let popover = hosting.popoverPresentationController,
+                   popover.permittedArrowDirections != direction {
+                    popover.permittedArrowDirections = direction
+                }
                 return
             }
             pendingStep = step
@@ -241,26 +251,48 @@ private struct ShellSpotlightPopoverPresenter<Content: View>: UIViewControllerRe
         private func presentPendingIfPossible() {
             guard let step = pendingStep, shownStep == nil, hosting == nil,
                   let window = view.window, presentedViewController == nil else { return }
-            let hosting = UIHostingController(rootView: makeContent(step))
+            let rootView = makeContent(step)
+            let hosting = UIHostingController(rootView: rootView)
+            hosting.safeAreaRegions = []
             hosting.sizingOptions = .preferredContentSize
             hosting.overrideUserInterfaceStyle = .light
             hosting.view.backgroundColor = ShellSpotlightPopoverBackground.usesGlass ? .clear : .white
             hosting.view.layer.cornerRadius = ShellSpotlightPopoverBackground.cornerRadius
             hosting.view.layer.cornerCurve = .continuous
             hosting.view.clipsToBounds = true
+            let fitting = hosting.sizeThatFits(
+                in: CGSize(width: 320, height: UIView.layoutFittingExpandedSize.height)
+            )
+            hosting.preferredContentSize = CGSize(width: 320, height: ceil(fitting.height))
             hosting.modalPresentationStyle = .popover
             hosting.isModalInPresentation = true
             if let popover = hosting.popoverPresentationController {
                 popover.popoverBackgroundViewClass = ShellSpotlightPopoverBackground.self
                 popover.sourceView = window
                 popover.sourceRect = sourceRect
-                popover.permittedArrowDirections = arrowEdge == .bottom ? .down : .up
+                popover.permittedArrowDirections = arrowDirection(forContentHeight: ceil(fitting.height))
                 popover.delegate = self
             }
             pendingStep = nil
             shownStep = step
             self.hosting = hosting
             present(hosting, animated: true)
+        }
+
+        /// UIKit squeezes a popover that doesn't fit on its arrow side, clipping the
+        /// card, so flip to the side with room when the preferred one is too short.
+        private func arrowDirection(forContentHeight height: CGFloat) -> UIPopoverArrowDirection {
+            let preferred: UIPopoverArrowDirection = arrowEdge == .bottom ? .down : .up
+            guard let window = view.window else { return preferred }
+            let insets = window.safeAreaInsets
+            let needed = height + 13 + 10
+            let roomAbove = sourceRect.minY - insets.top
+            let roomBelow = window.bounds.height - insets.bottom - sourceRect.maxY
+            switch preferred {
+            case .down where roomAbove < needed && roomBelow > roomAbove: return .up
+            case .up where roomBelow < needed && roomAbove > roomBelow: return .down
+            default: return preferred
+            }
         }
 
         func adaptivePresentationStyle(
@@ -439,6 +471,7 @@ struct ShellSpotlightTourView: View {
         ) { step in
             card(for: step)
                 .frame(width: 320)
+                .fixedSize(horizontal: false, vertical: true)
                 .environment(\.colorScheme, .light)
         }
         .frame(width: 0, height: 0)
@@ -449,28 +482,33 @@ struct ShellSpotlightTourView: View {
         let index = steps.firstIndex(of: step) ?? 0
         let isLast = index == steps.count - 1
         return VStack(alignment: .leading, spacing: 14) {
-            if steps.count > 1 {
-                Text("\(index + 1) of \(steps.count)")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-            }
+        if steps.count > 1 {
+            Text("\(index + 1) of \(steps.count)", comment: "Spotlight tour step counter, e.g. '1 of 3'")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ShellTheme.secondaryText)
+        }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(step.title)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(ShellTheme.primaryText)
-                Text(step.message)
-                    .font(.system(size: 15))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(step.title)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(step.message)
+                .font(.system(size: 15))
+                .foregroundStyle(ShellTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
 
             if step == .platformChip {
                 platformLegend
             }
 
             HStack {
-                Button("Skip") { finish() }
+                Button {
+                    finish()
+                } label: {
+                    Text("Skip")
+                }
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .opacity(isLast ? 0 : 1)
@@ -483,7 +521,7 @@ struct ShellSpotlightTourView: View {
                         advance(to: steps[index + 1])
                     }
                 } label: {
-                    Text(isLast ? "Got it" : "Next")
+                    Text(isLast ? String(localized: "Got it") : String(localized: "Next"))
                         .font(.system(size: 15, weight: .semibold))
                         .padding(.horizontal, 18)
                         .padding(.vertical, 4)
@@ -498,9 +536,18 @@ struct ShellSpotlightTourView: View {
 
     private var platformLegend: some View {
         VStack(alignment: .leading, spacing: 10) {
-            legendRow(platform: "5", text: "Confirmed by GO. Head here.")
-            legendRow(platform: "5 · Scheduled", text: "Expected from the schedule. It can still change.")
-            legendRow(platform: nil, text: "Not announced yet. Check closer to departure.")
+            legendRow(
+                platform: "5",
+                text: String(localized: "Confirmed by GO. Head here.", comment: "Spotlight tour: platform legend for GO-confirmed platform")
+            )
+            legendRow(
+                platform: "5 · Scheduled",
+                text: String(localized: "Expected from the schedule. It can still change.", comment: "Spotlight tour: platform legend for schedule-based platform")
+            )
+            legendRow(
+                platform: nil,
+                text: String(localized: "Not announced yet. Check closer to departure.", comment: "Spotlight tour: platform legend when platform not yet posted")
+            )
         }
     }
 

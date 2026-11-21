@@ -37,15 +37,17 @@ struct PaywallComparisonTable: View {
     private let rows: [Row] = [
         Row(title: "No ads", free: false, pro: true),
         Row(title: "Trip reminders & Live Activities", free: false, pro: true),
-        Row(title: "Platform numbers", free: false, pro: true),
+        Row(title: "Platform numbers for every train", free: false, pro: true),
         Row(title: "Union departures", free: false, pro: true),
         Row(title: "Home Screen widgets", free: false, pro: true),
         Row(title: "Train tracking", free: false, pro: true),
         Row(title: "Next 2 departures", free: true, pro: true),
+        Row(title: "Next train's platform", free: true, pro: true),
         Row(title: "GO network map", free: true, pro: true),
         Row(title: "Full-day schedules", free: EntitlementManager.freeTierIncludesFullSchedules, pro: true),
         Row(title: "Trip planner & search", free: false, pro: true),
         Row(title: "Save trips to My Trips", free: false, pro: true),
+        Row(title: "Favourite routes", free: false, pro: true),
         Row(title: "Pick any service date", free: false, pro: true),
         Row(title: "Auto-select nearest station", free: false, pro: true),
         Row(title: "Custom app icons", free: false, pro: true),
@@ -106,7 +108,7 @@ struct PaywallComparisonTable: View {
 
     private func featureRow(_ row: Row) -> some View {
         HStack(spacing: 0) {
-            Text(row.title)
+            Text(LocalizedStringKey(row.title))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(style.sectionTitleColor)
                 .fixedSize(horizontal: false, vertical: true)

@@ -4,7 +4,7 @@
 //
 //  Native App Store review prompt coordinator across high-satisfaction moments:
 //  saving or completing a trip, repeat daily commute checks, setting a reminder,
-//  or sharing a trip — capped once per app version with a multi-week cooldown.
+//  sharing a trip, changing routes, searching, or viewing a station — capped once per app version with a multi-week cooldown.
 //
 
 import Foundation
@@ -34,6 +34,25 @@ enum AppStoreReviewPromptPolicy {
         case repeatCommuter
         case reminderCreated
         case tripShared
+        case routeChanged
+        case searchCompleted
+        case stationDetailViewed
+
+        /// Stable name sent to PostHog as the `trigger` property.
+        var analyticsName: String {
+            switch self {
+            case .tripDetail: return "trip_detail"
+            case .tripSaved: return "trip_saved"
+            case .tripFinishedWhileActive: return "trip_finished_while_active"
+            case .appActiveAfterFinish: return "app_active_after_finish"
+            case .repeatCommuter: return "repeat_commuter"
+            case .reminderCreated: return "reminder_created"
+            case .tripShared: return "trip_shared"
+            case .routeChanged: return "route_changed"
+            case .searchCompleted: return "search_completed"
+            case .stationDetailViewed: return "station_detail_viewed"
+            }
+        }
     }
 
     static func matchesArmed(identity armed: String?, payloadIdentity: String) -> Bool {
@@ -66,7 +85,7 @@ enum AppStoreReviewPromptPolicy {
             return state.tripFinishedPending
         case .repeatCommuter:
             return state.activeCommuteDayCount >= repeatCommuterRequiredDays
-        case .reminderCreated, .tripShared:
+        case .reminderCreated, .tripShared, .routeChanged, .searchCompleted, .stationDetailViewed:
             return true
         }
     }
@@ -142,6 +161,23 @@ final class AppStoreReviewPromptCoordinator {
         schedulePresentation(trigger: .tripShared, delayMilliseconds: 1200, waitForShareSheetDismissal: true)
     }
 
+    /// Rider picked a different From/To, swapped, or opened a favourite route.
+    func registerRouteChanged() {
+        guard AppSettings.shared.hasCompletedOnboarding else { return }
+        schedulePresentation(trigger: .routeChanged, delayMilliseconds: 2000)
+    }
+
+    /// A search in the Add Route flow landed on a result.
+    func registerSearchCompleted() {
+        guard AppSettings.shared.hasCompletedOnboarding else { return }
+        schedulePresentation(trigger: .searchCompleted, delayMilliseconds: 2000)
+    }
+
+    func registerStationDetailViewed() {
+        guard AppSettings.shared.hasCompletedOnboarding else { return }
+        schedulePresentation(trigger: .stationDetailViewed, delayMilliseconds: 2000)
+    }
+
     func registerActiveCommuteDay(now: Date = Date()) {
         guard AppSettings.shared.hasCompletedOnboarding else { return }
         let dayKey = Self.dayFormatter.string(from: now)
@@ -215,7 +251,7 @@ final class AppStoreReviewPromptCoordinator {
             guard EntitlementManager.shared.presentedPaywallSource == nil else { return }
             guard !isShareSheetPresented() else { return }
             guard AppStoreReviewPromptPolicy.shouldPresent(state: currentState(), trigger: trigger) else { return }
-            presentSystemReview()
+            presentSystemReview(trigger: trigger)
         }
     }
 
@@ -259,7 +295,7 @@ final class AppStoreReviewPromptCoordinator {
         return false
     }
 
-    private func presentSystemReview() {
+    private func presentSystemReview(trigger: AppStoreReviewPromptPolicy.Trigger) {
         guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }) else { return }
@@ -271,6 +307,7 @@ final class AppStoreReviewPromptCoordinator {
         defaults.set(Date().timeIntervalSince1970, forKey: Key.lastPresentedAt)
         defaults.removeObject(forKey: Key.armedTripIdentity)
         defaults.set(false, forKey: Key.tripFinishedPending)
+        AppAnalytics.logEvent(.reviewPromptRequested(trigger: trigger.analyticsName, appVersion: Self.appVersion))
         AppStore.requestReview(in: scene)
     }
 }

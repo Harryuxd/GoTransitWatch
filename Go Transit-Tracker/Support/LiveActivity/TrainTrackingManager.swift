@@ -1022,7 +1022,8 @@ final class TrainTrackingManager: ObservableObject {
             statusDetail: snapshot.statusDetail,
             mode: payload.mode,
             stopCodes: seededStops,
-            isExpress: payload.isExpress
+            isExpress: payload.isExpress,
+            terminusStopCode: payload.terminusStopCode
         )
         focusSession(sessionID: sessionID, payload: seededPayload, activity: activity)
         lastError = nil
@@ -1091,6 +1092,25 @@ final class TrainTrackingManager: ObservableObject {
         pushToStartObservers.append(Task { [weak self] in
             for await activity in Activity<TripReminderActivityAttributes>.activityUpdates {
                 await self?.adoptRemotelyStartedActivity(activity)
+            }
+        })
+        pushToStartObservers.append(Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: NSLocale.currentLocaleDidChangeNotification) {
+                guard let self else { return }
+                self.scheduledStartFingerprints.removeAll()
+                await self.syncScheduledStarts()
+                guard let payload = self.activeTrackingPayload else { continue }
+                for activity in Activity<TripReminderActivityAttributes>.activities where activity.attributes.kind == .tracking {
+                    guard let token = activity.pushToken else { continue }
+                    _ = await LiveActivityPushSessionClient.register(
+                        sessionID: activity.attributes.sessionID,
+                        pushToken: LiveActivityPushJSON.hexString(from: token),
+                        kind: .tracking,
+                        payload: payload,
+                        attributes: activity.attributes,
+                        contentState: activity.content.state
+                    )
+                }
             }
         })
     }
@@ -1508,7 +1528,8 @@ final class TrainTrackingManager: ObservableObject {
                 payloadCodes: base.resolvedStopCodes,
                 scheduleCodes: snapshot.corridorStopCodes
             ),
-            isExpress: base.isExpress
+            isExpress: base.isExpress,
+            terminusStopCode: base.terminusStopCode
         )
     }
 

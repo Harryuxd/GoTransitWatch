@@ -1,0 +1,44 @@
+schema: spec-driven
+
+context: |
+  Read memory.md at the repo root first; it is the source of truth for features, tabs, and Free vs Pro gates.
+  Native SwiftUI iOS app (GO Transit, Metrolinx Open Data) with widgets, Live Activities, and Cloudflare workers.
+  Specs must state Free vs Pro gating for any user-facing capability.
+  Localization follows TRANSLATION.md (en, fr-CA, zh-Hans, zh-Hant, pa, es-MX, hi); never translate station/line/brand names.
+  When a change alters features or architecture, include a task to update memory.md (change log + Last updated).
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+rules:
+  tasks:
+    - Include UI states (loading, empty, error) for user-facing work
+    - Include a localization task when adding user-facing strings
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

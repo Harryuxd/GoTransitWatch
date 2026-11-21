@@ -61,11 +61,11 @@ struct TrackTrainButton: View {
         } message: {
             Text("You’re currently offline. Connect to the internet to track trains.")
         }
-        .accessibilityLabel(isSaved ? "Untrack train" : "Track train")
+        .accessibilityLabel(isSaved ? String(localized: "Untrack train") : String(localized: "Track train"))
         .accessibilityHint(
             isSaved
-                ? "Removes this train from Tracked and ends any Live Activity"
-                : "Saves this train on Tracked and shows a Live Activity until you arrive"
+                ? String(localized: "Removes this train from Tracked and ends any Live Activity")
+                : String(localized: "Saves this train on Tracked and shows a Live Activity until you arrive")
         )
     }
 
@@ -84,7 +84,7 @@ struct TrackTrainButton: View {
             }
             .frame(width: size, height: size)
 
-            Text(isSaved ? "Tracked" : "Track")
+            Text(isSaved ? String(localized: "Tracked") : String(localized: "Track"))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isSaved ? Color.lime : Color.paper.opacity(0.55))
                 .lineLimit(1)
@@ -96,7 +96,7 @@ struct TrackTrainButton: View {
         HStack(spacing: 10) {
             Image(systemName: isSaved ? "checkmark" : "plus")
                 .font(.system(size: 17, weight: .bold))
-            Text(isSaved ? "Tracked" : "Track this train")
+            Text(isSaved ? String(localized: "Tracked") : String(localized: "Track this train"))
                 .font(.system(size: 17, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)

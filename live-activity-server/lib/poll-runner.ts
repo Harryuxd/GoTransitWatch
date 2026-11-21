@@ -181,7 +181,8 @@ export async function runPollCycle(
         session.attentionHistory,
         undefined,
         session.notificationPreferences,
-        snapshot.isUnverifiedGhost ?? false
+        snapshot.isUnverifiedGhost ?? false,
+        session.locale
       );
       const decision = decidePush(session.lastContentState, nextState, nowMs);
       const riding = rideInProgress(nextState, nowMs);

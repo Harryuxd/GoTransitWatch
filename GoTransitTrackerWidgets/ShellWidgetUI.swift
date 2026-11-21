@@ -130,21 +130,21 @@ enum WidgetSimpleFormatting {
     static func statusLabel(status: DepartureStatus, detail: String?) -> String {
         switch status {
         case .scheduled, .onTime:
-            return "On time"
+            return String(localized: "On time", comment: "Widget departure status: on schedule")
         case .delayed:
-            if let detail, !detail.isEmpty { return "Delayed \(detail)" }
-            return "Delayed"
+            if let detail, !detail.isEmpty { return String(localized: "Delayed \(detail)", comment: "Widget departure status with delay detail, e.g. 'Delayed +5 min'") }
+            return String(localized: "Delayed", comment: "Widget departure status: delayed")
         case .early:
-            if let detail, !detail.isEmpty { return "Early \(detail)" }
-            return "Early"
+            if let detail, !detail.isEmpty { return String(localized: "Early \(detail)", comment: "Widget departure status with early detail, e.g. 'Early 2 min'") }
+            return String(localized: "Early", comment: "Widget departure status: ahead of schedule")
         case .cancelled:
-            return "Cancelled"
+            return String(localized: "Cancelled", comment: "Widget departure status: cancelled")
         case .departed:
-            return "Departed"
+            return String(localized: "Departed", comment: "Widget departure status: already left")
         case .boarding:
-            return "Boarding"
+            return String(localized: "Boarding", comment: "Widget departure status: boarding now")
         case .trackingUnavailable:
-            return "Scheduled"
+            return String(localized: "Scheduled", comment: "Widget departure status: scheduled, live tracking unavailable")
         }
     }
 
@@ -231,7 +231,7 @@ struct WidgetSimpleStatusLabel: View {
 
     var body: some View {
         let label = family == .systemSmall && status == .delayed
-            ? "Late" : WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
+            ? String(localized: "Late", comment: "Compact widget departure status shown in the small widget when delayed") : WidgetSimpleFormatting.statusLabel(status: status, detail: statusDetail)
 
         if status == .scheduled || status == .onTime || (family == .systemSmall && status == .delayed) {
             Text(label)
@@ -240,7 +240,7 @@ struct WidgetSimpleStatusLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .allowsTightening(true)
-                .padding(.horizontal, family == .systemSmall ? 10 : (fontSize <= 13 ? 5 : 6))
+                .padding(.horizontal, family == .systemSmall ? 8 : (fontSize <= 13 ? 5 : 6))
                 .padding(.vertical, family == .systemSmall ? 6 : (fontSize <= 13 ? 2 : 3))
                 .background(status == .delayed ? WidgetShellTheme.late : WidgetShellTheme.onTime,
                             in: RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20))
@@ -324,7 +324,7 @@ enum WidgetCompactPlatform {
     /// Medium/large widgets — `Platform 5` or `Platform 5 | 6` (gradient marks scheduled).
     static func fullLabel(_ raw: String?, scheduledDisplay: Bool = false) -> String {
         let compact = compactLabel(raw)
-        guard compact != "P–" else { return "Platform --" }
+        guard compact != "P–" else { return String(localized: "Platform --", comment: "Widget placeholder for an unknown platform") }
 
         let numbers = compact
             .split(separator: "|")
@@ -332,7 +332,7 @@ enum WidgetCompactPlatform {
             .map { token -> String in
                 token.hasPrefix("P") ? String(token.dropFirst()) : token
             }
-        return "Platform " + numbers.joined(separator: " | ")
+        return String(localized: "Platform \(numbers.joined(separator: " | "))", comment: "Widget platform label, e.g. 'Platform 5' or 'Platform 5 | 6'. Do not translate the platform numbers.")
     }
 }
 
@@ -349,10 +349,12 @@ struct WidgetCompactPlatformPill: View {
     /// Text-height chip for medium/large list rows (no tall capsule).
     var inlineWithText: Bool = false
     var labelFontSizeOverride: CGFloat?
+    /// Small widget: shares a row with the status pill, so it gives up width first.
+    var tight: Bool = false
 
     private var label: String {
         if usesPlaceholder {
-            return useFullPlatformLabel ? "Platform --" : "P–"
+            return useFullPlatformLabel ? String(localized: "Platform --", comment: "Widget placeholder for an unknown platform") : "P–"
         }
         if useFullPlatformLabel {
             return WidgetCompactPlatform.fullLabel(platformText, scheduledDisplay: isScheduled)
@@ -366,8 +368,11 @@ struct WidgetCompactPlatformPill: View {
         return compact ? 14 : 15
     }
 
+    private var iconSpacing: CGFloat { inlineWithText || tight ? 3 : 5 }
+
     private var horizontalPadding: CGFloat {
         if inlineWithText { return 8 }
+        if tight { return 6 }
         if family == .systemLarge, useFullPlatformLabel { return 14 }
         return compact ? 10 : 11
     }
@@ -401,11 +406,11 @@ struct WidgetCompactPlatformPill: View {
         }
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
-        .accessibilityLabel(isKnown ? "Platform \(label)" : "Platform unknown")
+        .accessibilityLabel(isKnown ? String(localized: "Platform \(label)", comment: "Accessibility label for a known platform. Do not translate the platform value.") : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
     }
 
     private var scheduledChip: some View {
-        HStack(spacing: inlineWithText ? 3 : 5) {
+        HStack(spacing: iconSpacing) {
             Image(systemName: "sparkles")
                 .font(.system(size: sparklesSize, weight: .semibold))
             Text(label)
@@ -421,7 +426,7 @@ struct WidgetCompactPlatformPill: View {
     }
 
     private var confirmedOrPendingChip: some View {
-        HStack(spacing: inlineWithText ? 3 : 5) {
+        HStack(spacing: iconSpacing) {
             if isKnown {
                 Image(systemName: "figure.walk")
                     .font(.system(size: max(10, labelFontSize - 2), weight: .semibold))
@@ -609,13 +614,17 @@ struct WidgetRouteBoard: View {
                     platformText: dep.badgeText,
                     scheduledOnly: dep.platform == nil && dep.predictedPlatform != nil,
                     hasConfirmedPlatform: dep.platform.map { !$0.isEmpty } ?? false,
-                    usesPlaceholder: dep.usesPlatformPlaceholder
+                    usesPlaceholder: dep.usesPlatformPlaceholder,
+                    labelFontSizeOverride: 13,
+                    tight: true
                 )
                 WidgetSimpleStatusLabel(
                     status: dep.status,
                     statusDetail: dep.statusDetail,
                     fontSize: 13
                 )
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(2)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -644,7 +653,7 @@ struct WidgetMyTrainsBoard: View {
     }
 
     private var headerTitle: String {
-        guard let train = trains.first else { return "My Trips" }
+        guard let train = trains.first else { return String(localized: "My Trips", comment: "Widget header title when no trips are configured") }
         return WidgetSimpleFormatting.corridorLabel(
             fromCode: train.fromCode,
             toCode: train.toCode,
@@ -720,9 +729,13 @@ struct WidgetMyTrainsBoard: View {
                     platformText: train.platformText,
                     scheduledOnly: isScheduledPlatformText(train.platformText),
                     hasConfirmedPlatform: isConfirmedPlatformText(train.platformText),
-                    usesPlaceholder: train.platformText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+                    usesPlaceholder: train.platformText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true,
+                    labelFontSizeOverride: 13,
+                    tight: true
                 )
                 WidgetSimpleStatusLabel(status: status, statusDetail: train.statusDetail, fontSize: 13)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -776,7 +789,7 @@ struct WidgetBoardPremiumLockedView: View {
         WidgetContainer {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("GO transit watch Pro")
+                    Text(verbatim: "GO transit watch Pro")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(WidgetShellTheme.secondaryText)
                     Spacer()
