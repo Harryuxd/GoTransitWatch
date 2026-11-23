@@ -190,7 +190,8 @@ struct ShellTripDetailView: View {
                         }
 
                         if let number = railTripNumber {
-                            ShellTripArrivalForecastSection(tripNumber: number, lineCode: trip.lineCode)
+                            ShellTripArrivalForecastSection(tripNumber: number, lineCode: trip.lineCode,
+                                                            departing: scheduledDepartDate)
                         }
 
                         if isSupplementalReady {
@@ -784,11 +785,8 @@ struct ShellTripDetailView: View {
     }
 
     private var tripHistoryMetrics: HistoryMetrics? {
-        guard let number = railTripNumber,
-              let match = performanceTripHistory?.trips.first(where: {
-                  $0.normalizedTripNumber == StationPerformanceService.normalizeTrip(number)
-              }) else { return nil }
-        return match.metrics
+        guard let number = railTripNumber else { return nil }
+        return performanceTripHistory?.trip(number: number, lineCode: trip.lineCode, departing: scheduledDepartDate)?.metrics
     }
 
     private var statusTone: StatusTone {

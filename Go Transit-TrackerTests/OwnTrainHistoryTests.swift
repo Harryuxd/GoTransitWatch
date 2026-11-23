@@ -77,4 +77,50 @@ final class OwnTrainHistoryTests: XCTestCase {
         XCTAssertNil(try guess(5, 9))
         XCTAssertNil(try guess(9, 9, origin: ""))
     }
+
+    // MARK: - Weekday and weekend runs of one train number
+
+    private func toronto(_ text: String) -> Date {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "America/Toronto")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.date(from: text)!
+    }
+    private func row(_ schedule: String, timed: Int, number: String = "7626", line: String = "ST") -> String {
+        #"{"lineCode":"\#(line)","tripNumber":"\#(number)","schedule":"\#(schedule)","start":"17:00","timedTrips":\#(timed)}"#
+    }
+    private func snapshot(_ rows: String...) throws -> ExternalHistorySnapshot {
+        try decode(#"{"available":true,"source":"metrolinx-observations","days":9,"lines":[],"trips":[\#(rows.joined(separator: ","))]}"#)
+    }
+
+    func testAWeekendTrainNeverShowsWeekdayFiguresWhicheverComesFirst() throws {
+        for value in [try snapshot(row("M-F", timed: 5), row("WKEND", timed: 1)), try snapshot(row("WKEND", timed: 1), row("M-F", timed: 5))] {
+            func timed(_ date: String) -> Int? { value.trip(number: "07626", lineCode: "ST", departing: toronto(date))?.metrics.timedTrips }
+            XCTAssertEqual(timed("2026-11-23 17:00"), 5) // Monday
+            XCTAssertEqual(timed("2026-11-27 17:00"), 5) // Friday
+            XCTAssertEqual(timed("2026-11-28 17:00"), 1) // Saturday
+            XCTAssertEqual(timed("2026-11-29 17:00"), 1) // Sunday
+        }
+    }
+
+    func testNoFiguresRatherThanTheOtherGroups() throws {
+        let saturday = toronto("2026-11-28 17:00")
+        XCTAssertNil(try snapshot(row("M-F", timed: 5)).trip(number: "7626", lineCode: "ST", departing: saturday))
+        XCTAssertNil(try snapshot(row("HOLIDAY", timed: 5)).trip(number: "7626", lineCode: "ST", departing: saturday))
+    }
+
+    func testAfterMidnightTrainsBelongToTheDayBefore() {
+        XCTAssertEqual(HistoricalScheduleGroup.forDeparture(toronto("2026-11-28 00:17")), .weekdays) // Friday night
+        XCTAssertEqual(HistoricalScheduleGroup.forDeparture(toronto("2026-11-28 04:00")), .weekends)
+        XCTAssertEqual(HistoricalScheduleGroup.forDeparture(toronto("2026-11-30 03:59")), .weekends) // Sunday night
+        XCTAssertEqual(HistoricalScheduleGroup.forDeparture(toronto("2026-11-30 04:00")), .weekdays)
+    }
+
+    func testPrefersItsOwnLineThenTheVariantWithMostObservations() throws {
+        let monday = toronto("2026-11-23 17:00")
+        let value = try snapshot(row("M-F", timed: 9, line: "LW"), row("M-F", timed: 2, line: "KI"), row("M-F", timed: 4, line: "KI"))
+        XCTAssertEqual(value.trip(number: "7626", lineCode: "GT", departing: monday)?.metrics.timedTrips, 4)
+        XCTAssertEqual(value.trip(number: "7626", lineCode: nil, departing: monday)?.metrics.timedTrips, 9)
+    }
 }

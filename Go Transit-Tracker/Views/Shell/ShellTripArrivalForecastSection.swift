@@ -142,19 +142,15 @@ struct ArrivalForecastMetricsRow: View {
 struct ShellTripArrivalForecastSection: View {
     let tripNumber: String?
     let lineCode: String?
+    /// Scheduled departure; picks weekday or weekend figures.
+    let departing: Date
 
     @State private var snapshot: ExternalHistorySnapshot?
     @State private var loaded = false
 
     private var tripMatch: HistoricalTripMetrics? {
-        guard let tripNumber, let snapshot else { return nil }
-        let target = StationPerformanceService.normalizeTrip(tripNumber)
-        let matches = snapshot.trips.filter { $0.normalizedTripNumber == target }
-        if let line = lineCode?.uppercased(), let exact = matches.first(where: { $0.lineCode.uppercased() == line }) {
-            return exact
-        }
-        // Prefer the variant with the most observations.
-        return matches.max(by: { $0.metrics.observedRecords < $1.metrics.observedRecords })
+        guard let tripNumber else { return nil }
+        return snapshot?.trip(number: tripNumber, lineCode: lineCode, departing: departing)
     }
 
     private var lineMatch: HistoricalLineMetrics? {

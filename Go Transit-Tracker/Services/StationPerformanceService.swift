@@ -173,6 +173,14 @@ nonisolated enum HistoricalScheduleGroup: String, CaseIterable, Identifiable {
         default: return .special
         }
     }
+
+    /// The group a train departing at `date` belongs to. GO's service day turns over at 4 AM,
+    /// so a 12:17 AM Saturday train is Friday's.
+    static func forDeparture(_ date: Date) -> Self {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+        return calendar.isDateInWeekend(date.addingTimeInterval(-4 * 3600)) ? .weekends : .weekdays
+    }
 }
 
 nonisolated struct HistoricalTripMetrics: Codable, Sendable, Equatable {
@@ -242,6 +250,20 @@ nonisolated struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
     var days: Int?
     var lines: [HistoricalLineMetrics]
     var trips: [HistoricalTripMetrics]
+
+    /// This train's own figures for the kind of day it runs on. Many numbers run on weekdays
+    /// and weekends with very different punctuality, so the other group is never used instead.
+    func trip(number: String, lineCode: String?, departing date: Date) -> HistoricalTripMetrics? {
+        let target = StationPerformanceService.normalizeTrip(number)
+        let group = HistoricalScheduleGroup.forDeparture(date)
+        let matches = trips.filter {
+            $0.normalizedTripNumber == target && HistoricalScheduleGroup.classify($0.schedule) == group
+        }
+        let line = GOLine.normalizedCode(lineCode)
+        let onLine = matches.filter { GOLine.normalizedCode($0.lineCode) == line }
+        // Prefer the variant with the most observations.
+        return (onLine.isEmpty ? matches : onLine).max { $0.metrics.observedRecords < $1.metrics.observedRecords }
+    }
 
     /// Days covered when the figures come from our own Metrolinx feed records, else nil
     /// (30 days from data.gotrain.cc). Decides the credit and the period shown.
