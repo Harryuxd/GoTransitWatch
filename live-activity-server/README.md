@@ -94,6 +94,10 @@ npm run test:fixture
 
 ## API
 
+### Endpoints
+
+Vercel Hobby allows 12 functions; `tests/function-limit.test.ts` enforces it. The 11 in use: `alert-subscriptions`, `announcements`, `closures`, `cron/poll`, `data-issues`, `maps-token`, `qa/report`, `scheduled-starts`, `sessions`, `station-weather`, `stations` (which also serves `stations/history`).
+
 ### `POST /api/sessions`
 
 Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `LiveActivityPushSessionClient.RegisterBody`.

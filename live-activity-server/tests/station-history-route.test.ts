@@ -22,3 +22,8 @@ test("plain station requests keep the dashboard handler", async () => {
   assert.equal(res.statusCode, 404);
   assert.match(res.headers["cache-control"], /s-maxage=30,/);
 });
+
+test("an unavailable history response carries a coarse status and no error text", async () => {
+  const body = JSON.parse((await call("/api/stations/history")).body);
+  assert.deepEqual(body, { available: false, source: "https://data.gotrain.cc/", lines: [], trips: [], status: "error", lastAttemptAt: null });
+});

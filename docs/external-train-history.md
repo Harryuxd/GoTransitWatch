@@ -14,11 +14,15 @@ Historical tables may include trains that pass through or terminate short of an 
 
 `lib/external-history.ts` parses the tables with parse5. `api/cron/poll.ts` launches collection separately from rider push work. A shared Redis lock and six-hour cadence limit requests to two source pages per refresh, regardless of visitor count. Requests identify GOTransitWatch and use fixed source URLs, request timeouts and a 4 MB size limit per page. There are no browser cookies, access-control workarounds or user-supplied fetch URLs.
 
-The last successful validated aggregate is cached under `external-history:gotrain-cc:v1` for eight days. The public read-only `GET /api/stations/history` returns line summaries; `?code=UN` or another valid station adds train summaries on its lines. Requests do not fetch the publisher. Stale imports are labelled after 12 hours; missing data remains unavailable. Failures preserve the prior snapshot and retry no more than hourly.
+The last successful validated aggregate is cached under `external-history:gotrain-cc:v1` for 30 days. The public read-only `GET /api/stations/history` returns line summaries; `?code=UN` or another valid station adds train summaries on its lines. Requests do not fetch the publisher. Imports are labelled stale after 12 hours, or when the last attempt failed; missing data remains unavailable. Failures preserve the prior snapshot. They retry no more than hourly, or after 24 hours when the publisher answers 403 or 429. The response carries a coarse `status` (`ok`, `stale`, `refused`, `error`) and `lastAttemptAt`; raw errors stay in the logs.
 
 Source timestamp, actual table month/day headers and current Toronto date establish the window. Only completed source days within the past 30 calendar days are used, so a source table containing today and 29 prior days currently contributes 29 completed days. No backdated data is invented. Store source timestamps separately for performance and platform tables.
 
 Schema, dates, values, duplicates and seven-line coverage are validated before replacing the cached snapshot. If the publisher changes these, collection fails closed rather than silently showing zeros. The public HTML endpoint is not a guaranteed API; monitor collection failures before extending this into critical trip decisions.
+
+## Publisher refusal (found November 23, 2026)
+
+Production requests to data.gotrain.cc are answered with HTTP 403, so history has been unavailable since the last good copy expired. The parser still works on the pages. Treat the 403 as a refusal: do not change the identity, region or network to get around it. Resuming imports depends on the publisher allowing our server.
 
 ## Metrics
 

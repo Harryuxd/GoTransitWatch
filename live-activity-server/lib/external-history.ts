@@ -6,6 +6,22 @@ import {decodeSwiftDate,torontoCivilToSwift,torontoParts} from './swift-date.js'
 export const HISTORY_SOURCE = 'https://data.gotrain.cc/';
 const KEY = 'external-history:gotrain-cc:v1';
 const REFRESH_SECONDS = 6 * 3600;
+const RETRY_SECONDS = 3600;
+/** A 403/429 is the publisher refusing us: ask again a day later, never sooner. */
+const REFUSED_RETRY_SECONDS = 24 * 3600;
+export const HISTORY_MAX_AGE_SECONDS = 30 * 86400;
+const STATUS_KEY = `${KEY}:status`;
+
+export interface HistoryAttempt {status:'ok'|'refused'|'error';attemptedAt:string;httpStatus?:number}
+export type HistoryStatus = 'ok'|'stale'|'refused'|'error';
+/** The slice of Redis the importer needs, so tests can pass a fake. */
+export interface HistoryStore {
+  get<T>(key:string):Promise<T|null>;
+  set(key:string,value:unknown,opts?:{ex?:number;nx?:true}):Promise<unknown>;
+  exists(key:string):Promise<number>;
+  eval(script:string,keys:string[],args:string[]):Promise<unknown>;
+}
+class HistorySourceError extends Error {constructor(readonly httpStatus:number){super(`Historical source HTTP ${httpStatus}`);}}
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const LINES: Record<string,string> = {'Barrie':'BR','Kitchener':'KI','Lakeshore East':'LE','Lakeshore West':'LW','Milton':'MI','Richmond Hill':'RH','Stouffville':'ST'};
 type Node = Tree.Node;
@@ -140,10 +156,10 @@ export function buildExternalHistory(performance:Page,platforms:Page,now=new Dat
   const period=[...dates].sort();
   return {version:1,source:HISTORY_SOURCE,importedAt:now.toISOString(),performanceUpdatedAt:performance.updatedAt,platformsUpdatedAt:platforms.updatedAt,from:period[0],to:period.at(-1)!,trips,lines:[...lineSamples].map(([lineCode,samples])=>({lineCode,...metric(samples.delays,samples.cancelled)}))};
 }
-function store() {const url=process.env.UPSTASH_REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN;if(!url||!token)throw new Error('Historical cache unavailable');return new Redis({url,token});}
+function store():HistoryStore {const url=process.env.UPSTASH_REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN;if(!url||!token)throw new Error('Historical cache unavailable');return new Redis({url,token}) as unknown as HistoryStore;}
 async function fetchPage(url:string):Promise<string> {
   const response=await fetch(url,{headers:{Accept:'text/html','User-Agent':'GOTransitWatch/1.0 (+https://gotransitwatch.ca)'},signal:AbortSignal.timeout(12000),redirect:'error'});
-  if(!response.ok) throw new Error(`Historical source HTTP ${response.status}`);
+  if(!response.ok) throw new HistorySourceError(response.status);
   if(!response.headers.get('content-type')?.includes('text/html'))throw new Error('Historical source is not HTML');
   // Bound streamed input as Content-Length may be absent or compressed.
   const reader=response.body?.getReader();if(!reader)throw new Error('Historical response empty');
@@ -153,21 +169,39 @@ async function fetchPage(url:string):Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 /** A shared six-hour cadence and lock keep public requests away from the publisher. */
-export async function collectExternalHistory(now=new Date()):Promise<void> {
-  const client=store(),owner=randomUUID();
+export async function collectExternalHistory(now=new Date(),client=store()):Promise<void> {
+  const owner=randomUUID();
   if(await client.exists(`${KEY}:cadence`) || !await client.set(`${KEY}:lock`,owner,{nx:true,ex:60})) return;
   try {
     const performance=parseHistoryPage(await fetchPage(`${HISTORY_SOURCE}otp.html`),'performance');
     const platforms=parseHistoryPage(await fetchPage(`${HISTORY_SOURCE}?days=30`),'platforms');
     const value=buildExternalHistory(performance,platforms,now);
     if(value.lines.length!==7) throw new Error('Historical line coverage changed');
-    await client.set(KEY,value,{ex:8*86400});
+    await client.set(KEY,value,{ex:HISTORY_MAX_AGE_SECONDS});
+    await client.set(STATUS_KEY,{status:'ok',attemptedAt:now.toISOString()} satisfies HistoryAttempt,{ex:HISTORY_MAX_AGE_SECONDS});
     await client.set(`${KEY}:cadence`,'1',{ex:REFRESH_SECONDS});
     console.log(`[external-history] imported trips=${value.trips.length} through=${value.to}`);
   } catch(error) {
-    // Keep the last good snapshot. Failures retry after an hour, never on each rider request.
-    await client.set(`${KEY}:cadence`,'1',{ex:3600});
+    // Keep the last good snapshot. Failures retry on a timer, never on each rider request.
+    const httpStatus=error instanceof HistorySourceError?error.httpStatus:undefined;
+    const refused=httpStatus===403||httpStatus===429;
+    await client.set(`${KEY}:cadence`,'1',{ex:refused?REFUSED_RETRY_SECONDS:RETRY_SECONDS});
+    await client.set(STATUS_KEY,{status:refused?'refused':'error',attemptedAt:now.toISOString(),...(httpStatus?{httpStatus}:{})} satisfies HistoryAttempt,{ex:HISTORY_MAX_AGE_SECONDS});
     throw error;
   } finally {await client.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",[`${KEY}:lock`],[owner]);}
 }
-export async function readExternalHistory():Promise<ExternalHistory|null> {try{return await store().get<ExternalHistory>(KEY);}catch{return null;}}
+const ageSeconds=(iso:string,now:Date)=>(now.getTime()-Date.parse(iso))/1000;
+/** The last good import, if it is under 30 days old, plus what the last attempt said. */
+export async function readExternalHistory(now=new Date(),open:()=>HistoryStore=store):Promise<{value:ExternalHistory|null;attempt:HistoryAttempt|null}> {
+  try {
+    const client=open();
+    const [value,attempt]=await Promise.all([client.get<ExternalHistory>(KEY),client.get<HistoryAttempt>(STATUS_KEY)]);
+    return {value:value&&ageSeconds(value.importedAt,now)<=HISTORY_MAX_AGE_SECONDS?value:null,attempt};
+  } catch {return {value:null,attempt:null};}
+}
+/** Coarse public status. Raw errors stay in the logs. */
+export function historyStatus(value:ExternalHistory|null,attempt:HistoryAttempt|null,now=new Date()):HistoryStatus {
+  if(!value) return attempt?.status==='refused'?'refused':'error';
+  const aged=ageSeconds(value.importedAt,now)>12*3600||ageSeconds(value.performanceUpdatedAt,now)>48*3600;
+  return aged||(attempt!=null&&attempt.status!=='ok')?'stale':'ok';
+}

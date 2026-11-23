@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseHistoryPage,buildExternalHistory,reportedDelay} from '../lib/external-history.js';
+import {parseHistoryPage,buildExternalHistory,reportedDelay,collectExternalHistory,readExternalHistory,historyStatus} from '../lib/external-history.js';
 const now=new Date('2026-11-12T23:00:00Z');
 const values=['99:00','-1:00','5:00','5:01','CNCL','–','0:00','1:00'];
 function page(kind:'performance'|'platforms',opts:{trip?:string;origin?:string;stamp?:string;values?:string[];days?:number[]}={}) {
@@ -60,4 +60,43 @@ test('December/January columns use the source year and remain consecutive',()=>{
  const cross=(kind:'performance'|'platforms')=>page(kind,{stamp:'January 2, 2027 at 17:00 EST',days:[2,1,31,30,29,28,27,26]}).replace('data-month-span="8">Nov','data-month-span="2">Jan</th><th class="month-hdr" data-month-start="2" data-month-span="6">Dec');
  const result=build(cross('performance'),cross('platforms'),new Date('2027-01-02T23:00Z'));
  assert.equal(result.from,'2026-12-26');assert.equal(result.to,'2027-01-01');
+});
+
+class FakeStore {
+ data=new Map<string,unknown>();ttl=new Map<string,number>();
+ async get<T>(k:string){return (this.data.get(k)??null) as T|null;}
+ async set(k:string,v:unknown,o?:{ex?:number;nx?:true}){if(o?.nx&&this.data.has(k))return null;this.data.set(k,v);if(o?.ex)this.ttl.set(k,o.ex);return 'OK';}
+ async exists(k:string){return this.data.has(k)?1:0;}
+ async eval(_s:string,keys:string[]){this.data.delete(keys[0]);return 1;}
+}
+const KEY='external-history:gotrain-cc:v1';
+for(const [name,response,status,wait] of [
+ ['403',()=>new Response('',{status:403}),'refused',86400],['429',()=>new Response('',{status:429}),'refused',86400],
+ ['503',()=>new Response('',{status:503}),'error',3600],['timeout',()=>{throw new DOMException('timed out','TimeoutError');},'error',3600],
+] as [string,()=>Response,string,number][]) test(`a ${name} keeps the snapshot and waits ${wait/3600} h before asking again`,async t=>{
+ const client=new FakeStore(),good={...build(),importedAt:'2026-11-10T00:00:00Z'};client.data.set(KEY,good);
+ const calls=t.mock.method(globalThis,'fetch',async()=>response());
+ await assert.rejects(collectExternalHistory(now,client));
+ assert.equal((client.data.get(`${KEY}:status`) as {status:string}).status,status);
+ assert.equal(client.ttl.get(`${KEY}:cadence`),wait);
+ assert.equal(client.data.get(KEY),good);
+ await collectExternalHistory(now,client);
+ assert.equal(calls.mock.callCount(),1);
+});
+test('the last good import is served stale at 10 days and dropped at 31',async()=>{
+ const client=new FakeStore(),day=86400000;
+ const attempt={status:'refused',attemptedAt:now.toISOString(),httpStatus:403};client.data.set(`${KEY}:status`,attempt);
+ for(const [days,kept] of [[10,true],[31,false]] as const){
+  client.data.set(KEY,{...build(),importedAt:new Date(now.getTime()-days*day).toISOString()});
+  const read=await readExternalHistory(now,()=>client);
+  assert.equal(read.value!=null,kept);
+  assert.equal(historyStatus(read.value,read.attempt,now),kept?'stale':'refused');
+ }
+});
+test('status is ok only for a fresh import whose last attempt worked',()=>{
+ const fresh=build(),ok={status:'ok' as const,attemptedAt:now.toISOString()};
+ assert.equal(historyStatus(fresh,ok,now),'ok');
+ assert.equal(historyStatus(fresh,{...ok,status:'refused'},now),'stale');
+ assert.equal(historyStatus(null,{...ok,status:'error'},now),'error');
+ assert.equal(historyStatus(null,null,now),'error');
 });

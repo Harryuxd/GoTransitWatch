@@ -244,6 +244,30 @@ nonisolated struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
     static let empty = ExternalHistorySnapshot(available: false, stale: nil, source: nil,
                                                importedAt: nil, performanceUpdatedAt: nil,
                                                from: nil, to: nil, lines: [], trips: [])
+
+    /// Matches the server's snapshot lifetime.
+    static let maxAge: TimeInterval = 30 * 86_400
+
+    /// True for an available snapshot imported within the last 30 days.
+    func isUsable(now: Date) -> Bool {
+        guard available, let imported = Self.importDate(importedAt) else { return false }
+        return now.timeIntervalSince(imported) <= Self.maxAge
+    }
+
+    /// What to show and keep after a fetch: an unavailable response doesn't replace a good
+    /// copy under 30 days old (the publisher can refuse the server for weeks).
+    static func resolved(fetched: ExternalHistorySnapshot, saved: ExternalHistorySnapshot?,
+                         now: Date) -> ExternalHistorySnapshot {
+        guard !fetched.available, var kept = saved, kept.isUsable(now: now) else { return fetched }
+        kept.stale = true
+        return kept
+    }
+
+    private static func importDate(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        return (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(text, strategy: .iso8601))
+    }
 }
 
 // MARK: Station observation models
@@ -403,7 +427,9 @@ actor StationPerformanceService {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 return cachedHistoryFallback(cacheKey)
             }
-            let snapshot = try decoder.decode(ExternalHistorySnapshot.self, from: data)
+            let fetched = try decoder.decode(ExternalHistorySnapshot.self, from: data)
+            let saved: ExternalHistorySnapshot? = fetched.available ? nil : readDisk(name: Self.historyDiskName(cacheKey))
+            let snapshot = ExternalHistorySnapshot.resolved(fetched: fetched, saved: saved, now: Date())
             historyCache[cacheKey] = CacheEntry(value: snapshot, storedAt: Date())
             writeDisk(snapshot, name: Self.historyDiskName(cacheKey))
             return snapshot
