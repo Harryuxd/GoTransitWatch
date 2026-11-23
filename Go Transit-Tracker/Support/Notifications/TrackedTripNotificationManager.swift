@@ -57,6 +57,14 @@ final class TrackedTripNotificationManager {
         return departed ? delay - lastAlerted >= 10 : abs(delay - lastAlerted) >= 5
     }
 
+    /// Saved trips can carry a bare "20"; live feeds send "Platform 20". A title needs the word
+    /// ("20 Assigned" says nothing), so add it only when the text doesn't start with one.
+    static func platformTitleLabel(_ platform: String, isBus: Bool) -> String {
+        let startsWithWord = platform.range(of: "^\\p{L}{2,}", options: .regularExpression) != nil
+        guard !startsWithWord else { return platform }
+        return isBus ? String(localized: "Gate \(platform)") : String(localized: "Platform \(platform)")
+    }
+
     static func sound(for type: String) -> UNNotificationSound {
         usesChime(type) ? announcementSound : .default
     }
@@ -321,7 +329,7 @@ final class TrackedTripNotificationManager {
                 await postNotification(
                     tripID: payload.id,
                     type: "platform_assigned",
-                    title: String(localized: "\(platform) Assigned", comment: "Notification title when a platform or gate is assigned, e.g. 'Platform 5 Assigned'"),
+                    title: String(localized: "\(Self.platformTitleLabel(platform, isBus: payload.mode == "bus")) Assigned", comment: "Notification title when a platform or gate is assigned, e.g. 'Platform 5 Assigned'"),
                     body: String(localized: "\(payload.lineName) to \(payload.toName)\nDeparts from \(payload.fromName) at \(depTimeStr).", comment: "Notification body for a platform assignment. Do not translate the line name or station names."),
                     payload: payload
                 )
