@@ -1,9 +1,10 @@
 import type {IncomingMessage,ServerResponse} from 'node:http';
-import {sendJson} from '../../lib/auth.js';
-import {readExternalHistory} from '../../lib/external-history.js';
-import {stationCatalog} from '../../lib/station-dashboard.js';
+import {sendJson} from './auth.js';
+import {readExternalHistory} from './external-history.js';
+import {stationCatalog} from './station-dashboard.js';
 
-export default async function handler(req:IncomingMessage,res:ServerResponse):Promise<void> {
+/** GET /api/stations/history, served by api/stations (Vercel Hobby allows 12 functions). */
+export async function stationHistoryHandler(req:IncomingMessage,res:ServerResponse):Promise<void> {
   res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, OPTIONS');
   res.setHeader('Cache-Control','public, s-maxage=300, stale-while-revalidate=300');
   if(req.method==='OPTIONS'){res.statusCode=204;res.end();return;}
