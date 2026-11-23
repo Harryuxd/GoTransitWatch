@@ -67,6 +67,7 @@ enum WidgetShellTheme {
 struct WidgetListRowStyle {
     let timeFontSize: CGFloat
     let secondaryFontSize: CGFloat
+    let platformFontSize: CGFloat
     let timeColumnWidth: CGFloat
     let rowHeight: CGFloat
 
@@ -76,6 +77,7 @@ struct WidgetListRowStyle {
             return WidgetListRowStyle(
                 timeFontSize: 17,
                 secondaryFontSize: 14,
+                platformFontSize: 13,
                 timeColumnWidth: 86,
                 rowHeight: 22
             )
@@ -83,6 +85,7 @@ struct WidgetListRowStyle {
             return WidgetListRowStyle(
                 timeFontSize: 18,
                 secondaryFontSize: 15,
+                platformFontSize: 14,
                 timeColumnWidth: 90,
                 rowHeight: 23
             )
@@ -368,6 +371,8 @@ struct WidgetCompactPlatformPill: View {
         if family == .systemLarge, useFullPlatformLabel { return 9 }
         return compact ? 6 : 7
     }
+    /// Thicker on the small widget so the outline stays visible.
+    private var outlineWidth: CGFloat { family == .systemSmall ? 2 : 1.2 }
     private var sparklesSize: CGFloat { max(10, labelFontSize - 2) }
 
     private var isKnown: Bool {
@@ -414,10 +419,11 @@ struct WidgetCompactPlatformPill: View {
         .padding(.vertical, verticalPadding)
         .background {
             if shown == .likely {
-                Capsule().strokeBorder(WidgetShellTheme.secondaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5]))
+                RoundedRectangle(cornerRadius: family == .systemSmall ? 5 : 20)
+                    .strokeBorder(WidgetShellTheme.secondaryText.opacity(0.7), style: StrokeStyle(lineWidth: outlineWidth, dash: [3, 2.5]))
             }
         }
-        .widgetScheduledPlatformAppearance(active: shown == .scheduled, borderLineWidth: 1.2)
+        .widgetScheduledPlatformAppearance(active: shown == .scheduled, borderLineWidth: outlineWidth)
     }
 
     private var confirmedOrPendingChip: some View {
@@ -477,7 +483,7 @@ struct WidgetSimpleDepartureRow: View {
                     usesPlaceholder: usesPlatformPlaceholder,
                     useFullPlatformLabel: useFullPlatformLabel,
                     inlineWithText: listStyle != nil,
-                    labelFontSizeOverride: listStyle?.secondaryFontSize
+                    labelFontSizeOverride: listStyle?.platformFontSize
                 )
             }
 
