@@ -2953,7 +2953,8 @@ private struct LiveActivityCompactTrailing: View {
             let now = timeline.date
             if liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode,
                                          toCode: attributes.toCode, now: now) {
-                liveActivityIslandCountdown(until: state.arrivalDate, now: now, nowWithin: 60)
+                LiveActivityIslandCountdown(target: state.arrivalDate, now: now, nowWithin: 60,
+                                            isStale: isStale, isNarrow: isLimitedInWidth, alignment: .trailing)
                     .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
@@ -3063,7 +3064,7 @@ private struct LiveActivityCompactLeading: View {
     }
 }
 
-/// Pre-departure time left as a ticking timer, or "Now". A system timer, not a string:
+/// Pre-departure time left ("35m", "1h 3m"), or "Now". System date text, not a string:
 /// the Island is only re-rendered when a push lands, so a string froze at the last push
 /// and read minutes later than the Lock Screen countdown (rider nearly missed a train).
 private struct LiveActivityCompactDepartureCountdown: View {
@@ -3073,13 +3074,14 @@ private struct LiveActivityCompactDepartureCountdown: View {
     var isLimitedInWidth = false
 
     var body: some View {
-        liveActivityIslandCountdown(until: departure, now: now, nowWithin: OriginBoardingState.departsNowSeconds)
+        LiveActivityIslandCountdown(target: departure, now: now, nowWithin: OriginBoardingState.departsNowSeconds,
+                                    isStale: isStale, isNarrow: isLimitedInWidth, alignment: isLimitedInWidth ? .center : .leading)
             .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .frame(width: isLimitedInWidth ? 28 : 48, alignment: isLimitedInWidth ? .center : .leading)
+            .frame(width: isLimitedInWidth ? 28 : nil, alignment: isLimitedInWidth ? .center : .leading)
             .padding(.leading, isLimitedInWidth ? 0 : 2)
             .accessibilityLabel(isStale
                 ? String(localized: "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable", comment: "Accessibility label for the departure time when the live update is unavailable")
@@ -3108,8 +3110,8 @@ private struct LiveActivityMinimalTimeLeft: View {
                 until: target, now: now,
                 nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds
             ) != nil {
-                liveActivityIslandCountdown(until: target, now: now,
-                                            nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds)
+                LiveActivityIslandCountdown(target: target, now: now,
+                                            nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds, isNarrow: true)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(isStale ? LiveActivityTheme.muted : (departed ? LiveActivityTheme.paper : LiveActivityTheme.lime))
@@ -5731,10 +5733,55 @@ private func liveActivityTimerText(until target: Date, now: Date) -> Text {
          countsDown: true, showsHours: true)
 }
 
-/// Island countdown: "Now" inside `nowWithin`, else a self-ticking `12:05` system timer
-/// that stops at 0:00. It keeps counting between pushes like the Lock Screen strip; the
-/// minutes timer ("1 hour, 15 minutes") doesn't fit the compact slots.
-private func liveActivityIslandCountdown(until target: Date, now: Date, nowWithin: TimeInterval) -> Text {
-    if target.timeIntervalSince(now) <= nowWithin { return Text("Now") }
-    return liveActivityTimerText(until: target, now: now)
+/// Island countdown: "Now" inside `nowWithin`, else "35m" / "1h 3m".
+///
+/// Only system formats tick between pushes. Tested on real activities (Nov 23):
+/// `.components` / `.units` text froze on the last render, `.offset` ticks but counts back up
+/// past its target (trip 3513), and the Lock Screen's `Timer` ticks and stops at 0.
+private struct LiveActivityIslandCountdown: View {
+    @Environment(\.locale) private var locale
+    let target: Date
+    let now: Date
+    let nowWithin: TimeInterval
+    var isStale = false
+    /// Narrow slot: one unit only ("1h", "35m").
+    var isNarrow = false
+    var alignment: Alignment = .center
+
+    var body: some View {
+        let seconds = target.timeIntervalSince(now)
+        if seconds <= nowWithin {
+            Text("Now")
+        } else {
+            countdown(hours: seconds >= 3600 && !isNarrow)
+                // English/French: shrink-to-fit would scale "39 min" instead of picking "39m".
+                .minimumScaleFactor(hasShortUnits ? 1 : 0.5)
+                .environment(\.locale, LiveActivityClockPolicy.compactCountdownLocale(locale))
+        }
+    }
+
+    /// Languages that abbreviate to "35m" / "1h 3m"; the rest need wider slots.
+    private var hasShortUnits: Bool {
+        ["en", "fr"].contains(locale.language.languageCode?.identifier ?? "")
+    }
+
+    @ViewBuilder
+    private func countdown(hours: Bool) -> some View {
+        if hours && !isStale {
+            // Reads "1h 3m". Safe from counting back up: an update's stale date is at or before
+            // departure/arrival, and that re-render takes a `Timer` branch instead.
+            Text(.currentDate, format: .offset(to: target.addingTimeInterval(59),
+                                               allowedFields: [.hour, .minute], maxFieldCount: 2, sign: .never))
+                .textVariant(.sizeDependent)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .frame(width: hasShortUnits ? 50 : 66, alignment: alignment)
+        } else {
+            // Size-dependent text picks the longest spelling that fits: 33pt gives "35m"; 66pt at 11pt type gives "1 hr 23 min".
+            Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
+                until: target, now: now, maxFieldCount: isNarrow ? 1 : 2))
+                .textVariant(.sizeDependent)
+                .font(.system(size: hours || isNarrow ? 11 : 13, weight: .bold, design: .rounded))
+                .frame(width: hours ? 66 : (isNarrow ? 28 : (hasShortUnits ? 33 : 50)), alignment: alignment)
+        }
+    }
 }

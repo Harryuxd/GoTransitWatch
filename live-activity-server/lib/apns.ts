@@ -1,4 +1,4 @@
-import { liveActivityStaleDate } from "./live-activity-clock.js";
+import { liveActivityStaleDate, liveActivityStartStaleDate } from "./live-activity-clock.js";
 /**
  * APNs Live Activity push sender (JWT auth + content-state payload).
  *
@@ -168,6 +168,7 @@ export async function sendLiveActivityStart(params: {
       "attributes-type": "TripReminderActivityAttributes",
       attributes: params.attributes,
       "content-state": params.contentState,
+      "stale-date": liveActivityStartStaleDate(params.contentState),
       alert: params.alert,
       "input-push-token": 1,
     },

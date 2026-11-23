@@ -17,3 +17,14 @@ export function liveActivityStaleDate(
     .filter((date) => Number.isFinite(date) && date > now);
   return Math.floor(Math.min(now + windowSeconds, ...boundaries));
 }
+
+/**
+ * Stale date for a push-to-start card, matching the app's `LiveActivityClockPolicy.staleDate`:
+ * the timetable holds until 5 min after polling starts (departure - 30m). It must always be
+ * set: the Island's "1h 3m" text relies on this re-render to switch to a timer that stops at 0.
+ */
+export function liveActivityStartStaleDate(state: Parameters<typeof liveActivityStaleDate>[0],
+  now = Math.floor(Date.now() / 1000)): number {
+  const handoff = Math.floor(state.departureDate + swiftEpochOffset - 25 * 60);
+  return handoff > now ? handoff : liveActivityStaleDate(state, now);
+}

@@ -31,4 +31,9 @@ final class LiveActivityCountdownTests: XCTestCase {
     func testRenderedAfterTheTargetReadsZero() {
         XCTAssertEqual(text(renderedMinutesBefore: -5, readAt: 6 * 60), "0 minutes")
     }
+
+    func testIslandEnglishUsesTheShortMinuteSpelling() {
+        XCTAssertEqual(LiveActivityClockPolicy.compactCountdownLocale(Locale(identifier: "en_CA")).identifier, "en_US")
+        XCTAssertEqual(LiveActivityClockPolicy.compactCountdownLocale(Locale(identifier: "fr_CA")).identifier, "fr_CA")
+    }
 }

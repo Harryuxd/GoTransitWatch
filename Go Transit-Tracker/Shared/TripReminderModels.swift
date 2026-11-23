@@ -1582,15 +1582,20 @@ nonisolated enum LiveActivityClockPolicy {
     /// "12 minutes" counting down to `target` and stopping at "0 minutes". A stale Live
     /// Activity is rendered once and not again until the next push, so a format that
     /// counts past its target would read "Departure in 19 minutes" after the train left.
-    static func minutesCountdown(until target: Date, now: Date = Date()) -> SystemFormatStyle.Timer {
+    static func minutesCountdown(until target: Date, now: Date = Date(), maxFieldCount: Int = 2) -> SystemFormatStyle.Timer {
         // The timer drops partial minutes; ending 59s late rounds up so it never reads 0 early.
         let end = target.addingTimeInterval(59)
         return .timer(
             countingDownIn: min(now, end.addingTimeInterval(-1))..<end,
             showsHours: true,
-            maxFieldCount: 2,
+            maxFieldCount: maxFieldCount,
             maxPrecision: .seconds(60)
         )
+    }
+
+    /// Canadian/British English shorten minutes to "35min"; US English to "35m" for the Island.
+    static func compactCountdownLocale(_ locale: Locale) -> Locale {
+        locale.language.languageCode?.identifier == "en" ? Locale(identifier: "en_US") : locale
     }
 
     /// Matches the server's `sessionPollingHasStarted` (departure - 30m).
