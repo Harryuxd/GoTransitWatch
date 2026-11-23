@@ -1,4 +1,4 @@
-import {mountExternalHistory} from './external-history.js?v=20261112-1';
+import {mountExternalHistory} from './external-history.js?v=20261123-1';
 import { noticesForStation, stationServiceStatus } from './service-notices.js?v=20261112-1';
 import { mountStationSearch } from './search-modal.js?v=20261110-qa1';
 import { mountScrollEffects } from './scroll-effects.js?v=20261110-interactions1';

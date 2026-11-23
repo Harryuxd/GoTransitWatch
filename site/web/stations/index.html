@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/stations/search-modal.css?v=20261110-interactions1">
   <link rel="stylesheet" href="/stations/scroll-effects.css?v=20261110-interactions1">
   <link rel="stylesheet" href="/stations/service-notices.css?v=20261112-1">
-  <link rel="stylesheet" href="/stations/external-history.css?v=20261112-1">
+  <link rel="stylesheet" href="/stations/external-history.css?v=20261123-1">
 </head>
 <body class="station-directory-page">
   <a class="skip-link" href="#station-directory">Skip to stations</a>
@@ -37,7 +37,7 @@
         <div class="subtitle-row"><label class="line-select-wrap"><span class="sr-only">Filter by line</span><select id="line-filter"><option value="">Across the GO network</option><option value="LW">Lakeshore West</option><option value="LE">Lakeshore East</option><option value="KI">Kitchener</option><option value="MI">Milton</option><option value="BR">Barrie</option><option value="RH">Richmond Hill</option><option value="ST">Stouffville</option></select><svg class="fa-icon " aria-hidden="true" focusable="false" viewBox="0 0 448 512"><path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/></svg></label><p class="freshness" id="freshness" role="status"><span class="freshness-dot"></span><span>Connecting to GO data…</span></p></div>
       </div>
       <div class="summary" aria-label="Network observation summary"><div><strong id="summary-stations">—</strong><span>Stations observed</span></div><div><strong id="summary-trips">—</strong><span id="summary-trips-label">Stopped now</span></div><div><strong id="summary-delays">—</strong><span id="summary-delays-label">Reporting a delay</span></div><p id="coverage-note">Live observations from the public Metrolinx feed.</p></div>
-      <a class="external-history-jump" href="#external-history">Explore 30-day line history <span aria-hidden="true">↓</span></a>
+      <a class="external-history-jump" href="#external-history">Explore line history <span aria-hidden="true">↓</span></a>
       <div class="directory-toolbar"><p id="results-count" role="status">Loading stations…</p><label class="sort-label">Sort by<select id="sort-order"><option value="delay">Reported delay</option><option value="name">Station name</option><option value="trips">Stopped now</option><option value="scheduled">Busiest</option></select></label></div>
       <div class="data-message" id="data-message" hidden><span></span><button type="button" id="retry">Try again <span aria-hidden="true">↻</span></button></div>
       <div class="table-scroll" tabindex="0" aria-label="Station observations. Scroll horizontally for all columns.">
@@ -51,6 +51,6 @@
   </main>
 
   <dialog id="station-detail" aria-labelledby="detail-title"><div class="detail-heading"><div><span class="eyebrow" id="detail-code"></span><h2 id="detail-title">Station</h2><div id="detail-lines" class="line-badges"></div></div><button class="close-detail" type="button" id="close-detail" aria-label="Close station details">×</button></div><div class="detail-content"><div id="detail-statistics" class="detail-statistics"></div><div id="detail-notices"></div><h3>Upcoming departures</h3><p class="detail-update" id="detail-update"></p><div id="detail-departures" aria-live="polite"></div><p class="detail-disclaimer">Scheduled and expected times are shown in Toronto time. Confirm the platform at the station before boarding.</p></div></dialog>
-  <script type="module" src="./stations.js?v=20261112-history1"></script>
+  <script type="module" src="./stations.js?v=20261123-history1"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@
 .external-history-table td { font-weight:650; }
 .external-history-table td:first-child { min-width:18rem; }
 .external-history-table .external-history-train { display:flex; align-items:center; gap:.6rem; margin-bottom:.4rem; }
-.external-history-train a { color:#231f20; font-size:1.1rem; text-underline-offset:3px; }
+.external-history-train :is(a,strong) { color:#231f20; font-size:1.1rem; text-underline-offset:3px; }
 .external-history-route,.external-history-table small { display:block; font-weight:400; color:#6c6c70; line-height:1.6; }
 .external-history-table small { font-size:.875rem; margin-top:.3rem; }
 .external-history-table .app-platform-chip { white-space:nowrap; }

@@ -21,7 +21,7 @@
 
 ## 4. Website
 
-- [ ] 4.1 Request own history, credit the source used, show the day count and hide early and cancelled when absent; verify loading, empty, stale and error states in the browser at phone width
+- [x] 4.1 Request own history, credit the source used, show the day count and hide early and cancelled when absent; verify loading, empty, stale and error states in the browser at phone width
 
 ## 5. App
 

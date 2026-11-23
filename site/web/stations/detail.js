@@ -1,4 +1,4 @@
-import {mountExternalHistory} from '/stations/external-history.js?v=20261112-1';
+import {mountExternalHistory} from '/stations/external-history.js?v=20261123-1';
 import { noticesForStation, stationServiceStatus } from '/stations/service-notices.js?v=20261112-1';
 import { mountStationSearch } from '/stations/search-modal.js?v=20261110-qa1';
 import { mountStationWeather } from '/stations/station-weather.js?v=20261110-interactions1';
