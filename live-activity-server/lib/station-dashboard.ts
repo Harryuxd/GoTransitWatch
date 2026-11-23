@@ -5,6 +5,7 @@ import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchF
 import { parseFavouriteAlerts } from "./favourite-alerts.js";
 import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
 import { fetchScheduledDay, stationToday, type ScheduledStationDay } from "./station-schedule.js";
+import { buildTrainHistoryDay, trainHistoryKey } from "./train-history.js";
 import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, summarizeServiceDay, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
 
 export const stationCatalog: Station[] = catalog;
@@ -64,6 +65,35 @@ export async function rollupCompletedDays(client: Pick<Redis, "get" | "set" | "e
   return written;
 }
 
+/**
+ * Saves each completed day's train history once, from the detailed samples. Every day whose
+ * samples are still stored is included, so the first run backfills. Never rewrites a saved day.
+ */
+export async function saveCompletedTrainHistory(client: Pick<Redis, "get" | "set" | "exists" | "hgetall">, now = new Date()): Promise<string[]> {
+  const started = await client.get<string>(`${PREFIX}started-at`);
+  if (!started) return [];
+  const firstDay = observationServiceDay(new Date(started)), today = observationServiceDay(now);
+  const days = [...new Set(Array.from({ length: 9 }, (_, index) => observationServiceDay(new Date(now.getTime() - index * DAY))))]
+    .filter(day => day !== today && day >= firstDay);
+  const written: string[] = [];
+  for (const day of days) {
+    const key = trainHistoryKey(day);
+    if (await client.exists(key)) continue;
+    const records = Object.values(await client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`) ?? {});
+    const history = buildTrainHistoryDay(records, day, now);
+    if (!history.usable) {
+      const schedule = await client.get<ScheduledStationDay>(`${PREFIX}schedule:${day}`);
+      // No samples and no timetable: nothing is known about this day, so save nothing.
+      if (!Object.values(schedule?.stations ?? {}).some(station => station.times.length > 0)) continue;
+    }
+    if (!await client.set(key, history, { nx: true })) continue;
+    written.push(day);
+    if (!history.usable) console.warn(`[train-history] no usable trains on day=${day} although trains were scheduled`);
+  }
+  if (written.length) console.log(`[train-history] saved days=${written.join(",")}`);
+  return written;
+}
+
 /** Once per service day; a failed fetch retries after ten minutes rather than every poll. */
 export async function storeTodaySchedule(client: Pick<Redis, "set" | "exists">, now = new Date()): Promise<boolean> {
   const day = observationServiceDay(now), key = `${PREFIX}schedule:${day}`;
@@ -111,6 +141,8 @@ export async function collectStationObservations(now = new Date()): Promise<void
     console.log(`[station-dashboard] collected stops=${observations.length}`);
     try { if (await client.set(`${PREFIX}rollup-cadence`, "1", { nx: true, ex: 3600 })) await rollupCompletedDays(client, now); }
     catch (error) { console.error("[station-dashboard] rollup failed", error); }
+    try { if (await client.set(`${PREFIX}train-history-cadence`, "1", { nx: true, ex: 3600 })) await saveCompletedTrainHistory(client, now); }
+    catch (error) { console.error("[train-history] save failed", error); }
     try { await storeTodaySchedule(client, now); }
     catch (error) { console.error("[station-dashboard] schedule failed", error); }
   } finally {

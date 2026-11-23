@@ -12,6 +12,8 @@ export interface StopObservation {
   observedAt: string;
   delaySeconds: number;
   lineCode?: string;
+  originCode?: string;
+  destinationCode?: string;
 }
 export interface ObservedTrip {
   stationCode: string;
@@ -19,6 +21,8 @@ export interface ObservedTrip {
   startTime: string;
   serviceDay: string;
   lineCode?: string;
+  originCode?: string;
+  destinationCode?: string;
   samples: Array<{ at: string; delaySeconds: number }>;
 }
 const DAY = 86_400_000;
@@ -65,6 +69,10 @@ export function extractStopObservations(feed: unknown, stations: Station[], now 
     };
     const lineCode = normalizeLineCode(raw.LineCode);
     if (lineCode) observation.lineCode = lineCode;
+    const originCode = canonicalPassengerCode(String(raw.FirstStopCode ?? ""));
+    const destinationCode = canonicalPassengerCode(String(raw.LastStopCode ?? ""));
+    if (known.has(originCode)) observation.originCode = originCode;
+    if (known.has(destinationCode)) observation.destinationCode = destinationCode;
     const key = observationKey(observation);
     const previous = observations.get(key);
     if (!previous || previous.observedAt < observation.observedAt) observations.set(key, observation);
@@ -81,7 +89,10 @@ export function mergeObservation(previous: ObservedTrip | null, next: StopObserv
   samples.set(next.observedAt, Math.max(samples.get(next.observedAt) ?? 0, next.delaySeconds));
   const { stationCode, tripNumber, startTime, serviceDay } = next;
   const lineCode = next.lineCode ?? previous?.lineCode;
+  const originCode = next.originCode ?? previous?.originCode;
+  const destinationCode = next.destinationCode ?? previous?.destinationCode;
   return { stationCode, tripNumber, startTime, serviceDay, ...(lineCode ? { lineCode } : {}),
+    ...(originCode ? { originCode } : {}), ...(destinationCode ? { destinationCode } : {}),
     samples: [...samples].map(([at, delaySeconds]) => ({ at, delaySeconds })).sort((a, b) => a.at.localeCompare(b.at)),
   };
 }

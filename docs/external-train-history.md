@@ -24,6 +24,16 @@ Schema, dates, values, duplicates and seven-line coverage are validated before r
 
 Production requests to data.gotrain.cc are answered with HTTP 403, so history has been unavailable since the last good copy expired. The parser still works on the pages. Treat the 403 as a refusal: do not change the identity, region or network to get around it. Resuming imports depends on the publisher allowing our server.
 
+## Our own records (recording only; not yet shown to riders)
+
+`lib/train-history.ts` builds one permanent record per completed service day from the station collector's detailed samples, saved by the cron at most hourly under `train-history:v1:day:<day>`. A saved day is never rewritten. The first run backfills every day whose samples are still stored (they expire after nine days).
+
+- Delay is the first reading at the last station where the train was seen stopped. Later readings there are time spent after arrival. The highest delay is kept separately.
+- A train needs two observed stations and a known GO rail line. Early running reads 0, and cancellations are not recorded, so neither can be reported.
+- Origin and destination come from the feed's first and last stop; days backfilled from older samples do not have them.
+- A day with trains scheduled but none usable is saved with `usable: false` and logs a warning. A day with no samples and no timetable is not saved.
+- November 10-13, 2026 are not included: only their highest delays survive.
+
 ## Metrics
 
 - Timed trips: numeric `minutes:seconds` values, including negative/early values.
