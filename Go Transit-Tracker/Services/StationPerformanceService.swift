@@ -146,12 +146,11 @@ nonisolated struct UnionPlatformHistory: Sendable, Equatable {
         entries = byLine
     }
 
-    func prediction(tripNumber: String?, lineCode: String?, departDate: Date,
-                    calendar: Calendar = .current) -> Entry? {
+    func prediction(tripNumber: String?, lineCode: String?, departDate: Date) -> Entry? {
         guard let tripNumber else { return nil }
         let trip = StationPerformanceService.normalizeTrip(tripNumber)
         guard !trip.isEmpty else { return nil }
-        let group: HistoricalScheduleGroup = calendar.isDateInWeekend(departDate) ? .weekends : .weekdays
+        let group = HistoricalScheduleGroup.forDeparture(departDate)
         let tripKey = "|\(trip)|\(group.rawValue)"
         let line = GOLine.normalizedCode(lineCode)
         // With a known line, never borrow another line's trip that shares the number.

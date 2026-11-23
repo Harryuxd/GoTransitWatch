@@ -117,6 +117,20 @@ final class OwnTrainHistoryTests: XCTestCase {
         XCTAssertEqual(HistoricalScheduleGroup.forDeparture(toronto("2026-11-30 04:00")), .weekdays)
     }
 
+    func testUnionPlatformGuessUsesTheServiceDayAfterMidnight() throws {
+        func rows(_ schedule: String, _ platform: String) -> String {
+            #"{"lineCode":"LW","tripNumber":"1041","schedule":"\#(schedule)","start":"00:17","origin":"Union Station GO","platform":{"mostUsed":"\#(platform)","observations":6,"total":6}}"#
+        }
+        let history = UnionPlatformHistory(snapshot: try snapshot(rows("M-F", "4"), rows("WKEND", "11")))
+        func guess(_ date: String) -> String? {
+            history.prediction(tripNumber: "1041", lineCode: "LW", departDate: toronto(date))?.platform
+        }
+        XCTAssertEqual(guess("2026-11-28 00:17"), "4")  // Saturday 12:17 AM: Friday's train
+        XCTAssertEqual(guess("2026-11-29 00:17"), "11") // Sunday 12:17 AM: Saturday's
+        XCTAssertEqual(guess("2026-11-30 00:17"), "11") // Monday 12:17 AM: Sunday's
+        XCTAssertEqual(guess("2026-12-01 00:17"), "4")  // Tuesday 12:17 AM: Monday's
+    }
+
     func testPrefersItsOwnLineThenTheVariantWithMostObservations() throws {
         let monday = toronto("2026-11-23 17:00")
         let value = try snapshot(row("M-F", timed: 9, line: "LW"), row("M-F", timed: 2, line: "KI"), row("M-F", timed: 4, line: "KI"))
