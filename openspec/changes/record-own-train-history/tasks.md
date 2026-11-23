@@ -25,11 +25,11 @@
 
 ## 5. App
 
-- [ ] 5.1 Request and decode own history with optional early and cancelled counts; verify unit tests for both sources and an old cached copy
+- [x] 5.1 Request and decode own history with optional early and cancelled counts; verify unit tests for both sources and an old cached copy
 - [ ] 5.2 Show the right credit and day count on the station sheet, trip details and forecast, with loading, empty, stale and error states; verify in the simulator
-- [ ] 5.3 Confirm Union platform guesses still need 5 observations and 60%; verify existing tests with own-history data
-- [ ] 5.4 Add localized strings for every supported language per `TRANSLATION.md`; verify `scripts/check-localization.mjs`
-- [ ] 5.5 Confirm Free and Pro access is unchanged; verify the paywall tests
+- [x] 5.3 Confirm Union platform guesses still need 5 observations and 60%; verify existing tests with own-history data
+- [x] 5.4 Add localized strings for every supported language per `TRANSLATION.md`; verify `scripts/check-localization.mjs`
+- [x] 5.5 Confirm Free and Pro access is unchanged; verify the paywall tests
 
 ## 6. Integration
 

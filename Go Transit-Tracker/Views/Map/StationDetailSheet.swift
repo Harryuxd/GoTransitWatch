@@ -511,7 +511,7 @@ struct StationDetailSheet: View {
 
     // MARK: - Performance & Stats tab
 
-    /// Rail corridors (data.gotrain.cc coverage) serving this station.
+    /// Rail corridors (train history coverage) serving this station.
     private var performanceRailLines: [String] {
         let served = station.servedLines.map { GOLine.normalizedCode($0) }
         var ordered = served.filter { StationPerformanceService.railLineCodes.contains($0) }
@@ -695,8 +695,7 @@ struct StationDetailSheet: View {
                         VStack(alignment: .leading, spacing: 16) {
                             ArrivalForecastMetricsRow(metrics: metrics)
                             ArrivalForecastBars(metrics: metrics)
-                            Text("30-day corridor performance" +
-                                 (performanceLineFilter == nil ? " across all lines here." : "."))
+                            performancePeriodText
                                 .font(.system(size: 11, weight: .regular))
                                 .foregroundStyle(p.primary.opacity(0.6))
                         }
@@ -704,6 +703,16 @@ struct StationDetailSheet: View {
                 }
             }
         }
+    }
+
+    private var performancePeriodText: Text {
+        if let days = stationHistory?.ownRecordedDays {
+            return performanceLineFilter == nil
+                ? Text("Performance over \(days) recorded days across all lines here.")
+                : Text("Performance over \(days) recorded days.")
+        }
+        return Text("30-day corridor performance" +
+                    (performanceLineFilter == nil ? " across all lines here." : "."))
     }
 
     private var performanceLineFilterBar: some View {
@@ -764,9 +773,13 @@ struct StationDetailSheet: View {
                 HStack(spacing: 12) {
                     performanceMiniStat(value: "\(Int(m.withinFivePercent.rounded()))%", label: "Within 5 min")
                     performanceMiniStat(value: m.averageDelayMinutes.map { ArrivalForecastMetricsRow.durationText($0) } ?? "--", label: "Avg delay")
-                    performanceMiniStat(value: "\(m.cancelledTrips)", label: "Cancelled")
+                    if let cancelled = m.cancelledTrips {
+                        performanceMiniStat(value: "\(cancelled)", label: "Cancelled")
+                    }
                 }
-                Text("\(m.timedTrips) timed trips · \(m.observedRecords) known records")
+                (m.cancelledTrips == nil
+                    ? Text("\(m.timedTrips) timed trips")
+                    : Text("\(m.timedTrips) timed trips · \(m.observedRecords) known records"))
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(p.primary.opacity(0.6))
             }
@@ -873,7 +886,7 @@ struct StationDetailSheet: View {
                 Text("Trip \(trip.normalizedTripNumber)")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(p.primary)
-                Text("\(Self.reliabilityTime(trip.start)) · \(trip.destination)")
+                Text(verbatim: [Self.reliabilityTime(trip.start), trip.destination].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(p.primary.opacity(0.6))
                     .lineLimit(1)
@@ -896,7 +909,13 @@ struct StationDetailSheet: View {
 
     // Footer — the tab's data sources, named once here rather than under each section.
     private var performanceMethodologySection: some View {
-        Text("Sources: data.gotrain.cc (30-day train history) and the Metrolinx GO feed (live and 7-day stop observations). Counts can differ between sources.")
+        Group {
+            if let days = stationHistory?.ownRecordedDays {
+                Text("Source: Metrolinx GO feed. Train history covers \(days) recorded days. Early trains count as on time; cancelled trains aren't recorded.")
+            } else {
+                Text("Sources: data.gotrain.cc (30-day train history) and the Metrolinx GO feed (live and 7-day stop observations). Counts can differ between sources.")
+            }
+        }
             .font(.system(size: 12, weight: .regular))
             .foregroundStyle(p.primary.opacity(0.6))
             .fixedSize(horizontal: false, vertical: true)
@@ -928,18 +947,21 @@ struct StationDetailSheet: View {
         performanceLoaded = true
     }
 
-    private static func aggregate(_ lines: [HistoricalLineMetrics]) -> HistoryMetrics {
-        var result = HistoryMetrics(timedTrips: 0, cancelledTrips: 0, withinFiveMinutes: 0,
-                                    averageDelayMinutes: nil, earlyCount: 0, onTimeCount: 0,
+    static func aggregate(_ lines: [HistoricalLineMetrics]) -> HistoryMetrics {
+        // Unknown stays unknown: a total is shown only when every line reports it.
+        let knowsCancelled = !lines.contains { $0.metrics.cancelledTrips == nil }
+        let knowsEarly = !lines.contains { $0.metrics.earlyCount == nil }
+        var result = HistoryMetrics(timedTrips: 0, cancelledTrips: knowsCancelled ? 0 : nil, withinFiveMinutes: 0,
+                                    averageDelayMinutes: nil, earlyCount: knowsEarly ? 0 : nil, onTimeCount: 0,
                                     late5To15Count: 0, late15To30Count: 0, late30PlusCount: 0,
                                     averageOfLateMinutes: nil)
         var delaySum = 0.0, delayWeight = 0, lateSum = 0.0, lateWeight = 0
         for line in lines {
             let m = line.metrics
             result.timedTrips += m.timedTrips
-            result.cancelledTrips += m.cancelledTrips
+            if knowsCancelled { result.cancelledTrips? += m.cancelledTrips ?? 0 }
             result.withinFiveMinutes += m.withinFiveMinutes
-            result.earlyCount += m.earlyCount
+            if knowsEarly { result.earlyCount? += m.earlyCount ?? 0 }
             result.onTimeCount += m.onTimeCount
             result.late5To15Count += m.late5To15Count
             result.late15To30Count += m.late15To30Count

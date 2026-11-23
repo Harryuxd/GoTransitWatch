@@ -87,13 +87,16 @@ struct ArrivalForecastMetric: View {
     }
 }
 
-/// The six-row delay distribution shared by Trip Details and Station Performance.
+/// The delay distribution shared by Trip Details and Station Performance. Early and
+/// Cancelled are hidden when the source doesn't record them.
 struct ArrivalForecastBars: View {
     let metrics: HistoryMetrics
     var body: some View {
         VStack(spacing: 8) {
-            ArrivalForecastBar(label: "Early", count: metrics.earlyCount,
-                               total: metrics.observedRecords, color: Color(hex: "#00853F"))
+            if let early = metrics.earlyCount {
+                ArrivalForecastBar(label: "Early", count: early,
+                                   total: metrics.observedRecords, color: Color(hex: "#00853F"))
+            }
             ArrivalForecastBar(label: "On Time", count: metrics.onTimeCount,
                                total: metrics.observedRecords, color: ShellTheme.onTime)
             ArrivalForecastBar(label: "5m late", count: metrics.late5To15Count,
@@ -102,8 +105,10 @@ struct ArrivalForecastBars: View {
                                total: metrics.observedRecords, color: Color(hex: "#F58220"))
             ArrivalForecastBar(label: "30m+ late", count: metrics.late30PlusCount,
                                total: metrics.observedRecords, color: ShellTheme.late)
-            ArrivalForecastBar(label: "Cancelled", count: metrics.cancelledTrips,
-                               total: metrics.observedRecords, color: ShellTheme.tertiaryText)
+            if let cancelled = metrics.cancelledTrips {
+                ArrivalForecastBar(label: "Cancelled", count: cancelled,
+                                   total: metrics.observedRecords, color: ShellTheme.tertiaryText)
+            }
         }
     }
 }
@@ -173,12 +178,15 @@ struct ShellTripArrivalForecastSection: View {
 
     private var lineName: String { GOLine.find(code: lineCode)?.name ?? "GO" }
 
-    private var subtitle: String {
-        guard let resolved else { return "" }
-        if resolved.usesTrip, let tripNumber {
-            return "Trip \(StationPerformanceService.normalizeTrip(tripNumber)) performance over the last 30 days"
+    private var subtitle: Text {
+        guard let resolved else { return Text(verbatim: "") }
+        let trip = resolved.usesTrip ? tripNumber.map(StationPerformanceService.normalizeTrip) : nil
+        if let days = snapshot?.ownRecordedDays {
+            return trip.map { Text("Trip \($0) performance over \(days) recorded days") }
+                ?? Text("\(lineName) line performance over \(days) recorded days")
         }
-        return "\(lineName) line performance over the last 30 days"
+        return trip.map { Text("Trip \($0) performance over the last 30 days") }
+            ?? Text("\(lineName) line performance over the last 30 days")
     }
 
     private var dateRangeText: String? {
@@ -205,7 +213,7 @@ struct ShellTripArrivalForecastSection: View {
                 Text("Arrival Forecast")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(ShellTheme.primaryText)
-                Text(subtitle)
+                subtitle
                     .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(ShellTheme.secondaryText)
             }
@@ -244,7 +252,11 @@ struct ShellTripArrivalForecastSection: View {
     private var attribution: some View {
         HStack(spacing: 4) {
             if let dateRangeText { Text("\(dateRangeText) · ") }
-            Text("Data by data.gotrain.cc")
+            if snapshot?.ownRecordedDays != nil {
+                Text("Data from the Metrolinx GO feed")
+            } else {
+                Text("Data by data.gotrain.cc")
+            }
         }
         .font(.system(size: 11, weight: .regular))
         .foregroundStyle(ShellTheme.tertiaryText)

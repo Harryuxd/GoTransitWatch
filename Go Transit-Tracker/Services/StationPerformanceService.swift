@@ -4,8 +4,8 @@
 //
 //  Fetches and caches the public historical performance endpoints served by the
 //  live-activity-server:
-//    • /api/stations/history  — 30-day data.gotrain.cc OTP + Union platform history
-//      (whole-trip and per-line metrics with Flighty-style distribution buckets).
+//    • /api/stations/history  — up to 30 days of OTP + Union platform history, from
+//      data.gotrain.cc or our own Metrolinx feed records, never both (whole-trip and per-line metrics with Flighty-style distribution buckets).
 //    • /api/stations          — 7-day Metrolinx station stop observations (live + rollups).
 //
 //  Both endpoints are public and unauthenticated. Snapshots are cached in-memory
@@ -20,22 +20,22 @@ import Foundation
 
 /// Flighty-style delay distribution + headline metrics for a line or a single trip.
 /// The bucket fields are decoded tolerantly: a cached server snapshot built before
-/// these were added simply yields zeros (distribution bars hide cleanly) until the
-/// next data.gotrain.cc import repopulates them.
+/// these were added simply yields zeros. `earlyCount` and `cancelledTrips` are nil when
+/// the source doesn't record them (our own records), and the app hides them.
 nonisolated struct HistoryMetrics: Codable, Sendable, Equatable {
     var timedTrips: Int
-    var cancelledTrips: Int
+    var cancelledTrips: Int?
     var withinFiveMinutes: Int
     var averageDelayMinutes: Double?
-    var earlyCount: Int
+    var earlyCount: Int?
     var onTimeCount: Int
     var late5To15Count: Int
     var late15To30Count: Int
     var late30PlusCount: Int
     var averageOfLateMinutes: Double?
 
-    init(timedTrips: Int, cancelledTrips: Int, withinFiveMinutes: Int, averageDelayMinutes: Double?,
-         earlyCount: Int, onTimeCount: Int, late5To15Count: Int, late15To30Count: Int,
+    init(timedTrips: Int, cancelledTrips: Int?, withinFiveMinutes: Int, averageDelayMinutes: Double?,
+         earlyCount: Int?, onTimeCount: Int, late5To15Count: Int, late15To30Count: Int,
          late30PlusCount: Int, averageOfLateMinutes: Double?) {
         self.timedTrips = timedTrips
         self.cancelledTrips = cancelledTrips
@@ -52,10 +52,10 @@ nonisolated struct HistoryMetrics: Codable, Sendable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         timedTrips = try c.decodeIfPresent(Int.self, forKey: .timedTrips) ?? 0
-        cancelledTrips = try c.decodeIfPresent(Int.self, forKey: .cancelledTrips) ?? 0
+        cancelledTrips = try c.decodeIfPresent(Int.self, forKey: .cancelledTrips)
         withinFiveMinutes = try c.decodeIfPresent(Int.self, forKey: .withinFiveMinutes) ?? 0
         averageDelayMinutes = try c.decodeIfPresent(Double.self, forKey: .averageDelayMinutes)
-        earlyCount = try c.decodeIfPresent(Int.self, forKey: .earlyCount) ?? 0
+        earlyCount = try c.decodeIfPresent(Int.self, forKey: .earlyCount)
         onTimeCount = try c.decodeIfPresent(Int.self, forKey: .onTimeCount) ?? 0
         late5To15Count = try c.decodeIfPresent(Int.self, forKey: .late5To15Count) ?? 0
         late15To30Count = try c.decodeIfPresent(Int.self, forKey: .late15To30Count) ?? 0
@@ -63,8 +63,8 @@ nonisolated struct HistoryMetrics: Codable, Sendable, Equatable {
         averageOfLateMinutes = try c.decodeIfPresent(Double.self, forKey: .averageOfLateMinutes)
     }
 
-    /// Total observed service records (timed + cancelled).
-    var observedRecords: Int { timedTrips + cancelledTrips }
+    /// Total observed service records (timed + cancelled, when cancellations are recorded).
+    var observedRecords: Int { timedTrips + (cancelledTrips ?? 0) }
 
     /// Percentage of timed trips that ran more than 5 minutes late (0 when none timed).
     var latePercent: Double {
@@ -238,8 +238,14 @@ nonisolated struct ExternalHistorySnapshot: Codable, Sendable, Equatable {
     var performanceUpdatedAt: String?
     var from: String?
     var to: String?
+    /// Days recorded; only our own records report it.
+    var days: Int?
     var lines: [HistoricalLineMetrics]
     var trips: [HistoricalTripMetrics]
+
+    /// Days covered when the figures come from our own Metrolinx feed records, else nil
+    /// (30 days from data.gotrain.cc). Decides the credit and the period shown.
+    var ownRecordedDays: Int? { source == "metrolinx-observations" ? days : nil }
 
     static let empty = ExternalHistorySnapshot(available: false, stale: nil, source: nil,
                                                importedAt: nil, performanceUpdatedAt: nil,
@@ -408,6 +414,8 @@ actor StationPerformanceService {
         }
         if let existing = inflightHistory[cacheKey] { return await existing.value }
 
+        // This version credits whichever source answers, so it may receive our own records.
+        let query = query + [URLQueryItem(name: "own", value: "1")]
         let task = Task<ExternalHistorySnapshot?, Never> { [weak self] in
             guard let self else { return nil }
             return await self.loadHistory(cacheKey: cacheKey, query: query)

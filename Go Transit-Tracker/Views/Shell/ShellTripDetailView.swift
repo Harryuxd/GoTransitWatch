@@ -62,7 +62,7 @@ struct ShellTripDetailView: View {
     @State private var stationDetailPoint: MapStationPoint?
     /// Tab to pre-select when opening the station sheet (e.g. from the status container).
     @State private var stationDetailInitialTab: StationDetailViewModel.Tab = .details
-    /// 30-day data.gotrain.cc history for this train, and live/7-day obs for the origin.
+    /// Punctuality history for this train, and live/7-day obs for the origin.
     @State private var performanceTripHistory: ExternalHistorySnapshot?
     @State private var performanceOriginStation: StationObservationSnapshot?
     @State private var tripContextRefresh = UUID()
@@ -722,7 +722,8 @@ struct ShellTripDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let percentage = statusHistoricalPercentage {
                             (Text("\(from.contextMenuName) departures are on time ").foregroundColor(toneColor)
-                             + Text("\(percentage)% of the time over 30 days").bold().foregroundColor(countdownColor))
+                             + (performanceTripHistory?.ownRecordedDays.map { Text("\(percentage)% of the time over \($0) recorded days") }
+                                ?? Text("\(percentage)% of the time over 30 days")).bold().foregroundColor(countdownColor))
                                 .font(.system(size: 15))
                         } else {
                             Text(context.0)
@@ -840,6 +841,9 @@ struct ShellTripDetailView: View {
                 return ("\(fromName) departures are running \(stationDelay) min late.", "Monitoring for any impact on this train.")
             }
             if let percentage = statusHistoricalPercentage {
+                if let days = performanceTripHistory?.ownRecordedDays {
+                    return (String(localized: "\(from.contextMenuName) departures are on time \(percentage)% of the time over \(days) recorded days"), "")
+                }
                 return ("\(from.contextMenuName) departures are on time \(percentage)% of the time over 30 days", "")
             }
             return ("\(fromName) departures are running on time.", "Monitoring live GO feed for any updates.")

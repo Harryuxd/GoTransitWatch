@@ -23,7 +23,7 @@
 ## 4. Integration
 
 - [x] 4.1 Run the server suite and typecheck; verify no failures beyond the known "shadow ticks record attention alerts" test
-- [ ] 4.2 After the owner approves a deploy, verify `/api/assistant` is 404, the other URLs answer as before, and the history status is correct
+- [x] 4.2 After the owner approves a deploy, verify `/api/assistant` is 404, the other URLs answer as before, and the history status is correct
 
 ## Workflow follow-up
 

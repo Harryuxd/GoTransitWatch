@@ -33089,6 +33089,457 @@
           }
         }
       }
+    },
+    "Data from the Metrolinx GO feed" : {
+      "comment" : "Credit under a train's delay history. Metrolinx is the transit agency; do not translate Metrolinx or GO.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Datos del feed GO de Metrolinx"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Données du flux GO de Metrolinx"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Metrolinx GO फ़ीड से डेटा"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Metrolinx GO ਫੀਡ ਤੋਂ ਡਾਟਾ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "数据来自 Metrolinx GO 数据源"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "資料來自 Metrolinx GO 資料來源"
+          }
+        }
+      }
+    },
+    "Trip %@ performance over %lld recorded days" : {
+      "comment" : "Subtitle above one train's delay history. First value is the train number, second the number of days recorded (always 5 or more).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño del viaje %1$@ en %2$lld días registrados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité du trajet %1$@ sur %2$lld jours enregistrés"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ट्रिप %1$@ का प्रदर्शन, %2$lld दर्ज दिन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਟ੍ਰਿਪ %1$@ ਦੀ ਕਾਰਗੁਜ਼ਾਰੀ, %2$lld ਦਰਜ ਦਿਨ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 次列车 %2$lld 个记录日的准点表现"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 班次 %2$lld 個記錄日的準點表現"
+          }
+        }
+      }
+    },
+    "%@ line performance over %lld recorded days" : {
+      "comment" : "Subtitle above a train line's delay history. First value is the line name (not translated), second the number of days recorded (always 5 or more).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño de la línea %1$@ en %2$lld días registrados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité de la ligne %1$@ sur %2$lld jours enregistrés"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ लाइन का प्रदर्शन, %2$lld दर्ज दिन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ ਲਾਈਨ ਦੀ ਕਾਰਗੁਜ਼ਾਰੀ, %2$lld ਦਰਜ ਦਿਨ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 线 %2$lld 个记录日的准点表现"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 線 %2$lld 個記錄日的準點表現"
+          }
+        }
+      }
+    },
+    "Performance over %lld recorded days across all lines here." : {
+      "comment" : "Note under a station's delay chart covering every train line at the station. The value is the number of days recorded (5 or more).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño en %lld días registrados de todas las líneas de esta estación."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité sur %lld jours enregistrés, toutes lignes de cette gare."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "यहाँ की सभी लाइनों का प्रदर्शन, %lld दर्ज दिन।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਇੱਥੇ ਸਾਰੀਆਂ ਲਾਈਨਾਂ ਦੀ ਕਾਰਗੁਜ਼ਾਰੀ, %lld ਦਰਜ ਦਿਨ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "本站所有线路 %lld 个记录日的准点表现。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "本站所有路線 %lld 個記錄日的準點表現。"
+          }
+        }
+      }
+    },
+    "Performance over %lld recorded days." : {
+      "comment" : "Note under a station's delay chart filtered to one train line. The value is the number of days recorded (5 or more).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño en %lld días registrados."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité sur %lld jours enregistrés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "प्रदर्शन, %lld दर्ज दिन।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਕਾਰਗੁਜ਼ਾਰੀ, %lld ਦਰਜ ਦਿਨ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 个记录日的准点表现。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 個記錄日的準點表現。"
+          }
+        }
+      }
+    },
+    "%lld timed trips" : {
+      "comment" : "Count of train runs with a recorded time, on a line's history card.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld viajes cronometrados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld trajets chronométrés"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld समयबद्ध ट्रिप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld ਸਮਾਂਬੱਧ ਟ੍ਰਿਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 个计时班次"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%lld 個計時班次"
+          }
+        }
+      }
+    },
+    "Source: Metrolinx GO feed. Train history covers %lld recorded days. Early trains count as on time; cancelled trains aren't recorded." : {
+      "comment" : "Footer on a station's performance tab naming the data source. The value is the number of days recorded (5 or more). Do not translate Metrolinx or GO.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fuente: feed GO de Metrolinx. El historial de trenes cubre %lld días registrados. Los trenes adelantados cuentan como a tiempo; los trenes cancelados no se registran."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Source : flux GO de Metrolinx. L'historique des trains couvre %lld jours enregistrés. Les trains en avance comptent comme à l'heure; les trains annulés ne sont pas enregistrés."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "स्रोत: Metrolinx GO फ़ीड। ट्रेन इतिहास %lld दर्ज दिनों का है। समय से पहले की ट्रेनें समय पर गिनी जाती हैं; रद्द ट्रेनें दर्ज नहीं होतीं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਰੋਤ: Metrolinx GO ਫੀਡ। ਟ੍ਰੇਨ ਇਤਿਹਾਸ %lld ਦਰਜ ਦਿਨਾਂ ਦਾ ਹੈ। ਜਲਦੀ ਆਈਆਂ ਟ੍ਰੇਨਾਂ ਸਮੇਂ ਸਿਰ ਗਿਣੀਆਂ ਜਾਂਦੀਆਂ ਹਨ; ਰੱਦ ਟ੍ਰੇਨਾਂ ਦਰਜ ਨਹੀਂ ਹੁੰਦੀਆਂ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "来源：Metrolinx GO 数据源。列车历史涵盖 %lld 个记录日。提前的列车计为准点；已取消的列车未记录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "來源：Metrolinx GO 資料來源。列車歷史涵蓋 %lld 個記錄日。提早的列車計為準時；已取消的列車未記錄。"
+          }
+        }
+      }
+    },
+    "%lld%% of the time over %lld recorded days" : {
+      "comment" : "Ends the sentence 'Union departures are on time …'. First value is a percentage, second the number of days recorded (5 or more). Keep %%.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "el %1$lld%% de las veces en %2$lld días registrados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld%% du temps sur %2$lld jours enregistrés"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld%% बार, %2$lld दर्ज दिनों में"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld%% ਵਾਰ, %2$lld ਦਰਜ ਦਿਨਾਂ ਵਿੱਚ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld%%（%2$lld 个记录日）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld%%（%2$lld 個記錄日）"
+          }
+        }
+      }
+    },
+    "%@ departures are on time %lld%% of the time over %lld recorded days" : {
+      "comment" : "Sentence on a trip's status card. Values: station name (not translated), percentage, number of days recorded (5 or more). Keep %%.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las salidas de %1$@ están a tiempo el %2$lld%% de las veces en %3$lld días registrados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Les départs de %1$@ sont à l'heure %2$lld%% du temps sur %3$lld jours enregistrés"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ प्रस्थान %2$lld%% बार समय पर, %3$lld दर्ज दिनों में"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ ਰਵਾਨਗੀਆਂ %2$lld%% ਵਾਰ ਸਮੇਂ ਸਿਰ, %3$lld ਦਰਜ ਦਿਨਾਂ ਵਿੱਚ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 班次准点率 %2$lld%%（%3$lld 个记录日）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 班次準時率 %2$lld%%（%3$lld 個記錄日）"
+          }
+        }
+      }
+    },
+    "Trip %@ performance over the last 30 days" : {
+      "comment" : "Subtitle above one train's delay history. The value is the train number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño del viaje %@ en los últimos 30 días"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité du trajet %@ sur les 30 derniers jours"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ट्रिप %@ का पिछले 30 दिनों का प्रदर्शन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਟ੍ਰਿਪ %@ ਦੀ ਪਿਛਲੇ 30 ਦਿਨਾਂ ਦੀ ਕਾਰਗੁਜ਼ਾਰੀ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 次列车近 30 天的准点表现"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 班次近 30 天的準點表現"
+          }
+        }
+      }
+    },
+    "%@ line performance over the last 30 days" : {
+      "comment" : "Subtitle above a train line's delay history. The value is the line name (not translated).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Desempeño de la línea %@ en los últimos 30 días"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ponctualité de la ligne %@ sur les 30 derniers jours"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ लाइन का पिछले 30 दिनों का प्रदर्शन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ਲਾਈਨ ਦੀ ਪਿਛਲੇ 30 ਦਿਨਾਂ ਦੀ ਕਾਰਗੁਜ਼ਾਰੀ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 线近 30 天的准点表现"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ 線近 30 天的準點表現"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
