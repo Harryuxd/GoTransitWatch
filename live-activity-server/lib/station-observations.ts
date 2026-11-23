@@ -11,6 +11,9 @@ export interface StopObservation {
   serviceDay: string;
   observedAt: string;
   delaySeconds: number;
+  /** Early running is negative here; `delaySeconds` reads it as 0 and drives station figures. */
+  signed?: number;
+  cars?: number;
   lineCode?: string;
   originCode?: string;
   destinationCode?: string;
@@ -23,7 +26,9 @@ export interface ObservedTrip {
   lineCode?: string;
   originCode?: string;
   destinationCode?: string;
-  samples: Array<{ at: string; delaySeconds: number }>;
+  /** Readings per car count. */
+  cars?: Record<string, number>;
+  samples: Array<{ at: string; delaySeconds: number; signed?: number }>;
 }
 const DAY = 86_400_000;
 export const DELAY_THRESHOLD_SECONDS = 180;
@@ -66,7 +71,10 @@ export function extractStopObservations(feed: unknown, stations: Station[], now 
     const observation: StopObservation = {
       stationCode, tripNumber, startTime, serviceDay: observationServiceDay(observed),
       observedAt: observed.toISOString(), delaySeconds: Math.max(0, Math.round(raw.DelaySeconds)),
+      signed: Math.round(raw.DelaySeconds),
     };
+    const cars = Number(raw.Cars);
+    if (Number.isInteger(cars) && cars > 0 && cars <= 24) observation.cars = cars;
     const lineCode = normalizeLineCode(raw.LineCode);
     if (lineCode) observation.lineCode = lineCode;
     const originCode = canonicalPassengerCode(String(raw.FirstStopCode ?? ""));
@@ -85,15 +93,23 @@ export function observationKey(value: Pick<StopObservation, "stationCode" | "tri
 }
 
 export function mergeObservation(previous: ObservedTrip | null, next: StopObservation): ObservedTrip {
-  const samples = new Map((previous?.samples ?? []).map(s => [s.at, s.delaySeconds]));
-  samples.set(next.observedAt, Math.max(samples.get(next.observedAt) ?? 0, next.delaySeconds));
+  const samples = new Map((previous?.samples ?? []).map(s => [s.at, s]));
+  const same = samples.get(next.observedAt);
+  // Keep the pair together: the reading with the larger delay wins.
+  if (!same || next.delaySeconds > same.delaySeconds || same.signed == null) {
+    samples.set(next.observedAt, { at: next.observedAt, delaySeconds: Math.max(same?.delaySeconds ?? 0, next.delaySeconds),
+      ...(next.signed != null ? { signed: next.signed } : {}) });
+  }
+  // A repeated source reading is not another observation of the train's length.
+  const cars = next.cars && !same ? { ...previous?.cars, [next.cars]: (previous?.cars?.[next.cars] ?? 0) + 1 } : previous?.cars;
   const { stationCode, tripNumber, startTime, serviceDay } = next;
   const lineCode = next.lineCode ?? previous?.lineCode;
   const originCode = next.originCode ?? previous?.originCode;
   const destinationCode = next.destinationCode ?? previous?.destinationCode;
   return { stationCode, tripNumber, startTime, serviceDay, ...(lineCode ? { lineCode } : {}),
     ...(originCode ? { originCode } : {}), ...(destinationCode ? { destinationCode } : {}),
-    samples: [...samples].map(([at, delaySeconds]) => ({ at, delaySeconds })).sort((a, b) => a.at.localeCompare(b.at)),
+    ...(cars ? { cars } : {}),
+    samples: [...samples.values()].sort((a, b) => a.at.localeCompare(b.at)),
   };
 }
 

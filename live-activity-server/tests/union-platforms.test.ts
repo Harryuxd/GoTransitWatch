@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { saveCompletedTrainHistory } from "../lib/station-dashboard.js";
 import type { ObservedTrip } from "../lib/station-observations.js";
 import { buildTrainHistoryDay, trainHistoryKey, type TrainHistoryDay } from "../lib/train-history.js";
-import { collectUnionPlatforms, postedPlatforms, unionPlatformsKey, type PlatformStore } from "../lib/union-platforms.js";
+import { collectUnionPlatforms, postedPlatforms, unionPlatformLogKey, unionPlatformsKey, type PlatformStore } from "../lib/union-platforms.js";
 
 process.env.METROLINX_API_KEY ??= "test-key";
 const now = new Date("2026-11-23T19:53:30Z"); // 14:53:30 in Toronto
@@ -21,6 +21,7 @@ function fakeStore() {
       cadence = true; return "OK";
     },
     hgetall: async (key: string) => hashes.get(key) ?? null,
+    hmget: async (key: string, ...fields: string[]) => Object.fromEntries(fields.map(f => [f, hashes.get(key)?.[f] ?? null])),
     hset: async (key: string, value: Record<string, unknown>) => { writes++; hashes.set(key, { ...hashes.get(key), ...value }); return 1; },
     expire: async () => 1,
   } as unknown as PlatformStore;
@@ -32,8 +33,10 @@ const serve = (t: TestContext, feed: () => unknown) => t.mock.method(globalThis,
 test("only posted train platforms are read, on the service day the train belongs to", () => {
   const days = postedPlatforms(board([row("6521", "9 & 10"), row("01023", "-"), row("7622", "7/8"), row("1", "TBD"), row("2", "5", { ServiceType: "B" }),
     row("3", "4", { Time: null }), row("", "8"), row("1041", "6", { Time: "2026-11-24 00:17:00" }), row("9001", "3", { Time: "2026-11-24 05:10:00" })]), now);
-  assert.deepEqual(days.get("2026-11-23"), { "6521": "9 & 10", "7622": "7 & 8", "1041": "6" });
-  assert.deepEqual(days.get("2026-11-24"), { "9001": "3" });
+  const platforms = (day: string) => Object.fromEntries(Object.entries(days.get(day) ?? {}).map(([trip, row]) => [trip, row.platform]));
+  assert.deepEqual(platforms("2026-11-23"), { "6521": "9 & 10", "7622": "7 & 8", "1041": "6" });
+  assert.deepEqual(platforms("2026-11-24"), { "9001": "3" });
+  assert.equal(days.get("2026-11-23")!["6521"].departs, "2026-11-23T20:02:00.000Z");
 });
 
 test("a stale, undated or malformed board is refused", () => {
@@ -54,7 +57,33 @@ test("9 then 9 & 10 keeps 9 & 10, also after the board drops the train, and repe
     await collectUnionPlatforms(now, () => store.client);
   }
   assert.deepEqual(store.hashes.get(unionPlatformsKey("2026-11-23")), { "3205": "9 & 10" });
-  assert.equal(store.writes(), 2);
+  assert.equal(store.writes(), 4, "two changes, each in the platform and the log");
+});
+
+test("posting times are logged once per change, with the scheduled departure", async t => {
+  const store = fakeStore();
+  let rows = [row("3205", "9")];
+  serve(t, () => board(rows));
+  const at = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+  await collectUnionPlatforms(at(0), () => store.client);
+  for (const [seconds, next] of [[10, [row("3205", "9 & 10")]], [20, [row("3205", "-")]], [30, [row("3205", "9 & 10")]]] as const) {
+    rows = [...next]; store.elapse();
+    await collectUnionPlatforms(at(seconds), () => store.client);
+  }
+  assert.deepEqual(store.hashes.get(unionPlatformLogKey("2026-11-23")), { "3205": { departs: "2026-11-23T20:02:00.000Z",
+    posts: [["2026-11-23T19:53:30.000Z", "9"], ["2026-11-23T19:53:40.000Z", "9 & 10"]] } });
+});
+
+test("a platform posted before logging began has no time, and a retried write is not a second post", async t => {
+  const store = fakeStore(), key = unionPlatformsKey("2026-11-23"), log = unionPlatformLogKey("2026-11-23");
+  store.hashes.set(key, { "3205": 9 });
+  serve(t, () => board([row("3205", "11")]));
+  await collectUnionPlatforms(now, () => store.client);
+  const posts = [["", "9"], ["2026-11-23T19:53:30.000Z", "11"]];
+  assert.deepEqual((store.hashes.get(log)!["3205"] as { posts: unknown }).posts, posts);
+  store.hashes.set(key, { "3205": 9 }); store.elapse();
+  await collectUnionPlatforms(now, () => store.client);
+  assert.deepEqual((store.hashes.get(log)!["3205"] as { posts: unknown }).posts, posts);
 });
 
 test("the off switch makes no request and opens no store", async t => {

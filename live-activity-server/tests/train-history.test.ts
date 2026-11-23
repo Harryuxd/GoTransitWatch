@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { saveCompletedTrainHistory } from "../lib/station-dashboard.js";
 import { extractStopObservations, mergeObservation, type ObservedTrip, type Station } from "../lib/station-observations.js";
-import { buildTrainHistoryDay, trainHistoryKey, type TrainHistoryDay } from "../lib/train-history.js";
+import { buildTrainHistoryDay, buildTrainStopsDay, trainHistoryKey, trainStopsKey, type TrainHistoryDay, type TrainStopsDay } from "../lib/train-history.js";
+import { summarizeServiceDay } from "../lib/station-observations.js";
+import { unionPlatformLogKey } from "../lib/union-platforms.js";
 
 const DAY = "2026-11-16";
 const stop = (stationCode: string, samples: Array<[string, number]>, overrides: Partial<ObservedTrip> = {}): ObservedTrip => ({
@@ -92,4 +94,59 @@ test("a scheduled day with no observations is saved unusable and warned about", 
   assert.equal((store.get(trainHistoryKey("2026-11-21")) as TrainHistoryDay).usable, false);
   assert.equal(warn.mock.callCount(), 1);
   assert.match(String(warn.mock.calls[0].arguments[0]), /2026-11-21/);
+});
+
+const observe = (extra: Record<string, unknown>) => extractStopObservations(feed(extra), stations, now)[0];
+
+test("early running is kept signed beside the clamped delay, and station figures do not change", () => {
+  const early = mergeObservation(null, observe({ DelaySeconds: -120 }));
+  assert.deepEqual(early.samples.map(s => [s.delaySeconds, s.signed]), [[0, -120]]);
+  const at = (stationCode: string, time: string, delaySeconds: number, signed: number) => ({ ...early, stationCode, samples: [{ at: time, delaySeconds, signed }] });
+  const records = [at("BR", "2026-11-09T23:00:00Z", 0, -500), at("BE", "2026-11-09T23:20:00Z", 0, -120)];
+  const [day] = buildTrainHistoryDay(records, early.serviceDay).trains;
+  assert.deepEqual([day.lastDelaySeconds, day.lastSignedDelaySeconds], [0, -120]);
+  const without = records.map(r => ({ ...r, samples: r.samples.map(({ at: time, delaySeconds }) => ({ at: time, delaySeconds })) }));
+  const { generatedAt: _a, ...withSigned } = summarizeServiceDay(records, early.serviceDay, now);
+  const { generatedAt: _b, ...plain } = summarizeServiceDay(without, early.serviceDay, now);
+  assert.deepEqual(withSigned, plain);
+  assert.equal("lastSignedDelaySeconds" in buildTrainHistoryDay(without, early.serviceDay).trains[0], false);
+});
+
+test("one source reading seen twice keeps its larger delay with the matching signed value", () => {
+  const merged = mergeObservation(mergeObservation(null, observe({ DelaySeconds: 40 })), observe({ DelaySeconds: 90 }));
+  assert.deepEqual(merged.samples.map(s => [s.delaySeconds, s.signed]), [[90, 90]]);
+  const back = mergeObservation(merged, observe({ DelaySeconds: -5 }));
+  assert.deepEqual(back.samples.map(s => [s.delaySeconds, s.signed]), [[90, 90]]);
+});
+
+test("the most reported car count wins, and repeats, missing or zero do not count", () => {
+  const at = (second: number, Cars: unknown) => observe({ Cars, ModifiedDate: `2026-11-09 23:24:${second}` });
+  let record = mergeObservation(null, at(30, "12"));
+  for (const next of [at(31, "12"), at(32, "10"), at(32, "10"), at(33, "0"), at(34, undefined), at(35, "abc")]) record = mergeObservation(record, next);
+  assert.deepEqual(record.cars, { 12: 2, 10: 1 });
+  assert.equal(buildTrainHistoryDay([record, { ...record, stationCode: "BE" }], record.serviceDay).trains[0].cars, 12);
+  const none = mergeObservation(null, at(30, undefined));
+  assert.equal("cars" in none, false);
+});
+
+test("per-stop delays are in running order, use first readings, and say when early running is unknown", () => {
+  const signed = (code: string, time: string, value: number, later = value) => ({ ...stop(code, []), samples: [
+    { at: `${DAY}T${time}Z`, delaySeconds: Math.max(0, value), signed: value }, { at: `${DAY}T23:59:00Z`, delaySeconds: Math.max(0, later), signed: later }] });
+  const records = [signed("BL", "11:09:00", 82, 400), signed("UN", "11:00:00", -20)];
+  assert.deepEqual([buildTrainStopsDay(records, DAY).trains, buildTrainStopsDay(records, DAY).signed], [{ "KI|3539|23:34": "UN:-20 BL:82" }, true]);
+  const old = [stop("UN", [["11:00:00", 0]]), stop("BL", [["11:09:00", 30]])];
+  assert.deepEqual([buildTrainStopsDay(old, DAY).trains["KI|3539|23:34"], buildTrainStopsDay(old, DAY).signed], ["UN:0 BL:30", false]);
+  assert.deepEqual(buildTrainStopsDay([stop("UN", [["11:00:00", 0]])], DAY).trains, {});
+});
+
+test("per-stop days are backfilled beside an already saved history, once, with the platform log", async () => {
+  const log = { "3539": { departs: "2026-11-18T11:00:00Z", posts: [["2026-11-18T10:50:00Z", "9"]] } };
+  const { store, client } = fakeClient([[`${P}started-at`, "2026-11-10T05:00:18Z"], [`${P}day:2026-11-18`, day("2026-11-18")],
+    [trainHistoryKey("2026-11-18"), { keep: true }], [unionPlatformLogKey("2026-11-18"), log], [`${P}day:2026-11-20`, day("2026-11-20")], [trainStopsKey("2026-11-20"), { keep: true }]]);
+  assert.deepEqual(await saveCompletedTrainHistory(client, new Date("2026-11-23T19:00:00Z")), ["2026-11-20"]);
+  assert.deepEqual(store.get(trainHistoryKey("2026-11-18")), { keep: true });
+  assert.deepEqual(store.get(trainStopsKey("2026-11-20")), { keep: true });
+  const saved = store.get(trainStopsKey("2026-11-18")) as TrainStopsDay;
+  assert.equal(Object.keys(saved.trains).length, 1);
+  assert.deepEqual(saved.platformPosts, log);
 });

@@ -33,6 +33,9 @@ Production requests to data.gotrain.cc are answered with HTTP 403, so history ha
 - Origin and destination come from the feed's first and last stop; days backfilled from older samples do not have them.
 - A day with trains scheduled but none usable is saved with `usable: false` and logs a warning. A day with no samples and no timetable is not saved.
 - Union platforms come from the public departures board (`lib/union-platforms.ts`), read at most every two minutes and only when the board's own timestamp is under three minutes old. The last posted platform per train is kept for nine days under `union-platforms:v1:day:<day>`, then joins that day's record. A dash never erases a posted platform, and a trip number used twice in a day gets none. It is never shown as today's platform. Set `UNION_PLATFORM_HISTORY=0` to stop.
+- From late November 2026 each train also carries `lastSignedDelaySeconds` (the same reading with early running negative) and `cars` (the car count reported most often that day). Station figures still use the clamped delay. A train waiting at its origin can read minutes early; that is never its arrival delay.
+- `train-stops:v1:day:<day>` keeps the first delay seen at every stop, in running order, as `UN:0 BL:82` per `LINE|TRIP|START`. `signed` is false when any delay that day was saved clamped, so early running may read 0. It is written once, with no expiry, and the first run also backfills days whose samples are still stored.
+- The same record holds `platformPosts`: when each Union platform was first seen and each change, with the scheduled departure. Times are accurate to the two-minute reading; an empty time means it was posted before logging began. A platform removed from the board is not a change. The working log is `union-platforms:v1:log:<day>`, kept nine days.
 - Everything is in Upstash Redis and holds no rider data.
 - November 10-13, 2026 are not included: only their highest delays survive.
 

@@ -5,8 +5,8 @@ import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchF
 import { parseFavouriteAlerts } from "./favourite-alerts.js";
 import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
 import { fetchScheduledDay, stationToday, type ScheduledStationDay } from "./station-schedule.js";
-import { unionPlatformsKey } from "./union-platforms.js";
-import { buildTrainHistoryDay, trainHistoryKey } from "./train-history.js";
+import { unionPlatformLogKey, unionPlatformsKey } from "./union-platforms.js";
+import { buildTrainHistoryDay, buildTrainStopsDay, trainHistoryKey, trainStopsKey, type PlatformPosts } from "./train-history.js";
 import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, summarizeServiceDay, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
 
 export const stationCatalog: Station[] = catalog;
@@ -69,6 +69,7 @@ export async function rollupCompletedDays(client: Pick<Redis, "get" | "set" | "e
 /**
  * Saves each completed day's train history once, from the detailed samples. Every day whose
  * samples are still stored is included, so the first run backfills. Never rewrites a saved day.
+ * Per-stop delays go in their own record so the 30-day aggregate stays small.
  */
 export async function saveCompletedTrainHistory(client: Pick<Redis, "get" | "set" | "exists" | "hgetall">, now = new Date()): Promise<string[]> {
   const started = await client.get<string>(`${PREFIX}started-at`);
@@ -79,8 +80,16 @@ export async function saveCompletedTrainHistory(client: Pick<Redis, "get" | "set
   const written: string[] = [];
   for (const day of days) {
     const key = trainHistoryKey(day);
-    if (await client.exists(key)) continue;
+    const stopsKey = trainStopsKey(day);
+    const [hasHistory, hasStops] = await Promise.all([client.exists(key), client.exists(stopsKey)]);
+    if (hasHistory && hasStops) continue;
     const records = Object.values(await client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`) ?? {});
+    if (!hasStops && records.length) {
+      const posts = await client.hgetall<Record<string, PlatformPosts>>(unionPlatformLogKey(day)) ?? {};
+      const stops = buildTrainStopsDay(records, day, now, posts);
+      if (Object.keys(stops.trains).length) await client.set(stopsKey, stops, { nx: true });
+    }
+    if (hasHistory) continue;
     const platforms = await client.hgetall<Record<string, unknown>>(unionPlatformsKey(day)) ?? {};
     const history = buildTrainHistoryDay(records, day, now, platforms);
     if (!history.usable) {
