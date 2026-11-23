@@ -44,7 +44,7 @@ enum TripPayloadFactory {
         let stopCodes = servedCodes.count >= 2 ? servedCodes : [from.stopCode, to.stopCode]
         let platformText = ProFeatureGate.platformTextForPayload(
             platform: trip.platform,
-            likelyPlatform: trip.likelyPlatform,
+            likelyPlatform: trip.likelyPlatformToken,
             hasPlatformAccess: hasPlatformAccess,
             fromStop: from.stopCode,
             toStop: to.stopCode,

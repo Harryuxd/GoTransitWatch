@@ -559,10 +559,10 @@ struct TripService: Codable, Identifiable {
             return false
         }
 
-        // Allow scheduled platform tokens like "2 · Scheduled"
-        if let scheduledRange = token.range(of: " · Scheduled", options: .caseInsensitive) {
-            let base = String(token[..<scheduledRange.lowerBound]).trimmingCharacters(in: .whitespaces)
-            return isPlausiblePlatform(base)
+        // Allow marked tokens like "2 · Scheduled" or "2 · Likely"
+        if PlatformCertainty(token: token) != .confirmed {
+            let base = PlatformCertainty.stripMarkers(token).trimmingCharacters(in: .whitespaces)
+            return base != token && isPlausiblePlatform(base)
         }
 
         // Real platforms are short: digits, optional letters, or dual `5&6` style.

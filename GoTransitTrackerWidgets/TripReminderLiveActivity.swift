@@ -2233,7 +2233,12 @@ private struct LiveActivityStatusStripPlatformChip: View {
     }
 
     /// Lime strip: match “Departure in …” label color (ink). Orange/dark: yellow badge.
+    private var certainty: PlatformCertainty {
+        hasKnown ? PlatformCertainty(token: platformText) : .confirmed
+    }
+
     private var fill: Color {
+        guard certainty == .confirmed else { return .clear }
         if usesBadgeColors {
             return hasKnown ? LiveActivityTheme.platformBadge : Color.black.opacity(0.55)
         }
@@ -2241,6 +2246,7 @@ private struct LiveActivityStatusStripPlatformChip: View {
     }
 
     private var contentColor: Color {
+        guard certainty == .confirmed else { return usesBadgeColors ? LiveActivityTheme.paper : LiveActivityTheme.ink }
         if usesBadgeColors {
             return hasKnown ? LiveActivityTheme.ink : LiveActivityTheme.paper.opacity(0.75)
         }
@@ -2272,7 +2278,7 @@ private struct LiveActivityStatusStripPlatformChip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "figure.walk")
+            Image(systemName: certainty.symbolName)
                 .font(.system(size: iconSize, weight: .bold))
             Text(label)
                 .font(.system(size: textSize, weight: .heavy, design: .rounded))
@@ -2284,7 +2290,13 @@ private struct LiveActivityStatusStripPlatformChip: View {
         .padding(.horizontal, paddingH)
         .padding(.vertical, paddingV)
         .background(fill, in: RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous))
-        .accessibilityLabel(hasKnown ? String(localized: "Platform \(label)", comment: "Accessibility label for a known platform. Do not translate the platform value.") : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
+        .overlay {
+            if certainty != .confirmed {
+                RoundedRectangle(cornerRadius: (compact || expandedIsland) ? 8 : 10, style: .continuous)
+                    .strokeBorder(contentColor, style: StrokeStyle(lineWidth: 1.5, dash: certainty == .likely ? [4, 3] : []))
+            }
+        }
+        .accessibilityLabel(certainty != .confirmed ? liveActivityUnconfirmedPlatformLabel(label, certainty: certainty) : hasKnown ? String(localized: "Platform \(label)", comment: "Accessibility label for a known platform. Do not translate the platform value.") : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
     }
 }
 
@@ -3229,7 +3241,25 @@ private func liveActivityDisplayedPlatform(
     if hasLeft {
         return (text, .arrival)
     }
-    return (text, .departure)
+    return (liveActivityMarkedOriginPlatform(text, state: state), .departure)
+}
+
+/// Origin platform with its certainty marker. The server's timetable platforms carry no marker,
+/// so an explicit "not confirmed" makes them scheduled.
+private func liveActivityMarkedOriginPlatform(
+    _ text: String?,
+    state: TripReminderActivityAttributes.ContentState
+) -> String? {
+    guard let text, liveActivityHasKnownPlatform(text) else { return text }
+    if state.fromPlatformConfirmed == true { return PlatformCertainty.stripMarkers(text) }
+    return state.fromPlatformConfirmed == false ? PlatformCertainty.mark(text, as: .scheduled) : text
+}
+
+private func liveActivityUnconfirmedPlatformLabel(_ label: String, certainty: PlatformCertainty) -> String {
+    let platform = String(localized: "Platform \(label)", comment: "Accessibility label for a platform. Do not translate the platform value.")
+    return certainty == .likely
+        ? String(localized: "\(platform), likely, not confirmed", comment: "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.")
+        : String(localized: "\(platform), scheduled, not confirmed", comment: "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'.")
 }
 
 private func liveActivityHeadingChip(
@@ -3237,7 +3267,10 @@ private func liveActivityHeadingChip(
     fromCode: String,
     toCode: String
 ) -> LiveActivityStripPlatformStyle {
-    let text = state.headingPlatformText(fromCode: fromCode, toCode: toCode)
+    var text = state.headingPlatformText(fromCode: fromCode, toCode: toCode)
+    if LiveActivityStopProgress.passengerCodesMatch(state.headingStopCode(fromCode: fromCode, toCode: toCode), fromCode) {
+        text = liveActivityMarkedOriginPlatform(text, state: state)
+    }
     return .chip(liveActivityHasKnownPlatform(text) ? text : nil)
 }
 
@@ -4026,7 +4059,17 @@ private struct LiveActivityPlatformPill: View {
         }.joined(separator: "/")
     }
 
+    /// Yellow means confirmed, so the timetable's and our own guesses are outlined instead.
+    private var certainty: PlatformCertainty {
+        role == .departure && isKnown && !isBus ? PlatformCertainty(token: platformText) : .confirmed
+    }
+
+    private var outline: StrokeStyle {
+        StrokeStyle(lineWidth: 1.2, dash: certainty == .likely ? [3, 2.5] : [])
+    }
+
     private var fill: Color {
+        guard certainty == .confirmed else { return .clear }
         switch role {
         case .departure:
             return LiveActivityTheme.platformBadge.opacity(isKnown ? 1 : 0.72)
@@ -4049,9 +4092,10 @@ private struct LiveActivityPlatformPill: View {
                     .frame(width: 24, height: 22)
                     .frame(width: 28, height: 28)
                     .background(fill, in: Circle())
+                    .overlay { if certainty != .confirmed { Circle().strokeBorder(LiveActivityTheme.paper, style: outline) } }
             } else {
                 HStack(spacing: 3) {
-                    Image(systemName: "figure.walk")
+                    Image(systemName: certainty.symbolName)
                         .font(.system(size: compact ? 9 : 10, weight: .bold))
                     Text(label)
                         .font(.system(size: compact ? 11 : 12, weight: .heavy, design: .rounded))
@@ -4060,11 +4104,14 @@ private struct LiveActivityPlatformPill: View {
                 .padding(.horizontal, compact ? 7 : 8)
                 .padding(.vertical, compact ? 3 : 4)
                 .background(fill, in: Capsule())
+                .overlay { if certainty != .confirmed { Capsule().strokeBorder(LiveActivityTheme.paper, style: outline) } }
             }
         }
-        .foregroundStyle(Color.black.opacity(isKnown ? 1 : 0.55))
+        .foregroundStyle(certainty == .confirmed ? Color.black.opacity(isKnown ? 1 : 0.55) : LiveActivityTheme.paper)
         .accessibilityLabel(
-            isKnown
+            certainty != .confirmed
+                ? liveActivityUnconfirmedPlatformLabel(label, certainty: certainty)
+                : isKnown
                 ? (role == .arrival
                     ? String(localized: "Arrival platform \(label)", comment: "Accessibility label for the arrival platform. Do not translate the platform value.")
                     : String(localized: "Platform \(label)", comment: "Accessibility label for a platform. Do not translate the platform value."))

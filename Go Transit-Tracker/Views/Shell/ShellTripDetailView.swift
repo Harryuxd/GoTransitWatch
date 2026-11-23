@@ -548,7 +548,7 @@ struct ShellTripDetailView: View {
     }
 
     private var resolvedLikelyPlatform: String? {
-        resolvedPlatform != nil ? nil : trip.likelyPlatform
+        resolvedPlatform != nil ? nil : trip.likelyPlatformToken
     }
 
     private var detailFareText: String? {
@@ -1033,8 +1033,10 @@ struct ShellTripDetailView: View {
     private func statCard(title: String, value: String, platform: String? = nil) -> some View {
         let knownPlatform = platform != nil && value != "--" && value != ProFeatureGate.lockedPlatformBadge
             && platform != ProFeatureGate.noPlatformInfoBadge
-        let scheduled = knownPlatform && ShellPlatformChip.isScheduledPlatform(platform)
-        let yellow = knownPlatform && !scheduled
+        let certainty = PlatformCertainty(token: platform)
+        let scheduled = knownPlatform && certainty == .scheduled
+        let likely = knownPlatform && certainty == .likely
+        let yellow = knownPlatform && certainty == .confirmed
         let locked = platform != nil && value == ProFeatureGate.lockedPlatformBadge
         return VStack(alignment: .leading, spacing: 6) {
             Group {
@@ -1051,7 +1053,7 @@ struct ShellTripDetailView: View {
                 }
             }
             .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
-            Text(title)
+            Text(likely ? String(localized: "LIKELY", comment: "Trip detail stat box title when the platform is the app's guess") : title)
                 .font(.system(size: 13, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(yellow ? Color.black.opacity(0.7) : ShellTheme.tertiaryText)
@@ -1063,7 +1065,10 @@ struct ShellTripDetailView: View {
         .background(yellow ? Color("BadgeYellow") : ShellTheme.cardBackground,
                     in: RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous))
         .overlay {
-            if !knownPlatform {
+            if likely {
+                RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
+                    .strokeBorder(ShellTheme.secondaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+            } else if !knownPlatform {
                 RoundedRectangle(cornerRadius: ShellTheme.cardRadius, style: .continuous)
                     .stroke(ShellTheme.cardBorder, lineWidth: 1)
             }
@@ -1074,7 +1079,10 @@ struct ShellTripDetailView: View {
             entitlementManager.presentPaywall(source: .platformNumbers, bypassSessionLimit: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(locked ? "\(title.capitalized), locked" : "\(title.capitalized), \(value)")
+        .accessibilityLabel(locked ? "\(title.capitalized), locked"
+            : likely ? String(localized: "\(title.capitalized) \(value), likely, not confirmed", comment: "VoiceOver label for the platform box when the app guesses it. Values: 'Platform' and the number.")
+            : scheduled ? String(localized: "\(title.capitalized) \(value), scheduled, not confirmed", comment: "VoiceOver label for the platform box from GO's timetable. Values: 'Platform' and the number.")
+            : "\(title.capitalized), \(value)")
         .accessibilityHint(locked ? "Platform numbers for later trains need GO transit watch Pro" : "")
         .accessibilityAddTraits(locked ? .isButton : [])
     }

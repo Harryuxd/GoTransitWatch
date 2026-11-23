@@ -67,7 +67,9 @@ enum ShellTripFactory {
             arrivalDate: payload.arrivalDate,
             duration: AppTheme.durationLabel(minutes: minutes),
             platform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? nil : platformNumber(from: payload.platformText),
-            likelyPlatform: ShellPlatformChip.isScheduledPlatform(payload.platformText) ? platformNumber(from: payload.platformText) : nil,
+            likelyPlatform: ShellPlatformChip.isScheduledPlatform(payload.platformText)
+                ? platformNumber(from: payload.platformText).map { PlatformCertainty.keepingGuess($0, from: payload.platformText) }
+                : nil,
             likelyPlatformConfidence: nil,
             likelyPlatformSampleSize: nil,
             status: completed ? .departed : .onTime,
@@ -82,13 +84,11 @@ enum ShellTripFactory {
 
     static func platformNumber(from raw: String?) -> String? {
         guard let raw else { return nil }
-        let trimmed = raw
+        let trimmed = PlatformCertainty.stripMarkers(raw)
             .replacingOccurrences(of: "Scheduled platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Predicted platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Plat ", with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: " · Scheduled", with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: " (Scheduled)", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }

@@ -48,3 +48,13 @@ test("3205: a \"· was\" schedule label is the same platform, and never narrows 
   assert.equal(preferredPlatformText("Platform 9 · was 04", "Platform 11"), "Platform 11");
   assert.ok(samePlatforms("Platform 9 · was 04", "Platform 9"));
 });
+
+test("a guessed or timetable platform is the same platform, and a surer reading drops its marker", () => {
+  assert.ok(samePlatforms("Platform 9 · Likely", "Platform 9"));
+  assert.equal(preferredPlatformText("Platform 9 · Likely", "Platform 9"), "Platform 9");
+  assert.equal(preferredPlatformText("9 · Likely", "9 · Scheduled"), "Platform 9 · Scheduled");
+  assert.equal(preferredPlatformText("Platform 9", "9 · Likely"), "Platform 9");
+  assert.equal(preferredPlatformText("Platform 9 & 10 · Likely", "9 & 10"), "Platform 9 & 10");
+  assert.equal(preferredPlatformText("Platform 9 & 10", "9"), "Platform 9 & 10");
+  assert.equal(preferredPlatformText("Platform 9 · Likely", "11"), "Platform 11");
+});

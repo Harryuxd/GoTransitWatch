@@ -97,7 +97,7 @@ final class DepartureStatusParsingTests: XCTestCase {
             toStop: "UN",
             lineCode: "KI"
         )
-        XCTAssertEqual(platform, "2 · Scheduled")
+        XCTAssertEqual(platform, "2 · Likely")
 
         // Brampton GO away from Union (e.g. to Mount Pleasant) -> Platform 1 · Scheduled
         let westboundPlatform = StationDefaultPlatforms.defaultPlatform(
@@ -105,7 +105,7 @@ final class DepartureStatusParsingTests: XCTestCase {
             toStop: "MO",
             lineCode: "KI"
         )
-        XCTAssertEqual(westboundPlatform, "1 · Scheduled")
+        XCTAssertEqual(westboundPlatform, "1 · Likely")
     }
 
     func testStationDefaultPlatforms_DisplayLabelFormatting() {
@@ -136,11 +136,11 @@ final class DepartureStatusParsingTests: XCTestCase {
 
     func testStationDefaultPlatforms_OtherStations() {
         // Port Credit to Union
-        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "PO", toStop: "UN", lineCode: "LW"), "2 · Scheduled")
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "PO", toStop: "UN", lineCode: "LW"), "2 · Likely")
         // Exhibition to Union (Track 1 is eastbound)
-        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "UN", lineCode: "LW"), "1 · Scheduled")
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "UN", lineCode: "LW"), "1 · Likely")
         // Exhibition away from Union (Track 2 is westbound)
-        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "LO", lineCode: "LW"), "2 · Scheduled")
+        XCTAssertEqual(StationDefaultPlatforms.defaultPlatform(fromStop: "EX", toStop: "LO", lineCode: "LW"), "2 · Likely")
     }
 
     /// UP Express never publishes a platform/track field (GTFS + GTFS-RT have no such

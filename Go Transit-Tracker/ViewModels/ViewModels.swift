@@ -794,6 +794,11 @@ class GoViewModel: ObservableObject {
             )
         }
 
+        /// `likelyPlatform` with its marker: a guess has a confidence, a timetable platform doesn't.
+        var likelyPlatformToken: String? {
+            likelyPlatform.map { PlatformCertainty.mark($0, as: likelyPlatformConfidence == nil ? .scheduled : .likely) }
+        }
+
         func withLikelyPlatform(
             _ newLikelyPlatform: String,
             confidence: Double? = nil,
@@ -1869,7 +1874,7 @@ class GoViewModel: ObservableObject {
         let route = routePlatformContext(for: trip)
         guard let chipRaw = ProFeatureGate.platformChipRawText(
             platform: trip.platform,
-            likelyPlatform: trip.likelyPlatform,
+            likelyPlatform: trip.likelyPlatformToken,
             hasPlatformAccess: true,
             route: route
         ) else {
@@ -5660,7 +5665,7 @@ final class UnionViewModel: ObservableObject {
                (abs(active.departureDate.timeIntervalSince(entry.trip.departDate)) < 120 && active.fromCode == "UN"),
                let activePlatform = active.platformText,
                let number = ShellTripFactory.platformNumber(from: activePlatform) {
-                let updated = entry.trip.withLikelyPlatform(number)
+                let updated = entry.trip.withLikelyPlatform(PlatformCertainty.keepingGuess(number, from: activePlatform))
                 return (source: entry.source, trip: updated, destination: entry.destination)
             }
 
@@ -5671,7 +5676,7 @@ final class UnionViewModel: ObservableObject {
             }),
                let savedPlatform = saved.platformText,
                let number = ShellTripFactory.platformNumber(from: savedPlatform) {
-                let updated = entry.trip.withLikelyPlatform(number)
+                let updated = entry.trip.withLikelyPlatform(PlatformCertainty.keepingGuess(number, from: savedPlatform))
                 return (source: entry.source, trip: updated, destination: entry.destination)
             }
 

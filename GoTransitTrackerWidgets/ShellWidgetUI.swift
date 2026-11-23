@@ -262,22 +262,6 @@ enum WidgetCompactPlatform {
         compactLabel(raw) != "P–"
     }
 
-    /// Sparkles only for timetable / pattern platform — not live NextService or track-confirmed numbers.
-    static func isScheduledDisplay(
-        _ raw: String?,
-        scheduledOnly: Bool,
-        hasConfirmedPlatform: Bool
-    ) -> Bool {
-        if hasConfirmedPlatform { return false }
-        if scheduledOnly { return true }
-        guard let raw else { return false }
-        let lower = raw.lowercased()
-        if lower.hasPrefix("platform ") && !lower.contains("scheduled") {
-            return false
-        }
-        return lower.contains("scheduled") || lower.contains("predicted")
-    }
-
     static func compactLabel(_ raw: String?) -> String {
         guard let raw else { return "P–" }
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -321,8 +305,8 @@ enum WidgetCompactPlatform {
         return text.count <= 4 ? (text.hasPrefix("P") ? text : "P\(text)") : "P–"
     }
 
-    /// Medium/large widgets — `Platform 5` or `Platform 5 | 6` (gradient marks scheduled).
-    static func fullLabel(_ raw: String?, scheduledDisplay: Bool = false) -> String {
+    /// Medium/large widgets — `Platform 5`, `Platform 5 | 6`, or `Likely 5` for our guess.
+    static func fullLabel(_ raw: String?, certainty: PlatformCertainty = .confirmed) -> String {
         let compact = compactLabel(raw)
         guard compact != "P–" else { return String(localized: "Platform --", comment: "Widget placeholder for an unknown platform") }
 
@@ -332,17 +316,19 @@ enum WidgetCompactPlatform {
             .map { token -> String in
                 token.hasPrefix("P") ? String(token.dropFirst()) : token
             }
+        if certainty == .likely {
+            return String(localized: "Likely \(numbers.joined(separator: " | "))", comment: "Widget platform label when the app guesses the platform from past days, e.g. 'Likely 5'. Keep short; do not translate the number.")
+        }
         return String(localized: "Platform \(numbers.joined(separator: " | "))", comment: "Widget platform label, e.g. 'Platform 5' or 'Platform 5 | 6'. Do not translate the platform numbers.")
     }
 }
 
-/// Routes / Union parity: scheduled = gradient + border; confirmed = yellow box + walk icon.
+/// Routes / Union parity: confirmed = yellow + walk; scheduled = gradient + calendar; likely = dashed + sparkles.
 struct WidgetCompactPlatformPill: View {
     @Environment(\.widgetFamily) private var family
 
     let platformText: String?
-    var scheduledOnly: Bool = false
-    var hasConfirmedPlatform: Bool = false
+    var certainty: PlatformCertainty = .confirmed
     var usesPlaceholder: Bool = false
     var compact: Bool = true
     var useFullPlatformLabel: Bool = false
@@ -357,7 +343,7 @@ struct WidgetCompactPlatformPill: View {
             return useFullPlatformLabel ? String(localized: "Platform --", comment: "Widget placeholder for an unknown platform") : "P–"
         }
         if useFullPlatformLabel {
-            return WidgetCompactPlatform.fullLabel(platformText, scheduledDisplay: isScheduled)
+            return WidgetCompactPlatform.fullLabel(platformText, certainty: certainty)
         }
         return WidgetCompactPlatform.compactLabel(platformText)
     }
@@ -388,30 +374,34 @@ struct WidgetCompactPlatformPill: View {
         !usesPlaceholder && WidgetCompactPlatform.hasKnownPlatform(platformText)
     }
 
-    private var isScheduled: Bool {
-        !usesPlaceholder && WidgetCompactPlatform.isScheduledDisplay(
-            platformText,
-            scheduledOnly: scheduledOnly,
-            hasConfirmedPlatform: hasConfirmedPlatform
-        )
-    }
+    private var shown: PlatformCertainty { isKnown ? certainty : .confirmed }
 
     var body: some View {
         Group {
-            if isScheduled {
-                scheduledChip
-            } else {
+            if shown == .confirmed {
                 confirmedOrPendingChip
+            } else {
+                unconfirmedChip
             }
         }
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
-        .accessibilityLabel(isKnown ? String(localized: "Platform \(label)", comment: "Accessibility label for a known platform. Do not translate the platform value.") : String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown"))
+        .accessibilityLabel(pillAccessibilityLabel)
     }
 
-    private var scheduledChip: some View {
+    private var pillAccessibilityLabel: String {
+        guard isKnown else { return String(localized: "Platform unknown", comment: "Accessibility label when the platform is unknown") }
+        let platform = String(localized: "Platform \(WidgetCompactPlatform.compactLabel(platformText))", comment: "Accessibility label for a known platform. Do not translate the platform value.")
+        switch shown {
+        case .confirmed: return platform
+        case .scheduled: return String(localized: "\(platform), scheduled, not confirmed", comment: "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'.")
+        case .likely: return String(localized: "\(platform), likely, not confirmed", comment: "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.")
+        }
+    }
+
+    private var unconfirmedChip: some View {
         HStack(spacing: iconSpacing) {
-            Image(systemName: "sparkles")
+            Image(systemName: shown.symbolName)
                 .font(.system(size: sparklesSize, weight: .semibold))
             Text(label)
                 .font(.system(size: labelFontSize, weight: .semibold, design: .rounded))
@@ -422,7 +412,12 @@ struct WidgetCompactPlatformPill: View {
         .foregroundStyle(WidgetShellTheme.primaryText)
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
-        .widgetScheduledPlatformAppearance(active: true, borderLineWidth: 1.2)
+        .background {
+            if shown == .likely {
+                Capsule().strokeBorder(WidgetShellTheme.secondaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5]))
+            }
+        }
+        .widgetScheduledPlatformAppearance(active: shown == .scheduled, borderLineWidth: 1.2)
     }
 
     private var confirmedOrPendingChip: some View {
@@ -457,8 +452,7 @@ struct WidgetSimpleDepartureRow: View {
     let statusDetail: String?
     let platformText: String?
     let usesPlatformPlaceholder: Bool
-    let scheduledPlatformOnly: Bool
-    let hasConfirmedPlatform: Bool
+    let platformCertainty: PlatformCertainty
     let showInlinePlatform: Bool
     let timeFontSize: CGFloat
     let useFullPlatformLabel: Bool
@@ -479,8 +473,7 @@ struct WidgetSimpleDepartureRow: View {
             if showInlinePlatform {
                 WidgetCompactPlatformPill(
                     platformText: platformText,
-                    scheduledOnly: scheduledPlatformOnly,
-                    hasConfirmedPlatform: hasConfirmedPlatform,
+                    certainty: platformCertainty,
                     usesPlaceholder: usesPlatformPlaceholder,
                     useFullPlatformLabel: useFullPlatformLabel,
                     inlineWithText: listStyle != nil,
@@ -576,8 +569,7 @@ struct WidgetRouteBoard: View {
                                 statusDetail: dep.statusDetail,
                                 platformText: dep.badgeText,
                                 usesPlatformPlaceholder: dep.usesPlatformPlaceholder,
-                                scheduledPlatformOnly: dep.platform == nil && dep.predictedPlatform != nil,
-                                hasConfirmedPlatform: dep.platform.map { !$0.isEmpty } ?? false,
+                                platformCertainty: dep.platformCertainty,
                                 showInlinePlatform: true,
                                 timeFontSize: WidgetListRowStyle.forFamily(family)?.timeFontSize
                                     ?? WidgetShellTheme.departureRowTimeSize(family: family),
@@ -612,8 +604,7 @@ struct WidgetRouteBoard: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 WidgetCompactPlatformPill(
                     platformText: dep.badgeText,
-                    scheduledOnly: dep.platform == nil && dep.predictedPlatform != nil,
-                    hasConfirmedPlatform: dep.platform.map { !$0.isEmpty } ?? false,
+                    certainty: dep.platformCertainty,
                     usesPlaceholder: dep.usesPlatformPlaceholder,
                     labelFontSizeOverride: 13,
                     tight: true
@@ -727,8 +718,7 @@ struct WidgetMyTrainsBoard: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 WidgetCompactPlatformPill(
                     platformText: train.platformText,
-                    scheduledOnly: isScheduledPlatformText(train.platformText),
-                    hasConfirmedPlatform: isConfirmedPlatformText(train.platformText),
+                    certainty: PlatformCertainty(token: train.platformText),
                     usesPlaceholder: train.platformText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true,
                     labelFontSizeOverride: 13,
                     tight: true
@@ -750,35 +740,13 @@ struct WidgetMyTrainsBoard: View {
             statusDetail: train.statusDetail,
             platformText: train.platformText,
             usesPlatformPlaceholder: placeholder,
-            scheduledPlatformOnly: isScheduledPlatformText(train.platformText),
-            hasConfirmedPlatform: isConfirmedPlatformText(train.platformText),
+            platformCertainty: PlatformCertainty(token: train.platformText),
             showInlinePlatform: showPlatform,
             timeFontSize: timeFontSize,
             useFullPlatformLabel: WidgetShellTheme.usesFullPlatformLabel(family: family),
             listStyle: WidgetListRowStyle.forFamily(family),
             timeFormat: timeFormat
         )
-    }
-
-    private func isScheduledPlatformText(_ text: String?) -> Bool {
-        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-            return false
-        }
-        let lower = text.lowercased()
-        if lower.hasPrefix("platform ") && !lower.contains("scheduled") && !lower.contains("predicted") {
-            return false
-        }
-        return lower.contains("scheduled") || lower.contains("predicted")
-    }
-
-    private func isConfirmedPlatformText(_ text: String?) -> Bool {
-        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-            return false
-        }
-        let lower = text.lowercased()
-        if lower.contains("scheduled") || lower.contains("predicted") { return false }
-        if lower.hasPrefix("platform ") { return true }
-        return text.allSatisfy(\.isNumber)
     }
 }
 

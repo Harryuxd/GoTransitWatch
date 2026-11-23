@@ -326,12 +326,20 @@ export function preferredPlatformText(existing: string | null, incoming: string 
   if (!existing?.trim()) return incomingLabel;
   const existingTokens = platformNumberTokens(existing);
   const incomingTokens = platformNumberTokens(incomingLabel);
+  // The app marks a platform it guessed ("9 · Likely") or took from the timetable
+  // ("9 · Scheduled"). A surer reading of the same platform replaces it and drops the marker.
+  const surer = platformCertainty(incomingLabel) > platformCertainty(existing);
   if (existingTokens.length >= 2 && incomingTokens.length === 1 && existingTokens.includes(incomingTokens[0])) {
     return existing;
   }
   // Same platforms in another spelling ("Platform 7 & 8" vs Union board "7/8").
-  if (existingTokens.length > 0 && samePlatforms(existing, incomingLabel)) return existing;
+  if (existingTokens.length > 0 && samePlatforms(existing, incomingLabel)) return surer ? incomingLabel : existing;
   return incomingLabel;
+}
+
+/** 0 guessed, 1 timetable, 2 unmarked. */
+function platformCertainty(label: string): number {
+  return /likely|predicted/i.test(label) ? 0 : /scheduled/i.test(label) ? 1 : 2;
 }
 
 /** True when two labels name the same platforms, however GO spelled them (trip 9626). */
@@ -347,6 +355,7 @@ function platformNumberTokens(raw: string): string[] {
     .replace(/scheduled platform /gi, "")
     .replace(/predicted platform /gi, "")
     .replace(/ · scheduled/gi, "")
+    .replace(/ · likely/gi, "")
     // "Platform 9 · was 04" is platform 9; reading it as "9WAS04" let it replace Union's
     // "9 & 10" at departure and re-alert "Platform 9" (3205, Nov 18).
     .replace(/\s*·\s*was\b.*$/i, "")

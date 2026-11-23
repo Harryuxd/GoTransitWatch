@@ -124,6 +124,13 @@ struct WidgetDepartureItem: Identifiable, Hashable {
         self.arrivalDate = arrivalDate
     }
 
+    /// Unmarked predictions are patterns or our usual-platform table, so they are guesses.
+    var platformCertainty: PlatformCertainty {
+        if let platform, !platform.isEmpty { return PlatformCertainty(token: platform) }
+        let token = PlatformCertainty(token: predictedPlatform)
+        return token == .confirmed ? .likely : token
+    }
+
     var badgeText: String? {
         switch mode {
         case .train:
@@ -131,10 +138,7 @@ struct WidgetDepartureItem: Identifiable, Hashable {
                 return Self.widgetPlatformBadgeLabel(platform)
             }
             if let predictedPlatform, !predictedPlatform.isEmpty {
-                let raw = predictedPlatform.localizedCaseInsensitiveContains("scheduled")
-                    ? predictedPlatform
-                    : "\(predictedPlatform) · Scheduled"
-                return Self.widgetPlatformBadgeLabel(raw)
+                return Self.widgetPlatformBadgeLabel(predictedPlatform)
             }
             return "Platform --"
         case .bus:
@@ -438,7 +442,7 @@ struct GOTransitWidgetDataLoader {
                 statusDetail: dep.statusDetail,
                 mode: dep.mode,
                 platform: dep.platform,
-                predictedPlatform: platform,
+                predictedPlatform: PlatformCertainty.mark(platform, as: .scheduled),
                 fareSummary: dep.fareSummary,
                 isExpress: dep.isExpress,
                 isLastTrainToday: dep.isLastTrainToday,

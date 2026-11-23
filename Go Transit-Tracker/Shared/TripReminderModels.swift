@@ -1571,6 +1571,56 @@ nonisolated private final class TransitDateFormatterCache: @unchecked Sendable {
     }
 }
 
+/// How sure a platform token is. Confirmed tokens carry no marker ("9"); the timetable's say
+/// "9 · Scheduled"; our own guesses (Union history, learned patterns, usual-platform table)
+/// say "9 · Likely". Only a platform GO published may be called scheduled.
+nonisolated enum PlatformCertainty: Int, Comparable, Sendable {
+    case likely, scheduled, confirmed
+
+    static let scheduledMarker = " · Scheduled"
+    static let likelyMarker = " · Likely"
+
+    init(token raw: String?) {
+        let lower = raw?.lowercased() ?? ""
+        if lower.contains("likely") || lower.contains("predicted") {
+            self = .likely
+        } else if lower.contains("scheduled") {
+            self = .scheduled
+        } else {
+            self = .confirmed
+        }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// Adds the marker unless the token already carries one.
+    static func mark(_ platform: String, as certainty: Self) -> String {
+        guard certainty != .confirmed, Self(token: platform) == .confirmed else { return platform }
+        return platform + (certainty == .likely ? likelyMarker : scheduledMarker)
+    }
+
+    /// A platform number copied out of `source`: stays bare unless the source was a guess, so a
+    /// guess can't come back as scheduled.
+    static func keepingGuess(_ number: String, from source: String?) -> String {
+        Self(token: source) == .likely ? mark(number, as: .likely) : number
+    }
+
+    static func stripMarkers(_ raw: String) -> String {
+        [scheduledMarker, likelyMarker, " (Scheduled)"].reduce(raw) {
+            $0.replacingOccurrences(of: $1, with: "", options: .caseInsensitive)
+        }
+    }
+
+    /// SF Symbol drawn before the number.
+    var symbolName: String {
+        switch self {
+        case .confirmed: return "figure.walk"
+        case .scheduled: return "calendar"
+        case .likely: return "sparkles"
+        }
+    }
+}
+
 /// A native system timer keeps ticking when the app/extension cannot execute.
 nonisolated enum LiveActivityClockPolicy {
     static let freshnessInterval: TimeInterval = 120

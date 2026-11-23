@@ -778,7 +778,7 @@ struct ShellTripScheduleRow: View {
             countdownDate: countdownDate,
             platformText: ProFeatureGate.platformChipRawText(
                 platform: trip.platform,
-                likelyPlatform: trip.likelyPlatform,
+                likelyPlatform: trip.likelyPlatformToken,
                 hasPlatformAccess: unlocksPlatform || ProFeatureGate.hasPlatformAccess(entitlementManager),
                 route: ProFeatureGate.RouteContext(
                     fromStop: from.stopCode,

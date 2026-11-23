@@ -863,13 +863,14 @@ enum LiveActivityTripUpdater {
         let existingTokens = platformNumberTokens(in: existing)
         let incomingTokens = platformNumberTokens(in: incoming)
 
+        let moreCertain = PlatformCertainty(token: incoming) > PlatformCertainty(token: existing)
         if existingTokens.count >= 2, incomingTokens.count == 1,
            existingTokens.contains(incomingTokens[0]) {
             return existing
         }
         // Same platforms in another spelling ("Platform 7 & 8" vs Union board "7/8").
         if !existingTokens.isEmpty, Set(existingTokens) == Set(incomingTokens) {
-            return existing
+            return moreCertain ? incoming : existing
         }
         return incoming
     }
@@ -881,11 +882,9 @@ enum LiveActivityTripUpdater {
     }
 
     private static func platformNumberTokens(in raw: String) -> [String] {
-        let stripped = raw
+        let stripped = PlatformCertainty.stripMarkers(raw)
             .replacingOccurrences(of: "Scheduled platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Predicted platform ", with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: " · Scheduled", with: "", options: .caseInsensitive)
-            .replacingOccurrences(of: " · scheduled", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Platform ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "Plat ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: " and ", with: "&", options: .caseInsensitive)

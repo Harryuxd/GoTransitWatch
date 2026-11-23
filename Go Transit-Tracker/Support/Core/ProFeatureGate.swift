@@ -81,7 +81,7 @@ enum ProFeatureGate {
         }
         return platformChipText(
             platform: trip.platform,
-            likelyPlatform: trip.likelyPlatform,
+            likelyPlatform: trip.likelyPlatformToken,
             hasPlatformAccess: hasPlatformAccess
         )
     }
@@ -106,7 +106,7 @@ enum ProFeatureGate {
         return isBus ? "Gate --" : "Platform --"
     }
 
-    /// Metrolinx-style token for chips/widgets (`9`, `2 · Scheduled`, corridor fallback).
+    /// Metrolinx-style token for chips/widgets (`9`, `2 · Scheduled`, `2 · Likely`).
     static func platformChipRawText(
         platform: String?,
         likelyPlatform: String?,
@@ -129,8 +129,7 @@ enum ProFeatureGate {
         }
         if let likely = resolved.likelyPlatform?.trimmingCharacters(in: .whitespacesAndNewlines),
            !likely.isEmpty {
-            if isScheduledToken(likely) { return likely }
-            return "\(likely) · Scheduled"
+            return PlatformCertainty.mark(likely, as: .scheduled)
         }
         return nil
     }
@@ -274,9 +273,7 @@ enum ProFeatureGate {
     }
 
     private static func isScheduledToken(_ raw: String?) -> Bool {
-        guard let raw else { return false }
-        let lower = raw.lowercased()
-        return lower.contains("scheduled") || lower.contains("predicted")
+        PlatformCertainty(token: raw) != .confirmed
     }
 
     /// Chip-safe platform token(s): `"2"`, `"5 · was 6"`, or nil when the feed is junk.

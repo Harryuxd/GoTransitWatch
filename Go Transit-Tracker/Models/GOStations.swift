@@ -814,7 +814,7 @@ public enum StationDefaultPlatforms: Sendable {
         return .awayFromUnion
     }
 
-    /// Returns the scheduled directional platform for a station if known (e.g. `"2 · Scheduled"`).
+    /// The platform trains usually use here (e.g. `"2 · Likely"`). Our table, not GO's timetable.
     ///
     /// **UP Express never publishes a platform/track field** (its GTFS + GTFS-RT feeds
     /// carry schedule, delay, and vehicle position only — see `UPExpressModels.swift`),
@@ -844,142 +844,142 @@ public enum StationDefaultPlatforms: Sendable {
         switch canonicalFrom {
         // Kitchener Line
         case "BR": // Brampton Innovation District
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "MO": // Mount Pleasant
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "MA": // Malton
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "ET": // Etobicoke North
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "WE": // Weston (GO only — UP Express has no platform data, guarded above)
-            return isTowardUnion ? "2 · Scheduled" : "3 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "3 · Likely"
         case "BL": // Bloor
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
 
         // Lakeshore West
         case "EX": // Exhibition (Track 1 is North track into Union)
-            return isTowardUnion ? "1 · Scheduled" : "2 · Scheduled"
+            return isTowardUnion ? "1 · Likely" : "2 · Likely"
         case "MI": // Mimico
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "LO": // Long Branch
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "PO": // Port Credit
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "CL": // Clarkson
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "OA": // Oakville
-            return isTowardUnion ? "2 · Scheduled" : "3 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "3 · Likely"
         case "BO": // Bronte
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "AP": // Appleby
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "BU": // Burlington
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
         case "AL": // Aldershot
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
 
         // Lakeshore East
         case "DA", "SC", "EG", "GU", "RO", "PIN", "AJ", "WH":
-            return isTowardUnion ? "1 · Scheduled" : "2 · Scheduled"
+            return isTowardUnion ? "1 · Likely" : "2 · Likely"
 
         // Barrie Line
         case "DW", "RU", "MP", "KC", "AU":
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
 
         // Milton Line
         case "DI", "CO", "SR", "ME", "LS":
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
 
         // Stouffville Line
         case "UI", "CE", "ST":
-            return isTowardUnion ? "2 · Scheduled" : "1 · Scheduled"
+            return isTowardUnion ? "2 · Likely" : "1 · Likely"
 
         // UP Express
         case "PA":
-            return "1 · Scheduled"
+            return "1 · Likely"
 
         // Major Bus Terminals
         case "00019", "019", "19", "YRKDLT": // Yorkdale Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "36": return "5 · Scheduled"
-            case "19": return "2 · Scheduled"
-            case "27": return "1 · Scheduled"
-            case "33": return "4 · Scheduled"
-            case "92", "94": return "3 · Scheduled"
-            default: return "5 · Scheduled"
+            case "36": return "5 · Likely"
+            case "19": return "2 · Likely"
+            case "27": return "1 · Likely"
+            case "33": return "4 · Likely"
+            case "92", "94": return "3 · Likely"
+            default: return "5 · Likely"
             }
 
         case "00225", "225", "08032", "8032": // Bramalea Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "36": return "10 · Scheduled"
-            case "30": return "8 · Scheduled"
-            case "31": return "9 · Scheduled"
-            case "41": return "12 · Scheduled"
-            case "47", "48": return "14 · Scheduled"
-            default: return "10 · Scheduled"
+            case "36": return "10 · Likely"
+            case "30": return "8 · Likely"
+            case "31": return "9 · Likely"
+            case "41": return "12 · Likely"
+            case "47", "48": return "14 · Likely"
+            default: return "10 · Likely"
             }
 
         case "02300", "2300", "UNIONT": // Union Station Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "16": return "3 · Scheduled"
-            case "18": return "2 · Scheduled"
-            case "21": return "4 · Scheduled"
-            case "31": return "5 · Scheduled"
-            case "65": return "6 · Scheduled"
-            case "71": return "7 · Scheduled"
-            default: return "3 · Scheduled"
+            case "16": return "3 · Likely"
+            case "18": return "2 · Likely"
+            case "21": return "4 · Likely"
+            case "31": return "5 · Likely"
+            case "65": return "6 · Likely"
+            case "71": return "7 · Likely"
+            default: return "3 · Likely"
             }
 
         case "00132", "132", "00133", "133": // Square One Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "19": return "1 · Scheduled"
-            case "21": return "4 · Scheduled"
-            case "29": return "7 · Scheduled"
-            case "40": return "8 · Scheduled"
-            case "41": return "5 · Scheduled"
-            case "47": return "3 · Scheduled"
-            case "56": return "6 · Scheduled"
-            case "94": return "2 · Scheduled"
-            default: return "1 · Scheduled"
+            case "19": return "1 · Likely"
+            case "21": return "4 · Likely"
+            case "29": return "7 · Likely"
+            case "40": return "8 · Likely"
+            case "41": return "5 · Likely"
+            case "47": return "3 · Likely"
+            case "56": return "6 · Likely"
+            case "94": return "2 · Likely"
+            default: return "1 · Likely"
             }
 
         case "00013", "013", "13": // Finch Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "19": return "8 · Scheduled"
-            case "27": return "7 · Scheduled"
-            case "32": return "6 · Scheduled"
-            case "67": return "5 · Scheduled"
-            case "96": return "4 · Scheduled"
-            default: return "8 · Scheduled"
+            case "19": return "8 · Likely"
+            case "27": return "7 · Likely"
+            case "32": return "6 · Likely"
+            case "67": return "5 · Likely"
+            case "96": return "4 · Likely"
+            default: return "8 · Likely"
             }
 
         case "00011", "011", "11": // York Mills Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "33": return "1 · Scheduled"
-            case "36": return "2 · Scheduled"
-            case "96": return "3 · Scheduled"
-            default: return "2 · Scheduled"
+            case "33": return "1 · Likely"
+            case "36": return "2 · Likely"
+            case "96": return "3 · Likely"
+            default: return "2 · Likely"
             }
 
         case "02778", "2778": // Kipling Bus Terminal
-            return "1 · Scheduled"
+            return "1 · Likely"
 
         case "02673", "2673", "02674", "2674": // Hwy 407 Bus Terminal
             let digits = lineCode.flatMap { String($0.prefix(while: { $0.isNumber })) } ?? ""
             switch digits {
-            case "40": return "4 · Scheduled"
-            case "41": return "5 · Scheduled"
-            case "47": return "3 · Scheduled"
-            case "48": return "2 · Scheduled"
-            case "52": return "6 · Scheduled"
-            case "54": return "7 · Scheduled"
-            default: return "3 · Scheduled"
+            case "40": return "4 · Likely"
+            case "41": return "5 · Likely"
+            case "47": return "3 · Likely"
+            case "48": return "2 · Likely"
+            case "52": return "6 · Likely"
+            case "54": return "7 · Likely"
+            default: return "3 · Likely"
             }
 
         default:

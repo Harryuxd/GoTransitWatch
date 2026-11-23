@@ -6892,6 +6892,129 @@
           }
         }
       }
+    },
+    "%@, scheduled, not confirmed" : {
+      "comment" : "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'. Do not translate GO.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, programado, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, prévu, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, समय-सारणी के अनुसार, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸਮਾਂ-ਸਾਰਣੀ ਅਨੁਸਾਰ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按时刻表，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按時刻表，未確認"
+          }
+        }
+      }
+    },
+    "%@, likely, not confirmed" : {
+      "comment" : "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, संभावित, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸੰਭਾਵਿਤ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未確認"
+          }
+        }
+      }
+    },
+    "Likely %@" : {
+      "comment" : "Platform chip when the app guesses the platform from past days, e.g. 'Likely 9'. Keep very short; do not translate the number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prob. %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Probable %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "संभावित %@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸੰਭਾਵਿਤ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

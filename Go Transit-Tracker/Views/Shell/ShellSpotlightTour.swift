@@ -542,7 +542,11 @@ struct ShellSpotlightTourView: View {
             )
             legendRow(
                 platform: "5 · Scheduled",
-                text: String(localized: "Expected from the schedule. It can still change.", comment: "Spotlight tour: platform legend for schedule-based platform")
+                text: String(localized: "From GO's timetable. It can still change.", comment: "Spotlight tour: platform legend for a platform in GO's timetable")
+            )
+            legendRow(
+                platform: "5 · Likely",
+                text: String(localized: "Our guess from past days. Check the screens.", comment: "Spotlight tour: platform legend for a platform the app guesses from past days")
             )
             legendRow(
                 platform: nil,

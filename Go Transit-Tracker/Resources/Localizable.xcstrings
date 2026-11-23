@@ -33540,6 +33540,334 @@
           }
         }
       }
+    },
+    "%@, scheduled, not confirmed" : {
+      "comment" : "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'. Do not translate GO.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, programado, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, prévu, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, समय-सारणी के अनुसार, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸਮਾਂ-ਸਾਰਣੀ ਅਨੁਸਾਰ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按时刻表，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按時刻表，未確認"
+          }
+        }
+      }
+    },
+    "%@, likely, not confirmed" : {
+      "comment" : "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, संभावित, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸੰਭਾਵਿਤ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未確認"
+          }
+        }
+      }
+    },
+    "Likely %@" : {
+      "comment" : "Platform chip when the app guesses the platform from past days, e.g. 'Likely 9'. Keep very short; do not translate the number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prob. %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Probable %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "संभावित %@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸੰਭਾਵਿਤ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
+          }
+        }
+      }
+    },
+    "LIKELY" : {
+      "comment" : "Trip detail box title when the platform is the app's guess. Short, all caps where the language has them.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "PROBABLE"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "PROBABLE"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "संभावित"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸੰਭਾਵਿਤ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能"
+          }
+        }
+      }
+    },
+    "%@ %@, likely, not confirmed" : {
+      "comment" : "VoiceOver label for the platform box when the app guesses it. Values: the word Platform, then the number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, probable, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, probable, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, संभावित, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, ਸੰਭਾਵਿਤ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@，可能，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@，可能，未確認"
+          }
+        }
+      }
+    },
+    "%@ %@, scheduled, not confirmed" : {
+      "comment" : "VoiceOver label for the platform box from GO's timetable. Values: the word Platform, then the number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, programado, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, prévu, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, समय-सारणी के अनुसार, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@, ਸਮਾਂ-ਸਾਰਣੀ ਅਨੁਸਾਰ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@，按时刻表，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ %2$@，按時刻表，未確認"
+          }
+        }
+      }
+    },
+    "From GO's timetable. It can still change." : {
+      "comment" : "Spotlight tour: legend for a platform in GO's timetable. Do not translate GO.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Según el horario de GO. Aún puede cambiar."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selon l'horaire de GO. Peut encore changer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO की समय-सारणी से। बदल सकता है।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO ਦੀ ਸਮਾਂ-ਸਾਰਣੀ ਤੋਂ। ਬਦਲ ਸਕਦਾ ਹੈ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "来自 GO 时刻表，仍可能更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "來自 GO 時刻表，仍可能更改。"
+          }
+        }
+      }
+    },
+    "Our guess from past days. Check the screens." : {
+      "comment" : "Spotlight tour: legend for a platform the app guesses from past days. 'Screens' are the station departure screens.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nuestra estimación según días anteriores. Revisa las pantallas."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notre estimation selon les jours passés. Vérifiez les écrans."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "पिछले दिनों से हमारा अनुमान। स्क्रीन देखें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਪਿਛਲੇ ਦਿਨਾਂ ਤੋਂ ਸਾਡਾ ਅੰਦਾਜ਼ਾ। ਸਕ੍ਰੀਨਾਂ ਦੇਖੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "根据往日推测，请查看站内屏幕。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "根據往日推測，請查看站內螢幕。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

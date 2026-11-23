@@ -249,7 +249,21 @@ struct ShellPlatformChip: View {
                 .map { "P" + $0.trimmingCharacters(in: .whitespaces) }
                 .joined(separator: " | ")
         }
+        if presentation.certainty == .likely, presentation.isKnown, label.hasPrefix("Platform ") || label.hasPrefix("Gate ") {
+            let number = label.split(separator: " ", maxSplits: 1).last.map(String.init) ?? label
+            return String(localized: "Likely \(number)", comment: "Platform chip when the app guesses the platform from past days, e.g. 'Likely 9'. Keep short; do not translate the number.")
+        }
         return Self.localizedChipLabel(label)
+    }
+
+    private var chipAccessibilityLabel: String {
+        let label = Self.localizedChipLabel(presentation.accessibilityLabel)
+        guard presentation.isKnown else { return label }
+        switch presentation.certainty {
+        case .confirmed: return label
+        case .scheduled: return String(localized: "\(label), scheduled, not confirmed", comment: "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'.")
+        case .likely: return String(localized: "\(label), likely, not confirmed", comment: "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.")
+        }
     }
 
     private static func localizedChipLabel(_ label: String) -> String {
@@ -280,13 +294,13 @@ struct ShellPlatformChip: View {
                 filledChip(
                     label: chipLabel,
                     isKnown: presentation.isKnown,
-                    isScheduled: presentation.isScheduled,
+                    certainty: presentation.certainty,
                     isLocked: presentation.isLocked
                 )
             case .outlined where presentation.isKnown:
                 HStack(spacing: 4) {
                     if presentation.isScheduled {
-                        Image(systemName: "sparkles")
+                        Image(systemName: presentation.certainty.symbolName)
                             .font(.system(size: iconSize, weight: iconWeight))
                     }
                     Text(chipLabel)
@@ -294,38 +308,38 @@ struct ShellPlatformChip: View {
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                .foregroundStyle(presentation.isScheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
+                .foregroundStyle(presentation.certainty == .scheduled ? AnyShapeStyle(Color.primary) : AnyShapeStyle(outlineInk))
                 .padding(.horizontal, hPadding)
                 .padding(.vertical, vPadding)
                 .background {
-                    if !presentation.isScheduled {
-                        Capsule()
-                            .stroke(outlineInk, lineWidth: 1.5)
+                    switch presentation.certainty {
+                    case .confirmed: Capsule().stroke(outlineInk, lineWidth: 1.5)
+                    case .scheduled: EmptyView()
+                    case .likely: Self.likelyOutline
                     }
                 }
-                .scheduledPlatformAppearance(active: presentation.isScheduled, borderLineWidth: 1.2)
+                .scheduledPlatformAppearance(active: presentation.certainty == .scheduled, borderLineWidth: 1.2)
             default:
                 filledChip(
                     label: Self.localizedChipLabel(presentation.label),
                     isKnown: false,
-                    isScheduled: false,
                     isLocked: presentation.isLocked
                 )
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .accessibilityLabel(Self.localizedChipLabel(presentation.accessibilityLabel))
+        .accessibilityLabel(chipAccessibilityLabel)
     }
 
     private func filledChip(
         label: String,
         isKnown: Bool,
-        isScheduled: Bool = false,
+        certainty: PlatformCertainty = .confirmed,
         isLocked: Bool = false
     ) -> some View {
         HStack(spacing: 4) {
-            if isScheduled {
-                Image(systemName: "sparkles")
+            if certainty != .confirmed {
+                Image(systemName: certainty.symbolName)
                     .font(.system(size: iconSize, weight: iconWeight))
             } else if isBus {
                 Image(systemName: "bus.fill")
@@ -351,13 +365,16 @@ struct ShellPlatformChip: View {
             }
         }
         .foregroundStyle(
-            isScheduled ? AnyShapeStyle(Color.primary) :
+            certainty == .scheduled ? AnyShapeStyle(Color.primary) :
+            certainty == .likely ? AnyShapeStyle(ShellTheme.primaryText) :
             (isKnown ? AnyShapeStyle(Color.black) : AnyShapeStyle(ShellTheme.secondaryText))
         )
         .padding(.horizontal, hPadding)
         .padding(.vertical, vPadding)
         .background {
-            if !isScheduled {
+            if certainty == .likely {
+                Self.likelyOutline
+            } else if certainty == .confirmed {
                 if isKnown {
                     Capsule()
                         .fill(Self.fill)
@@ -367,13 +384,19 @@ struct ShellPlatformChip: View {
                 }
             }
         }
-        .scheduledPlatformAppearance(active: isScheduled, borderLineWidth: 1.2)
+        .scheduledPlatformAppearance(active: certainty == .scheduled, borderLineWidth: 1.2)
+    }
+
+    /// Dashed grey: our guess, so it never looks like GO said it.
+    private static var likelyOutline: some View {
+        Capsule().strokeBorder(ShellTheme.secondaryText.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5]))
     }
 
     private struct PlatformChipPresentation {
         let label: String
         let isKnown: Bool
-        var isScheduled: Bool = false
+        var certainty: PlatformCertainty = .confirmed
+        var isScheduled: Bool { certainty != .confirmed }
         /// Pro-gated for free riders — render a lock glyph in place of the number.
         var isLocked: Bool = false
         let accessibilityLabel: String
@@ -385,18 +408,16 @@ struct ShellPlatformChip: View {
             return PlatformChipPresentation(
                 label: ProFeatureGate.noPlatformInfoBadge,
                 isKnown: false,
-                isScheduled: false,
                 accessibilityLabel: "No platform information available for this trip"
             )
         }
 
-        let scheduled = isScheduledPlatform(raw)
-
         if let label = displayLabel(raw, isBus: isBus) {
+            let certainty = PlatformCertainty(token: raw)
             return PlatformChipPresentation(
                 label: label,
                 isKnown: true,
-                isScheduled: scheduled,
+                certainty: certainty,
                 accessibilityLabel: label
             )
         }
@@ -406,7 +427,6 @@ struct ShellPlatformChip: View {
             return PlatformChipPresentation(
                 label: ProFeatureGate.lockedPlatformBadge,
                 isKnown: false,
-                isScheduled: false,
                 isLocked: true,
                 accessibilityLabel: isBus ? "Gate numbers require GO transit watch Pro" : "Platform numbers require GO transit watch Pro"
             )
@@ -415,18 +435,14 @@ struct ShellPlatformChip: View {
         return PlatformChipPresentation(
             label: isBus ? "Gate --" : "Platform --",
             isKnown: false,
-            isScheduled: false,
             accessibilityLabel: isBus ? "Gate not available yet" : "Platform not available yet"
         )
     }
 
+    /// Not confirmed: GO's timetable or our own guess.
     static func isScheduledPlatform(_ raw: String?) -> Bool {
         guard let raw else { return false }
-        let lower = raw.lowercased()
-        if (lower.hasPrefix("platform ") || lower.hasPrefix("gate ") || lower.hasPrefix("zone ")) && !lower.contains("scheduled") && !lower.contains("predicted") {
-            return false
-        }
-        return lower.contains("scheduled") || lower.contains("predicted")
+        return PlatformCertainty(token: raw) != .confirmed
     }
 
     /// A late schedule lookup must not replace an already-confirmed platform.
@@ -435,7 +451,9 @@ struct ShellPlatformChip: View {
             guard let raw, displayLabel(raw) != nil else { return nil }
             return raw
         }
-        return candidates.first(where: { !isScheduledPlatform($0) }) ?? candidates.first
+        // Most certain wins; ties keep the live > schedule > fallback order.
+        let best = candidates.map { PlatformCertainty(token: $0) }.max()
+        return candidates.first { PlatformCertainty(token: $0) == best }
     }
 
     /// e.g. `5` → `Platform 5` (train) or `Gate 5` (bus), `5 & 6` → `Platform 5 | 6`, `Zone A` → `Zone A`.
