@@ -15,9 +15,9 @@
 
 ## 3. History response (server)
 
-- [ ] 3.1 Aggregate the last 30 days by line and train with schedule groups, omitting unknown counts, cached six hours; verify tests with known figures, a holiday and unusable days
-- [ ] 3.2 Choose the source per the spec behind `own=1`; verify tests for publisher current, refused with 8 days, 4 days, stale publisher, and no parameter
-- [ ] 3.3 Update the server README; verify the documented request works locally
+- [x] 3.1 Aggregate the last 30 days by line and train with schedule groups, omitting unknown counts, cached six hours; verify tests with known figures, a holiday and unusable days
+- [x] 3.2 Choose the source per the spec behind `own=1`; verify tests for publisher current, refused with 8 days, 4 days, stale publisher, and no parameter
+- [x] 3.3 Update the server README; verify the documented request works locally
 
 ## 4. Website
 

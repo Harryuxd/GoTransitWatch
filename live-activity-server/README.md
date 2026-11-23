@@ -98,6 +98,12 @@ npm run test:fixture
 
 Vercel Hobby allows 12 functions; `tests/function-limit.test.ts` enforces it. The 11 in use: `alert-subscriptions`, `announcements`, `closures`, `cron/poll`, `data-issues`, `maps-token`, `qa/report`, `scheduled-starts`, `sessions`, `station-weather`, `stations` (which also serves `stations/history`).
 
+### `GET /api/stations/history`
+
+`?code=UN` adds the trains on that station's lines; `?trip=3205` returns that train. Public and read-only, with no request to the publisher. Without `own=1` it answers from the publisher's import only.
+
+With `own=1` a response uses one source: the publisher while its import is current, else our own records (`source: "metrolinx-observations"`, `days`) once five usable days exist in the last 30, else the publisher's last copy marked stale. Own records omit `earlyCount` and `cancelledTrips` because they are unknown. Clients that send `own=1` must credit the returned `source`.
+
 ### `POST /api/sessions`
 
 Bearer `LIVE_ACTIVITY_PUSH_SECRET`. Body mirrors `LiveActivityPushSessionClient.RegisterBody`.
