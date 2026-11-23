@@ -10,8 +10,8 @@
 
 ## 2. Union platforms (server)
 
-- [ ] 2.1 Read the board at most every two minutes in background work, with an off switch; verify tests for cadence, off switch, and that a failure does not affect the poll
-- [ ] 2.2 Keep the last posted platform per train and fold it into the day record; verify tests for 9 then 9 & 10, no platform, and dash
+- [x] 2.1 Read the board at most every two minutes in background work, with an off switch; verify tests for cadence, off switch, and that a failure does not affect the poll
+- [x] 2.2 Keep the last posted platform per train and fold it into the day record; verify tests for 9 then 9 & 10, no platform, and dash
 
 ## 3. History response (server)
 

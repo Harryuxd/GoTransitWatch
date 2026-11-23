@@ -32,6 +32,8 @@ Production requests to data.gotrain.cc are answered with HTTP 403, so history ha
 - A train needs two observed stations and a known GO rail line. Early running reads 0, and cancellations are not recorded, so neither can be reported.
 - Origin and destination come from the feed's first and last stop; days backfilled from older samples do not have them.
 - A day with trains scheduled but none usable is saved with `usable: false` and logs a warning. A day with no samples and no timetable is not saved.
+- Union platforms come from the public departures board (`lib/union-platforms.ts`), read at most every two minutes and only when the board's own timestamp is under three minutes old. The last posted platform per train is kept for nine days under `union-platforms:v1:day:<day>`, then joins that day's record. A dash never erases a posted platform, and a trip number used twice in a day gets none. It is never shown as today's platform. Set `UNION_PLATFORM_HISTORY=0` to stop.
+- Everything is in Upstash Redis and holds no rider data.
 - November 10-13, 2026 are not included: only their highest delays survive.
 
 ## Metrics

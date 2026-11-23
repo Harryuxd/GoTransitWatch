@@ -5,6 +5,7 @@ import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchF
 import { parseFavouriteAlerts } from "./favourite-alerts.js";
 import { decodeSwiftDate, encodeSwiftDate } from "./swift-date.js";
 import { fetchScheduledDay, stationToday, type ScheduledStationDay } from "./station-schedule.js";
+import { unionPlatformsKey } from "./union-platforms.js";
 import { buildTrainHistoryDay, trainHistoryKey } from "./train-history.js";
 import { extractStopObservations, mergeObservation, observationKey, observationServiceDay, stationHistory, stationHistoryDaily, stationLive, summarizeServiceDay, type ObservedTrip, type Station, type StopObservation } from "./station-observations.js";
 
@@ -80,7 +81,8 @@ export async function saveCompletedTrainHistory(client: Pick<Redis, "get" | "set
     const key = trainHistoryKey(day);
     if (await client.exists(key)) continue;
     const records = Object.values(await client.hgetall<Record<string, ObservedTrip>>(`${PREFIX}day:${day}`) ?? {});
-    const history = buildTrainHistoryDay(records, day, now);
+    const platforms = await client.hgetall<Record<string, unknown>>(unionPlatformsKey(day)) ?? {};
+    const history = buildTrainHistoryDay(records, day, now, platforms);
     if (!history.usable) {
       const schedule = await client.get<ScheduledStationDay>(`${PREFIX}schedule:${day}`);
       // No samples and no timetable: nothing is known about this day, so save nothing.
