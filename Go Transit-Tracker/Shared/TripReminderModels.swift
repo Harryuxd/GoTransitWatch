@@ -1615,7 +1615,7 @@ nonisolated enum PlatformCertainty: Int, Comparable, Sendable {
     var symbolName: String {
         switch self {
         case .confirmed: return "figure.walk"
-        case .scheduled: return "calendar"
+        case .scheduled: return "calendar.badge.clock"
         case .likely: return "sparkles"
         }
     }
