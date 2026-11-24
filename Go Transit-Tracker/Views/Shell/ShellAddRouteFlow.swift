@@ -1086,13 +1086,12 @@ final class ShellAddRouteModel: ObservableObject {
 
 struct ShellSearchOutcome: Equatable {
     enum Kind: Equatable {
-        case results(line: String?)
+        case results
         case none(reason: String)
     }
     let result: ShellAddRouteModel.ResultContext
     let kind: Kind
 
-    /// Later departures becoming "first" isn't a new outcome, so the line is left out.
     var id: String {
         let state: String
         switch kind {
@@ -1103,7 +1102,28 @@ struct ShellSearchOutcome: Equatable {
     }
 }
 
-/// Logs how far riders get in Search. Steps and line codes only, never stations.
+/// Hides the map around the Search panel in replays: it draws the searched route. The map sits
+/// behind the panel, so masking the map itself would black out the panel too.
+private struct ShellSearchMapReplayMask: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) { strip(width: 4000, height: 2000).offset(y: -2000) }
+            .overlay(alignment: .leading) { strip(width: 2000, height: 4000).offset(x: -2000) }
+            .overlay(alignment: .trailing) { strip(width: 2000, height: 4000).offset(x: 2000) }
+    }
+
+    private func strip(width: CGFloat, height: CGFloat) -> some View {
+        Color.clear
+            .frame(width: width, height: height)
+            .postHogMask(isEnabled)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Logs how far riders get in Search. Steps only, never what was searched.
 private struct ShellSearchAnalytics: ViewModifier {
     let step: ShellAddRouteModel.Step
     let isPresenting: Bool
@@ -1137,7 +1157,7 @@ private struct ShellSearchAnalytics: ViewModifier {
                 guard !Task.isCancelled else { return }
                 lastOutcomeID = outcome.id
                 switch outcome.kind {
-                case .results(let line): AppAnalytics.logEvent(.searchResultsShown(line: line))
+                case .results: AppAnalytics.logEvent(.searchResultsShown)
                 case .none(let reason): AppAnalytics.logEvent(.searchNoResults(reason: reason))
                 }
             }
@@ -1235,6 +1255,14 @@ struct ShellAddRouteFlow: View {
 
     var body: some View {
         content
+            .overlay {
+                // Rows scroll on under the tab bar, past this view's own bounds.
+                Color.clear
+                    .postHogMask(hidesSearchInReplay)
+                    .padding(.bottom, -200)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
                 header
@@ -1361,8 +1389,15 @@ struct ShellAddRouteFlow: View {
                     displayedTripCount = min(Self.initialPageSize, newCount)
                 }
             }
+            .modifier(ShellSearchMapReplayMask(isEnabled: hidesSearchInReplay))
             .modifier(ShellSearchAnalytics(step: model.step, isPresenting: navigation.isPresentingFindTab,
                                            isSearchFocused: searchFocused && hasTripPlanner, outcome: searchOutcome))
+    }
+
+    /// Searches stay out of session replays, so the app doesn't collect search history.
+    /// Progress through Search comes from the step events instead.
+    private var hidesSearchInReplay: Bool {
+        navigation.isPresentingFindTab && (model.step != .entry || !model.query.isEmpty)
     }
 
     /// What the results screen settled on. `nil` while searching; mirrors `resultView`.
@@ -1371,8 +1406,8 @@ struct ShellAddRouteFlow: View {
               routeViewModel.fromStation.stopCode == result.fromCode,
               routeViewModel.toStation.stopCode == result.toCode else { return nil }
         let kind: ShellSearchOutcome.Kind
-        if let first = displayedTrips.first {
-            kind = .results(line: model.selectedRoute?.code ?? first.lineCode)
+        if !displayedTrips.isEmpty {
+            kind = .results
         } else if routeViewModel.isLoading || routeViewModel.isSearchingTrips {
             return nil
         } else if routeViewModel.serviceDateNotice != nil {
@@ -1619,6 +1654,7 @@ struct ShellAddRouteFlow: View {
             }
 
             chainedFieldRow
+                .postHogMask(hidesSearchInReplay)
         }
         .padding(.horizontal, ShellTheme.horizontalPadding)
         .shellTabHeaderTopPadding()
@@ -2083,6 +2119,7 @@ struct ShellAddRouteFlow: View {
                                         Label("Delete", systemImage: "trash")
                                     }
                                 }
+                                .postHogMask()
                             }
                             .onDelete { indexSet in
                                 withAnimation(.easeOut(duration: 0.2)) {
@@ -2579,7 +2616,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private func handleTripRowTap(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
-        AppAnalytics.logEvent(.searchResultTapped(line: trip.lineCode))
+        AppAnalytics.logEvent(.searchResultTapped)
         ShellScheduleRowActions.handleRowTap(
             trip: trip,
             from: from,

@@ -49,7 +49,7 @@ enum AppAnalytics {
         config.disableGeoIp = true
         config.sessionReplay = true
         // This flag covers every label, not just inputs. App text and artwork stay readable so replays show
-        // which line and step riders are on. Text fields, rider photos, ads and anything that
+        // which line and step riders are on. Searches, text fields, rider photos, ads and anything that
         // gives away the rider's location are hidden one by one with `.postHogMask()`: any new
         // text field must add it.
         config.sessionReplayConfig.maskAllTextInputs = false
@@ -138,9 +138,9 @@ enum AppAnalytics {
         case onboardingStepViewed(step: String)
         case searchStarted
         case searchStepReached(step: String)
-        case searchResultsShown(line: String?)
+        case searchResultsShown
         case searchNoResults(reason: String)
-        case searchResultTapped(line: String?)
+        case searchResultTapped
         case searchAbandoned(step: String)
         case tripRemoved(source: String)
         case tripTrackingStarted
@@ -254,17 +254,15 @@ enum AppAnalytics {
             name = "search_step_reached"
             properties["step"] = step
             logMessage = nil
-        case .searchResultsShown(let line):
+        case .searchResultsShown:
             name = "search_results_shown"
-            properties["line"] = lineProperty(line)
             logMessage = nil
         case .searchNoResults(let reason):
             name = "search_no_results"
             properties["reason"] = reason
             logMessage = nil
-        case .searchResultTapped(let line):
+        case .searchResultTapped:
             name = "search_result_tapped"
-            properties["line"] = lineProperty(line)
             logMessage = nil
         case .searchAbandoned(let step):
             name = "search_abandoned"

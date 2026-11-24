@@ -138,6 +138,7 @@ struct OnboardingFavouritesPage: View {
                 searchField
 
                 if !trimmedQuery.isEmpty {
+                    Group {
                     let results = searchResults
                     if results.isEmpty {
                         Text("No stations match \u{201C}\(trimmedQuery)\u{201D}")
@@ -158,6 +159,8 @@ struct OnboardingFavouritesPage: View {
                             }
                         }
                     }
+                    }
+                    .postHogMask()
                 } else {
                     LazyVStack(alignment: .leading, spacing: 28) {
                         unionSection(favourites: favouriteStations)

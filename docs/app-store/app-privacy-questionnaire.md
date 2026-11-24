@@ -1,6 +1,6 @@
 # App Privacy questionnaire — version 1.3
 
-Updated 23 November 2026 (readable session replay, 1.3; Search History and Photos added) and 27 October 2026 against the app code, the installed Google Mobile Ads 12.14.0 privacy manifest, and Google's data disclosure guidance.
+Updated 23 November 2026 (readable session replay with searches hidden, 1.3; Photos added) and 27 October 2026 against the app code, the installed Google Mobile Ads 12.14.0 privacy manifest, and Google's data disclosure guidance.
 
 ## App Store Connect answers
 
@@ -16,7 +16,6 @@ The answers cover both the app and its third-party SDKs, including optional anal
 | Product Interaction | Analytics, Third-Party Advertising | Yes | No |
 | Advertising Data | Analytics, Third-Party Advertising | Yes | No |
 | Other Usage Data | Analytics | Yes | No |
-| Search History | Analytics | Yes | No |
 | Photos or Videos | App Functionality | No | No |
 | Crash Data | Analytics | No | No |
 | Performance Data | Analytics, Third-Party Advertising | No | No |
@@ -25,11 +24,13 @@ The answers cover both the app and its third-party SDKs, including optional anal
 
 The AdMob-linked flags and tracking flags above follow the installed SDK manifest: Device ID is marked tracking; Coarse Location, Product Interaction and Advertising Data are marked linked but not tracking. This corrects earlier Claude notes that treated all anonymous/device-associated data as unlinked and marked all ad data tracking. Reassess these answers if SDK versions, mediation, data sharing or ad campaigns change. The app does not currently run developer advertising campaigns.
 
+Keep `NSPrivacyTracking` false with no tracking domains in the app's `PrivacyInfo.xcprivacy`: setting it true without domains fails upload (ITMS-91064). Device ID tracking is still declared per type.
+
 ## Collection in this app
 
 - AdMob: IP-derived approximate location, device identifiers, ad views/interactions, crash and performance diagnostics. The app requests ATT for unpaid riders; denial does not block features or ad loading.
-- PostHog: random installation ID, named events, screens, line/bus route codes and session replay with readable app text (text fields, attached photos, ads, trip map and distance masked; sampled) associated with that installation (declared linked to device). Analytics is on by default and can be disabled in Settings. GeoIP, console/network replay capture and automatic error collection are disabled. Purchase/plan events include StoreKit product choice and outcomes.
-- Search History: from 1.3, replays can show the stations and routes riders search for, tied to the installation ID.
+- PostHog: random installation ID, named events, screens, line/bus route codes and session replay with readable app text (searches, text fields, attached photos, ads, trip map and distance masked; sampled) associated with that installation (declared linked to device). Analytics is on by default and can be disabled in Settings. GeoIP, console/network replay capture and automatic error collection are disabled. Purchase/plan events include StoreKit product choice and outcomes.
+- Search History: not collected by analytics. Searches, recent searches and the Search map are masked in replays, and search events carry steps only (no stations, lines or text).
 - Photos or Videos: optional screenshots attached to Report Data Issue.
 - StoreKit: purchase/subscription status to unlock Pro. Keep Purchase History linked, consistent with the existing published answer and installation-associated purchase analytics.
 - Optional location: nearby stations and optional automatic origin selection; manual selection remains available.
@@ -40,7 +41,7 @@ The AdMob-linked flags and tracking flags above follow the installed SDK manifes
 
 ## Publishing checklist
 
-1. App Store Connect → GO transit watch → App Privacy → Data Types → Edit: select all 13 data types in the table.
+1. App Store Connect → GO transit watch → App Privacy → Data Types → Edit: select all 12 data types in the table.
 2. Complete each type's purposes, linked flag and tracking flag using the table. Do not answer No to tracking globally.
 3. Privacy Policy URL: **https://gotransitwatch.ca/legal/privacy/**.
 4. The optional User Privacy Choices URL may use that same privacy page, which explains the in-app analytics control and iOS tracking controls; it must not point to Terms.

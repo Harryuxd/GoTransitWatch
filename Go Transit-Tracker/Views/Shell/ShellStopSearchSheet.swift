@@ -32,6 +32,7 @@ struct ShellStopSearchSheet: View {
                 searchField
                 Divider().opacity(0.4)
                 content
+                    .postHogMask(!query.isEmpty)
             }
             .background(ShellTheme.sheetBackground)
             .navigationTitle(navTitle)

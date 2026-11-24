@@ -67,6 +67,7 @@ struct FeatureRequestsView: View {
                     searchBar
                     filterTabs
 
+                    Group {
                     if service.isLoading && service.requests.isEmpty {
                         loadingPlaceholder
                     } else if filteredRequests.isEmpty {
@@ -78,6 +79,8 @@ struct FeatureRequestsView: View {
                             }
                         }
                     }
+                    }
+                    .postHogMask(!searchQuery.isEmpty)
                 }
                 .padding(.horizontal, ShellTheme.horizontalPadding)
                 .padding(.top, 8)
