@@ -59,7 +59,7 @@ enum ShellScheduleRowActions {
                 navigation.expiredTripNotice = true
                 return
             }
-            AppAnalytics.logEvent(.tripSaved(source: "schedule_swipe"))
+            AppAnalytics.logEvent(.tripSaved(source: "schedule_swipe", line: trip.lineCode))
             ShellHaptics.trainAdded()
             settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             if let selection = ShellTripFactory.selection(from: payload) {

@@ -123,6 +123,16 @@ struct OnboardingView: View {
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
         }
+        .onChange(of: hasStarted) { _, started in
+            // Analytics starts during the splash, so the first step logged is favourites.
+            guard started else { return }
+            AppAnalytics.logScreenView(.onboarding)
+            AppAnalytics.logEvent(.onboardingStepViewed(step: "favourites"))
+        }
+        .onChange(of: page) { _, newPage in
+            guard hasStarted else { return }
+            AppAnalytics.logEvent(.onboardingStepViewed(step: newPage == notificationsStep ? "notifications" : "favourites"))
+        }
     }
 
     // MARK: - Pages

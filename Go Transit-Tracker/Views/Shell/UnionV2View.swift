@@ -172,8 +172,14 @@ struct UnionV2View: View {
         ShellHomeLineFilterMenu(
             selectedLineCode: lineFilter,
             allowsCompactLabel: true,
-            onSelectAll: { lineFilter = nil },
-            onSelectLine: { lineFilter = $0.code }
+            onSelectAll: {
+                lineFilter = nil
+                AppAnalytics.logEvent(.lineFilterChanged(screen: .union, line: nil))
+            },
+            onSelectLine: {
+                lineFilter = $0.code
+                AppAnalytics.logEvent(.lineFilterChanged(screen: .union, line: $0.code))
+            }
         )
         .equatable()
     }

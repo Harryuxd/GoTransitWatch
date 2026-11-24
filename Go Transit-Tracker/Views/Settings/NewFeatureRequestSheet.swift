@@ -5,6 +5,7 @@
 //  Sheet to submit an anonymous feature request.
 //
 
+import PostHog
 import SwiftUI
 
 struct NewFeatureRequestSheet: View {
@@ -33,6 +34,7 @@ struct NewFeatureRequestSheet: View {
                             .tracking(ShellTheme.sectionLabelTracking)
 
                         TextField("e.g. Add platform walking directions", text: $title)
+                            .postHogMask()
                             .font(.system(size: 16, weight: .medium))
                             .padding(14)
                             .background(ShellTheme.fieldBackground)
@@ -70,6 +72,7 @@ struct NewFeatureRequestSheet: View {
                             }
 
                             TextEditor(text: $details)
+                                .postHogMask()
                                 .font(.system(size: 15))
                                 .frame(minHeight: 120)
                                 .padding(10)

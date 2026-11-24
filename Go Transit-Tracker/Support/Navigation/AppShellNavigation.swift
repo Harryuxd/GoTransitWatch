@@ -252,7 +252,8 @@ final class AppShellNavigationModel: ObservableObject {
     }
 
     func presentTripDetail(_ selection: TripDetailSelection, source: AppAnalytics.TripDetailSource) {
-        AppAnalytics.logEvent(.tripDetailOpened(source: source))
+        AppAnalytics.logScreenView(.tripDetail)
+        AppAnalytics.logEvent(.tripDetailOpened(source: source, line: selection.trip.lineCode))
         if !ShellTripDetailPerfExperiment.blankSheet {
             TripDetailWarmCache.prefetch(selection: selection)
         }
@@ -261,6 +262,7 @@ final class AppShellNavigationModel: ObservableObject {
     }
 
     func presentStationDetail(_ station: MapStationPoint) {
+        AppAnalytics.logScreenView(.departures)
         overlayReturnSection = selectedSection ?? .myTrains
         pushOverlay(.stationDetail(station))
     }

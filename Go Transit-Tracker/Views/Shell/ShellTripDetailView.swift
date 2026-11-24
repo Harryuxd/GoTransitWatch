@@ -1253,6 +1253,8 @@ struct ShellTripDetailView: View {
             trainCoordinate: displayedTrainCoordinate,
             lineColor: lineColor
         )
+        // Same reason as the live map: the rider's train is their location.
+        .postHogMask()
     }
 
     private func tripDetailMap(
@@ -1667,7 +1669,7 @@ struct ShellTripDetailView: View {
             defer { isChangingMyTrips = false }
             await tracker.saveToMyTrains(reminderPayload, entitlementManager: entitlementManager)
             if isTrackedOnMyTrains {
-                AppAnalytics.logEvent(.tripSaved(source: "trip_detail"))
+                AppAnalytics.logEvent(.tripSaved(source: "trip_detail", line: trip.lineCode))
                 AppStoreReviewPromptCoordinator.shared.registerTripSavedFromDetail(payload: reminderPayload)
                 ShellHaptics.trainAdded()
                 settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")

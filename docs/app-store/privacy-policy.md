@@ -31,7 +31,7 @@ When you opt into line or station service alerts, the app sends an APNs device t
 
 ## Product analytics & session replay
 
-Product analytics are on by default and can be turned off with **Share usage analytics** in Settings (`AppAnalytics.swift`). When on, the app sends named screen views and a small set of feature events (paywall views, selected plans, purchase outcomes, saved trips, train tracking, reminders) to PostHog, tied to a random installation identifier. It also records anonymized session replays: screen captures with all text, images, and maps masked, plus touch positions. Replays do not capture typed text, readable screen text, photos, network requests, or console logs. PostHog's IP-based location lookup is disabled. Analytics are never used for advertising or cross-app tracking; PostHog retains data for up to one year. Deletion requests: `harryux@outlook.com`.
+Product analytics are on by default and can be turned off with **Share usage analytics** in Settings (`AppAnalytics.swift`). When on, the app sends named screen views and a small set of feature events (paywall views, selected plans, purchase outcomes, saved trips, train tracking, reminders, onboarding and search steps, line or bus route code) to PostHog, tied to a random installation identifier. It also records session replays for a portion of sessions, tied to the same identifier. A replay is a series of screen captures plus where you tapped. It can show what's on screen in the app, such as lines, stations, times, searches you've picked, your saved trips and your settings. Text fields, photos you attach, ads and the trip map are hidden, along with your distance from a station. The main map can appear, but your location dot isn't shown on it, and it's hidden after you centre it on yourself. If you sort stations by distance or let the app choose your nearest station, a replay can show that station or order. Replays do not capture text as it appears in fields you type in, photos, network requests, or console logs. Events never include stations or trip numbers. PostHog's IP-based location lookup is disabled. Analytics are never used for advertising or cross-app tracking; PostHog retains data for up to one year. Deletion requests: `harryux@outlook.com`.
 
 ## Sharing a trip
 
@@ -49,7 +49,7 @@ Sharing a trip creates a link containing only public route details (stations, li
 - Metrolinx Open Data: public schedule, live departure, and service alert requests (no personal data attached).
 - Apple: StoreKit purchase/subscription status and APNs delivery for notifications and Live Activities.
 - Firebase (Google): anonymous Feature Requests board storage only, as described above.
-- PostHog: product analytics and masked session replays, as described above, only while Share usage analytics is on.
+- PostHog: product analytics and session replays, as described above, only while Share usage analytics is on.
 - Our own servers (Vercel) and private team Discord: Live Activity updates, opted-in line/station alert notifications, and user-submitted data issue reports, as described above.
 - Support emails are sent only when the user chooses to contact support.
 - Google AdMob: ad delivery and measurement for free-tier riders, as described above.

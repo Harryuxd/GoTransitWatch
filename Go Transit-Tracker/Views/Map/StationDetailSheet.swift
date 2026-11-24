@@ -10,6 +10,7 @@
 //  Carrier marks: bundled GO Transit + VIA Rail logos via BrandLogos.
 //
 
+import PostHog
 import SwiftUI
 import CoreLocation
 import Combine
@@ -280,6 +281,8 @@ struct StationDetailSheet: View {
                             }
                             if let distanceText {
                                 headerMetaChip(distanceText)
+                                    // Distance from the rider; keep it out of replays.
+                                    .postHogMask()
                             }
                             headerMetaChip(headerLocalTime)
                         }
@@ -1518,7 +1521,7 @@ struct StationDetailSheet: View {
         Task {
             await tracker.saveToMyTrains(payload, entitlementManager: entitlementManager)
             if tracker.isSaved(tripID: payload.id) {
-                AppAnalytics.logEvent(.tripSaved(source: "station_sheet"))
+                AppAnalytics.logEvent(.tripSaved(source: "station_sheet", line: item.trip.lineCode))
             }
         }
         if let selection = ShellTripFactory.selection(from: payload) {

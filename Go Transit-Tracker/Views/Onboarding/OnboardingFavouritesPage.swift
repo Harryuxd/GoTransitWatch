@@ -1,3 +1,4 @@
+import PostHog
 import SwiftUI
 
 //
@@ -224,6 +225,7 @@ struct OnboardingFavouritesPage: View {
                 .foregroundStyle(Color.paper.opacity(0.6))
 
             TextField("", text: $query, prompt: Text("Find your station").foregroundColor(Color.paper.opacity(0.7)))
+                .postHogMask()
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.paper)
                 .autocorrectionDisabled()

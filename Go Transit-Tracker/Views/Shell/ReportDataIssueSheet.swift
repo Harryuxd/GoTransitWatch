@@ -7,6 +7,7 @@
 //
 
 import PhotosUI
+import PostHog
 import SwiftUI
 
 struct ReportDataIssueSheet: View {
@@ -215,6 +216,7 @@ struct ReportDataIssueSheet: View {
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $details)
+                    .postHogMask()
                     .font(.system(size: 17))
                     .foregroundStyle(ShellTheme.primaryText)
                     .scrollContentBackground(.hidden)
@@ -269,6 +271,7 @@ struct ReportDataIssueSheet: View {
                 }
                 .padding(.vertical, 2)
             }
+            .postHogMask()
 
             Text(imageErrorMessage ?? "Optional. Add up to \(DataIssueImageProcessor.maxImages), like a photo of the station board.")
                 .font(.system(size: 13))

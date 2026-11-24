@@ -5,6 +5,7 @@
 //  Feature Request board with anonymous upvoting and real-time status.
 //
 
+import PostHog
 import SwiftUI
 
 enum FeatureRequestFilter: String, CaseIterable, Identifiable {
@@ -147,6 +148,7 @@ struct FeatureRequestsView: View {
                 .foregroundStyle(ShellTheme.tertiaryText)
 
             TextField("Search ideas or suggestions…", text: $searchQuery)
+                .postHogMask()
                 .font(.system(size: 15))
                 .foregroundStyle(ShellTheme.primaryText)
 

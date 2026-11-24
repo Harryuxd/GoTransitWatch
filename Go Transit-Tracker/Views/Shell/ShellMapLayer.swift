@@ -212,6 +212,9 @@ struct ShellMapLayer: View {
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var hasSetInitialRegion = false
     @State private var shouldRecenterOnUser = false
+    @State private var isCentredOnUser = false
+    /// Observed, so the rider's dot is gone before a replay can capture it.
+    @AppStorage(AppAnalytics.consentKey) private var sharesAnalytics = true
 
     private static let userLocationFill = Color("MapLocationGreen")
     /// Extra top inset so the native map compass clears the status bar / notch.
@@ -426,7 +429,7 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
-            if !AppAnalytics.isConfigured || !AppAnalytics.hasConsent {
+            if !sharesAnalytics {
                 UserAnnotation()
             }
         }
@@ -435,6 +438,10 @@ struct ShellMapLayer: View {
         // native compass would otherwise hug the very top. Nudge the map's top
         // safe area down so the compass sits comfortably below the status bar.
         .safeAreaPadding(.top, Self.compassTopInset)
+        // Centred on the rider, the map shows where they are. Hide it from replays until it
+        // moves off them. Not masked always: it fills the window behind the home sheet, so
+        // the mask covers the sheet too.
+        .postHogMask(isCentredOnUser)
         .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
         .task {
             guard !hasSetInitialRegion else { return }
@@ -447,6 +454,7 @@ struct ShellMapLayer: View {
         }
         .onChange(of: controller.focusFitTrigger) { _, _ in
             guard hasFocusPath else { return }
+            isCentredOnUser = false
             withAnimation(.easeInOut(duration: 0.4)) {
                 cameraPosition = .region(regionForCoordinates(controller.focusPath))
             }
@@ -456,10 +464,12 @@ struct ShellMapLayer: View {
             location.requestLocationIfNeeded()
             if let userLocation = location.userLocation {
                 shouldRecenterOnUser = false
+                isCentredOnUser = true
                 centerMap(on: userLocation.coordinate)
             }
         }
         .onChange(of: controller.fitNetworkTrigger) { _, _ in
+            isCentredOnUser = false
             withAnimation(.easeInOut(duration: 0.35)) {
                 cameraPosition = .region(regionForNetwork(stations: stationPoints))
             }
@@ -467,10 +477,12 @@ struct ShellMapLayer: View {
         .onChange(of: location.userLocation) { _, newLocation in
             guard shouldRecenterOnUser, let newLocation else { return }
             shouldRecenterOnUser = false
+            isCentredOnUser = true
             centerMap(on: newLocation.coordinate)
         }
         .onChange(of: controller.targetCoordinateTrigger) { _, _ in
             guard let coord = controller.targetCoordinate else { return }
+            isCentredOnUser = false
             centerMap(on: coord)
         }
     }

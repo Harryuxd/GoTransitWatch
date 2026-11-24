@@ -144,7 +144,14 @@ struct ShellMainTabChrome: View {
             openPendingTripDeepLinkIfNeeded()
             presentWhatsNewIfNeeded()
             scheduleLaunchPaywallIfNeeded()
-            logScreen(for: selection)
+            // Routes and Search sit outside `selection`, which stays on its default.
+            if appShellNavigation.isPresentingSearchTab {
+                AppAnalytics.logScreenView(.routes)
+            } else if appShellNavigation.isPresentingFindTab {
+                AppAnalytics.logScreenView(.addRoute)
+            } else {
+                logScreen(for: selection)
+            }
             Self.warmSearchCatalogs()
         }
         .onChange(of: selection) { _, newSelection in

@@ -14,6 +14,7 @@
 //  validator requires both.
 //
 
+import PostHog
 import SwiftUI
 import UIKit
 import GoogleMobileAds
@@ -41,6 +42,7 @@ struct ShellNativeAdSlot: View {
                 ShellNativeAdRepresentable(nativeAd: ad, style: style, measurement: measurement) { updated in
                     if measurement != updated { measurement = updated }
                 }
+                .postHogMask()
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Advertisement")
 

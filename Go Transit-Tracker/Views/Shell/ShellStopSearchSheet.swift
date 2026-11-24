@@ -9,6 +9,7 @@
 //  riders plan real bus itineraries.
 //
 
+import PostHog
 import SwiftUI
 import CoreLocation
 
@@ -42,6 +43,7 @@ struct ShellStopSearchSheet: View {
             }
         }
         .presentationDetents([.large])
+        .onAppear { AppAnalytics.logScreenView(.search) }
         .presentationDragIndicator(.visible)
         .task { await prepare() }
         .onChange(of: query) { _, newValue in
@@ -65,6 +67,7 @@ struct ShellStopSearchSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(ShellTheme.tertiaryText)
             TextField(placeholder, text: $query)
+                .postHogMask()
                 .font(.system(size: 16))
                 .foregroundStyle(ShellTheme.primaryText)
                 .autocorrectionDisabled()

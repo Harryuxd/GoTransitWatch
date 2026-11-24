@@ -318,6 +318,7 @@ struct ShellSearchView: View {
                 lineScopeCode: selectedLineCode,
                 userLocation: location.userLocation,
                 preferNearby: settings.preferNearbyStations,
+                showsDistances: settings.preferNearbyStations && !AppAnalytics.hasConsent,
                 onPickFrom: { picked in
                     hasManuallyChangedFromThisSession = true
                     applyFromStationPick(picked)
@@ -501,11 +502,13 @@ struct ShellSearchView: View {
     }
 
     private func clearLineFilter() {
+        AppAnalytics.logEvent(.lineFilterChanged(screen: .routes, line: nil))
         activeFavoriteID = nil
         selectedLineCode = nil
     }
 
     private func selectLineFilter(_ line: GOLine) {
+        AppAnalytics.logEvent(.lineFilterChanged(screen: .routes, line: line.code))
         hasManuallyChangedFromThisSession = true
         activeFavoriteID = nil
         selectedLineCode = line.code
@@ -627,6 +630,9 @@ private struct ShellHomeRouteSelectors: View, Equatable {
     let lineScopeCode: String?
     var userLocation: CLLocation? = nil
     var preferNearby: Bool = false
+    /// Distances to several stations pinpoint the rider, and native menu rows can't be masked
+    /// in session replays, so they only show when analytics is off. Nearest-first order stays.
+    var showsDistances = false
     let onPickFrom: (GOStation) -> Void
     let onPickTo: (GOStation) -> Void
     let onSwap: () -> Void
@@ -636,6 +642,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
             && lhs.toStation.stopCode == rhs.toStation.stopCode
             && lhs.lineScopeCode == rhs.lineScopeCode
             && lhs.preferNearby == rhs.preferNearby
+            && lhs.showsDistances == rhs.showsDistances
             && lhs.canSwap == rhs.canSwap
     }
 
@@ -656,7 +663,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
                 preferNearby: preferNearby
             ).map { station in
                 let title: String
-                if preferNearby, let userLocation, let dist = station.distanceString(from: userLocation) {
+                if showsDistances, let userLocation, let dist = station.distanceString(from: userLocation) {
                     title = "\(station.contextMenuName) (\(dist))"
                 } else {
                     title = station.contextMenuName
@@ -677,7 +684,7 @@ private struct ShellHomeRouteSelectors: View, Equatable {
                 preferNearby: preferNearby
             ).map { station in
                 let title: String
-                if preferNearby, let userLocation, let dist = station.distanceString(from: userLocation) {
+                if showsDistances, let userLocation, let dist = station.distanceString(from: userLocation) {
                     title = "\(station.contextMenuName) (\(dist))"
                 } else {
                     title = station.contextMenuName

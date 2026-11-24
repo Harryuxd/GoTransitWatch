@@ -14,6 +14,7 @@
 //  App-only (bus route/stop search never touches the train-only widget target).
 //
 
+import PostHog
 import SwiftUI
 import Combine
 
@@ -1083,6 +1084,96 @@ final class ShellAddRouteModel: ObservableObject {
 
 // MARK: - View
 
+struct ShellSearchOutcome: Equatable {
+    enum Kind: Equatable {
+        case results(line: String?)
+        case none(reason: String)
+    }
+    let result: ShellAddRouteModel.ResultContext
+    let kind: Kind
+
+    /// Later departures becoming "first" isn't a new outcome, so the line is left out.
+    var id: String {
+        let state: String
+        switch kind {
+        case .results: state = "results"
+        case .none(let reason): state = reason
+        }
+        return "\(result.fromCode)|\(result.toCode)|\(state)"
+    }
+}
+
+/// Logs how far riders get in Search. Steps and line codes only, never stations.
+private struct ShellSearchAnalytics: ViewModifier {
+    let step: ShellAddRouteModel.Step
+    let isPresenting: Bool
+    let isSearchFocused: Bool
+    let outcome: ShellSearchOutcome?
+
+    @State private var started = false
+    @State private var abandoned = false
+    @State private var lastOutcomeID: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isSearchFocused) { _, focused in if focused { start() } }
+            .onChange(of: step) { oldStep, newStep in
+                if newStep == .entry {
+                    abandon(at: oldStep)
+                    started = false
+                    lastOutcomeID = nil
+                    abandoned = false
+                } else {
+                    start()
+                    abandoned = false
+                    AppAnalytics.logEvent(.searchStepReached(step: newStep.analyticsName))
+                }
+            }
+            .onChange(of: isPresenting) { _, presenting in if !presenting { abandon(at: step) } }
+            .task(id: outcome?.id) {
+                guard let outcome, outcome.id != lastOutcomeID else { return }
+                // The list can pass through empty while loading; log once it settles.
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                lastOutcomeID = outcome.id
+                switch outcome.kind {
+                case .results(let line): AppAnalytics.logEvent(.searchResultsShown(line: line))
+                case .none(let reason): AppAnalytics.logEvent(.searchNoResults(reason: reason))
+                }
+            }
+    }
+
+    private func start() {
+        guard !started else { return }
+        started = true
+        AppAnalytics.logEvent(.searchStarted)
+    }
+
+    /// Left before reaching results.
+    private func abandon(at step: ShellAddRouteModel.Step) {
+        guard started, !abandoned, step != .result else { return }
+        abandoned = true
+        AppAnalytics.logEvent(.searchAbandoned(step: step.analyticsName))
+    }
+}
+
+private extension ShellAddRouteModel.Step {
+    var analyticsName: String {
+        switch self {
+        case .entry: "entry"
+        case .routeSearch: "route_search"
+        case .routeDirection: "route_direction"
+        case .routeBoarding: "route_from"
+        case .routeDestination: "route_to"
+        case .corridorFrom: "stops_from"
+        case .corridorTo: "stops_to"
+        case .stopPick: "stop_pick"
+        case .stopDestination: "stop_to"
+        case .result: "results"
+        }
+    }
+}
+
 struct ShellAddRouteFlow: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -1270,6 +1361,28 @@ struct ShellAddRouteFlow: View {
                     displayedTripCount = min(Self.initialPageSize, newCount)
                 }
             }
+            .modifier(ShellSearchAnalytics(step: model.step, isPresenting: navigation.isPresentingFindTab,
+                                           isSearchFocused: searchFocused && hasTripPlanner, outcome: searchOutcome))
+    }
+
+    /// What the results screen settled on. `nil` while searching; mirrors `resultView`.
+    private var searchOutcome: ShellSearchOutcome? {
+        guard model.step == .result, let result = model.result, hasRequestedResults,
+              routeViewModel.fromStation.stopCode == result.fromCode,
+              routeViewModel.toStation.stopCode == result.toCode else { return nil }
+        let kind: ShellSearchOutcome.Kind
+        if let first = displayedTrips.first {
+            kind = .results(line: model.selectedRoute?.code ?? first.lineCode)
+        } else if routeViewModel.isLoading || routeViewModel.isSearchingTrips {
+            return nil
+        } else if routeViewModel.serviceDateNotice != nil {
+            kind = .none(reason: "no_service_that_day")
+        } else if directOnlyHidesAllTrips {
+            kind = .none(reason: "direct_only_filter")
+        } else {
+            kind = .none(reason: routeViewModel.error == nil ? "no_trips" : "schedule_error")
+        }
+        return ShellSearchOutcome(result: result, kind: kind)
     }
 
     private var activeSearchQuery: String {
@@ -1765,6 +1878,7 @@ struct ShellAddRouteFlow: View {
                 .foregroundStyle(ShellTheme.tertiaryText)
 
             TextField(LocalizedStringKey(placeholder), text: text)
+                .postHogMask()
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(ShellTheme.primaryText)
                 .autocorrectionDisabled()
@@ -2465,6 +2579,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private func handleTripRowTap(_ trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) {
+        AppAnalytics.logEvent(.searchResultTapped(line: trip.lineCode))
         ShellScheduleRowActions.handleRowTap(
             trip: trip,
             from: from,

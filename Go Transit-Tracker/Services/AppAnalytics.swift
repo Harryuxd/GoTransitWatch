@@ -3,7 +3,7 @@ import PostHog
 
 /// Configures the shared PostHog client and declares app-specific analytics events.
 enum AppAnalytics {
-    private static let consentKey = "privacy.analyticsConsent"
+    static let consentKey = "privacy.analyticsConsent"
 
     enum Screen: String {
         case routes = "routes_screen"
@@ -48,12 +48,19 @@ enum AppAnalytics {
         config.captureSwiftUIElementInteractions = false
         config.disableGeoIp = true
         config.sessionReplay = true
-        config.sessionReplayConfig.maskAllTextInputs = true
-        config.sessionReplayConfig.maskAllImages = true
+        // This flag covers every label, not just inputs. App text and artwork stay readable so replays show
+        // which line and step riders are on. Text fields, rider photos, ads and anything that
+        // gives away the rider's location are hidden one by one with `.postHogMask()`: any new
+        // text field must add it.
+        config.sessionReplayConfig.maskAllTextInputs = false
+        config.sessionReplayConfig.maskAllImages = false
         config.sessionReplayConfig.maskAllSandboxedViews = true
         // Wireframe mode can't snapshot a UIHostingController root, so every replay was
-        // unplayable. Screenshots still mask text, images and views marked `.postHogMask()`.
+        // unplayable. Screenshots still mask views marked `.postHogMask()`.
         config.sessionReplayConfig.screenshotMode = true
+        // Screenshot mode costs CPU while scrolling, so only half of sessions record.
+        // Events are still sent for every session.
+        config.sessionReplayConfig.sampleRate = 0.5
         // GOTransitService appends the Metrolinx API key as a `key=` query item on every
         // request URL, and replay's network plugin records the full URL verbatim — so
         // telemetry stays off to avoid leaking that key into PostHog.
@@ -125,8 +132,16 @@ enum AppAnalytics {
         case dataIssueReportQueued
         case featureRequestSubmitted
         case featureRequestVoteChanged(action: String)
-        case tripDetailOpened(source: TripDetailSource)
-        case tripSaved(source: String)
+        case tripDetailOpened(source: TripDetailSource, line: String?)
+        case tripSaved(source: String, line: String?)
+        case lineFilterChanged(screen: Screen, line: String?)
+        case onboardingStepViewed(step: String)
+        case searchStarted
+        case searchStepReached(step: String)
+        case searchResultsShown(line: String?)
+        case searchNoResults(reason: String)
+        case searchResultTapped(line: String?)
+        case searchAbandoned(step: String)
         case tripRemoved(source: String)
         case tripTrackingStarted
         case tripTrackingPaused
@@ -153,6 +168,15 @@ enum AppAnalytics {
         case addedToast = "added_toast"
         case notification
         case alternateTrip = "alternate_trip"
+    }
+
+    /// Line or bus route code only ("LW", "40A"). Anything longer is dropped, so a
+    /// station, trip or itinerary label can't slip into analytics.
+    static func lineProperty(_ code: String?) -> String? {
+        let normalized = GOLine.normalizedCode(code)
+        guard (1...4).contains(normalized.count),
+              normalized.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        return normalized
     }
 
     static func logEvent(_ event: Event) {
@@ -204,13 +228,47 @@ enum AppAnalytics {
             name = "feature_request_vote_changed"
             properties["action"] = action
             logMessage = nil
-        case .tripDetailOpened(let source):
+        case .tripDetailOpened(let source, let line):
             name = "trip_detail_opened"
             properties["source"] = source.rawValue
+            properties["line"] = lineProperty(line)
             logMessage = nil
-        case .tripSaved(let source):
+        case .tripSaved(let source, let line):
             name = "trip_saved"
             properties["source"] = source
+            properties["line"] = lineProperty(line)
+            logMessage = nil
+        case .lineFilterChanged(let screen, let line):
+            name = "line_filter_changed"
+            properties["screen"] = screen.rawValue
+            properties["line"] = line == nil ? "all" : lineProperty(line)
+            logMessage = nil
+        case .onboardingStepViewed(let step):
+            name = "onboarding_step_viewed"
+            properties["step"] = step
+            logMessage = nil
+        case .searchStarted:
+            name = "search_started"
+            logMessage = nil
+        case .searchStepReached(let step):
+            name = "search_step_reached"
+            properties["step"] = step
+            logMessage = nil
+        case .searchResultsShown(let line):
+            name = "search_results_shown"
+            properties["line"] = lineProperty(line)
+            logMessage = nil
+        case .searchNoResults(let reason):
+            name = "search_no_results"
+            properties["reason"] = reason
+            logMessage = nil
+        case .searchResultTapped(let line):
+            name = "search_result_tapped"
+            properties["line"] = lineProperty(line)
+            logMessage = nil
+        case .searchAbandoned(let step):
+            name = "search_abandoned"
+            properties["step"] = step
             logMessage = nil
         case .tripRemoved(let source):
             name = "trip_removed"
