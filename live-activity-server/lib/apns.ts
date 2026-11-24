@@ -1,4 +1,4 @@
-import { liveActivityStaleDate, liveActivityStartStaleDate } from "./live-activity-clock.js";
+import { liveActivityRelevanceScore, liveActivityStaleDate, liveActivityStartStaleDate } from "./live-activity-clock.js";
 /**
  * APNs Live Activity push sender (JWT auth + content-state payload).
  *
@@ -96,6 +96,7 @@ export async function sendLiveActivityUpdate(params: {
     ...(params.alert ? { alert: params.alert } : {}),
   };
   if (params.event === "update") {
+    aps["relevance-score"] = liveActivityRelevanceScore(params.contentState);
     aps["stale-date"] = liveActivityStaleDate(
       params.contentState, undefined, params.hasLiveUpdate, params.staleWindowSeconds
     );
@@ -169,6 +170,7 @@ export async function sendLiveActivityStart(params: {
       attributes: params.attributes,
       "content-state": params.contentState,
       "stale-date": liveActivityStartStaleDate(params.contentState),
+      "relevance-score": liveActivityRelevanceScore(params.contentState),
       alert: params.alert,
       "input-push-token": 1,
     },

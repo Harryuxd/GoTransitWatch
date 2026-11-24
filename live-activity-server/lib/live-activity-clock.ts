@@ -28,3 +28,16 @@ export function liveActivityStartStaleDate(state: Parameters<typeof liveActivity
   const handoff = Math.floor(state.departureDate + swiftEpochOffset - 25 * 60);
   return handoff > now ? handoff : liveActivityStaleDate(state, now);
 }
+
+/**
+ * Priority among concurrent Live Activities, matching the app's
+ * `LiveActivityContentStateBuilder.relevanceScore`. A push without it falls back to the
+ * default of 0, so the trip could lose the Dynamic Island to another Live Activity.
+ */
+export function liveActivityRelevanceScore(state: Parameters<typeof liveActivityStaleDate>[0],
+  now = Math.floor(Date.now() / 1000)): number {
+  const departure = state.departureDate + swiftEpochOffset;
+  const target = now >= departure ? state.arrivalDate + swiftEpochOffset : departure;
+  const score = 1 - Math.min(1, Math.max(0, (target - now) / (2 * 60 * 60)));
+  return Number.isFinite(score) ? Math.max(0.05, Math.round(score * 1000) / 1000) : 0.05;
+}

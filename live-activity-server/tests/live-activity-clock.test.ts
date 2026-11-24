@@ -25,3 +25,16 @@ test("a push-to-start card always gets a stale date before departure", () => {
   assert.equal(liveActivityStartStaleDate(far, now), now + 3 * 3600 - 25 * 60);
   assert.equal(liveActivityStartStaleDate(state, now), now + 60);
 });
+
+test("relevance score matches the app: boarding, then arrival, with a floor", async () => {
+  const { liveActivityRelevanceScore: score } = await import("../lib/live-activity-clock.js");
+  const now = 1_800_000_000;
+  const at = (dep: number, arr: number) => score(
+    { departureDate: now - 978_307_200 + dep, arrivalDate: now - 978_307_200 + arr }, now);
+  assert.equal(at(1800, 3600), 0.75);   // boards in 30 min
+  assert.equal(at(-600, 1800), 0.75);   // on board: arrives in 30 min
+  assert.equal(at(0, 3600), 0.5);       // departure second counts as departed
+  assert.equal(at(6 * 3600, 7 * 3600), 0.05);
+  assert.equal(at(-3600, -60), 1);
+  assert.equal(at(NaN, NaN), 0.05);
+});
