@@ -96,3 +96,10 @@ export function trainDistanceToOriginKm(
   if (!station) return null;
   return Math.max(0, haversineKm(trainLat, trainLon, station.lat, station.lon));
 }
+
+/** Straight-line distance between two stations; null when either is unknown. */
+export function stationDistanceKm(fromCode: string, toCode: string): number | null {
+  const a = GO_STATION_COORDS[fromCode.trim().toUpperCase()];
+  const b = GO_STATION_COORDS[toCode.trim().toUpperCase()];
+  return a && b ? haversineKm(a.lat, a.lon, b.lat, b.lon) : null;
+}

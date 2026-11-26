@@ -33,7 +33,7 @@ import {
   tripOriginDepartureTimes,
 } from "./go-transit.js";
 import { isScheduledOnlyTrip } from "./push-policy.js";
-import { trainDistanceToOriginKm } from "./station-coords.js";
+import { stationDistanceKm, trainDistanceToOriginKm } from "./station-coords.js";
 import { decodeSwiftDate, encodeSwiftDate, nowSwiftDate } from "./swift-date.js";
 import type { ContentState, TripReminderPayload, TripSnapshot, TripStatusKey } from "./types.js";
 
@@ -150,6 +150,53 @@ export function corridorFromStops(
     codes: codes.slice(start, end + 1),
     times: sliceTimes.every((t) => t !== null) ? (sliceTimes as number[]) : [],
   };
+}
+
+/**
+ * GO pads a trip's timetable into its last station (6935: 9 min for the 5.5 km from Barrie
+ * South to Allandale Waterfront), but its feeds repeat the current delay at every stop ahead.
+ * Take the spare time on that last stretch off the delay. The fastest run is a cautious
+ * guess: 10% longer than a straight line at 90 km/h, plus a minute to start and stop.
+ * Union is left alone; trains crawl through its approach.
+ */
+export function terminalRecoveredDelaySeconds(
+  delaySeconds: number,
+  stopCodes: string[],
+  stopTimes: number[] | undefined,
+  toCode: string,
+  tripLastStopCode: string | null
+): number {
+  const n = stopCodes.length;
+  if (delaySeconds < 60 || n < 2 || stopTimes?.length !== n) return delaySeconds;
+  if (!tripLastStopCode || !stopCodesMatch(tripLastStopCode, toCode)) return delaySeconds;
+  if (!stopCodesMatch(stopCodes[n - 1], toCode) || canonicalPassengerCode(toCode) === "UN") return delaySeconds;
+  const km = stationDistanceKm(canonicalPassengerCode(stopCodes[n - 2]), canonicalPassengerCode(toCode));
+  const scheduled = stopTimes[n - 1] - stopTimes[n - 2];
+  if (km == null || !Number.isFinite(scheduled) || scheduled <= 0) return delaySeconds;
+  const fastestRun = (km * 1.1 / 90) * 3600 + 60;
+  return Math.max(0, delaySeconds - Math.max(0, scheduled - fastestRun));
+}
+
+/**
+ * GO never reports a train stopped at its last station (none of 354 trips on Nov 24), so
+ * the "at destination" check cannot fire there. Call the trip arrived when the train is
+ * within 300 m of it, or drops out of the feed after leaving the stop before it.
+ */
+export function terminalArrivalReached(params: {
+  toCode: string;
+  tripLastStopCode: string | null;
+  trainPresent: boolean;
+  trainDistanceKm: number | null;
+  previousNextStopCode: string | null | undefined;
+  previousStatusLabel: string | null | undefined;
+  scheduledArrival: number;
+  now: number;
+}): boolean {
+  const { toCode, tripLastStopCode } = params;
+  if (!tripLastStopCode || !stopCodesMatch(tripLastStopCode, toCode)) return false;
+  if (/cancel/i.test(params.previousStatusLabel ?? "")) return false;
+  if (params.trainPresent) return params.trainDistanceKm != null && params.trainDistanceKm <= 0.3;
+  return stopCodesMatch(params.previousNextStopCode, toCode) && params.now >= params.scheduledArrival - 15 * 60;
 }
 
 /** Last stop whose timetable time (moved by the live arrival delay) is behind us. */
@@ -716,10 +763,13 @@ async function refreshGO(
   // Ghost-train signal: Metrolinx returned a valid response with no stops for this trip+day.
   // A thrown fetch (trackRaw == null) is a transient failure, NOT proof the trip vanished.
   let scheduleAbsent = false;
+  let tripLastStopCode: string | null = null;
 
   if (trackRaw) {
     const stops = findTripStopDictionaries(trackRaw);
     scheduleAbsent = payload.tripNumber != null && stops.length === 0;
+    const lastCode = (stops[stops.length - 1]?.Code as string | undefined)?.trim();
+    if (lastCode) tripLastStopCode = lastCode;
     for (const stop of stops) {
       const code = (stop.Code as string | undefined) ?? "";
       const label = trackPlatformLabel(stop);
@@ -778,6 +828,8 @@ async function refreshGO(
   const nextMatch = findNextServiceTrip(nextRaw, payload);
   const trains = extractActiveTrains(glanceRaw);
   const train = matchActiveTrain(trains, payload);
+  const glanceLastStop = (train?.LastStopCode as string | undefined)?.trim();
+  if (glanceLastStop) tripLastStopCode = glanceLastStop;
 
   // A late train is still approaching the boarding stop after its timetable time
   // (trip 3760: 4 min behind a freight, flagged departed while short of Brampton).
@@ -942,15 +994,25 @@ async function refreshGO(
     } else if (nextServiceCancelled) {
       // A staging glance row must not revive a trip the origin board cancelled.
     } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds >= 60) {
-      const minutes = Math.max(1, Math.round(train.DelaySeconds / 60));
-      snapshot.arrivalDate = scheduledArrival + train.DelaySeconds;
+      const arrivalDelay = terminalRecoveredDelaySeconds(train.DelaySeconds,
+        preferredStopCodes(resolvedStopCodes(payload), snapshot.corridorStopCodes ?? []),
+        snapshot.corridorStopCodes?.length ? snapshot.corridorStopTimes : undefined,
+        payload.toCode, tripLastStopCode);
+      snapshot.arrivalDate = scheduledArrival + (arrivalDelay >= 60 ? arrivalDelay : 0);
       if (preDeparture) {
         snapshot.departureDate = scheduledDeparture + train.DelaySeconds;
       } else if (!provenDeparted) {
         snapshot.departureDate = liveDeparture;
       }
-      snapshot.statusLabel = DEPARTURE.delayed;
-      snapshot.statusDetail = `+${minutes}m`;
+      // On board, the late figure sits beside the arrival time, so it follows the arrival.
+      const shownDelay = preDeparture ? train.DelaySeconds : arrivalDelay;
+      if (shownDelay >= 60) {
+        snapshot.statusLabel = DEPARTURE.delayed;
+        snapshot.statusDetail = `+${Math.max(1, Math.round(shownDelay / 60))}m`;
+      } else {
+        snapshot.statusLabel = DEPARTURE.departed;
+        snapshot.statusDetail = null;
+      }
     } else if (typeof train.DelaySeconds === "number" && train.DelaySeconds < 60) {
       // GO reports negative delay while a train is staging at its origin (3539).
       // Match iOS: early boarding must not pull the departure or arrival earlier.
@@ -1025,6 +1087,28 @@ async function refreshGO(
   snapshot.hasLiveUpdate = Boolean(train) || (preDeparture && nextRaw !== null);
   applyTrainDistanceToOrigin(snapshot, payload.fromCode, preDeparture);
   applyClockArrivedIfNeeded(snapshot, payload.toCode);
+  const arrivedBefore = /^arrived$/i.test(previous?.statusLabel ?? "");
+  if (!preDeparture && snapshot.statusLabel !== "Arrived" && (arrivedBefore || terminalArrivalReached({
+    toCode: payload.toCode,
+    tripLastStopCode,
+    trainPresent: train != null,
+    trainDistanceKm: train ? trainDistanceToOriginKm(snapshot.trainLatitude, snapshot.trainLongitude, payload.toCode) : null,
+    previousNextStopCode: previous?.nextStopCode,
+    previousStatusLabel: previous?.statusLabel,
+    scheduledArrival,
+    now,
+  }))) {
+    snapshot.statusLabel = "Arrived";
+    snapshot.statusDetail = null;
+    snapshot.isInMotion = false;
+    snapshot.hasLiveUpdate = true;
+    snapshot.scheduleFallback = false;
+  }
+  // Show when it actually arrived; the session ends two minutes after this.
+  if (snapshot.statusLabel === "Arrived") {
+    snapshot.arrivalDate = arrivedBefore && previous ? previous.arrivalDate : now;
+  }
+
 
   return snapshot;
 }
