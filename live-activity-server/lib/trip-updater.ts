@@ -453,6 +453,22 @@ export function expectedDeparture(
   return expected;
 }
 
+/**
+ * When to tell a rider to be on the platform. GO's delay predictions shrink as a late train
+ * makes up time, so counting to the prediction made a rider miss trip 3860 (+3m predicted,
+ * left +1.5m). Under 5 min late counts to the timetable; later keeps a 2-min buffer.
+ * Mirrors `DepartureBoardBy` in TripReminderModels.swift.
+ */
+export function boardByDepartureSeconds(scheduled: number, predicted: number): number {
+  if (predicted - scheduled < 5 * 60) return Math.min(scheduled, predicted);
+  return predicted - 2 * 60;
+}
+
+/** The predicted departure behind a pushed state (its `departureDate` may be board-by). */
+export function liveDepartureOf(state: Pick<ContentState, "departureDate" | "liveDepartureDate">): number {
+  return state.liveDepartureDate ?? state.departureDate;
+}
+
 function nextServiceComputedDeparture(
   match: Record<string, unknown>,
   payload: TripReminderPayload
@@ -556,11 +572,17 @@ function applyTrainDistanceToOrigin(
   }
 }
 
+/**
+ * `boardByCountdown`: the registering app reads `liveDepartureDate` (it sends
+ * `scheduledDepartureDate`). Older builds treat `departureDate` as the real departure and
+ * would flip to "Departed" early, so they keep the predicted time.
+ */
 export function buildContentState(
   snapshot: TripSnapshot,
   payload: TripReminderPayload,
   kind: ContentState["kind"],
-  previousLastPassedIndex = -1
+  previousLastPassedIndex = -1,
+  boardByCountdown = false
 ): ContentState {
   const stopCodes = preferredStopCodes(
     resolvedStopCodes(payload),
@@ -652,11 +674,20 @@ export function buildContentState(
   }
 
   const displayStatus = normalizedTrackingStatusLabel(snapshot);
+  const displayKey = statusKeyFromLabel(displayStatus);
+  const leftOrigin = (fromIndex >= 0 && lastPassed >= fromIndex)
+    || displayKey === "departed" || displayKey === "arrived";
+  const scheduledDeparture = snapshot.scheduledDepartureDate ?? payload.departureDate;
+  const boardBy = leftOrigin || !boardByCountdown
+    ? snapshot.departureDate
+    : boardByDepartureSeconds(scheduledDeparture, snapshot.departureDate);
 
   return {
     kind,
     routeLabel: payload.routeLabel,
-    departureDate: snapshot.departureDate,
+    departureDate: boardBy,
+    ...(boardBy !== snapshot.departureDate ? { liveDepartureDate: snapshot.departureDate } : {}),
+    scheduledDepartureDate: scheduledDeparture,
     arrivalDate: snapshot.arrivalDate,
     lineName: payload.lineName,
     lineCode: payload.lineCode,
@@ -737,7 +768,7 @@ async function refreshGO(
   ]);
 
   let snapshot: TripSnapshot = {
-    departureDate: previous?.departureDate ?? payload.departureDate,
+    departureDate: previous ? liveDepartureOf(previous) : payload.departureDate,
     arrivalDate: previous?.arrivalDate ?? payload.arrivalDate,
     statusLabel: previous?.statusLabel ?? payload.statusLabel,
     statusDetail: previous?.statusDetail ?? payload.statusDetail,
@@ -752,6 +783,7 @@ async function refreshGO(
     corridorStopCodes: previous?.stopCodes ?? [],
     corridorStopTimes: previous?.stopTimes ?? [],
     fromPlatformConfirmed: previous?.fromPlatformConfirmed === true,
+    ...(previous?.scheduledDepartureDate != null ? { scheduledDepartureDate: previous.scheduledDepartureDate } : {}),
   };
 
   let scheduledDeparture = payload.departureDate;
@@ -789,6 +821,7 @@ async function refreshGO(
         if (trackPlatformIsActual(stop)) snapshot.fromPlatformConfirmed = true;
         if (times.scheduled !== null) {
           scheduledDeparture = times.scheduled;
+          snapshot.scheduledDepartureDate = times.scheduled;
           snapshot.departureDate = times.scheduled;
         }
         if (
@@ -852,11 +885,11 @@ async function refreshGO(
   const preDeparture = !provenDeparted && (liveDeparture > now - 90 || approachingOrigin);
   if (
     provenDeparted &&
-    previous?.departureDate != null &&
-    previous.departureDate > scheduledDeparture &&
-    previous.departureDate <= scheduledDeparture + 45 * 60
+    previous != null &&
+    liveDepartureOf(previous) > scheduledDeparture &&
+    liveDepartureOf(previous) <= scheduledDeparture + 45 * 60
   ) {
-    snapshot.departureDate = previous.departureDate;
+    snapshot.departureDate = liveDepartureOf(previous);
   }
 
   let nextServiceCancelled = false;
@@ -1108,7 +1141,6 @@ async function refreshGO(
   if (snapshot.statusLabel === "Arrived") {
     snapshot.arrivalDate = arrivedBefore && previous ? previous.arrivalDate : now;
   }
-
 
   return snapshot;
 }

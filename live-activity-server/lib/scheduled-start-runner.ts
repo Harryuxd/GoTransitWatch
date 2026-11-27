@@ -65,7 +65,8 @@ export async function runScheduledStarts(
       let contentState: ContentState = record.contentState;
       try {
         const snapshot = await deps.refreshTripSnapshot(record.payload, record.contentState);
-        contentState = buildContentState(snapshot, record.payload, "tracking", -1);
+        contentState = buildContentState(snapshot, record.payload, "tracking", -1,
+          record.contentState?.scheduledDepartureDate != null);
       } catch {
         // Start with the app's saved state; regular session polling refreshes it later.
       }

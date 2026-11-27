@@ -161,7 +161,7 @@ export function intermediateStopNotificationCodes(state: ContentState, payload: 
   const origin = index(payload.fromCode), destination = index(payload.toCode);
   const empty = { approaching: null, reached: null };
   const departed = state.statusKey === "departed" || /departed/i.test(state.statusLabel) || (origin >= 0 && state.lastPassedIndex >= origin)
-    || (state.isInMotion === true && now >= state.departureDate - 30);
+    || (state.isInMotion === true && now >= (state.liveDepartureDate ?? state.departureDate) - 30);
   if (origin < 0 || destination <= origin + 1 || !departed || now >= state.arrivalDate) return empty;
   const at = index(state.atStationCode), prev = index(state.prevStopCode);
   if (state.isInMotion === false) {

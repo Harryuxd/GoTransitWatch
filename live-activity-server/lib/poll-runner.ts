@@ -148,7 +148,8 @@ export async function runPollCycle(
       const snapshot = await dependencies.refreshTripSnapshot(session.payload, session.lastContentState);
       const previousLastPassed = session.lastContentState?.lastPassedIndex ?? -1;
       const nextState = {
-        ...buildContentState(snapshot, session.payload, session.kind, previousLastPassed),
+        ...buildContentState(snapshot, session.payload, session.kind, previousLastPassed,
+          session.contentState?.scheduledDepartureDate != null),
         observedAt: fetchStartedAt,
       };
       assertContentStateSize(nextState);

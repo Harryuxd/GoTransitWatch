@@ -79,6 +79,10 @@ export interface ContentState {
   fromPlatformConfirmed?: boolean | null;
   /** Timetable time (Swift reference date) per `stopCodes` entry; omitted when unknown. */
   stopTimes?: number[] | null;
+  /** GO's predicted departure when `departureDate` is the rider's board-by time; detection uses this. */
+  liveDepartureDate?: number | null;
+  /** Timetable departure from the boarding stop; the stale-feed countdown falls back to it. */
+  scheduledDepartureDate?: number | null;
 }
 
 export interface NotificationPreferences { platforms: boolean; delays: boolean; milestones: boolean; stopAnnouncements?: boolean }
@@ -151,6 +155,8 @@ export interface TripSnapshot {
   isUnverifiedGhost?: boolean;
   /** See ContentState.fromPlatformConfirmed. */
   fromPlatformConfirmed?: boolean;
+  /** Schedule/Trip timetable departure; unset when only the payload's time is known. */
+  scheduledDepartureDate?: number;
 }
 
 /**
