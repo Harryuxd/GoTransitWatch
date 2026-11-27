@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-11-25 (trip sheet redesign with swipeable departures and connection replanning; Live Activity board-by countdown after trip 3860; Buses tab replaces the UP Express tab, UP Express is in the Routes line menu; CarPlay arrival chip reads "Platform N"; Station history outage, 11 server functions; Service alerts removed from Settings; Settings open profiling; see Recent change log)
+**Last updated:** 2026-11-26 (instant Trip Details and progressive Search results with a 12 s source budget; trip sheet redesign with swipeable departures and connection replanning; Live Activity board-by countdown after trip 3860; Buses tab replaces the UP Express tab, UP Express is in the Routes line menu; CarPlay arrival chip reads "Platform N"; Station history outage, 11 server functions; Service alerts removed from Settings; Settings open profiling; see Recent change log)
 **Branch focus:** `release/testflight-1.2` (version **1.2**, 2026-11-12) is the next App Store update: RAPTOR on device, get-off/transfer alerts, Union train-to-train transfers, plus **AdMob native ads** (free tier only, ATT prompt, full-day schedules free; ads stay off in Release until real AdMob IDs are in `Config/LocalSecrets.xcconfig`). Ship it inside riders' 30-day preview so ads are ready when previews end. `main` holds the watchOS app, which is not in 1.2.
 **App Store name:** Go train watch
 
@@ -128,6 +128,15 @@ Full transcripts of every Claude Code, Codex and Cursor chat for this repo (36 c
 - Claude Code deletes transcripts after 30 days unless `cleanupPeriodDays` is raised in `~/.claude/settings.json`, so the repo copy is the durable record.
 
 ## Recent change log
+
+- **2026-11-26:** Trip Details opens instantly and Search results load progressively (OpenSpec `instant-trip-detail-progressive-search`, perf note `docs/perf/trip-detail-hang-2026-11.md`).
+  - **Trip Details:** the map and itinerary mount behind skeletons about 80 ms after open. The map card has loading, loaded and failed (stop-to-stop) states. Departure options are computed off main and cached per trip.
+  - **Off main:** RAPTOR trip building and the scheduled-trip build (`ScheduledTripBuilder`) run off the main actor. GTFS parses, RAPTOR builds and road-shape scans are shared between callers. A new search cancels the previous one.
+  - **Progressive results:** `GoViewModel.publishPartial` merges each source (live, Journey now window, Journey day, RAPTOR, saved day) into one board in a fixed order. RAPTOR starts alongside Journey, and any live match shows at once on a first paint. Place searches show the planner's trips first (`PlannedTripSeeds`).
+  - **Time budget:** `SourceTimeout` gives each source 12 s and records timeouts in `failedSources`. After 3 s found rows show with "Finding more trips…", and a short board with a failed source shows "Fewer trips than usual" with Retry. Fares and schedule platforms fill in after the rows.
+  - **GTFS feed:** a cached feed up to 7 days old is used at once and refreshed in the background after 24 h. Today's RAPTOR network is prewarmed from a fresh cached feed 3 s after launch and when Search opens; prewarm never downloads.
+  - **Session replay** pauses while a trip opens or a search loads (`AppAnalytics.beginReplayQuietPeriod`).
+  - **Still to verify on device:** the airplane-mode map fallback, a trace confirming no hang with `open.tripDetail` under 100 ms, and an end-to-end search check.
 
 - **2026-11-26:** Station train boards pin empty states under the tabs, show direction controls when train rows exist, and link bus-only stops to the Buses tab.
 

@@ -234,6 +234,10 @@
   - a Union-transfer rail search.
 
   Verify: first rows appear within 1.5 s warm, Trip Details opens instantly from each, and no hang indicator appears.
-- [ ] 6.2 Update `memory.md` (change log and Last updated) with the staged Trip Details mount, off-main search building, progressive results, time budget and RAPTOR prewarm.
+- [x] 6.2 Update `memory.md` (change log and Last updated) with the staged Trip Details mount, off-main search building, progressive results, time budget and RAPTOR prewarm.
 
   Verify: the entry exists and its date is current.
+
+  - Added the 2026-11-26 change-log entry: staged Trip Details, off-main building, shared GTFS work and cancellation, progressive results, the time budget and result states, stale-feed refresh, RAPTOR prewarm, the replay pause, and what's still to verify on device.
+  - Bumped **Last updated**.
+  - Committed without the outside, uncommitted `memory.md` edits.
