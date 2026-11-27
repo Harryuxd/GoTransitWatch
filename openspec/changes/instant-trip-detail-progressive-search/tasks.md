@@ -38,11 +38,18 @@
 
 ## 3. Search processing off the main actor
 
-- [ ] 3.0a Share in-flight work in `GOBusGTFSSchedule`:
+- [x] 3.0a Share in-flight work in `GOBusGTFSSchedule`:
   - `trips(on:rail:)` keeps a per-key in-flight `Task`, so concurrent callers await one parse (as `raptorNetwork` already does);
   - `mapPaths(for:)` coalesces concurrent requests into one zip scan.
 
   Verify: a unit test fires 8 concurrent `trips(on:)` calls and the parse runs once; the re-run trace shows one `parse(data:date:rail:)` per day key.
+
+  - `trips(on:rail:)` shares one in-flight parse per day key.
+  - `raptorNetwork(on:)` now registers its build before reading the feed, so a second caller joins it rather than starting a second build.
+  - `mapPaths(for:)` queues requests and runs one scan at a time; requests that arrive mid-scan share the next scan.
+  - `GOBusGTFSSchedule` takes an injectable feed loader, parser and shape scanner for tests.
+  - `GOBusGTFSScheduleSharingTests`: 8 bus callers plus one rail caller give one parse per key; four overlapping map requests give at most two scans, with each shape scanned once; a feed failure reaches every waiter.
+  - The trace check is folded into 3.3.
 - [ ] 3.0b Cancel superseded searches: when `loadTrips` starts a new request, cancel the previous `loadTripsTask` and its child work, and check `Task.isCancelled` between the bus, Journey and RAPTOR phases.
 
   Verify: the re-run trace shows at most one `search.complete` running at a time for a single search.

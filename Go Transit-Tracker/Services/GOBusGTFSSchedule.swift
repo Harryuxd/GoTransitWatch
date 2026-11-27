@@ -14,8 +14,34 @@ actor GOBusGTFSSchedule {
     /// timetable, overlapping searches) share one parse of the 15 MB zip instead
     /// of each starting their own (docs/perf/trip-detail-hang-2026-11.md).
     private var tripParses: [String: Task<[BusRouteTrip], Error>] = [:]
-    /// The one road-shape scan in progress; later requests wait, then scan for what's still missing.
-    private var mapScan: Task<Void, Never>?
+    /// The one road-shape scan in progress, and the requests waiting for the next
+    /// one. Requests that arrive mid-scan are batched into a single follow-up scan.
+    private var mapScan: Task<MapScanResult, Never>?
+    private var pendingMapRequests: [String: GOBusMapGeometry.Request] = [:]
+
+    private struct MapScanResult: Sendable {
+        let keys: Set<String>
+        let failed: Bool
+    }
+
+    typealias FeedLoader = @Sendable () async throws -> Data
+    typealias TripParser = @Sendable (_ data: Data, _ date: Date, _ rail: Bool) throws -> [BusRouteTrip]
+    typealias PathScanner = @Sendable (_ data: Data, _ requests: [GOBusMapGeometry.Request]) throws -> [String: [CLLocationCoordinate2D]]
+
+    /// Test seams; the app uses the cached Metrolinx zip and the real parsers.
+    private let loadFeed: FeedLoader?
+    private let parseTrips: TripParser
+    private let scanPaths: PathScanner
+
+    init(
+        loadFeed: FeedLoader? = nil,
+        parseTrips: @escaping TripParser = { try GOBusGTFSSchedule.parse(data: $0, date: $1, rail: $2) },
+        scanPaths: @escaping PathScanner = { try GOBusMapGeometry.paths(data: $0, requests: $1) }
+    ) {
+        self.loadFeed = loadFeed
+        self.parseTrips = parseTrips
+        self.scanPaths = scanPaths
+    }
 
     func trips(on date: Date, rail: Bool = false) async throws -> [BusRouteTrip] {
         let formatter = DateFormatter()
@@ -24,10 +50,11 @@ actor GOBusGTFSSchedule {
         let key = formatter.string(from: date) + (rail ? "-rail" : "-bus")
         if let cached = byDate[key] { return cached }
         if let parsing = tripParses[key] { return try await parsing.value }
+        let parseTrips = parseTrips
         let parse = Task<[BusRouteTrip], Error> {
             let data = try await feedData()
             return try await Task.detached(priority: .userInitiated) {
-                try Self.parse(data: data, date: date, rail: rail)
+                try parseTrips(data, date, rail)
             }.value
         }
         tripParses[key] = parse
@@ -47,9 +74,12 @@ actor GOBusGTFSSchedule {
         let key = formatter.string(from: date)
         if let cached = raptorByDate[key] { return cached }
         if let building = raptorBuilds[key] { return try await building.value }
-        let data = try await feedData()
-        let build = Task.detached(priority: .userInitiated) {
-            try RaptorPlanner.network(gtfsZip: data, serviceDate: date)
+        // Registered before the feed read, so a second caller joins this build.
+        let build = Task<RaptorPlanner.Network, Error> {
+            let data = try await feedData()
+            return try await Task.detached(priority: .userInitiated) {
+                try RaptorPlanner.network(gtfsZip: data, serviceDate: date)
+            }.value
         }
         raptorBuilds[key] = build
         defer { raptorBuilds[key] = nil }
@@ -62,34 +92,63 @@ actor GOBusGTFSSchedule {
     private var mapPaths: [String: [CLLocationCoordinate2D]] = [:]
 
     func mapPaths(for requests: [GOBusMapGeometry.Request]) async throws -> [String: [CLLocationCoordinate2D]] {
-        func key(_ request: GOBusMapGeometry.Request) -> String {
-            "\(request.id)|\(Int(request.date.timeIntervalSince1970))"
+        let wanted = Set(requests.map(Self.mapKey))
+        for request in requests where mapPaths[Self.mapKey(request)] == nil {
+            pendingMapRequests[Self.mapKey(request)] = request
         }
-        // One zip scan at a time: a request that arrives mid-scan waits for it
-        // and often finds its shapes already there.
-        while let scan = mapScan { await scan.value }
-        let missing = requests.filter { mapPaths[key($0)] == nil }
-        if !missing.isEmpty {
-            let data = try await feedData()
-            while let scan = mapScan { await scan.value }
-            let stillMissing = missing.filter { mapPaths[key($0)] == nil }
-            if !stillMissing.isEmpty {
-                let scan = Task {
-                    let found = (try? await Task.detached(priority: .utility) {
-                        try GOBusMapGeometry.paths(data: data, requests: stillMissing)
-                    }.value) ?? [:]
-                    if mapPaths.count > 64 { mapPaths.removeAll() }
-                    for request in stillMissing { mapPaths[key(request)] = found[request.id] ?? [] }
-                    // Cleared by the scan itself, before its value resolves: a waiter
-                    // re-checking `mapScan` must never see a finished scan, or its
-                    // `await scan.value` returns at once and it spins on the actor.
-                    mapScan = nil
+        // One zip scan at a time. Each scan takes every request pending when it
+        // starts, so callers that arrive mid-scan share the next scan.
+        while wanted.contains(where: { mapPaths[$0] == nil }) {
+            let scan: Task<MapScanResult, Never>
+            if let running = mapScan {
+                scan = running
+            } else {
+                for request in requests where mapPaths[Self.mapKey(request)] == nil {
+                    pendingMapRequests[Self.mapKey(request)] = request
                 }
-                mapScan = scan
-                await scan.value
+                guard let started = startMapScan() else { break }
+                scan = started
             }
+            let result = await scan.value
+            if result.failed, !result.keys.isDisjoint(with: wanted) { throw APIError.noData }
         }
-        return Dictionary(requests.map { ($0.id, mapPaths[key($0)] ?? []) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(requests.map { ($0.id, mapPaths[Self.mapKey($0)] ?? []) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func mapKey(_ request: GOBusMapGeometry.Request) -> String {
+        "\(request.id)|\(Int(request.date.timeIntervalSince1970))"
+    }
+
+    /// Starts a scan for the pending requests (one per shape ID; repeats wait for the next scan).
+    private func startMapScan() -> Task<MapScanResult, Never>? {
+        var batch: [String: GOBusMapGeometry.Request] = [:]
+        var ids = Set<String>()
+        for (key, request) in pendingMapRequests.sorted(by: { $0.key < $1.key })
+        where mapPaths[key] == nil && ids.insert(request.id).inserted {
+            batch[key] = request
+        }
+        for key in batch.keys { pendingMapRequests[key] = nil }
+        guard !batch.isEmpty else { return nil }
+        let requests = Array(batch.values)
+        let scanPaths = scanPaths
+        let scan = Task<MapScanResult, Never> {
+            guard let data = try? await feedData() else {
+                mapScan = nil
+                return MapScanResult(keys: Set(batch.keys), failed: true)
+            }
+            let found = (try? await Task.detached(priority: .utility) {
+                try scanPaths(data, requests)
+            }.value) ?? [:]
+            if mapPaths.count > 64 { mapPaths.removeAll() }
+            for (key, request) in batch { mapPaths[key] = found[request.id] ?? [] }
+            // Cleared by the scan itself, before its value resolves: a waiter
+            // re-checking `mapScan` must never see a finished scan, or its
+            // `await scan.value` returns at once and it spins on the actor.
+            mapScan = nil
+            return MapScanResult(keys: Set(batch.keys), failed: false)
+        }
+        mapScan = scan
+        return scan
     }
 
     private var historyStopCoordinates: [String: CLLocationCoordinate2D] = [:]
@@ -140,6 +199,12 @@ actor GOBusGTFSSchedule {
 
     private func feedData() async throws -> Data {
         if let download { return try await download.value }
+        if let loadFeed {
+            let task = Task<Data, Error> { try await loadFeed() }
+            download = task
+            defer { download = nil }
+            return try await task.value
+        }
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("go-bus-gtfs.zip")
         let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
