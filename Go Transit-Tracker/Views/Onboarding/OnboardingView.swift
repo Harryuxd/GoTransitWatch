@@ -52,7 +52,6 @@ struct OnboardingView: View {
 
     /// Pager steps after the splash.
     private var steps: [Step] { [.favourites, .notifications] }
-    private var pageCount: Int { steps.count }
     private var pageIndex: Int { steps.firstIndex(of: Step(rawValue: page) ?? .favourites) ?? 0 }
     private func nextPage() {
         let next = min(pageIndex + 1, steps.count - 1)
@@ -94,15 +93,15 @@ struct OnboardingView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         OnboardingFavouritesPage(sideInsets: sideInsets)
-                            .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
-                            // Ends just above the page dots and the Continue / Skip pair.
-                            .padding(.bottom, 196)
+                            .padding(.top, 80 - OnboardingFavouritesPage.edgeFade)
+                            // Ends just above the Continue / Skip pair.
+                            .padding(.bottom, 176)
                             .containerRelativeFrame([.horizontal, .vertical])
                             .id(Step.favourites.rawValue)
 
                         OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
                             // The column layout paints its own full-height background under the footer.
-                            .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
+                            .padding(.bottom, usesColumnNotificationLayout ? 0 : 148)
                             .padding(.leading, sideInsets.leading)
                             .padding(.trailing, sideInsets.trailing)
                             .containerRelativeFrame([.horizontal, .vertical])
@@ -183,17 +182,6 @@ struct OnboardingView: View {
 
     private var onboardingFooter: some View {
         VStack(spacing: 16) {
-            OnboardingUIPageControl(
-                currentPage: Binding(
-                    get: { pageIndex },
-                    set: { page = steps[min(max($0, 0), steps.count - 1)].rawValue }
-                ),
-                numberOfPages: pageCount,
-                onDark: false
-            )
-            .frame(height: 24)
-            .accessibilityLabel("Step \(pageIndex + 1) of \(pageCount)")
-
             onboardingFooterActions
         }
         .padding(.horizontal, 24)
@@ -385,58 +373,6 @@ private struct OnboardingTabSplashUnderlay: UIViewRepresentable {
 }
 
 // MARK: - Footer chrome
-
-/// Fixed page dots that don't move between steps.
-private struct OnboardingUIPageControl: UIViewRepresentable {
-    @Binding var currentPage: Int
-    var numberOfPages: Int
-    var onDark: Bool
-
-    func makeUIView(context: Context) -> UIPageControl {
-        let control = UIPageControl()
-        control.numberOfPages = numberOfPages
-        control.currentPage = currentPage
-        control.backgroundStyle = .minimal
-        control.hidesForSinglePage = false
-        control.addTarget(
-            context.coordinator,
-            action: #selector(Coordinator.valueChanged(_:)),
-            for: .valueChanged
-        )
-        applyTint(control)
-        return control
-    }
-
-    func updateUIView(_ uiView: UIPageControl, context: Context) {
-        uiView.numberOfPages = numberOfPages
-        if uiView.currentPage != currentPage {
-            uiView.currentPage = currentPage
-        }
-        applyTint(uiView)
-    }
-
-    private func applyTint(_ control: UIPageControl) {
-        let active: UIColor = onDark ? .white : UIColor(white: 0.12, alpha: 1)
-        control.currentPageIndicatorTintColor = active
-        control.pageIndicatorTintColor = active.withAlphaComponent(0.25)
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(currentPage: $currentPage)
-    }
-
-    final class Coordinator: NSObject {
-        var currentPage: Binding<Int>
-
-        init(currentPage: Binding<Int>) {
-            self.currentPage = currentPage
-        }
-
-        @objc func valueChanged(_ sender: UIPageControl) {
-            currentPage.wrappedValue = sender.currentPage
-        }
-    }
-}
 
 /// Primary (Liquid Glass pill) + optional outlined secondary. Adapts to light or dark chrome.
 private struct OnboardingFooterActions: View {
