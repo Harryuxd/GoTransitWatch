@@ -27,20 +27,33 @@ actor GOBusGTFSSchedule {
     typealias FeedLoader = @Sendable () async throws -> Data
     typealias TripParser = @Sendable (_ data: Data, _ date: Date, _ rail: Bool) throws -> [BusRouteTrip]
     typealias PathScanner = @Sendable (_ data: Data, _ requests: [GOBusMapGeometry.Request]) throws -> [String: [CLLocationCoordinate2D]]
+    typealias FeedFetcher = @Sendable (_ request: URLRequest) async throws -> (Data, URLResponse)
+
+    /// A cached feed is used as-is for a day, and for up to a week while a newer
+    /// one downloads in the background. Only a missing or week-old feed waits.
+    static let freshFeedAge: TimeInterval = 24 * 3600
+    static let usableFeedAge: TimeInterval = 7 * 24 * 3600
 
     /// Test seams; the app uses the cached Metrolinx zip and the real parsers.
     private let loadFeed: FeedLoader?
     private let parseTrips: TripParser
     private let scanPaths: PathScanner
+    private let fetchFeed: FeedFetcher
+    private let cacheFile: URL
 
     init(
         loadFeed: FeedLoader? = nil,
         parseTrips: @escaping TripParser = { try GOBusGTFSSchedule.parse(data: $0, date: $1, rail: $2) },
-        scanPaths: @escaping PathScanner = { try GOBusMapGeometry.paths(data: $0, requests: $1) }
+        scanPaths: @escaping PathScanner = { try GOBusMapGeometry.paths(data: $0, requests: $1) },
+        fetchFeed: @escaping FeedFetcher = { try await URLSession.shared.data(for: $0) },
+        cacheFile: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("go-bus-gtfs.zip")
     ) {
         self.loadFeed = loadFeed
         self.parseTrips = parseTrips
         self.scanPaths = scanPaths
+        self.fetchFeed = fetchFeed
+        self.cacheFile = cacheFile
     }
 
     func trips(on date: Date, rail: Bool = false) async throws -> [BusRouteTrip] {
@@ -198,20 +211,37 @@ actor GOBusGTFSSchedule {
     }
 
     private func feedData() async throws -> Data {
-        if let download { return try await download.value }
         if let loadFeed {
+            if let download { return try await download.value }
             let task = Task<Data, Error> { try await loadFeed() }
             download = task
             defer { download = nil }
             return try await task.value
         }
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("go-bus-gtfs.zip")
-        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        if let modified, Date().timeIntervalSince(modified) < 24 * 3600 {
-            return try Data(contentsOf: file)
+        let file = cacheFile
+        // Read from disk each time: URL resource values are cached on the URL and
+        // would keep reporting the date from before a refresh.
+        let modified = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        let age = modified.map { Date().timeIntervalSince($0) }
+        if let age, age < Self.freshFeedAge, let cached = try? Data(contentsOf: file) {
+            return cached
         }
+        // Stale but usable: plan with it now, and refresh it for the next search.
+        // A search in progress keeps the network it built from this copy.
+        if let age, age < Self.usableFeedAge, let cached = try? Data(contentsOf: file) {
+            _ = startFeedDownload(to: file, modified: modified)
+            return cached
+        }
+        return try await startFeedDownload(to: file, modified: modified).value
+    }
+
+    /// The one feed download in progress, started if needed.
+    private func startFeedDownload(to file: URL, modified: Date?) -> Task<Data, Error> {
+        if let download { return download }
+        let fetchFeed = fetchFeed
         let task = Task<Data, Error> {
+            // Cleared before the value resolves, so the next caller starts fresh.
+            defer { download = nil }
             var request = URLRequest(url: Self.feedURL)
             request.timeoutInterval = 30
             // The ~15 MB feed changes about weekly; ask before downloading it again.
@@ -224,7 +254,7 @@ actor GOBusGTFSSchedule {
                 request.cachePolicy = .reloadIgnoringLocalCacheData
             }
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await fetchFeed(request)
                 guard let http = response as? HTTPURLResponse else { throw APIError.noData }
                 if http.statusCode == 304, let cached = try? Data(contentsOf: file) {
                     try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
@@ -232,6 +262,7 @@ actor GOBusGTFSSchedule {
                 }
                 guard http.statusCode == 200 else { throw APIError.noData }
                 try data.write(to: file, options: .atomic)
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
                 return data
             } catch {
                 if let cached = try? Data(contentsOf: file) { return cached }
@@ -239,8 +270,7 @@ actor GOBusGTFSSchedule {
             }
         }
         download = task
-        defer { download = nil }
-        return try await task.value
+        return task
     }
 
     nonisolated static func parse(data: Data, date: Date, rail: Bool = false) throws -> [BusRouteTrip] {

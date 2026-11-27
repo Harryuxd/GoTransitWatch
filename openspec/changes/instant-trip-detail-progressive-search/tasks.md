@@ -141,9 +141,16 @@
   - Schedule platform enrichment then runs within the budget and patches rows by trip ID, so row order and the other rows stay as they were.
   - The saved board is written after both, so it keeps the fare and platforms.
   - `FareAfterFirstPaintTests` uses a 2 s fare instead of 8 s to keep the run short. Rows show in under 1.5 s with no fare and no loading rows under them, then the fare fills in with the same rows.
-- [ ] 4.3c Make `GOBusGTFSSchedule.feedData()` return a cached feed up to 7 days old immediately, and refresh it in the background when it's over 24 h old.
+- [x] 4.3c Make `GOBusGTFSSchedule.feedData()` return a cached feed up to 7 days old immediately, and refresh it in the background when it's over 24 h old.
 
   Verify: set the cached zip's modification date to 2 days ago; the search plans with no network wait, and the file's date updates afterwards.
+
+  - `feedData()` uses a cached feed under 24 h old as-is.
+  - A feed up to 7 days old is returned at once, and a background download starts. Only one download runs at a time, and callers with a usable copy never wait on it.
+  - A missing or week-old feed waits for the download, as before.
+  - The cache file and network fetch are injectable for tests.
+  - Fixed while testing: the feed's date is now read from disk with `FileManager` each time, and set after a 200. `URL.resourceValues` caches its values on the URL, so a stored URL kept reporting the pre-refresh date, which would have restarted the download on every search.
+  - `GTFSFeedRefreshTests`: a 2-day-old feed plans in under 0.4 s with the cached copy, then the file is replaced and its date updates; a fresh feed isn't refetched; missing and 8-day-old feeds wait for the download.
 - [ ] 4.3d Have `PlaceTripPlanner.best` return the winning pair's journeys, and publish them as the first results for place searches.
 
   Verify: on Brantford Bus Terminal → Current location, the `search.raptor` signpost fires once before the first row, not twice.
