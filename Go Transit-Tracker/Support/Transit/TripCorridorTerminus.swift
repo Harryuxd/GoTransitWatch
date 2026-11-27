@@ -38,7 +38,7 @@ enum TripCorridorTerminus {
             guard termIdx < fromIdx, termIdx > lineEndIdx else { return nil }
         }
 
-        return "Train ends at \(terminus.routeHeadlineName)"
+        return String(localized: "Train ends at \(terminus.routeHeadlineName)", comment: "Row note: this train terminates before the rider's line end. Do not translate the station name.")
     }
 
     static func resolvedTerminusStopCode(for trip: GoViewModel.GoTrip) -> String? {

@@ -62,7 +62,7 @@ struct ShellCorridorAlternatesSection: View {
     private var loadingBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader
-            TripDetailLoadingSkeleton(label: "Loading next trips")
+            TripDetailLoadingSkeleton(label: String(localized: "Loading next trips"))
         }
     }
 

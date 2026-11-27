@@ -150,12 +150,12 @@ struct ShellRelativeUpdatedLabel: View {
 
     private func relativeUpdatedText(from updated: Date, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(updated)))
-        if seconds < 60 { return "\(seconds)s ago" }
+        if seconds < 60 { return String(localized: "\(seconds)s ago") }
         let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes) min ago" }
+        if minutes < 60 { return String(localized: "\(minutes) min ago") }
         let hours = minutes / 60
         let rem = minutes % 60
-        if rem == 0 { return "\(hours)h ago" }
-        return "\(hours)h \(rem) min ago"
+        if rem == 0 { return String(localized: "\(hours)h ago") }
+        return String(localized: "\(hours)h \(rem) min ago")
     }
 }

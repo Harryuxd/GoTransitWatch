@@ -26,16 +26,25 @@ struct ShellFavoriteRouteItem: Equatable, Identifiable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
     /// Resolves stored "FROM|TO" keys, skipping any that no longer map to stations.
-    static func items(from keys: [String]) -> [ShellFavoriteRouteItem] {
+    static func items(
+        from keys: [String],
+        resolve: (String) -> GOStation? = { GOStation.station(forStopCode: $0) }
+    ) -> [ShellFavoriteRouteItem] {
         keys.compactMap { key in
             let parts = key.components(separatedBy: "|")
             guard parts.count >= 2,
-                  let from = GOStation.station(forStopCode: parts[0]),
-                  let to = GOStation.station(forStopCode: parts[1]),
+                  let from = resolve(parts[0]),
+                  let to = resolve(parts[1]),
                   from.stopCode != to.stopCode else { return nil }
             return ShellFavoriteRouteItem(from: from, to: to)
         }
     }
+
+    static func busItems(from keys: [String]) -> [ShellFavoriteRouteItem] {
+        items(from: keys) { GOStopSearchCatalog.shared.resolveStation(forCode: $0) }
+    }
+
+    var busTitle: String { "\(from.contextMenuName) – \(to.contextMenuName)" }
 }
 
 struct ShellHomeLineFilterMenu: View, Equatable {
@@ -47,11 +56,16 @@ struct ShellHomeLineFilterMenu: View, Equatable {
     var onEditFavorites: (() -> Void)?
     /// Set for free riders: favourites show a lock and open the paywall instead.
     var onUnlockFavorites: (() -> Void)?
+    /// Set on Routes only: lists UP Express after the GO lines.
+    var isUPExpressSelected = false
+    var onSelectUPExpress: (() -> Void)?
     let onSelectAll: () -> Void
     let onSelectLine: (GOLine) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.selectedLineCode == rhs.selectedLineCode
+            && lhs.isUPExpressSelected == rhs.isUPExpressSelected
+            && (lhs.onSelectUPExpress == nil) == (rhs.onSelectUPExpress == nil)
             && lhs.allowsCompactLabel == rhs.allowsCompactLabel
             && lhs.favoriteRoutes == rhs.favoriteRoutes
             && lhs.currentRouteID == rhs.currentRouteID
@@ -60,7 +74,7 @@ struct ShellHomeLineFilterMenu: View, Equatable {
 
     /// Only one row carries the check: a matching favourite wins over the line scope.
     private var selectedFavoriteID: String? {
-        guard onSelectFavorite != nil, let currentRouteID,
+        guard !isUPExpressSelected, onSelectFavorite != nil, let currentRouteID,
               favoriteRoutes.contains(where: { $0.id == currentRouteID }) else { return nil }
         return currentRouteID
     }
@@ -74,11 +88,12 @@ struct ShellHomeLineFilterMenu: View, Equatable {
     }
 
     private var selectedLine: GOLine? {
-        GOLine.find(code: selectedLineCode)
+        isUPExpressSelected ? nil : GOLine.find(code: selectedLineCode)
     }
 
     private var lineLabel: String {
-        selectedLine?.name ?? String(localized: "All lines")
+        if isUPExpressSelected { return UPExpressBrand.displayName }
+        return selectedLine?.name ?? String(localized: "All lines")
     }
 
     var body: some View {
@@ -133,7 +148,7 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                     onSelectAll()
                 } label: {
                     Label {
-                        if selectedLineCode == nil, selectedFavoriteID == nil {
+                        if selectedLineCode == nil, selectedFavoriteID == nil, !isUPExpressSelected {
                             checkedTitle("All lines")
                         } else {
                             Text("All lines")
@@ -144,7 +159,7 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                 }
 
                 ForEach(GOLine.all, id: \.code) { line in
-                    let isSelected = selectedFavoriteID == nil
+                    let isSelected = selectedFavoriteID == nil && !isUPExpressSelected
                         && selectedLineCode?.uppercased() == line.code.uppercased()
                     Button {
                         onSelectLine(line)
@@ -157,6 +172,20 @@ struct ShellHomeLineFilterMenu: View, Equatable {
                             }
                         } icon: {
                             Image(uiImage: RouteMenuBadgeRenderer.trainIcon(forLineCode: line.code))
+                        }
+                    }
+                }
+
+                if let onSelectUPExpress {
+                    Button(action: onSelectUPExpress) {
+                        Label {
+                            if isUPExpressSelected {
+                                checkedTitle(UPExpressBrand.displayName)
+                            } else {
+                                Text(verbatim: UPExpressBrand.displayName)
+                            }
+                        } icon: {
+                            Image(systemName: "airplane.departure")
                         }
                     }
                 }
@@ -205,9 +234,19 @@ struct ShellHomeLineFilterMenu: View, Equatable {
 /// order of the line menu's Favourite Routes section.
 struct ShellFavoriteRoutesEditor: View {
     @EnvironmentObject private var settings: AppSettings
+    /// Buses' saved stop pairs instead of Routes' station pairs.
+    var editsBuses = false
 
     private var routes: [ShellFavoriteRouteItem] {
-        ShellFavoriteRouteItem.items(from: settings.favoriteRouteKeys)
+        editsBuses ? ShellFavoriteRouteItem.busItems(from: settings.favoriteBusRouteKeys)
+            : ShellFavoriteRouteItem.items(from: settings.favoriteRouteKeys)
+    }
+
+    private var keys: [String] {
+        get { editsBuses ? settings.favoriteBusRouteKeys : settings.favoriteRouteKeys }
+        nonmutating set {
+            if editsBuses { settings.favoriteBusRouteKeys = newValue } else { settings.favoriteRouteKeys = newValue }
+        }
     }
 
     var body: some View {
@@ -217,7 +256,7 @@ struct ShellFavoriteRoutesEditor: View {
                     ContentUnavailableView(
                         "No Favourite Routes",
                         systemImage: "star",
-                        description: Text("Tap the star on Routes to save one.")
+                        description: editsBuses ? Text("Tap the star on Buses to save one.") : Text("Tap the star on Routes to save one.")
                     )
                 } else {
                     List {
@@ -230,7 +269,7 @@ struct ShellFavoriteRoutesEditor: View {
                             .onMove(perform: move)
                             .onDelete(perform: delete)
 
-                            Text("Drag to change the order in the line menu.")
+                            (editsBuses ? Text("Drag to change the order in the bus menu.") : Text("Drag to change the order in the line menu."))
                                 .font(.footnote)
                                 .foregroundStyle(ShellTheme.secondaryText)
                                 .listRowBackground(ShellTheme.sheetBackground)
@@ -253,16 +292,20 @@ struct ShellFavoriteRoutesEditor: View {
 
     private func row(_ route: ShellFavoriteRouteItem) -> some View {
         HStack(spacing: 12) {
-            if let line = GOLine.find(code: GORouteLineAlignment.effectiveLine(from: route.from, to: route.to, selectedLineCode: nil)) {
+            if editsBuses {
+                Image("BusTab").resizable().scaledToFit().frame(width: 22, height: 22).accessibilityHidden(true)
+            } else if let line = GOLine.find(code: GORouteLineAlignment.effectiveLine(from: route.from, to: route.to, selectedLineCode: nil)) {
                 Image(uiImage: RouteMenuBadgeRenderer.trainIcon(forLineCode: line.code))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(route.from.widgetShortName) – \(route.to.widgetShortName)")
+                Text(verbatim: editsBuses ? route.busTitle : "\(route.from.widgetShortName) – \(route.to.widgetShortName)")
                     .font(.body.weight(.semibold))
+                if !editsBuses {
                 Text([route.title, route.lineName].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -272,14 +315,14 @@ struct ShellFavoriteRoutesEditor: View {
     private func move(from source: IndexSet, to destination: Int) {
         var visible = routes.map(\.id)
         visible.move(fromOffsets: source, toOffset: destination)
-        let hidden = settings.favoriteRouteKeys.filter { !visible.contains($0) }
-        settings.favoriteRouteKeys = visible + hidden
+        let hidden = keys.filter { !visible.contains($0) }
+        keys = visible + hidden
         ShellHaptics.selection()
     }
 
     private func delete(at offsets: IndexSet) {
         let removed = Set(offsets.map { routes[$0].id })
-        settings.favoriteRouteKeys.removeAll { removed.contains($0) }
+        keys.removeAll { removed.contains($0) }
         for _ in removed { AppAnalytics.logEvent(.favoriteRouteToggled(saved: false)) }
     }
 }

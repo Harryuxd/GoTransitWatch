@@ -832,12 +832,12 @@ struct ShellTripScheduleRow: View {
         }
     }
 
-    private var delayStatusPresentation: (primary: String, secondary: String?) {
+    var delayStatusPresentation: (primary: String, secondary: String?) {
         switch trip.status {
         case .delayed:
             guard let detail = trip.statusDetail?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !detail.isEmpty else {
-                return ("Delayed", nil)
+                return (String(localized: "Delayed", comment: "Departure status: delayed"), nil)
             }
             let wasMarker = " · was "
             let rawDelay: String
@@ -847,24 +847,26 @@ struct ShellTripScheduleRow: View {
                 rawDelay = detail
             }
             let normalizedDelay = Self.normalizeDelayText(rawDelay)
-            let primary = normalizedDelay.isEmpty ? "Delayed" : "Delayed \(normalizedDelay)"
+            let primary = normalizedDelay.isEmpty
+                ? String(localized: "Delayed", comment: "Departure status: delayed")
+                : String(localized: "Delayed \(normalizedDelay)", comment: "Departure status with the delay, e.g. 'Delayed 5 min'")
             return (primary, nil)
         case .cancelled:
-            return ("Cancelled", nil)
+            return (String(localized: "Cancelled", comment: "Departure status: cancelled"), nil)
         case .departed:
-            return ("Departed", nil)
+            return (String(localized: "Departed", comment: "Departure status: departed"), nil)
         case .boarding:
-            return ("Boarding", nil)
+            return (String(localized: "Boarding", comment: "Departure status: boarding"), nil)
         case .early:
             if let detail = trip.statusDetail, !detail.isEmpty {
                 let normalized = Self.normalizeDelayText(detail)
-                return ("Early \(normalized)", nil)
+                return (String(localized: "Early \(normalized)", comment: "Departure status with how early, e.g. 'Early 2 min'"), nil)
             }
-            return ("Early", nil)
+            return (String(localized: "Early", comment: "Departure status: early"), nil)
         case .trackingUnavailable:
             return ("", nil)
         default:
-            return ("On Time", nil)
+            return (String(localized: "On Time", comment: "Departure status: on schedule"), nil)
         }
     }
 
@@ -898,7 +900,7 @@ struct ShellTripScheduleRow: View {
         return text
     }
 
-    private var statusColor: Color {
+    var statusColor: Color {
         switch trip.status {
         case .delayed, .cancelled: return ShellTheme.late
         case .departed, .trackingUnavailable: return ShellTheme.tertiaryText
@@ -907,7 +909,7 @@ struct ShellTripScheduleRow: View {
         }
     }
 
-    private var timeColor: Color {
+    var timeColor: Color {
         return OriginBoardingState.shouldSurfaceDelayUI(
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail

@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import SwiftUI
 import CoreLocation
+import os
 
 @MainActor
 private enum CorridorScheduledTripsCache {
@@ -442,7 +443,7 @@ class GoViewModel: ObservableObject {
             return abs(actualTime.timeIntervalSince(scheduledTime)) >= 45
         }
 
-        init(
+        nonisolated init(
             code: String,
             name: String,
             time: Date,
@@ -480,7 +481,16 @@ class GoViewModel: ObservableObject {
     @Published var toStation: GOStation = .union
     @Published var hasManualFrom = false
 
-    @Published var trips: [GoTrip] = []
+    @Published var trips: [GoTrip] = [] {
+        didSet {
+            if !trips.isEmpty, let interval = searchFirstRowInterval {
+                ShellOpenSignpost.end(interval)
+                searchFirstRowInterval = nil
+            }
+        }
+    }
+    /// "search.firstRow": a load that started with an empty board → its first row.
+    private var searchFirstRowInterval: (StaticString, OSSignpostIntervalState)?
     @Published var isLoading = false
     /// Entire route lookup, including cache refresh and next-service recovery.
     @Published private(set) var isSearchingTrips = false
@@ -515,6 +525,8 @@ class GoViewModel: ObservableObject {
     private let persistsRouteSelection: Bool
     private let showsUpcomingDepartures: Bool
     private let offersNextServiceDay: Bool
+    /// Buses schedules stay uncapped for free riders even if the train preview cap returns.
+    private let ignoresFreeTripLimit: Bool
     /// On-device RAPTOR reads the real GTFS feed from disk, not `service`. Tests
     /// that feed a fake timetable turn it off so real trains don't leak in.
     var plansWithLocalNetwork = true
@@ -903,13 +915,15 @@ class GoViewModel: ObservableObject {
         settings: AppSettings? = nil,
         persistsRouteSelection: Bool = true,
         showsUpcomingDepartures: Bool = false,
-        offersNextServiceDay: Bool = false
+        offersNextServiceDay: Bool = false,
+        ignoresFreeTripLimit: Bool = false
     ) {
         self.service = service ?? .shared
         self.settings = settings ?? .shared
         self.persistsRouteSelection = persistsRouteSelection
         self.showsUpcomingDepartures = showsUpcomingDepartures
         self.offersNextServiceDay = offersNextServiceDay
+        self.ignoresFreeTripLimit = ignoresFreeTripLimit
         let fallbackDestination = GOStation.station(forStopCode: "KI") ?? .union
         if let savedFrom = GOStation.station(forStopCode: self.settings.lastFromStopCode) {
             fromStation = savedFrom
@@ -924,6 +938,11 @@ class GoViewModel: ObservableObject {
         loadPlatformPatterns()
         // Persist explicit route choices; initialization must not replace saved
         // endpoints before the Routes view can recover its last rail corridor.
+    }
+
+    /// Departure cap for this board, given the account's cap (`nil` = full board).
+    func tripLimit(accountLimit: Int?) -> Int? {
+        ignoresFreeTripLimit ? nil : accountLimit
     }
 
     func applyNearestStation(_ station: GOStation, force: Bool = false) {
@@ -1385,12 +1404,34 @@ class GoViewModel: ObservableObject {
         return response
     }
 
+    /// Starts a load that replaces (and cancels) any load still running, so a
+    /// superseded search stops its network and parsing work instead of finishing
+    /// in the background (docs/perf/trip-detail-hang-2026-11.md).
+    func restartLoadTrips(forceScheduleRefresh: Bool = false) {
+        loadTripsTask?.cancel()
+        loadTripsTask = Task { await loadTrips(forceScheduleRefresh: forceScheduleRefresh) }
+    }
+
+    /// `restartLoadTrips`, awaited — for pull-to-refresh.
+    func reloadTrips(forceScheduleRefresh: Bool = false) async {
+        restartLoadTrips(forceScheduleRefresh: forceScheduleRefresh)
+        await loadTripsTask?.value
+    }
+
     /// Loads (or refreshes) the Trips board.
     /// - Parameter forceScheduleRefresh: When true (pull-to-refresh), refetch the full-day
     ///   Journey schedule. Auto-refresh polls keep the cached day schedule and only update live.
     func loadTrips(forceScheduleRefresh: Bool = false) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
+        let completeInterval = ShellOpenSignpost.begin("search.complete")
+        defer { ShellOpenSignpost.end(completeInterval) }
+        AppAnalytics.beginReplayQuietPeriod()
+        defer { AppAnalytics.endReplayQuietPeriod() }
+        if trips.isEmpty {
+            if let stale = searchFirstRowInterval { ShellOpenSignpost.end(stale) }
+            searchFirstRowInterval = ShellOpenSignpost.begin("search.firstRow")
+        }
         isSearchingTrips = true
         cancelLoadMore()
 
@@ -1479,10 +1520,12 @@ class GoViewModel: ObservableObject {
                     for: selectedServiceDate,
                     forceRefresh: forceScheduleRefresh
                 )
-                let response = try await loadNextServiceResponse(
-                    stopCode: fromStation.stopCode,
-                    forceRefresh: forceScheduleRefresh
-                )
+                let response = try await ShellOpenSignpost.measure("search.live") {
+                    try await loadNextServiceResponse(
+                        stopCode: fromStation.stopCode,
+                        forceRefresh: forceScheduleRefresh
+                    )
+                }
                 guard loadTripsRequestID == requestID else { return }
 
                 // NextService live rows are train-only; suppress them in Buses mode.
@@ -2394,20 +2437,25 @@ class GoViewModel: ObservableObject {
     /// options with a bus leg, and a bus-only search hides ones with a train.
     private func raptorTrips(from fromCode: String, to toCode: String, serviceDay: Date,
                              until endOfDay: Date) async -> [GoTrip]? {
-        guard let network = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: serviceDay),
+        guard let network = try? await ShellOpenSignpost.measure("search.raptorNetwork", {
+                  try await GOBusGTFSSchedule.shared.raptorNetwork(on: serviceDay)
+              }),
               !Task.isCancelled else { return nil }
+        let raptorInterval = ShellOpenSignpost.begin("search.raptor")
+        defer { ShellOpenSignpost.end(raptorInterval) }
         let start = network.serviceDayStart
         let origins = network.stopGroup(for: fromCode), targets = network.stopGroup(for: toCode)
         let earliest = Int32(clamping: Int(serviceDay.timeIntervalSince(start)))
         let latest = Int32(clamping: Int(endOfDay.timeIntervalSince(start)))
-        let found = await Task.detached(priority: .userInitiated) {
-            RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+        let includesTrains = serviceMode.includesTrains, includesBuses = serviceMode.includesBuses
+        // Building the trips is as heavy as the search itself, so both stay off the main actor.
+        return await Task.detached(priority: .userInitiated) {
+            let found = RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+            return RaptorPlanner.trips(found, in: network).filter { trip in
+                let modes = Set((trip.journeyLegs ?? []).map(\.mode))
+                return (!modes.contains(.train) || includesTrains) && (!modes.contains(.bus) || includesBuses)
+            }
         }.value
-        let mode = serviceMode
-        return RaptorPlanner.trips(found, in: network).filter { trip in
-            let modes = Set((trip.journeyLegs ?? []).map(\.mode))
-            return (!modes.contains(.train) || mode.includesTrains) && (!modes.contains(.bus) || mode.includesBuses)
-        }
     }
 
     /// Whether to plan connections beside Journey's trips. With buses allowed,
@@ -2443,7 +2491,7 @@ class GoViewModel: ObservableObject {
         let serviceDay = calendar.startOfDay(for: serviceDate)
         // Non-Pro riders past their grace window only generate the next couple of
         // departures — the rest of the board is withheld behind the Pro paywall.
-        let freePreviewLimit = EntitlementManager.shared.freeTripLimit
+        let freePreviewLimit = tripLimit(accountLimit: EntitlementManager.shared.freeTripLimit)
 
         let scheduleKey = savedScheduleKey(for: serviceDate)
         let savedSchedule = TransitDataCache.loadTrips(key: scheduleKey)
@@ -2545,6 +2593,7 @@ class GoViewModel: ObservableObject {
             }
         }
         let journeyService = service
+        let journeyInterval = ShellOpenSignpost.begin("search.journey")
         let windowPayloads: [Data] = await withTaskGroup(of: Data?.self, returning: [Data].self) { group in
             for windowStart in windowStarts {
                 let dateString = dateFormatter.string(from: windowStart)
@@ -2568,6 +2617,10 @@ class GoViewModel: ObservableObject {
             return payloads
         }
 
+        ShellOpenSignpost.end(journeyInterval)
+        guard !Task.isCancelled else { return [] }
+        // Main-actor share of the build; Decision 3 moves it off main.
+        let buildInterval = ShellOpenSignpost.begin("search.buildMain")
         // Bus candidates go in first, as before, so dedupe keeps the bus copy.
         for directBusTrips in await busTripsByLine {
             for trip in directBusTrips {
@@ -2771,6 +2824,8 @@ class GoViewModel: ObservableObject {
                 )
             }
 
+        ShellOpenSignpost.end(buildInterval)
+        guard !Task.isCancelled else { return [] }
         // Journey's own trips, before any planner fills gaps (RAPTOR replaces those).
         let journeyTrips = finalized
 
@@ -2871,7 +2926,7 @@ class GoViewModel: ObservableObject {
     /// Journey window starting 1 minute after the last known departure time.
     func loadMoreTripsIfNeeded() {
         guard !isLoading, !isLoadingMore, hasMoreScheduledTrips,
-              EntitlementManager.shared.freeTripLimit == nil else { return }
+              tripLimit(accountLimit: EntitlementManager.shared.freeTripLimit) == nil else { return }
         guard let lastTrip = trips.max(by: { $0.departDate < $1.departDate }) else { return }
 
         let calendar = Calendar.current

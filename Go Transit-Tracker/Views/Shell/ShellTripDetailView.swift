@@ -17,6 +17,32 @@ import Combine
 import PostHog
 
 struct ShellTripDetailView: View {
+    @State private var selectedTrip: GoViewModel.GoTrip
+    @State private var revision = UUID()
+    @State private var selectedLegIndex: Int?
+    let from: GOStation
+    let to: GOStation
+    let focusServiceAlerts: Bool
+
+    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false) {
+        _selectedTrip = State(initialValue: trip)
+        self.from = from
+        self.to = to
+        self.focusServiceAlerts = focusServiceAlerts
+    }
+
+    var body: some View {
+        ShellTripDetailContent(trip: selectedTrip, from: from, to: to, focusServiceAlerts: focusServiceAlerts, initialLegIndex: selectedLegIndex) { index, trip in
+            selectedLegIndex = index
+            selectedTrip = trip
+            revision = UUID()
+        }
+        // Recreate live data, platform and fare loaders for the newly selected vehicles.
+        .id(revision)
+    }
+}
+
+private struct ShellTripDetailContent: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -83,9 +109,9 @@ struct ShellTripDetailView: View {
             && !(busJourneyLegs?.contains { !($0.tripNumber?.isEmpty ?? true) } ?? false)
     }
 
-    private var busJourneyLegs: [GoViewModel.JourneyLeg]? {
-        TripDetailJourney.legs(trip: trip, from: from, to: to)
-    }
+    /// Resolved once per trip in `init`. It used to be a computed property read about 15 times
+    /// per body pass, each one hitting `BusJourneyLegStore` and rebuilding the legs.
+    private let busJourneyLegs: [GoViewModel.JourneyLeg]?
 
     private var firstServiceMode: GoViewModel.ServiceMode { busJourneyLegs?.first?.mode ?? trip.mode }
     private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode, legCount: busJourneyLegs?.count ?? 1) }
@@ -99,13 +125,19 @@ struct ShellTripDetailView: View {
     let to: GOStation
 
     private let focusServiceAlerts: Bool
+    private let onSelectDeparture: (Int, GoViewModel.GoTrip) -> Void
+    private let initialLegIndex: Int?
 
-    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false) {
+    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false, initialLegIndex: Int?, onSelectDeparture: @escaping (Int, GoViewModel.GoTrip) -> Void) {
+        self.initialLegIndex = initialLegIndex
+        self.onSelectDeparture = onSelectDeparture
         self.focusServiceAlerts = focusServiceAlerts
         self.trip = trip
         self.from = from
         self.to = to
-        let firstLeg = TripDetailJourney.legs(trip: trip, from: from, to: to)?.first
+        let legs = TripDetailJourney.legs(trip: trip, from: from, to: to)
+        self.busJourneyLegs = legs
+        let firstLeg = legs?.first
         let trainFirst = (firstLeg?.mode ?? trip.mode) == .train
         _viewModel = StateObject(
             wrappedValue: TripDetailViewModel(
@@ -160,13 +192,24 @@ struct ShellTripDetailView: View {
                         }
 
                         VStack(spacing: 18) {
-                        // Duration / stops / platform first, then the departure countdown.
                         statsRow
                         tripStatusCard
                         corridorCard
 
-                        if let journeyLegs = busJourneyLegs {
-                            ShellBusJourneySection(legs: journeyLegs, isAccessible: trip.isAccessible, firstBoardingPlatform: trip.platform)
+                        // The map and the itinerary (with its departure pickers) are the heaviest
+                        // sections, so they mount with the stop spine, after the sheet's first frame.
+                        if isStopSpineReady {
+                            if let journeyLegs = busJourneyLegs, !showsTrainPosition {
+                                ShellJourneyMapCard(legs: journeyLegs)
+                            }
+
+                            if !isHistoryTrip { itinerarySection }
+                        } else {
+                            if busJourneyLegs != nil, !showsTrainPosition {
+                                ShellJourneyMapCard.Skeleton()
+                            }
+
+                            if !isHistoryTrip { itinerarySkeleton }
                         }
 
                         // A combined itinerary has several vehicles, so no single train map applies.
@@ -185,7 +228,9 @@ struct ShellTripDetailView: View {
                                     tripDetailStaticMap
                                 }
                             },
-                            stopsContent: { stopsTimelineContent }
+                            stopsContent: {
+                                if isHistoryTrip || derivedStops.isEmpty { stopsTimelineContent }
+                            }
                         )
                         }
 
@@ -242,6 +287,12 @@ struct ShellTripDetailView: View {
                     now = Date()
                     tripContextRefresh = UUID()
                 }
+                .task(id: isStopSpineReady) {
+                    // The legs mount with the stop spine, so wait for them before scrolling.
+                    if isStopSpineReady, let initialLegIndex {
+                        proxy.scrollTo("journey-leg-\(initialLegIndex)", anchor: .top)
+                    }
+                }
                 .onChange(of: scrollTarget) { _, target in
                     guard let target else { return }
                     withAnimation(.easeInOut(duration: 0.3)) {
@@ -266,6 +317,7 @@ struct ShellTripDetailView: View {
             }
         }
         .shellToast($reminderToast)
+        .onAppear { ShellOpenSignpost.endTripOpen() }
         .task(id: trip.id) {
             isStopSpineReady = false
             isSupplementalReady = false
@@ -390,8 +442,8 @@ struct ShellTripDetailView: View {
                 onSent: { outcome in
                     reminderToast = ReminderToast(
                         message: outcome == .queued
-                            ? "You're offline. We'll send your report when you're back online."
-                            : "Report sent. Thanks for your help!",
+                            ? String(localized: "You're offline. We'll send your report when you're back online.")
+                            : String(localized: "Report sent. Thanks for your help!"),
                         style: .success
                     )
                 },
@@ -497,6 +549,7 @@ struct ShellTripDetailView: View {
                         .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                         .truncationMode(.tail)
+                        .accessibilityIdentifier("uitest.tripDetailHeader")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -533,7 +586,7 @@ struct ShellTripDetailView: View {
             .formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             .uppercased()
         if let number = trip.displayTripNumber {
-            return "Trip \(number) · \(dateText)"
+            return String(localized: "Trip \(number) · \(dateText)")
         }
         return dateText
     }
@@ -806,53 +859,53 @@ struct ShellTripDetailView: View {
     private var statusHeadline: (prefix: String, time: String) {
         let event = statusCardEvent
         if event == .depart {
-            if displayedStatus == .cancelled { return ("Departure", "Cancelled") }
+            if displayedStatus == .cancelled { return (String(localized: "Departure"), String(localized: "Cancelled")) }
             let seconds = displayedDepartDate.timeIntervalSince(now)
             if isBoardingAtOrigin || seconds <= OriginBoardingState.departsNowSeconds {
-                return ("Boarding ·", "Departs now")
+                return (String(localized: "Boarding ·"), String(localized: "Departs now"))
             }
-            let prefix = firstServiceMode == .bus ? "Gate Departure in"
-                : (hasKnownPlatform ? "Platform Departure in" : "Train Departure in")
+            let prefix = firstServiceMode == .bus ? String(localized: "Gate Departure in")
+                : (hasKnownPlatform ? String(localized: "Platform Departure in") : String(localized: "Train Departure in"))
             return (prefix, compactHM(minutes: max(0, Int(seconds / 60))))
         } else {
-            if displayedStatus == .cancelled { return ("Arrival", "Cancelled") }
+            if displayedStatus == .cancelled { return (String(localized: "Arrival"), String(localized: "Cancelled")) }
             let name = to.displayName
             if now >= displayedArriveDate {
-                return ("Arrived at \(name)", pastTimePhrase(date: displayedArriveDate))
+                return (String(localized: "Arrived at \(name)"), pastTimePhrase(date: displayedArriveDate))
             }
             let seconds = displayedArriveDate.timeIntervalSince(now)
-            return ("Arrival at \(name) in", compactHM(minutes: max(0, Int(seconds / 60))))
+            return (String(localized: "Arrival at \(name) in"), compactHM(minutes: max(0, Int(seconds / 60))))
         }
     }
 
     private var statusContextLines: (String, String) {
         if displayedStatus == .cancelled {
-            return ("This trip has been cancelled.", "See alternative trains below.")
+            return (String(localized: "This trip has been cancelled."), String(localized: "See alternative trains below."))
         }
         let fromName = from.displayName
         switch statusCardEvent {
         case .depart:
             if let delay = liveDelayMinutes, delay >= 1 {
-                return ("\(lineDisplayName) is running \(delay) min late.", "Monitoring for any impact on this train.")
+                return (String(localized: "\(lineDisplayName) is running \(delay) min late."), String(localized: "Monitoring for any impact on this train."))
             }
             if let stationDelay = originStationLiveDelayMinutes, stationDelay >= 3 {
-                return ("\(fromName) departures are running \(stationDelay) min late.", "Monitoring for any impact on this train.")
+                return (String(localized: "\(fromName) departures are running \(stationDelay) min late."), String(localized: "Monitoring for any impact on this train."))
             }
             if let percentage = statusHistoricalPercentage {
                 if let days = performanceTripHistory?.ownRecordedDays {
                     return (String(localized: "\(from.contextMenuName) departures are on time \(percentage)% of the time over \(days) recorded days"), "")
                 }
-                return ("\(from.contextMenuName) departures are on time \(percentage)% of the time over 30 days", "")
+                return (String(localized: "\(from.contextMenuName) departures are on time \(percentage)% of the time over 30 days"), "")
             }
-            return ("\(fromName) departures are running on time.", "Monitoring live GO feed for any updates.")
+            return (String(localized: "\(fromName) departures are running on time."), String(localized: "Monitoring live GO feed for any updates."))
         case .arrive:
             if now >= displayedArriveDate {
-                return ("This trip is complete.", "")
+                return (String(localized: "This trip is complete."), "")
             }
             if let delay = liveDelayMinutes, delay >= 1 {
-                return ("Running \(delay) min late on \(lineDisplayName).", "")
+                return (String(localized: "Running \(delay) min late on \(lineDisplayName)."), "")
             }
-            return ("Running on schedule toward \(to.displayName).", "")
+            return (String(localized: "Running on schedule toward \(to.displayName)."), "")
         }
     }
 
@@ -1408,8 +1461,8 @@ struct ShellTripDetailView: View {
             if now < displayedDepartDate {
                 let km = meters / 1000
                 let distance = km >= 1
-                    ? String(format: "%.1f km away", km)
-                    : "\(max(1, Int(meters.rounded()))) m away"
+                    ? String(localized: "\(String(format: "%.1f", km)) km away")
+                    : String(localized: "\(max(1, Int(meters.rounded()))) m away")
                 return String(localized: "\(distance) · heading to pick you up at \(boardName)")
             }
         }
@@ -1446,6 +1499,66 @@ struct ShellTripDetailView: View {
     }
 
     // MARK: - Stops (inside Where's My Train card)
+
+    private var itinerarySection: some View {
+        let journey = busJourneyLegs
+        let chooseDeparture: ((Int, GoViewModel.GoTrip) -> Void)? = trip.status == .cancelled ? nil : onSelectDeparture
+        let selectStop: ((String) -> Void)? = journey == nil ? { code in openJourneyStop(code) } : nil
+        let platformAccess: Bool? = journey == nil
+            ? ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id) : nil
+        return ShellBusJourneySection(
+            legs: journey ?? [directRideLeg],
+            destinationName: to.routeHeadlineName,
+            destinationArrival: displayedArriveDate,
+            firstBoardingPlatform: journey == nil ? resolvedPlatform : trip.platform,
+            onSelectDeparture: chooseDeparture,
+            onSelectStop: selectStop,
+            refreshPlatforms: journey != nil,
+            firstLegPlatformAccess: platformAccess
+        )
+    }
+
+    /// Placeholder for `itinerarySection`: one block per leg (departure picker plus ride row)
+    /// and the destination card, close to their final heights.
+    private var itinerarySkeleton: some View {
+        let legCount = busJourneyLegs?.count ?? 1
+        let hasPicker = trip.status != .cancelled
+        return VStack(spacing: 18) {
+            ForEach(0..<legCount, id: \.self) { _ in
+                VStack(spacing: 10) {
+                    if hasPicker {
+                        RoundedRectangle(cornerRadius: 18)
+                            .frame(height: 142)
+                    }
+                    RoundedRectangle(cornerRadius: 18)
+                        .frame(height: 96)
+                }
+            }
+            RoundedRectangle(cornerRadius: 18)
+                .frame(height: 76)
+        }
+        .foregroundStyle(ShellTheme.secondaryText.opacity(0.12))
+        .shimmering()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Loading stops"))
+    }
+
+    private var directRideLeg: GoViewModel.JourneyLeg {
+        .init(mode: trip.mode, lineCode: trip.lineCode, lineName: trip.lineName,
+              tripNumber: trip.tripNumber, boardStopCode: from.stopCode,
+              boardStopName: from.routeHeadlineName, alightStopCode: to.stopCode,
+              alightStopName: to.routeHeadlineName, departDate: displayedDepartDate,
+              arriveDate: displayedArriveDate,
+              intermediateStops: derivedStops.filter {
+                  $0.code != from.stopCode && $0.code != to.stopCode && !$0.isNotStopping
+              }.map { .init(code: $0.code, name: $0.name, time: $0.date, isMajor: false) })
+    }
+
+    private func openJourneyStop(_ code: String) {
+        guard let station = GOStation.station(forStopCode: code) else { return }
+        stationDetailInitialTab = .details
+        openStationDetail(mapStationPoint(for: station))
+    }
 
     @ViewBuilder
     private var stopsTimelineContent: some View {
@@ -1504,16 +1617,16 @@ struct ShellTripDetailView: View {
 
         if affectsBoarding {
             let name = from.routeHeadlineName
-            return "GO isn’t stopping at \(name) on this run. Check another train or boarding stop before you head out."
+            return String(localized: "GO isn’t stopping at \(name) on this run. Check another train or boarding stop before you head out.")
         }
         if affectsDestination {
             let name = to.routeHeadlineName
-            return "This train won’t stop at \(name). You may need a different trip to reach your destination."
+            return String(localized: "This train won’t stop at \(name). You may need a different trip to reach your destination.")
         }
 
         let names = skipped.map(\.name).prefix(3).joined(separator: ", ")
-        let suffix = skipped.count > 3 ? " and others" : ""
-        return "Some stops are skipped on this trip (\(names)\(suffix)). The train is still running."
+        let suffix = skipped.count > 3 ? String(localized: " and others") : ""
+        return String(localized: "Some stops are skipped on this trip (\(names)\(suffix)). The train is still running.")
     }
 
     private func tripStopSkipBanner(text: String) -> some View {
@@ -1675,7 +1788,7 @@ struct ShellTripDetailView: View {
                 settings.recordRecentRouteKey("\(from.stopCode)|\(to.stopCode)")
             } else {
                 ShellHaptics.error()
-                reminderToast = ReminderToast(message: tracker.lastError ?? "Could not add this trip. Try again.", style: .error)
+                reminderToast = ReminderToast(message: tracker.lastError ?? String(localized: "Could not add this trip. Try again."), style: .error)
             }
         }
     }
@@ -1786,7 +1899,7 @@ struct ShellTripDetailView: View {
         await reminderManager.cancelReminder(id: reminder.id)
         AppAnalytics.logEvent(.tripReminderCancelled)
         ShellHaptics.lightImpact()
-        reminderToast = ReminderToast(message: "Reminder cancelled", style: .success)
+        reminderToast = ReminderToast(message: String(localized: "Reminder cancelled"), style: .success)
     }
 
     @ViewBuilder
@@ -1932,7 +2045,7 @@ struct ShellTripDetailView: View {
                 guard NetworkMonitor.shared.isConnected else {
                     ShellHaptics.error()
                     reminderToast = ReminderToast(
-                        message: "Cannot track while offline",
+                        message: String(localized: "Cannot track while offline"),
                         style: .error
                     )
                     return
@@ -1946,7 +2059,7 @@ struct ShellTripDetailView: View {
                     await tracker.track(reminderPayload)
                     ShellHaptics.selection()
                     reminderToast = ReminderToast(
-                        message: "Live Activity starts 3 hours before departure",
+                        message: String(localized: "Live Activity starts 3 hours before departure"),
                         style: .success
                     )
                     return
@@ -2058,7 +2171,7 @@ struct ShellTripDetailView: View {
         let routeLabel = "\(from.displayName) → \(to.displayName)"
         let modeLabel = isBus ? "Bus \(lineCode ?? "")".trimmingCharacters(in: .whitespaces) : (lineName ?? "GO train")
         let title = [tripLine ?? modeLabel, routeLabel].joined(separator: " · ")
-        let heading = tripLine.map { "Noticed an issue with \($0)?" } ?? "Noticed an issue with this trip?"
+        let heading = tripLine.map { String(localized: "Noticed an issue with \($0)?") } ?? String(localized: "Noticed an issue with this trip?")
 
         let when = Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: TimeZone(identifier: "America/Toronto") ?? .current)
         let statusText = [displayedStatus.label, displayedStatusDetail].compactMap { $0 }.joined(separator: " · ")
@@ -2483,7 +2596,7 @@ struct ShellTripDetailView: View {
     }
 
     /// Trailing time phrase for depart/arrive. Future keeps the verb ("Arrives in 54m");
-    /// past reads as a natural timestamp ("2 min ago", "yesterday", "10:45 PM", "Oct 18")
+    /// past reads as a natural timestamp ("2 min ago", String(localized: "yesterday"), "10:45 PM", "Oct 18")
     /// since the leading status word already carries "Arrived"/"Departed".
     private func relativeEventPhrase(_ event: RelativeEvent, date: Date) -> String {
         let seconds = date.timeIntervalSince(now)
@@ -2492,40 +2605,37 @@ struct ShellTripDetailView: View {
             return pastTimePhrase(date: date)
         }
 
-        let label = event == .depart ? "Departs" : "Arrives"
-        let minutes = max(0, Int(seconds / 60))
-        return "\(label) in \(compactHM(minutes: minutes))"
+        let countdown = compactHM(minutes: max(0, Int(seconds / 60)))
+        return event == .depart ? String(localized: "Departs in \(countdown)") : String(localized: "Arrives in \(countdown)")
     }
 
     /// Natural past timestamp used after the "Arrived"/"Departed" leading word:
-    /// "just now", "2 min ago", "10:45 PM" (today), "yesterday", or "Oct 18".
+    /// String(localized: "just now"), "2 min ago", "10:45 PM" (today), String(localized: "yesterday"), or "Oct 18".
     private func pastTimePhrase(date: Date) -> String {
         let secondsAgo = max(0, -date.timeIntervalSince(now))
-        if secondsAgo < 60 { return "just now" }
+        if secondsAgo < 60 { return String(localized: "just now") }
 
         let minutesAgo = Int(secondsAgo / 60)
-        if minutesAgo < 60 { return "\(minutesAgo) min ago" }
+        if minutesAgo < 60 { return String(localized: "\(minutesAgo) min ago") }
 
         let calendar = Calendar.current
         if calendar.isDateInToday(date) {
             return date.formattedTransitTime(using: settings.timeFormat)
         }
         if calendar.isDateInYesterday(date) {
-            return "yesterday"
+            return String(localized: "yesterday")
         }
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA_POSIX")
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        formatter.dateFormat = sameYear ? "MMM d" : "MMM d, yyyy"
-        return formatter.string(from: date)
+        let style = Date.FormatStyle(locale: .autoupdatingCurrent).month(.abbreviated).day()
+        return date.formatted(sameYear ? style : style.year())
     }
 
     /// e.g. 62 → `1h 2min`, 45 → `45 min`
     private func compactHM(minutes: Int) -> String {
         if minutes > 24 * 60 {
             let days = minutes / (24 * 60)
-            return "\(days) \(days == 1 ? "day" : "days")"
+            return days == 1 ? String(localized: "1 day") : String(localized: "\(days) days")
         }
         guard minutes >= 60 else { return "\(minutes) min" }
         let hours = minutes / 60

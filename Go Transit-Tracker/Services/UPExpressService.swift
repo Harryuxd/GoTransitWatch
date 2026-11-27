@@ -61,14 +61,6 @@ final class UPExpressService {
         return snapshot
     }
 
-    /// Loads the saved timetable into memory (off the main thread) without
-    /// touching the network, so the first UP Express open skips the disk decode.
-    func warmFromDisk() async {
-        guard cachedSnapshot == nil, let disk = await loadSnapshotFromDiskOffMain(),
-              cachedSnapshot == nil else { return }
-        cachedSnapshot = disk
-    }
-
     func fetchTripUpdates() async throws -> UPGtfsRealtimeFeed {
         try await fetchRealtimeFeed(path: "/UP/Gtfs/Feed/TripUpdates")
     }

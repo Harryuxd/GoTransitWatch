@@ -51,6 +51,9 @@ enum LiveActivityTripUpdater {
         var lastLiveUpdateAt: Date? = nil
         /// GO has assigned the origin platform (not just scheduled). Sticky once true.
         var fromPlatformConfirmed: Bool = false
+        /// Schedule/Trip timetable departure from the origin; nil when only the payload's
+        /// (possibly live-adjusted) time is known.
+        var scheduledDepartureDate: Date? = nil
     }
 
     /// No bus GPS feed is available here. Keep the whole saved journey and make
@@ -244,6 +247,7 @@ enum LiveActivityTripUpdater {
         let now = Date()
         /// Timetable baselines — Schedule/Trip wins over payload (payload may already be live).
         let scheduledDeparture = tracks?.scheduledDeparture ?? payload.departureDate
+        snapshot.scheduledDepartureDate = tracks?.scheduledDeparture
         let scheduledArrival = tracks?.scheduledArrival ?? payload.arrivalDate
         let hasComputedArrival = tracks?.computedArrival != nil
         // A late train is still approaching the boarding stop after its timetable time

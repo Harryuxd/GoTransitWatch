@@ -588,8 +588,10 @@ struct StationDetailSheet: View {
                         performanceDailyStrip(daily)
                     }
                     if let live = entry.live, live.trains > 0 {
-                        Text("Live now: \(live.trains) train\(live.trains == 1 ? "" : "s") near this stop" +
-                             (live.delayed > 0 ? " · \(live.delayed) delayed" : " · on time"))
+                        Text((live.trains == 1
+                                ? String(localized: "Live now: 1 train near this stop")
+                                : String(localized: "Live now: \(live.trains) trains near this stop"))
+                             + (live.delayed > 0 ? String(localized: " · \(live.delayed) delayed") : String(localized: " · on time")))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(live.delayed > 0 ? ShellTheme.late : ShellTheme.onTime)
                     }
@@ -714,8 +716,9 @@ struct StationDetailSheet: View {
                 ? Text("Performance over \(days) recorded days across all lines here.")
                 : Text("Performance over \(days) recorded days.")
         }
-        return Text("30-day corridor performance" +
-                    (performanceLineFilter == nil ? " across all lines here." : "."))
+        return performanceLineFilter == nil
+            ? Text("30-day corridor performance across all lines here.")
+            : Text("30-day corridor performance.")
     }
 
     private var performanceLineFilterBar: some View {
@@ -1410,22 +1413,42 @@ struct StationDetailSheet: View {
         .padding(.bottom, 8)
     }
 
+    private var isKnownBusOnlyStop: Bool {
+        guard goStation?.lines.isEmpty != false,
+              let entry = GOStopSearchCatalog.shared.entry(forCode: station.stopCode) else { return false }
+        return !entry.kind.isRail
+    }
+
     @ViewBuilder
     private var stationDeparturesList: some View {
         VStack(spacing: 0) {
-            directionMenu
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-            departuresSectionHeader
+            if !viewModel.departureItems.isEmpty, !boardDestinations.isEmpty {
+                directionMenu
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+            }
 
-            if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
+            if isKnownBusOnlyStop && viewModel.departureItems.isEmpty {
+                trainBoardMessage(icon: "bus.fill", title: "No trains at this stop") {
+                    Button {
+                        viewModel.selectedTab = .buses
+                    } label: {
+                        Label("Buses", systemImage: "arrow.right")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(p.accent)
+                }
+            } else if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
+                departuresSectionHeader
                 VStack(spacing: 0) {
                     ForEach(0..<4, id: \.self) { _ in
                         ShellScheduleSkeletonRow()
                     }
                 }
-                    .padding(.bottom, 32)
+                .padding(.bottom, 32)
             } else if let error = viewModel.errorMessage, viewModel.departureItems.isEmpty {
                 emptyState(
                     icon: "exclamationmark.triangle",
@@ -1433,23 +1456,23 @@ struct StationDetailSheet: View {
                     message: error
                 )
                 .padding(.horizontal, 20)
-                .padding(.bottom, 32)
+                .padding(.top, 16)
             } else if viewModel.departureItems.isEmpty {
-                emptyState(
-                    icon: "clock.badge.questionmark",
-                    title: "No upcoming service",
-                    message: "Nothing scheduled from this stop right now."
-                )
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
+                trainBoardMessage(icon: "clock", title: "No upcoming service") {
+                    Text("Nothing scheduled from this stop right now.")
+                        .font(.subheadline)
+                        .foregroundStyle(p.primary.opacity(0.7))
+                }
             } else if filteredDepartureItems.isEmpty {
-                emptyState(
-                    icon: "clock.badge.questionmark",
-                    title: "No upcoming trains in this direction",
-                    message: "Choose All directions to see other trains from this station."
-                )
-                .padding(.horizontal, 20)
+                trainBoardMessage(icon: "clock", title: "No upcoming trains in this direction") {
+                    Button("All directions") { selectedDestinationCode = nil }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(p.accent)
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                }
             } else if let fromStation = goStation {
+                departuresSectionHeader
                 List {
                     let nextFreeID = ProFeatureGate.freeNextTripID(in: filteredDepartureItems.map(\.trip), now: now)
                     ForEach(filteredDepartureItems) { item in
@@ -1487,6 +1510,30 @@ struct StationDetailSheet: View {
                 .padding(.bottom, 32)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func trainBoardMessage<Detail: View>(
+        icon: String,
+        title: LocalizedStringKey,
+        @ViewBuilder detail: () -> Detail
+    ) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(p.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(p.primary)
+                detail()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
     }
 
     private var departuresListBackground: Color {
@@ -1515,7 +1562,7 @@ struct StationDetailSheet: View {
         guard !tracker.isSaved(tripID: item.trip.id) else { return }
         guard NetworkMonitor.shared.isConnected else {
             ShellHaptics.error()
-            navigation.notifyOfflineActionBlocked(message: "Cannot track trains while offline")
+            navigation.notifyOfflineActionBlocked(message: String(localized: "Cannot track trains while offline"))
             return
         }
         Task {
@@ -1547,7 +1594,7 @@ struct StationDetailSheet: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
+            Text(LocalizedStringKey(title)).textCase(.uppercase)
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(sectionHeaderForeground)
@@ -1710,6 +1757,7 @@ final class StationDetailViewModel: ObservableObject {
         let destination: String
         let departure: Date
         let platform: String?
+        var tripNumber: String? = nil
     }
 
     @Published private(set) var busesAreCached = false
@@ -1853,7 +1901,7 @@ final class StationDetailViewModel: ObservableObject {
             busesAreCached = false
             busError = nil
         } catch {
-            busError = "Bus connections are temporarily unavailable. Pull down to retry."
+            busError = String(localized: "Bus connections are temporarily unavailable. Pull down to retry.")
         }
     }
 
@@ -2051,7 +2099,8 @@ final class StationDetailViewModel: ObservableObject {
                 let id = "\(route)|\(trip.tripNumber ?? destination)|\(departure.timeIntervalSince1970)"
                 guard seen.insert(id).inserted else { return nil }
                 return BusConnection(id: id, route: route, destination: destination,
-                                     departure: departure, platform: trip.resolvedPlatform == "*" ? nil : trip.resolvedPlatform)
+                                     departure: departure, platform: trip.resolvedPlatform == "*" ? nil : trip.resolvedPlatform,
+                                     tripNumber: trip.tripNumber)
             }
         }.sorted { $0.departure < $1.departure }
     }
@@ -2071,7 +2120,7 @@ final class StationDetailViewModel: ObservableObject {
             if isGenericBusServiceLabel(text) { continue }
             return text
         }
-        return "Destination unavailable"
+        return String(localized: "Destination unavailable")
     }
 
     private static func isGenericBusServiceLabel(_ text: String) -> Bool {

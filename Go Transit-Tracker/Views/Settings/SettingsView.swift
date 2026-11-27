@@ -1,8 +1,6 @@
 //
 //  SettingsView.swift
 //  Grouped settings on ink, with a lime GO transit watch Pro row.
-//  Alerts card: latest alert preview (2-line body), posted time + View all,
-//  unread indicated by count — no header dot.
 //
 
 import SwiftUI
@@ -15,7 +13,6 @@ struct SettingsView: View {
 
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @ObservedObject private var ads = AdsManager.shared
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.shellUsesWideLayout) private var usesWideLayout
     @Environment(\.shellPaneClose) private var paneClose
@@ -29,15 +26,16 @@ struct SettingsView: View {
     /// `CLLocationManager` and a nearest-station lookup on every open stalled
     /// the sheet's slide-up.
     @State private var locationManager: LocationManager?
-    @ObservedObject private var iconManager = AppIconManager.shared
-    @ObservedObject private var networkMonitor = NetworkMonitor.shared
     @State private var presentedLegalDocument: LegalDocument?
-    @State private var showAlertsSheet = false
     @State private var showEndFreePreviewConfirmation = false
     @State private var isRestoring = false
+    @State private var showAlertsSheet = false
     @State private var showRestoreAlert = false
     @State private var restoreAlertMessage = ""
-    @State private var pushNotificationAuthorization: UNAuthorizationStatus = .notDetermined
+    /// Seeded from the last open so the Push notifications row doesn't flip from
+    /// "Off" to the preferences link mid slide-up on every reopen.
+    @State private var pushNotificationAuthorization = SettingsView.lastKnownPushAuthorization
+    private static var lastKnownPushAuthorization: UNAuthorizationStatus = .notDetermined
     @State private var isRequestingPushAuthorization = false
     @AppStorage("privacy.analyticsConsent") private var analyticsConsent = true
     @State private var supportMail: SupportMail?
@@ -76,6 +74,7 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
         }
         .shellSheet(isPresented: $showAlertsSheet) {
+            // Skeleton rows paint with the sheet; the inbox loads its own feed once mounted.
             ShellPresentedContent(signpost: "open.alertsInbox", rows: 6) {
                 ShellAlertsView()
             }
@@ -101,11 +100,8 @@ struct SettingsView: View {
         }
         .supportMailComposer(item: $supportMail)
         .task {
-            // Let the sheet finish presenting before alerts parse and index.
-            try? await Task.sleep(for: .milliseconds(500))
-            await AlertsFeed.ensureLoaded()
+            await refreshPushNotificationAuthorization()
         }
-        .task { await refreshPushNotificationAuthorization() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task {
@@ -118,7 +114,7 @@ struct SettingsView: View {
     private var content: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     if FeatureFlags.featureRequestsBoardEnabled {
                         featureRequestsSection
                     }
@@ -147,6 +143,14 @@ struct SettingsView: View {
             .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
             .scrollIndicators(.hidden)
             .background(ShellTheme.sheetBackground)
+            .onAppear {
+                ShellOpenSignpost.endSettingsOpen()
+            }
+            .navigationDestination(for: SettingsDestination.self) { destination in
+                destinationView(destination)
+                    // Like Settings' own page in the floating pane: no status bar inset.
+                    .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
+            }
             .shellPinnedHeader {
                 if !usesFloatingPhonePane {
                     ShellSheetHeader(title: sheetTitle)
@@ -201,9 +205,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Feedback & ideas", isFirst: true)
             settingsCard {
-                navRow(icon: "lightbulb.fill", title: "Feature requests & ideas") {
-                    FeatureRequestsView()
-                }
+                navRow(icon: "lightbulb.fill", title: "Feature requests & ideas", destination: .featureRequests)
             }
         }
     }
@@ -218,8 +220,8 @@ struct SettingsView: View {
                     if !navigation.pushOntoPane(.linesAndStations) { showLinesAndStations = true }
                 }
                 cardDivider
-                navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName) {
-                    AppIconSelectionView()
+                SettingsObserving(AppIconManager.shared) { iconManager in
+                    navRow(icon: "app.badge", title: "App icon", value: iconManager.currentIcon.displayName, destination: .appIcon)
                 }
                 cardDivider
                 toggleRow(icon: "location", title: "Auto-select station", isOn: autoSwitchBinding)
@@ -297,9 +299,7 @@ struct SettingsView: View {
                     SettingsUnreadAlertsBadge()
                 }
                 cardDivider
-                navRow(icon: "map", title: "Transit maps") {
-                    TransitMapsListView()
-                }
+                navRow(icon: "map", title: "Transit maps", destination: .transitMaps)
             }
         }
     }
@@ -337,7 +337,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Support & feedback")
             settingsCard {
-                actionRow(icon: "star", title: "Rate \(AppBranding.displayName)") {
+                actionRow(icon: "star", title: String(localized: "Rate \(AppBranding.displayName)")) {
                     AppAnalytics.logEvent(.reviewLinkTapped(source: "settings"))
                     openURL(AppStoreReviewPromptCoordinator.appStoreWriteReviewURL)
                 }
@@ -358,9 +358,7 @@ struct SettingsView: View {
                 }
                 #if DEBUG
                 cardDivider
-                navRow(icon: "stethoscope", title: "Diagnostics") {
-                    DiagnosticsView()
-                }
+                navRow(icon: "stethoscope", title: "Diagnostics", destination: .diagnostics)
                 #endif
             }
         }
@@ -371,13 +369,9 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Developer")
             settingsCard {
-                navRow(icon: "rectangle.bottomthird.inset.filled", title: "Live Activity phases") {
-                    LiveActivityDebugPhasesView()
-                }
+                navRow(icon: "rectangle.bottomthird.inset.filled", title: "Live Activity phases", destination: .liveActivityPhases)
                 cardDivider
-                navRow(icon: "list.bullet.rectangle", title: "Live Activity trace") {
-                    LiveActivityDebugTraceView()
-                }
+                navRow(icon: "list.bullet.rectangle", title: "Live Activity trace", destination: .liveActivityTrace)
                 cardDivider
                 toggleRow(
                     icon: "camera.fill",
@@ -396,24 +390,33 @@ struct SettingsView: View {
                     isOn: $settings.debugUseLegacyPlanners
                 )
                 cardDivider
+                toggleRow(
+                    icon: "magnifyingglass",
+                    title: "New Search design",
+                    subtitle: "Places first, with From and To in a green header",
+                    isOn: $settings.debugPlacesSearchDesign
+                )
+                cardDivider
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)
                 cardDivider
-                ForEach(AdPlacement.allCases) { placement in
-                    toggleRow(
-                        icon: "megaphone",
-                        title: "Ads: \(placement.title)",
-                        subtitle: placement == .departures ? "Free tier only — use Force free tier to preview" : nil,
-                        isOn: Binding(
-                            get: { ads.binding(for: placement) },
-                            set: { ads.setPlacement(placement, enabled: $0) }
+                SettingsObserving(AdsManager.shared) { ads in
+                    ForEach(AdPlacement.allCases) { placement in
+                        toggleRow(
+                            icon: "megaphone",
+                            title: "Ads: \(placement.title)",
+                            subtitle: placement == .departures ? "Free tier only — use Force free tier to preview" : nil,
+                            isOn: Binding(
+                                get: { ads.binding(for: placement) },
+                                set: { ads.setPlacement(placement, enabled: $0) }
+                            )
                         )
-                    )
-                    cardDivider
+                        cardDivider
+                    }
                 }
                 Button {
-                    ads.presentAdInspector()
+                    AdsManager.shared.presentAdInspector()
                 } label: {
                     cardRowContent(icon: "magnifyingglass", title: "Ad Inspector", subtitle: "AdMob test-ad debugger") {
                         chevron
@@ -421,12 +424,17 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
                 cardDivider
-                toggleRow(
-                    icon: "wifi.slash",
-                    title: "Simulate offline state",
-                    subtitle: "Shows the floating red offline banner",
-                    isOn: $networkMonitor.debugSimulateOffline
-                )
+                SettingsObserving(NetworkMonitor.shared) { networkMonitor in
+                    toggleRow(
+                        icon: "wifi.slash",
+                        title: "Simulate offline state",
+                        subtitle: "Shows the floating red offline banner",
+                        isOn: Binding(
+                            get: { networkMonitor.debugSimulateOffline },
+                            set: { networkMonitor.debugSimulateOffline = $0 }
+                        )
+                    )
+                }
                 cardDivider
                 Button {
                     UserDefaults.standard.removeObject(forKey: AppSettings.routesSpotlightSeenKey)
@@ -593,9 +601,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var pushNotificationsRow: some View {
         if pushNotificationsAreEnabled {
-            navRow(icon: "bell", title: "Push notifications", value: pushNotificationsStatusLabel) {
-                NotificationPreferencesView()
-            }
+            navRow(icon: "bell", title: "Push notifications", value: pushNotificationsStatusLabel, destination: .notifications)
         } else {
             Menu {
                 switch pushNotificationAuthorization {
@@ -644,7 +650,9 @@ struct SettingsView: View {
     }
 
     private func refreshPushNotificationAuthorization() async {
-        pushNotificationAuthorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        Self.lastKnownPushAuthorization = status
+        if pushNotificationAuthorization != status { pushNotificationAuthorization = status }
     }
 
     @MainActor
@@ -661,17 +669,29 @@ struct SettingsView: View {
         openURL(url)
     }
 
-    private func navRow<Destination: View>(
+    @ViewBuilder
+    private func destinationView(_ destination: SettingsDestination) -> some View {
+        switch destination {
+        case .featureRequests: FeatureRequestsView()
+        case .appIcon: AppIconSelectionView()
+        case .notifications: NotificationPreferencesView()
+        case .transitMaps: TransitMapsListView()
+        #if DEBUG
+        case .diagnostics: DiagnosticsView()
+        case .liveActivityPhases: LiveActivityDebugPhasesView()
+        case .liveActivityTrace: LiveActivityDebugTraceView()
+        #endif
+        }
+    }
+
+    /// Value-based so destination pages are only built when pushed, not on every open.
+    private func navRow(
         icon: String,
         title: String,
         value: String? = nil,
-        @ViewBuilder destination: @escaping () -> Destination
+        destination: SettingsDestination
     ) -> some View {
-        NavigationLink {
-            destination()
-                // Like Settings' own page in the floating pane: no status bar inset.
-                .ignoresSafeArea(.container, edges: usesFloatingPhonePane ? .top : [])
-        } label: {
+        NavigationLink(value: destination) {
             cardRowContent(icon: icon, title: title) {
                 HStack(spacing: 6) {
                     if let value {
@@ -850,7 +870,7 @@ struct SettingsView: View {
                 toggleRow(
                     icon: "chart.bar.xaxis",
                     title: "Share usage analytics",
-                    subtitle: "Share anonymous screen views, feature events, and masked session replays to help improve the app. Never used for ads. Turn off anytime.",
+                    subtitle: "Share anonymous screen views, feature events, and session replays to help improve the app. Never used for ads. Turn off anytime.",
                     isOn: $analyticsConsent
                 )
                 .onChange(of: analyticsConsent) { _, enabled in
@@ -927,7 +947,7 @@ struct SettingsView: View {
             isRestoring = false
             switch result {
             case .success:
-                restoreAlertMessage = "Purchases restored successfully."
+                restoreAlertMessage = String(localized: "Purchases restored successfully.")
             case .failure(let error):
                 restoreAlertMessage = error.localizedDescription
             }
@@ -936,7 +956,29 @@ struct SettingsView: View {
     }
 }
 
+private enum SettingsDestination: Hashable {
+    case featureRequests, appIcon, notifications, transitMaps
+    #if DEBUG
+    case diagnostics, liveActivityPhases, liveActivityTrace
+    #endif
+}
+
+/// Observes one shared object so only the rows inside redraw when it publishes,
+/// instead of the whole Settings sheet.
+private struct SettingsObserving<Object: ObservableObject, Content: View>: View {
+    @ObservedObject private var object: Object
+    private let content: (Object) -> Content
+
+    init(_ object: Object, @ViewBuilder content: @escaping (Object) -> Content) {
+        self.object = object
+        self.content = content
+    }
+
+    var body: some View { content(object) }
+}
+
 /// Observes the alerts feed on its own so feed updates redraw only the badge, not Settings.
+/// The count comes from the feed pulled at launch and on each return to the foreground.
 private struct SettingsUnreadAlertsBadge: View {
     @EnvironmentObject private var alertsViewModel: AlertsViewModel
 
@@ -952,130 +994,6 @@ private struct SettingsUnreadAlertsBadge: View {
                 .background(ShellTheme.lateFill, in: Capsule())
                 .accessibilityLabel("\(unreadCount) unread service alerts")
         }
-    }
-}
-
-private struct AlertsBanner: View {
-    @ObservedObject var viewModel: AlertsViewModel
-
-    private var topAlert: ServiceAlert? {
-        viewModel.sortedAlerts.first
-    }
-
-    private var lastOpenedAt: Date? {
-        SharedDefaults.lastAlertsOpenedAt
-    }
-
-    private var isUnread: Bool {
-        guard let topAlert else { return false }
-        return viewModel.isUnread(topAlert, since: lastOpenedAt)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            alertHeaderRow
-
-            if viewModel.isLoading {
-                Text("Loading alerts…")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.paper.opacity(0.55))
-            } else if let alert = topAlert {
-                Text(alert.alertTitle ?? "Service alert")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.paper)
-                    .lineLimit(2)
-
-                if !alertBody(for: alert).isEmpty {
-                    Text(alertBody(for: alert))
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(Color.paper.opacity(0.55))
-                        .lineLimit(2)
-                }
-            } else {
-                Text("All clear")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.paper)
-
-                Text("No active service alerts")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(Color.paper.opacity(0.55))
-                    .lineLimit(2)
-            }
-
-            HStack(alignment: .center, spacing: 8) {
-                if let alert = topAlert, !alert.relativeTimestamp.isEmpty {
-                    Text(alert.relativeTimestamp)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-
-                Text("View all")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.lime)
-            }
-            .accessibilityHidden(true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.elevatedInk, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.paper.opacity(0.06), lineWidth: 1)
-        }
-        .accessibilityHint(accessibilityCardHint)
-        .accessibilityLabel(accessibilityCardLabel)
-    }
-
-    private var alertHeaderRow: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.orange)
-
-            Text("Alert")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.55))
-
-            Spacer(minLength: 8)
-
-            if viewModel.isLoading {
-                ProgressView()
-                    .tint(Color.lime)
-                    .scaleEffect(0.85)
-            } else if viewModel.allAlerts.count > 1 {
-                Text("\(viewModel.allAlerts.count) updates")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.paper.opacity(0.55))
-            }
-        }
-    }
-
-    private func alertBody(for alert: ServiceAlert) -> String {
-        let preview = alert.previewBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !preview.isEmpty { return preview }
-        return alert.alertDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    }
-
-    private var accessibilityCardLabel: String {
-        if viewModel.isLoading {
-            return "Alerts, loading"
-        }
-        guard let alert = topAlert else {
-            return "Alerts, all clear"
-        }
-        var parts = ["Alerts", alert.alertTitle ?? "Service alert"]
-        let body = alertBody(for: alert)
-        if !body.isEmpty { parts.append(body) }
-        if !alert.relativeTimestamp.isEmpty { parts.append(alert.relativeTimestamp) }
-        if isUnread { parts.append("Unread") }
-        return parts.joined(separator: ", ")
-    }
-
-    private var accessibilityCardHint: String {
-        "Opens all alerts"
     }
 }
 

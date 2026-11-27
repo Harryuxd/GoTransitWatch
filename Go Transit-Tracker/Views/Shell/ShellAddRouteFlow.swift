@@ -100,6 +100,7 @@ final class ShellAddRouteModel: ObservableObject {
         case stopPick           // by stop: pick a stop
         case stopDestination    // by stop: pick a reachable destination
         case result
+        case place              // GO stops closest to a place
     }
 
     struct ResultContext: Equatable {
@@ -159,6 +160,171 @@ final class ShellAddRouteModel: ObservableObject {
     @Published private(set) var result: ResultContext?
     /// Shown as an editable chip once From + To are committed.
     @Published var selectedDate = Date()
+    /// New Search design: depart or arrive time. `selectedDate` follows its day.
+    @Published private(set) var tripTime = SearchTripTime.now
+
+    func setTripTime(_ time: SearchTripTime) {
+        tripTime = time
+        let day = time.serviceDay(now: Date())
+        if !Calendar.current.isDate(day, inSameDayAs: selectedDate) { selectedDate = day }
+    }
+
+    // Places
+    /// Set when an endpoint came from a place or the rider's location, not a stop they chose.
+    @Published private(set) var fromEndpoint: SearchPlaceEndpoint?
+    @Published private(set) var toEndpoint: SearchPlaceEndpoint?
+    /// To was chosen before From.
+    @Published private(set) var pendingTo: GOStation?
+    @Published private(set) var shownPlace: SearchPlace?
+    @Published private(set) var placeStops: [PlaceStop] = []
+    @Published private(set) var isLoadingPlaceStops = false
+    /// Waiting for a first location fix to fill From.
+    @Published var wantsCurrentLocation = false
+    private var placeRequest = UUID()
+
+    /// Two fields (From and To) are on screen.
+    var isPlanningDirections: Bool {
+        guard selectedRoute == nil, pickedStop == nil else { return false }
+        return step == .corridorFrom || step == .corridorTo || step == .result
+    }
+
+    var fromTitle: String? { fromEndpoint?.place.name ?? corridorFrom?.displayName ?? boardingStop?.name ?? pickedStop?.displayName }
+    var fromIsCurrentLocation: Bool { fromEndpoint?.place.name == String(localized: "Current location") }
+    var toIsCurrentLocation: Bool { toEndpoint?.place.name == String(localized: "Current location") }
+    var toTitle: String? { toEndpoint?.place.name ?? result?.toName ?? pendingTo?.displayName }
+
+    func place(for entry: GOStopEntry) -> SearchPlace {
+        let point = GOStopCoordinateDirectory.coordinate(forCode: entry.code)
+        return SearchPlace(name: entry.name, address: entry.kind.label,
+                           latitude: point?.latitude ?? 0, longitude: point?.longitude ?? 0, stopCode: entry.code)
+    }
+
+    private func clearPlaces() {
+        placeRequest = UUID()
+        fromEndpoint = nil
+        toEndpoint = nil
+        isChoosingStops = false
+        pendingTo = nil
+        shownPlace = nil
+        placeStops = []
+        wantsCurrentLocation = false
+    }
+
+    /// The GO stop for a place: itself if it is one, otherwise the closest.
+    private func stop(for place: SearchPlace, excluding code: String?) async -> (station: GOStation, endpoint: SearchPlaceEndpoint?)? {
+        if let code = place.stopCode { return (resolveStation(forCode: code), nil) }
+        let options = PlaceTripPlanner.candidates(from: await GOStopProximity.stops(near: place.location, limit: 120))
+        guard let best = GOStopProximity.best(of: options, excluding: code) else { return nil }
+        return (resolveStation(best.entry), SearchPlaceEndpoint(place: place, stop: best, options: options))
+    }
+
+    /// Finding the best stops; results wait for it.
+    @Published private(set) var isChoosingStops = false
+
+    /// Swaps the closest stops for the ones that make the best trip.
+    func improveStops() async {
+        guard let current = result, selectedRoute == nil, fromEndpoint != nil || toEndpoint != nil else { return }
+        let from = fromEndpoint, to = toEndpoint
+        func candidates(_ endpoint: SearchPlaceEndpoint?, _ code: String) -> [PlaceTripPlanner.Candidate] {
+            guard let endpoint else { return [.init(code: code, access: nil)] }
+            let stops = endpoint.isManual ? [endpoint.stop] : endpoint.options
+            return stops.map { .init(code: resolveStation($0.entry).stopCode, access: PlaceAccess(distance: $0.distance)) }
+        }
+        let origins = candidates(from, current.fromCode), targets = candidates(to, current.toCode)
+        guard origins.count > 1 || targets.count > 1 else { return }
+        let request = UUID()
+        placeRequest = request
+        isChoosingStops = true
+        let pair = await PlaceTripPlanner.best(from: origins, to: targets, time: tripTime)
+        guard placeRequest == request else { return }
+        isChoosingStops = false
+        guard let pair, result == current else { return }
+        func moved(_ endpoint: SearchPlaceEndpoint?, _ code: String) -> SearchPlaceEndpoint? {
+            guard let endpoint, let stop = endpoint.options.first(where: { resolveStation($0.entry).stopCode == code }) else { return endpoint }
+            return SearchPlaceEndpoint(place: endpoint.place, stop: stop, options: endpoint.options, isManual: endpoint.isManual)
+        }
+        fromEndpoint = moved(from, pair.from)
+        toEndpoint = moved(to, pair.to)
+        applyEndpoints()
+    }
+
+    /// Other stops for one end, judged with the other end as it is.
+    func rankedStops(isFrom: Bool) async -> [PlaceTripPlanner.Ranked] {
+        guard let current = result, let endpoint = isFrom ? fromEndpoint : toEndpoint else { return [] }
+        let far = isFrom ? toEndpoint : fromEndpoint
+        let other = PlaceTripPlanner.Candidate(code: isFrom ? current.toCode : current.fromCode, access: far?.access)
+        return await PlaceTripPlanner.ranked(options: endpoint.options.map { ($0, resolveStation($0.entry).stopCode) },
+                                             other: other, isFrom: isFrom, time: tripTime)
+    }
+
+    /// The rider picked another stop for this end.
+    func useStop(_ stop: PlaceStop, isFrom: Bool) {
+        ShellHaptics.selection()
+        guard let endpoint = isFrom ? fromEndpoint : toEndpoint else { return }
+        let changed = SearchPlaceEndpoint(place: endpoint.place, stop: stop, options: endpoint.options, isManual: true)
+        if isFrom { fromEndpoint = changed } else { toEndpoint = changed }
+        applyEndpoints()
+    }
+
+    func setAccessMinutes(_ minutes: Int, isFrom: Bool) {
+        if isFrom { fromEndpoint?.access.minutes = minutes } else { toEndpoint?.access.minutes = minutes }
+    }
+
+    private func applyEndpoints() {
+        guard let current = result else { return }
+        let from = fromEndpoint.map { resolveStation($0.stop.entry) }
+        let to = toEndpoint.map { resolveStation($0.stop.entry) }
+        let fromCode = from?.stopCode ?? current.fromCode, toCode = to?.stopCode ?? current.toCode
+        guard fromCode != toCode, fromCode != current.fromCode || toCode != current.toCode else { return }
+        if let from { corridorFrom = from }
+        result = ResultContext(fromCode: fromCode, fromName: from?.displayName ?? current.fromName,
+                               toCode: toCode, toName: to?.displayName ?? current.toName,
+                               mode: current.mode, routeLabel: current.routeLabel)
+    }
+
+    /// Plans to a place. `current` is where the rider is, when known.
+    func directions(to place: SearchPlace, from current: SearchPlace?) async {
+        beginCorridor()
+        await choose(place, isFrom: false)
+        if let current { await choose(current, isFrom: true) }
+    }
+
+    /// Fills one end with a place, committing once both are known.
+    func choose(_ place: SearchPlace, isFrom: Bool) async {
+        let request = UUID()
+        placeRequest = request
+        let other = isFrom ? (result?.toCode ?? pendingTo?.stopCode) : corridorFrom?.stopCode
+        guard let found = await stop(for: place, excluding: other), placeRequest == request else { return }
+        guard found.station.stopCode != other else { return }
+        if isFrom {
+            wantsCurrentLocation = false
+            fromEndpoint = found.endpoint
+            selectCorridorFrom(found.station, keepsEndpoint: true)
+        } else {
+            toEndpoint = found.endpoint
+            if corridorFrom == nil {
+                pendingTo = found.station
+                withAnimation(Self.chainAnimation) { step = .corridorFrom }
+                innerStopQuery = ""
+            } else {
+                selectCorridorTo(found.station, keepsEndpoint: true)
+            }
+        }
+        if step == .result { await improveStops() }
+    }
+
+    func show(_ place: SearchPlace) async {
+        let request = UUID()
+        placeRequest = request
+        shownPlace = place
+        placeStops = []
+        isLoadingPlaceStops = true
+        withAnimation(Self.chainAnimation) { step = .place }
+        let stops = await GOStopProximity.stops(near: place.location, mode: serviceMode)
+        guard placeRequest == request else { return }
+        placeStops = stops
+        isLoadingPlaceStops = false
+    }
 
     func commitRoute(
         fromCode: String,
@@ -254,6 +420,7 @@ final class ShellAddRouteModel: ObservableObject {
     }
 
     func reset() {
+        clearPlaces()
         isEditingFrom = false
         step = .entry
         query = ""
@@ -275,6 +442,7 @@ final class ShellAddRouteModel: ObservableObject {
         result = nil
         serviceMode = .both
         selectedDate = Date()
+        tripTime = .now
         recomputeSearch("")
     }
 
@@ -317,6 +485,7 @@ final class ShellAddRouteModel: ObservableObject {
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
+            clearPlaces()
             serviceMode = mode
             selectedRoute = nil
             selectedDirection = nil
@@ -360,6 +529,7 @@ final class ShellAddRouteModel: ObservableObject {
     /// stale chips can't appear when the rider switches find modes.
     func beginRouteSearch() {
         ShellHaptics.selection()
+        clearPlaces()
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
@@ -376,6 +546,7 @@ final class ShellAddRouteModel: ObservableObject {
     func selectRoute(_ route: ShellRouteEntry) {
         guard selectedRoute?.id != route.id || result == nil else { return }
         ShellHaptics.selection()
+        clearPlaces()
 
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
@@ -595,6 +766,7 @@ final class ShellAddRouteModel: ObservableObject {
     /// Clears any other path's leftover state so stale chips can't reappear.
     func beginCorridor(from station: GOStation? = nil) {
         ShellHaptics.selection()
+        clearPlaces()
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
@@ -614,13 +786,20 @@ final class ShellAddRouteModel: ObservableObject {
         if let station { loadCorridorReachability(for: station) }
     }
 
-    func selectCorridorFrom(_ station: GOStation) {
+    func selectCorridorFrom(_ station: GOStation, keepsEndpoint: Bool = false) {
         ShellHaptics.selection()
+        if !keepsEndpoint { fromEndpoint = nil }
+        wantsCurrentLocation = false
         corridorFrom = station
         corridorReachableCodes = nil
         innerStopQuery = ""
         if commitEditedFrom(code: station.stopCode, name: station.displayName) {
             loadCorridorReachability(for: station)
+            return
+        }
+        if let to = pendingTo, to.stopCode != station.stopCode {
+            loadCorridorReachability(for: station)
+            selectCorridorTo(to, keepsEndpoint: true)
             return
         }
         withAnimation(Self.chainAnimation) {
@@ -630,9 +809,11 @@ final class ShellAddRouteModel: ObservableObject {
         loadCorridorReachability(for: station)
     }
 
-    func selectCorridorTo(_ station: GOStation) {
+    func selectCorridorTo(_ station: GOStation, keepsEndpoint: Bool = false) {
         guard let corridorFrom else { return }
         ShellHaptics.selection()
+        if !keepsEndpoint { toEndpoint = nil }
+        pendingTo = nil
         commitRoute(
             fromCode: corridorFrom.stopCode,
             fromName: corridorFrom.displayName,
@@ -654,6 +835,7 @@ final class ShellAddRouteModel: ObservableObject {
         let newFrom = resolveStation(forCode: result.toCode)
         withAnimation(Self.chainAnimation) {
             corridorFrom = newFrom
+            (fromEndpoint, toEndpoint) = (toEndpoint, fromEndpoint)
             self.result = ResultContext(
                 fromCode: result.toCode,
                 fromName: result.toName,
@@ -670,6 +852,7 @@ final class ShellAddRouteModel: ObservableObject {
 
     func startFromRecent(_ recent: ShellRecentSearch) {
         ShellHaptics.selection()
+        clearPlaces()
 
         // 1. If it was a route-based search (bus or train):
         if let routeCode = recent.routeCode, !routeCode.isEmpty {
@@ -771,6 +954,7 @@ final class ShellAddRouteModel: ObservableObject {
     /// "More" → find by stop. Clears any other path's leftover state.
     func beginStopPick() {
         ShellHaptics.selection()
+        clearPlaces()
         withAnimation(Self.chainAnimation) {
             isEditingFrom = false
             result = nil
@@ -1102,9 +1286,19 @@ struct ShellSearchOutcome: Equatable {
     }
 }
 
-/// Hides the map around the Search panel in replays: it draws the searched route. The map sits
+/// Hides the map around the Search panel (and Buses) in replays: it draws the searched route. The map sits
 /// behind the panel, so masking the map itself would black out the panel too.
-private struct ShellSearchMapReplayMask: ViewModifier {
+/// Every tab: hides the map around the sheet in replays while it shows the rider.
+struct ShellRiderMapReplayMask: ViewModifier {
+    @EnvironmentObject private var mapController: ShellMapController
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
+
+    func body(content: Content) -> some View {
+        content.modifier(ShellSearchMapReplayMask(isEnabled: mapController.hidesInReplay && !usesWideLayout))
+    }
+}
+
+struct ShellSearchMapReplayMask: ViewModifier {
     let isEnabled: Bool
 
     func body(content: Content) -> some View {
@@ -1112,6 +1306,8 @@ private struct ShellSearchMapReplayMask: ViewModifier {
             .overlay(alignment: .top) { strip(width: 4000, height: 2000).offset(y: -2000) }
             .overlay(alignment: .leading) { strip(width: 2000, height: 4000).offset(x: -2000) }
             .overlay(alignment: .trailing) { strip(width: 2000, height: 4000).offset(x: 2000) }
+            // Floating sheets leave a gap below them.
+            .overlay(alignment: .bottom) { strip(width: 4000, height: 2000).offset(y: 2000) }
     }
 
     private func strip(width: CGFloat, height: CGFloat) -> some View {
@@ -1190,6 +1386,7 @@ private extension ShellAddRouteModel.Step {
         case .stopPick: "stop_pick"
         case .stopDestination: "stop_to"
         case .result: "results"
+        case .place: "place"
         }
     }
 }
@@ -1209,6 +1406,8 @@ struct ShellAddRouteFlow: View {
     @StateObject private var routeViewModel = ShellAddRouteFlowPrewarm.takeRouteViewModel()
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var ads = AdsManager.shared
+    @StateObject private var places = PlaceSearchService()
+    @StateObject private var location = LocationManager()
     @FocusState private var searchFocused: Bool
     @State private var now = Date()
     @State private var busMapPaths: [String: [CLLocationCoordinate2D]] = [:]
@@ -1265,7 +1464,7 @@ struct ShellAddRouteFlow: View {
             }
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                header
+                if usesPlacesDesign, showsPlacesHeader { placesHeader } else { header }
             }
             .navigationBarHidden(true)
             .onAppear {
@@ -1293,7 +1492,7 @@ struct ShellAddRouteFlow: View {
             .task { consumePendingBusRoute() }
             .onChange(of: entitlementManager.isProActive) { _, isPro in
                 if isPro {
-                    Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
+                    routeViewModel.restartLoadTrips(forceScheduleRefresh: true)
                 }
             }
             .task(id: ResultMapTaskID(legs: resultMapLegs, isVisible: navigation.isPresentingFindTab)) { await loadResultMap() }
@@ -1303,8 +1502,11 @@ struct ShellAddRouteFlow: View {
                     previouslyActiveAt: previous, now: current)
                 // Assign the VM date before the published model date to prevent
                 // its onChange handler from launching a second request.
-                routeViewModel.selectedServiceDate = day
-                model.selectedDate = day
+                let time = model.tripTime.current(at: current)
+                let shownDay = time == .now ? day : time.serviceDay(now: current)
+                routeViewModel.selectedServiceDate = shownDay
+                model.selectedDate = shownDay
+                if time != model.tripTime { model.setTripTime(time) }
                 if model.step == .result {
                     Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
                 }
@@ -1314,10 +1516,12 @@ struct ShellAddRouteFlow: View {
             }
             .onChange(of: model.query) { _, newValue in
                 model.recomputeSearch(newValue)
+                places.search(model.step == .entry ? newValue : "")
                 updateMapForCurrentState()
             }
             .onChange(of: model.innerStopQuery) { _, newValue in
                 model.recomputeInnerStops(newValue)
+                places.search(newValue)
             }
             .onChange(of: model.routeStops) { _, _ in
                 updateMapForCurrentState()
@@ -1326,6 +1530,8 @@ struct ShellAddRouteFlow: View {
                 if newStep == .result {
                     syncResultsSchedule()
                 }
+                if newStep == .corridorFrom || newStep == .corridorTo { places.search(model.innerStopQuery) }
+                focusActiveField(newStep)
                 updateMapForCurrentState()
             }
             .onChange(of: model.selectedRoute) { _, _ in
@@ -1368,16 +1574,39 @@ struct ShellAddRouteFlow: View {
                     if model.step == .result {
                         // Live times refresh; the day's timetable stays cached.
                         // Forcing here wiped every corridor cache on each reopen.
-                        Task { await routeViewModel.loadTrips() }
+                        routeViewModel.restartLoadTrips()
                     }
                 } else {
                     routeViewModel.stopAutoRefresh()
                 }
             }
+            .onChange(of: location.userLocation) { _, point in
+                guard point != nil, model.wantsCurrentLocation, let here = currentPlace else { return }
+                model.wantsCurrentLocation = false
+                Task { await model.choose(here, isFrom: true) }
+            }
+            .onChange(of: settings.debugPlacesSearchDesign) { _, _ in model.reset() }
+            .onChange(of: model.tripTime) { _, _ in
+                displayedTripCount = Self.initialPageSize
+                if model.step == .result { Task { await model.improveStops() } }
+            }
+            .onChange(of: model.isChoosingStops) { _, choosing in
+                if !choosing, model.step == .result { syncResultsSchedule() }
+            }
+            .task(id: accessTaskID) { await loadAccessRoutes() }
+            .sheet(isPresented: $isFiltering) {
+                ShellSearchFilterSheet(model: model)
+                    .environmentObject(settings)
+                    .appPreferredColorScheme()
+            }
+            .sheet(isPresented: $isChoosingTime) {
+                ShellTripTimeSheet(current: model.tripTime, findsTrips: model.step == .result) { model.setTripTime($0) }
+                    .appPreferredColorScheme()
+            }
             .onChange(of: searchFocused) { _, focused in
+                if focused, hasTripPlanner, usesPlacesDesign { navigation.prefersLargeHomeSheet = true }
                 // Tapping the search field is a trip-planner interaction — gate it
-                // for free riders (but never on the auto-focus path, which is
-                // already suppressed for them).
+                // for free riders.
                 if focused, !hasTripPlanner {
                     gateTripPlanner()
                 }
@@ -1403,8 +1632,9 @@ struct ShellAddRouteFlow: View {
     /// What the results screen settled on. `nil` while searching; mirrors `resultView`.
     private var searchOutcome: ShellSearchOutcome? {
         guard model.step == .result, let result = model.result, hasRequestedResults,
-              routeViewModel.fromStation.stopCode == result.fromCode,
-              routeViewModel.toStation.stopCode == result.toCode else { return nil }
+              // A hub's bus and rail codes can resolve to one station, so compare stations.
+              routeViewModel.fromStation.stopCode == model.resolveStation(forCode: result.fromCode).stopCode,
+              routeViewModel.toStation.stopCode == model.resolveStation(forCode: result.toCode).stopCode else { return nil }
         let kind: ShellSearchOutcome.Kind
         if !displayedTrips.isEmpty {
             kind = .results
@@ -1431,6 +1661,56 @@ struct ShellAddRouteFlow: View {
         default:
             return ""
         }
+    }
+
+    private func accessSeconds(_ endpoint: SearchPlaceEndpoint?) -> TimeInterval {
+        usesPlacesDesign ? TimeInterval(endpoint?.access.minutes ?? 0) * 60 : 0
+    }
+
+    private var accessTaskID: String {
+        guard navigation.isPresentingFindTab, model.step == .result, !model.isChoosingStops else { return "" }
+        return [model.fromEndpoint, model.toEndpoint].map { $0.map { "\($0.place.id)>\($0.stop.id)" } ?? "" }.joined(separator: "|")
+    }
+
+    private static func coordinate(_ place: SearchPlace) -> CLLocationCoordinate2D {
+        .init(latitude: place.latitude, longitude: place.longitude)
+    }
+
+    private static func stopCoordinate(_ endpoint: SearchPlaceEndpoint) -> CLLocationCoordinate2D? {
+        endpoint.stopLocation.map { .init(latitude: $0.latitude, longitude: $0.longitude) }
+    }
+
+    /// The walk or drive at each end: drawn straight at once, then along the streets.
+    private func loadAccessRoutes() async {
+        accessPaths = [:]
+        rankedStops = [:]
+        guard !accessTaskID.isEmpty else { return updateMapForCurrentState() }
+        for isFrom in [true, false] {
+            guard let endpoint = isFrom ? model.fromEndpoint : model.toEndpoint, let stop = Self.stopCoordinate(endpoint) else { continue }
+            let place = Self.coordinate(endpoint.place)
+            accessPaths[isFrom] = isFrom ? [place, stop] : [stop, place]
+        }
+        updateMapForCurrentState()
+        for isFrom in [true, false] {
+            guard let endpoint = isFrom ? model.fromEndpoint : model.toEndpoint, let path = accessPaths[isFrom], path.count >= 2,
+                  let route = await PlaceAccessRoute.load(from: path[0], to: path[path.count - 1], mode: endpoint.access.mode),
+                  !Task.isCancelled else { continue }
+            accessPaths[isFrom] = route.coordinates
+            model.setAccessMinutes(route.minutes, isFrom: isFrom)
+        }
+        guard !Task.isCancelled else { return }
+        updateMapForCurrentState()
+        for isFrom in [true, false] where (isFrom ? model.fromEndpoint : model.toEndpoint) != nil {
+            let ranked = await model.rankedStops(isFrom: isFrom)
+            guard !Task.isCancelled else { return }
+            rankedStops[isFrom] = ranked
+        }
+    }
+
+    private func accessSegment(_ isFrom: Bool) -> SearchJourneyMap.Segment? {
+        guard let path = accessPaths[isFrom], path.count >= 2, let endpoint = isFrom ? model.fromEndpoint : model.toEndpoint else { return nil }
+        return .init(id: isFrom ? "access" : "egress", coordinates: path, lineCode: nil,
+                     walking: endpoint.access.mode == .walk, riding: endpoint.access.mode == .ride)
     }
 
     private struct ResultMapTaskID: Hashable {
@@ -1465,7 +1745,11 @@ struct ShellAddRouteFlow: View {
             let fromStation = model.resolveStation(forCode: result.fromCode)
             let toStation = model.resolveStation(forCode: result.toCode)
 
-            mapController.showSearchJourney(legs: resultMapLegs, from: fromStation, to: toStation, busPaths: busMapPaths)
+            mapController.showSearchJourney(
+                legs: resultMapLegs, from: fromStation, to: toStation, busPaths: busMapPaths,
+                access: accessSegment(true), egress: accessSegment(false),
+                startLabel: model.fromEndpoint?.place.name, endLabel: model.toEndpoint?.place.name
+            )
             return
         }
 
@@ -1590,9 +1874,16 @@ struct ShellAddRouteFlow: View {
     }
 
     @State private var hasRequestedResults = false
+    @State private var isChoosingTime = false
+    @State private var isFiltering = false
+    @State private var rankedStops: [Bool: [PlaceTripPlanner.Ranked]] = [:]
+    @State private var accessPaths: [Bool: [CLLocationCoordinate2D]] = [:]
+    @AppStorage(SearchTripRowStyle.storageKey) private var storedTripRowStyle = SearchTripRowStyle.blend.rawValue
+    private var tripRowStyle: SearchTripRowStyle { SearchTripRowStyle(rawValue: storedTripRowStyle) ?? .blend }
 
     private func syncResultsSchedule() {
-        guard let result = model.result else { return }
+        // The stops may be about to change.
+        guard let result = model.result, !model.isChoosingStops else { return }
         let from = model.resolveStation(forCode: result.fromCode)
         let to = model.resolveStation(forCode: result.toCode)
         // The step and result changes can both ask for the same route; don't restart its load.
@@ -1629,12 +1920,16 @@ struct ShellAddRouteFlow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    ShellCompactServiceDatePicker(
-                        selection: $model.selectedDate,
-                        isLocked: !entitlementManager.hasAccess(to: .datePicker),
-                        onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
-                    ) {
-                        ShellServiceDateChevronLabel(date: model.selectedDate)
+                    if usesPlacesDesign {
+                        tripTimeButton
+                    } else {
+                        ShellCompactServiceDatePicker(
+                            selection: $model.selectedDate,
+                            isLocked: !entitlementManager.hasAccess(to: .datePicker),
+                            onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
+                        ) {
+                            ShellServiceDateChevronLabel(date: model.selectedDate)
+                        }
                     }
 
                     Text("Find Route")
@@ -1645,7 +1940,9 @@ struct ShellAddRouteFlow: View {
                         serviceModeToggle
                         Spacer(minLength: 0)
                         // Hidden while Settings is open, so it doesn't read as a second way in.
-                        if panelWidth == nil && !settingsOnMap && !navigation.isPresentingSettings { settingsButton.shellClearsStatusColumn() }
+                        if panelWidth == nil && !settingsOnMap {
+                            ShellHiddenWhileSettingsOpen { settingsButton.shellClearsStatusColumn() }
+                        }
                         if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
                     }
                     .padding(.top, 2)
@@ -1774,7 +2071,7 @@ struct ShellAddRouteFlow: View {
             return boarding.name
         }
         if let from = model.corridorFrom, [.corridorTo, .result].contains(model.step) {
-            return from.displayName
+            return model.fromEndpoint?.place.name ?? from.displayName
         }
         if let stop = model.pickedStop, [.stopDestination, .result].contains(model.step) {
             return stop.displayName
@@ -1784,7 +2081,7 @@ struct ShellAddRouteFlow: View {
 
     private var toChipText: String? {
         guard model.step == .result || model.isEditingFrom, let result = model.result else { return nil }
-        return result.toName
+        return model.toEndpoint?.place.name ?? result.toName
     }
 
     /// Only the stops-based corridor path (From → To) has a symmetric swap —
@@ -1813,7 +2110,7 @@ struct ShellAddRouteFlow: View {
 
     /// Interactive route chip that shows a contextual menu on tap rather than restarting the flow.
     private func routeChainChip(_ route: ShellRouteEntry) -> some View {
-        RouteChainMenuChip(route: route) { selected in
+        RouteChainMenuChip(route: route, showsLogo: usesPlacesDesign) { selected in
             model.selectRoute(selected)
         }
         .equatable()
@@ -1824,9 +2121,13 @@ struct ShellAddRouteFlow: View {
     @ViewBuilder
     private var activeChainField: some View {
         switch model.step {
+        case .place:
+            chainChip(id: "place", action: { withAnimation(ShellAddRouteModel.chainAnimation) { model.reset() } }) {
+                Text(verbatim: model.shownPlace?.name ?? "")
+            }
         case .entry:
             chainActiveField(
-                placeholder: "Route number, stop, or line",
+                placeholder: "Route, stop, or place",
                 text: $model.query,
                 keyboard: .default,
                 onSubmit: model.submitEntry
@@ -1901,7 +2202,7 @@ struct ShellAddRouteFlow: View {
     }
 
     /// The one growing field — flexes into whatever width the committed chips
-    /// leave behind, and auto-focuses shortly after it slides in.
+    /// leave behind. It never takes focus on its own; the keyboard waits for a tap.
     private func chainActiveField(
         placeholder: String,
         text: Binding<String>,
@@ -1945,15 +2246,6 @@ struct ShellAddRouteFlow: View {
             removal: .opacity
         ))
         .id(placeholder)
-        .onAppear {
-            // Don't auto-focus (and spring the keyboard) for free riders — they'd
-            // just hit the paywall on tab open; let them reach Settings in peace.
-            guard hasTripPlanner else { return }
-            Task {
-                try? await Task.sleep(for: .milliseconds(200))
-                searchFocused = true
-            }
-        }
     }
 
     /// Editable date chip — shown once From + To are both resolved.
@@ -2038,6 +2330,10 @@ struct ShellAddRouteFlow: View {
     @ViewBuilder
     private var content: some View {
         switch model.step {
+        case .entry where usesPlacesDesign, .corridorFrom where usesPlacesDesign, .corridorTo where usesPlacesDesign:
+            placesList
+        case .place:
+            placePage
         case .entry, .routeSearch:
             unifiedSearch
         case .routeDirection:
@@ -2051,6 +2347,320 @@ struct ShellAddRouteFlow: View {
         case .result:
             resultView
         }
+    }
+
+    // MARK: Places
+
+    /// New design: the field being filled gets the keyboard once it has slid in.
+    private func focusActiveField(_ step: ShellAddRouteModel.Step) {
+        guard usesPlacesDesign, hasTripPlanner,
+              [.routeBoarding, .routeDestination, .corridorFrom, .corridorTo].contains(step) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            // Choosing a place passes through these steps; only stop on one that stays.
+            guard model.step == step, navigation.isPresentingFindTab, !model.wantsCurrentLocation else { return }
+            searchFocused = true
+        }
+    }
+
+    private var usesPlacesDesign: Bool { settings.usesPlacesSearchDesign }
+
+    private var showsPlacesHeader: Bool { model.step != .routeSearch && model.step != .routeDirection && model.step != .stopPick && model.step != .stopDestination }
+
+    private var hasLocationAccess: Bool {
+        location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways
+    }
+
+    private var currentPlace: SearchPlace? {
+        guard hasLocationAccess, let point = location.userLocation else { return nil }
+        return SearchPlace(name: String(localized: "Current location"), address: "",
+                           latitude: point.coordinate.latitude, longitude: point.coordinate.longitude)
+    }
+
+    private var placesHeader: some View {
+        ShellPlacesSearchHeader(
+            model: model,
+            focus: $searchFocused,
+            showsSettings: panelWidth == nil && !settingsOnMap,
+            collapsePanel: collapsePanel,
+            onSubmit: submitPlaces,
+            onSwap: model.swapCorridorResult,
+            onClose: {
+                ShellHaptics.selection()
+                searchFocused = false
+                withAnimation(ShellAddRouteModel.chainAnimation) { model.reset() }
+            },
+            onSettings: {
+                ShellHaptics.selection()
+                navigation.isPresentingSettings = true
+            },
+            filtersAreOn: model.serviceMode != .both || settings.searchDirectOnly,
+            onFilter: {
+                ShellHaptics.selection()
+                isFiltering = true
+            },
+            dateCapsule: { tripTimeButton },
+            routeChip: {
+                if let route = model.selectedRoute {
+                    routeChainChip(route)
+                }
+            }
+        )
+    }
+
+    private var tripTimeButton: some View {
+        Button {
+            guard entitlementManager.hasAccess(to: .datePicker) else {
+                return entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true)
+            }
+            searchFocused = false
+            ShellHaptics.selection()
+            isChoosingTime = true
+        } label: {
+            ShellTripTimeLabel(time: model.tripTime, timeFormat: settings.timeFormat)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Chooses when to leave or arrive")
+    }
+
+    private var placesList: some View {
+        ShellPlacesSearchList(
+            model: model,
+            places: places,
+            recentTrips: recentSearches,
+            canUseCurrentLocation: model.fromTitle != String(localized: "Current location")
+                && location.authorizationStatus != .denied && location.authorizationStatus != .restricted,
+            gate: gateTripPlanner,
+            onCurrentLocation: {
+                if let here = currentPlace {
+                    Task { await model.choose(here, isFrom: model.step != .corridorTo) }
+                } else {
+                    model.wantsCurrentLocation = model.step != .corridorTo
+                    location.requestLocationIfNeeded()
+                }
+            },
+            onPick: pick,
+            onSuggestion: pick,
+            onDirections: directions,
+            onNearby: { place in Task { await model.show(place) } }
+        )
+    }
+
+    private var placePage: some View {
+        Group {
+            if let place = model.shownPlace {
+                ShellPlaceStopsList(
+                    place: place,
+                    stops: model.placeStops,
+                    isLoading: model.isLoadingPlaceStops,
+                    onDirections: { directions(to: place) },
+                    onStop: { model.beginCorridor(from: model.resolveStation($0.entry)) },
+                    routes: model.servingRouteCodes,
+                    load: { await model.loadServingRoutes(for: $0) }
+                )
+            }
+        }
+    }
+
+    /// Picking while From or To is open fills it; from the first screen it plans a trip there.
+    private func pick(_ place: SearchPlace) {
+        searchFocused = false
+        settings.recordRecentPlace(place)
+        switch model.step {
+        case .corridorFrom: Task { await model.choose(place, isFrom: true) }
+        case .corridorTo: Task { await model.choose(place, isFrom: false) }
+        default: directions(to: place)
+        }
+    }
+
+    private func directions(to place: SearchPlace) {
+        searchFocused = false
+        Task {
+            await model.directions(to: place, from: currentPlace)
+            awaitLocationIfNeeded()
+        }
+    }
+
+    /// From is still empty: fill it as soon as the phone knows where it is.
+    private func awaitLocationIfNeeded() {
+        guard model.corridorFrom == nil, currentPlace == nil else { return }
+        model.wantsCurrentLocation = true
+        location.requestLocationIfNeeded()
+    }
+
+    private func pick(_ suggestion: PlaceSuggestion, _ action: ShellPlaceAction) {
+        Task {
+            guard let place = await places.resolve(suggestion) else {
+                navigation.offlineNotice = String(localized: "Couldn't load places. Check your connection and try again.")
+                return
+            }
+            AppAnalytics.logEvent(.searchPlaceChosen)
+            switch action {
+            case .pick: pick(place)
+            case .directions: directions(to: place)
+            case .nearby:
+                searchFocused = false
+                await model.show(place)
+            case .favorite:
+                ShellHaptics.selection()
+                if !settings.isFavoritePlace(place) { settings.toggleFavoritePlace(place) }
+            }
+        }
+    }
+
+    private func submitPlaces() {
+        guard gateTripPlanner() else { return }
+        switch model.step {
+        case .entry:
+            let q = SearchText.normalized(model.query)
+            if let route = model.routeResults.first(where: { $0.code.lowercased() == q }) {
+                model.selectRoute(route)
+            } else if let stop = model.stopResults.first {
+                pick(model.place(for: stop))
+            } else if let place = places.suggestions.first {
+                pick(place, .pick)
+            }
+        case .routeBoarding: model.submitRouteBoarding()
+        case .routeDestination: model.submitRouteDestination()
+        default:
+            if !model.innerStopQuery.isEmpty, let stop = model.innerStopResults.first {
+                pick(model.place(for: stop))
+            } else if let place = places.suggestions.first {
+                pick(place, .pick)
+            }
+        }
+    }
+
+    /// Apple Maps results under GO's own, in the current design.
+    @ViewBuilder
+    private var placeSuggestionRows: some View {
+        if !places.suggestions.isEmpty {
+            Section {
+                ForEach(places.suggestions) { suggestion in
+                    Button {
+                        guard gateTripPlanner() else { return }
+                        pick(suggestion, model.step == .entry ? .nearby : .pick)
+                    } label: {
+                        HStack(spacing: 12) {
+                            ShellPlaceIcon(symbol: "mappin.circle.fill", height: 22)
+                                .foregroundStyle(ShellTheme.primaryText)
+                                .frame(width: 24)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HighlightedText(text: suggestion.title, query: activeSearchQuery)
+                                    .lineLimit(1)
+                                if !suggestion.subtitle.isEmpty {
+                                    Text(verbatim: suggestion.subtitle)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(ShellTheme.tertiaryText)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            } header: { sectionHeader("Places") }
+        } else if places.failed {
+            emptyRow("Couldn't load places. Check your connection and try again.")
+        }
+    }
+
+    /// Where to get on and off when an end of the trip is a place.
+    @ViewBuilder
+    private var placeWalkRows: some View {
+        if let from = model.fromEndpoint { accessRow(from, isFrom: true) }
+        if let to = model.toEndpoint { accessRow(to, isFrom: false) }
+    }
+
+    private func accessRow(_ endpoint: SearchPlaceEndpoint, isFrom: Bool) -> some View {
+        let walks = endpoint.access.mode == .walk
+        return HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: walks ? "figure.walk" : "car.fill")
+                    .font(.body)
+                    .foregroundStyle(ShellPlacesStyle.ink)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Group {
+                        switch (isFrom, walks) {
+                        case (true, true): Text("Walk to \(endpoint.stopName)")
+                        case (true, false): Text("Drive to \(endpoint.stopName)")
+                        case (false, true): Text("Walk from \(endpoint.stopName)")
+                        case (false, false): Text("Drive from \(endpoint.stopName)")
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    Text(verbatim: accessText(endpoint.access, endpoint.distance))
+                        .font(.caption)
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            if let stop = endpoint.stopLocation {
+                let place = RideEnd(
+                    name: endpoint.place.address.isEmpty ? endpoint.place.name : "\(endpoint.place.name), \(endpoint.place.address)",
+                    latitude: endpoint.place.latitude, longitude: endpoint.place.longitude,
+                    isCurrentLocation: isFrom ? model.fromIsCurrentLocation : model.toIsCurrentLocation
+                )
+                let station = RideEnd(name: endpoint.stopName, latitude: stop.latitude, longitude: stop.longitude)
+                ShellAccessMenu(
+                    from: isFrom ? place : station, to: isFrom ? station : place, walks: walks,
+                    stops: otherStops(endpoint, isFrom: isFrom),
+                    onShowOnMap: { showAccessOnMap(isFrom) },
+                    onUseStop: { id in
+                        if let stop = endpoint.options.first(where: { $0.id == id }) { model.useStop(stop, isFrom: isFrom) }
+                    }
+                )
+                .equatable()
+            }
+        }
+        .padding(.leading, ShellTheme.horizontalPadding)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .shellScheduleListRowChrome()
+        .listRowSeparator(.hidden)
+    }
+
+    /// Best whole trip first; empty until worked out.
+    private func otherStops(_ endpoint: SearchPlaceEndpoint, isFrom: Bool) -> [ShellAccessMenu.Stop] {
+        (rankedStops[isFrom] ?? []).filter { $0.stop.id != endpoint.stop.id }.prefix(4).map { item in
+            let access = item.access.mode == .walk
+                ? String(localized: "\(item.access.minutes) min walk", comment: "Part of a trip summary.")
+                : String(localized: "\(item.access.minutes) min drive", comment: "Part of a trip summary.")
+            let ride = String(localized: "\(item.rideMinutes) min on GO", comment: "Part of a trip summary: time on GO trains and buses. Do not translate GO.")
+            let changes = item.transfers == 0 ? String(localized: "Direct")
+                : item.transfers == 1 ? String(localized: "1 transfer") : String(localized: "\(item.transfers) transfers")
+            return .init(id: item.stop.id, name: item.stop.entry.name, detail: [access, ride, changes].joined(separator: " · "))
+        }
+    }
+
+    /// Lowers the panel, then zooms the map to the walk or drive once it has settled.
+    private func showAccessOnMap(_ isFrom: Bool) {
+        guard let path = accessPaths[isFrom], path.count >= 2 else { return }
+        navigation.prefersMediumHomeSheet = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            mapController.fit(path)
+        }
+    }
+
+    private func accessText(_ access: PlaceAccess, _ distance: Double) -> String {
+        let far = Measurement(value: distance, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road))
+        return access.mode == .walk
+            ? String(localized: "About \(access.minutes) min walk", comment: "Estimated walking time to a bus stop, in minutes.")
+            : String(localized: "About \(access.minutes) min by car · \(far)", comment: "Estimated drive to a stop and how far it is.")
     }
 
     // MARK: Unified search (entry / routeSearch)
@@ -2168,10 +2778,11 @@ struct ShellAddRouteFlow: View {
                             sectionHeader("Stops & Stations")
                         }
                     }
+                    if model.step == .entry, !model.query.isEmpty { placeSuggestionRows }
                     if model.step == .entry, model.query.isEmpty {
                         moreSection
                     }
-                    let hasResults = !model.routeResults.isEmpty || (model.step == .entry && !model.stopResults.isEmpty)
+                    let hasResults = places.isSearching || places.failed || !places.suggestions.isEmpty || !model.routeResults.isEmpty || (model.step == .entry && !model.stopResults.isEmpty)
                     if !model.query.isEmpty, !hasResults {
                         emptyRow("No matches for \u{201C}\(model.query)\u{201D}")
                     }
@@ -2313,7 +2924,7 @@ struct ShellAddRouteFlow: View {
 
     private var innerStopList: some View {
         VStack(spacing: 0) {
-            if model.innerStopResults.isEmpty {
+            if model.innerStopResults.isEmpty, places.suggestions.isEmpty, !places.failed || model.step == .stopPick {
                 emptyState(innerStopEmptyMessage)
             } else {
                 List {
@@ -2328,6 +2939,7 @@ struct ShellAddRouteFlow: View {
                             }
                         }
                     }
+                    if model.step != .stopPick, !model.innerStopQuery.isEmpty { placeSuggestionRows }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -2403,11 +3015,12 @@ struct ShellAddRouteFlow: View {
                 let from = model.resolveStation(forCode: result.fromCode)
                 let to = model.resolveStation(forCode: result.toCode)
 
-                directOnlyToggle
+                placeWalkRows
+                if !usesPlacesDesign { directOnlyToggle }
 
-                if displayedTrips.isEmpty && (!hasRequestedResults || routeViewModel.isLoading || routeViewModel.isSearchingTrips
-                    || routeViewModel.fromStation.stopCode != result.fromCode
-                    || routeViewModel.toStation.stopCode != result.toCode) {
+                if displayedTrips.isEmpty && (model.isChoosingStops || !hasRequestedResults || routeViewModel.isLoading || routeViewModel.isSearchingTrips
+                    || routeViewModel.fromStation.stopCode != from.stopCode
+                    || routeViewModel.toStation.stopCode != to.stopCode), !knowsNothingAtChosenTime(from: from, to: to) {
                     ForEach(0..<4, id: \.self) { _ in
                         ShellScheduleSkeletonRow()
                             .shellScheduleListRowChrome()
@@ -2415,6 +3028,10 @@ struct ShellAddRouteFlow: View {
                     }
                 } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
                     nextServiceNotice(notice)
+                        .shellScheduleListRowChrome()
+                        .listRowSeparator(.hidden)
+                } else if timeHidesAllTrips {
+                    noTripsAtChosenTime
                         .shellScheduleListRowChrome()
                         .listRowSeparator(.hidden)
                 } else if directOnlyHidesAllTrips {
@@ -2464,20 +3081,46 @@ struct ShellAddRouteFlow: View {
                                 .shellScheduleListRowChrome()
                                 .listRowSeparator(.hidden)
                         }
-                        ShellTripScheduleRow(
-                            trip: trip,
-                            from: from,
-                            to: to,
-                            fareDual: routeViewModel.routeFareDual,
-                            now: now,
-                            unlocksPlatform: trip.id == nextFreeID,
-                            onTap: { handleTripRowTap(trip, from: from, to: to) }
-                        )
+                        Group {
+                            if usesPlacesDesign, tripRowStyle != .current {
+                                ShellSearchTripRow(
+                                    trip: trip, from: from, to: to, now: now,
+                                    unlocksPlatform: trip.id == nextFreeID,
+                                    style: tripRowStyle,
+                                    showsTopDivider: index > 0,
+                                    onTap: { handleTripRowTap(trip, from: from, to: to) }
+                                )
+                            } else {
+                                ShellTripScheduleRow(
+                                    trip: trip,
+                                    from: from,
+                                    to: to,
+                                    fareDual: routeViewModel.routeFareDual,
+                                    now: now,
+                                    unlocksPlatform: trip.id == nextFreeID,
+                                    onTap: { handleTripRowTap(trip, from: from, to: to) }
+                                )
+                            }
+                        }
+                        .accessibilityIdentifier("uitest.searchTripRow")
                         .onAppear { handleResultRowAppear(for: trip) }
                         .shellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
                             addTrain(trip, from: from, to: to)
                         }
                         .shellScheduleListRowChrome()
+                        .overlay(alignment: .topLeading) {
+                            if index > 0, usesPlacesDesign, tripRowStyle == .routeTile {
+                                Rectangle()
+                                    .fill(ShellTheme.cardBorder)
+                                    .frame(height: 1 / 3)
+                                    .padding(.leading, ShellTheme.horizontalPadding)
+                                    .padding(.trailing, ShellSearchTripRow.tileWidth)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        // Draw the route-tile divider inside the row so the colored tiles meet.
+                        .listRowSeparator(usesPlacesDesign && tripRowStyle == .routeTile
+                            ? .hidden : (index == 0 ? .hidden : .automatic))
 
                         if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
                             ShellDepartureAdRow(slot: adSlot)
@@ -2496,6 +3139,15 @@ struct ShellAddRouteFlow: View {
         }
         .id(model.serviceMode)
         .listStyle(.plain)
+        .listRowSpacing(0)
+        #if DEBUG
+        .overlay(alignment: .bottom) {
+            if usesPlacesDesign, !displayedTrips.isEmpty {
+                SearchTripRowSwitcher(style: Binding(get: { tripRowStyle }, set: { storedTripRowStyle = $0.rawValue }))
+                    .padding(.bottom, 14)
+            }
+        }
+        #endif
         .scrollContentBackground(.hidden)
         // Scroll room to clear the tab bar. A bottom safe-area inset would take fixed
         // height instead, and at the medium detent push the pinned header off the top.
@@ -2503,7 +3155,7 @@ struct ShellAddRouteFlow: View {
         .refreshable {
             ShellHaptics.lightImpact()
             now = Date()
-            await routeViewModel.loadTrips(forceScheduleRefresh: true)
+            await routeViewModel.reloadTrips(forceScheduleRefresh: true)
             ShellHaptics.refreshCompleted()
         }
     }
@@ -2530,6 +3182,58 @@ struct ShellAddRouteFlow: View {
         .accessibilityHint("Hides trips that need a transfer")
     }
 
+    /// Another day's timetable is complete as soon as it has trips, so there is no need
+    /// to wait for fares and platforms before saying none match the time.
+    private func knowsNothingAtChosenTime(from: GOStation, to: GOStation) -> Bool {
+        !viewingToday && timeHidesAllTrips
+            && routeViewModel.fromStation.stopCode == from.stopCode && routeViewModel.toStation.stopCode == to.stopCode
+            && Calendar.current.isDate(routeViewModel.selectedServiceDate, inSameDayAs: model.selectedDate)
+    }
+
+    private var noTripsAtChosenTime: some View {
+        let day = trips(directOnly: settings.searchDirectOnly, at: .now)
+        return VStack(spacing: 20) {
+            VStack(spacing: 6) {
+                Text("No trips at that time.")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                Group {
+                    switch model.tripTime {
+                    case .departAt:
+                        if let last = day.map(\.departDate).max() {
+                            Text("The last trip that day leaves at \(last.formattedTransitTime(using: settings.timeFormat)).")
+                        }
+                    case .arriveBy:
+                        if let first = day.map(\.arrivalDate).min() {
+                            Text("The first trip that day arrives at \(first.formattedTransitTime(using: settings.timeFormat)).")
+                        }
+                    case .now: EmptyView()
+                    }
+                }
+                .font(.system(size: 15))
+                .foregroundStyle(ShellTheme.secondaryText)
+            }
+            .multilineTextAlignment(.center)
+            if case .departAt(let date) = model.tripTime,
+               let next = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: date)) {
+                Button {
+                    ShellHaptics.selection()
+                    model.setTripTime(.departAt(next))
+                } label: {
+                    Text("Show \(nextServiceDayLabel(next)) \("trips")")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .modifier(ShellRoutesNextServiceDayButtonChrome())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 24)
+    }
+
     private func nextServiceNotice(_ notice: String) -> some View {
         VStack(spacing: 20) {
             Text(notice)
@@ -2543,6 +3247,7 @@ struct ShellAddRouteFlow: View {
                     // Keep Search's date header and filtering aligned with the VM.
                     routeViewModel.showNextServiceDay()
                     model.selectedDate = routeViewModel.selectedServiceDate
+                    if usesPlacesDesign { model.setTripTime(.departAt(nextTrip.departDate)) }
                     displayedTripCount = Self.initialPageSize
                 } label: {
                     Text("Show \(nextServiceDayLabel(nextTrip.departDate)) \(nextTrip.mode == .train && !nextTrip.isMixedMode ? "trains" : "trips")")
@@ -2585,15 +3290,24 @@ struct ShellAddRouteFlow: View {
         settings.searchDirectOnly && displayedTrips.isEmpty && !trips(directOnly: false).isEmpty
     }
 
-    private func trips(directOnly: Bool) -> [GoViewModel.GoTrip] {
+    /// There are trips that day, just not at the chosen time.
+    private var timeHidesAllTrips: Bool {
+        model.tripTime != .now && displayedTrips.isEmpty && !trips(directOnly: settings.searchDirectOnly, at: .now).isEmpty
+    }
+
+    private func trips(directOnly: Bool, at chosen: SearchTripTime? = nil) -> [GoViewModel.GoTrip] {
+        let time = chosen ?? model.tripTime
         let trips = model.filteredTrips(routeViewModel.trips, directOnly: directOnly).filter { trip in
+            // Leave time to get to the stop, and from the last one.
+            guard time.allows(depart: trip.departDate.addingTimeInterval(-accessSeconds(model.fromEndpoint)),
+                              arrive: trip.arrivalDate.addingTimeInterval(accessSeconds(model.toEndpoint))) else { return false }
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
-                return trip.departDate > now && Calendar.current.isDateInToday(trip.departDate)
+                return trip.departDate > now.addingTimeInterval(accessSeconds(model.fromEndpoint)) && Calendar.current.isDateInToday(trip.departDate)
             }
             return Calendar.current.isDate(trip.departDate, inSameDayAs: model.selectedDate)
         }
-        return trips.sorted { $0.departDate < $1.departDate }
+        return trips.sorted(by: time.precedes)
     }
 
     private var visibleTrips: [GoViewModel.GoTrip] {
@@ -3006,10 +3720,12 @@ enum RouteMenuBadgeRenderer {
 
 private struct RouteChainMenuChip: View, Equatable {
     let route: ShellRouteEntry
+    /// New Search design: GO logo in the route colour and a bigger number.
+    var showsLogo = false
     let onSelect: (ShellRouteEntry) -> Void
 
     static func == (lhs: RouteChainMenuChip, rhs: RouteChainMenuChip) -> Bool {
-        lhs.route.id == rhs.route.id && lhs.route.code == rhs.route.code && lhs.route.kind == rhs.route.kind
+        lhs.route.id == rhs.route.id && lhs.route.code == rhs.route.code && lhs.route.kind == rhs.route.kind && lhs.showsLogo == rhs.showsLogo
     }
 
     var body: some View {
@@ -3061,7 +3777,20 @@ private struct RouteChainMenuChip: View, Equatable {
             }
         } label: {
             HStack(spacing: 6) {
-                if route.kind == .bus {
+                if showsLogo, route.kind == .bus {
+                    Image("GO_Transit_white")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 15)
+                        .foregroundStyle(BusRouteTint.logo(route.code))
+                        .accessibilityHidden(true)
+                    Text(verbatim: route.code)
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(ShellTheme.primaryText)
+                } else if showsLogo {
+                    GOLineBadge(lineCode: route.code, logoHeight: 15, fontSize: 20)
+                } else if route.kind == .bus {
                     Image(systemName: "bus.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
@@ -3084,7 +3813,7 @@ private struct RouteChainMenuChip: View, Equatable {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 50)
-            .background(ShellTheme.fieldBackground, in: Capsule())
+            .background(showsLogo ? ShellTheme.cardBackground : ShellTheme.fieldBackground, in: Capsule())
         }
         .id("route")
         .transition(.asymmetric(

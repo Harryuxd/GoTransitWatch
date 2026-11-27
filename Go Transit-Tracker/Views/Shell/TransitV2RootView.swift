@@ -18,11 +18,11 @@ import SwiftUI
 import CoreLocation
 
 /// Selection value for the native `TabView`: the sections, the Routes board
-/// (`.search`), UP Express, and the rightmost Find tab (`.find`).
+/// (`.search`), Buses, and the rightmost Find tab (`.find`).
 enum ShellTab: Hashable {
     case section(AppSection)
     case search
-    case upExpress
+    case buses
     /// Rightmost `role: .search` tab hosting the "Add Route" flow.
     case find
 }
@@ -32,7 +32,10 @@ struct TransitV2RootView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
 
-    @Binding var selection: AppSection
+    private var selection: AppSection {
+        get { appShellNavigation.resolvedSelectedSection }
+        nonmutating set { appShellNavigation.resolvedSelectedSection = newValue }
+    }
 
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var mapController = ShellMapController()
@@ -87,7 +90,7 @@ struct TransitV2RootView: View {
             applyPlanTabDetent()
             if !appShellNavigation.isPresentingExpandedPlanTab { applyMapContext(for: selection) }
         }
-        .onChange(of: appShellNavigation.isPresentingUPExpressTab) { _, _ in
+        .onChange(of: appShellNavigation.isPresentingBusesTab) { _, _ in
             applyPlanTabDetent()
             if !appShellNavigation.isPresentingExpandedPlanTab { applyMapContext(for: selection) }
         }
@@ -495,10 +498,10 @@ struct TransitV2RootView: View {
     @ViewBuilder
     private var phoneHomeTabChrome: some View {
         if #available(iOS 27.1, *) {
-            ShellMainTabChrome(selection: $selection)
+            ShellMainTabChrome()
                 .toolbarVerticalBehavior(.disabled)
         } else {
-            ShellMainTabChrome(selection: $selection)
+            ShellMainTabChrome()
         }
     }
 

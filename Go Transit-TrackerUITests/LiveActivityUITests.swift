@@ -4,9 +4,11 @@ import XCTest
 final class LiveActivityUITests: GoTransitTrackerUITestCase {
     func testLiveActivityPhases_debugScreenOpens() throws {
         waitForMainShell()
-        tapTab(named: "More")
+        openSettings()
 
+        // The Developer section is near the bottom, and its rows are built lazily.
         let phasesRow = app.buttons["Live Activity phases"]
+        for _ in 0..<14 where !(phasesRow.exists && phasesRow.isHittable) { app.swipeUp() }
         if !phasesRow.waitForExistence(timeout: 6) {
             let link = app.staticTexts["Live Activity phases"]
             guard link.waitForExistence(timeout: 4) else {

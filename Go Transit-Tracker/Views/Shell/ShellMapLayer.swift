@@ -161,28 +161,59 @@ final class ShellMapController: ObservableObject {
     }
 
     func showSearchJourney(legs: [GoViewModel.JourneyLeg], from: GOStation, to: GOStation,
-                           busPaths: [String: [CLLocationCoordinate2D]] = [:]) {
+                           busPaths: [String: [CLLocationCoordinate2D]] = [:],
+                           access: SearchJourneyMap.Segment? = nil, egress: SearchJourneyMap.Segment? = nil,
+                           startLabel: String? = nil, endLabel: String? = nil) {
         lineMode = .custom
         customLineCodes = []
         targetCoordinate = nil
         targetCoordinateLabel = nil
-        let known = SearchJourneyMap.segments(legs: legs, busPaths: busPaths)
-        let complete = !legs.isEmpty && legs.allSatisfy { leg in known.contains { $0.id == leg.id } }
-        let segments = complete ? known : []
+        // Draw what is known: one leg without a shape must not hide the others.
+        let journey = SearchJourneyMap.segments(legs: legs, busPaths: busPaths)
+        let segments = [access].compactMap { $0 } + journey + [egress].compactMap { $0 }
+        let stations = [from, to].filter(\.hasCoordinates).map {
+            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+        }
         var coordinates = segments.flatMap(\.coordinates)
-        if coordinates.count < 2 {
-            coordinates = [from, to].filter(\.hasCoordinates).map {
-                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
-            }
+        if journey.isEmpty {
+            coordinates = (access?.coordinates ?? []) + stations + (egress?.coordinates ?? [])
         }
         setFocusPath(coordinates, lineCode: legs.last?.lineCode,
-                     startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
+                     startLabel: access == nil ? from.routeHeadlineName : (startLabel ?? from.routeHeadlineName),
+                     endLabel: egress == nil ? to.routeHeadlineName : (endLabel ?? to.routeHeadlineName))
         focusSegments = segments
+        focusWaypoints = [
+            access.flatMap { $0.coordinates.last }.map { .init(id: "board", name: from.routeHeadlineName, coordinate: $0) },
+            egress.flatMap { $0.coordinates.first }.map { .init(id: "alight", name: to.routeHeadlineName, coordinate: $0) },
+        ].compactMap { $0 }
     }
 
+    /// Where a walk or ride meets GO.
+    struct Waypoint: Identifiable {
+        let id: String
+        let name: String
+        let coordinate: CLLocationCoordinate2D
+    }
+
+    @Published private(set) var focusWaypoints: [Waypoint] = []
+    /// One-shot: zoom to part of the path.
+    @Published private(set) var fitCoordinates: [CLLocationCoordinate2D] = []
+    @Published private(set) var fitCoordinatesTrigger = 0
+
+    func fit(_ coordinates: [CLLocationCoordinate2D]) {
+        fitCoordinates = coordinates
+        fitCoordinatesTrigger &+= 1
+    }
+
+    /// The rider's dot is allowed on the map.
+    @Published var showsRider = false
+    /// The map gives away where the rider is, or a place they chose: their dot, or a walk
+    /// or ride drawn from it. Replays hide it (`ShellRiderMapReplayMask`).
+    var hidesInReplay: Bool { showsRider || !focusWaypoints.isEmpty }
     /// Sets the highlighted My Trips / corridor path; no-op if unchanged.
     func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
         focusSegments = nil
+        focusWaypoints = []
         let validCoords = coords.filter {
             $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
         }
@@ -213,6 +244,7 @@ struct ShellMapLayer: View {
     @State private var hasSetInitialRegion = false
     @State private var shouldRecenterOnUser = false
     @State private var isCentredOnUser = false
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
     /// Observed, so the rider's dot is gone before a replay can capture it.
     @AppStorage(AppAnalytics.consentKey) private var sharesAnalytics = true
 
@@ -358,13 +390,19 @@ struct ShellMapLayer: View {
             if hasFocusPath && controller.focusPath.count >= 2 {
                 if let segments = controller.focusSegments {
                     ForEach(segments) { segment in
-                        MapPolyline(coordinates: segment.coordinates)
-                            .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                        MapPolyline(coordinates: segment.coordinates)
-                            .stroke(segment.walking ? Color.gray : Self.segmentColor(segment.lineCode),
-                                    style: StrokeStyle(lineWidth: segment.walking ? 3 : 5,
-                                                       lineCap: .round, lineJoin: .round,
-                                                       dash: segment.walking ? [4, 4] : []))
+                        if segment.walking || segment.riding {
+                            // Thin: black on a light map, white on a dark one.
+                            MapPolyline(coordinates: segment.coordinates)
+                                .stroke(Color(uiColor: .label),
+                                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round,
+                                                           dash: segment.walking ? [0.5, 5] : [5, 5]))
+                        } else {
+                            MapPolyline(coordinates: segment.coordinates)
+                                .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                            MapPolyline(coordinates: segment.coordinates)
+                                .stroke(Self.segmentColor(segment.lineCode),
+                                        style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                        }
                     }
                 } else {
                     MapPolyline(coordinates: controller.focusPath)
@@ -382,6 +420,13 @@ struct ShellMapLayer: View {
                                 .overlay(Circle().stroke(focusPathColor, lineWidth: 1.5))
                         }
                     }
+                }
+
+                ForEach(controller.focusWaypoints) { waypoint in
+                    Annotation(waypoint.name, coordinate: waypoint.coordinate) {
+                        tappableFocusEndpoint(at: waypoint.coordinate, fill: focusPathColor, label: waypoint.name)
+                    }
+                    .annotationTitles(.hidden)
                 }
 
                 if let start = controller.focusPath.first, start.latitude.isFinite, start.longitude.isFinite, CLLocationCoordinate2DIsValid(start) {
@@ -429,7 +474,8 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
-            if !sharesAnalytics {
+            // Only once the mask that hides it from replays is up.
+            if !sharesAnalytics || controller.showsRider {
                 UserAnnotation()
             }
         }
@@ -438,10 +484,13 @@ struct ShellMapLayer: View {
         // native compass would otherwise hug the very top. Nudge the map's top
         // safe area down so the compass sits comfortably below the status bar.
         .safeAreaPadding(.top, Self.compassTopInset)
-        // Centred on the rider, the map shows where they are. Hide it from replays until it
-        // moves off them. Not masked always: it fills the window behind the home sheet, so
-        // the mask covers the sheet too.
-        .postHogMask(isCentredOnUser)
+        // Hides the rider from replays. On iPhone `ShellRiderMapReplayMask` covers the map
+        // around the sheet instead: the map fills the window behind it, so masking the map
+        // would black out the sheet too. Side-panel layouts have no such sheet.
+        .postHogMask(isCentredOnUser || (usesWideLayout && controller.hidesInReplay))
+        .onChange(of: location.authorizationStatus, initial: true) { _, status in
+            controller.showsRider = status == .authorizedWhenInUse || status == .authorizedAlways
+        }
         .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
         .task {
             guard !hasSetInitialRegion else { return }
@@ -451,6 +500,12 @@ struct ShellMapLayer: View {
                 cameraPosition = .region(regionForNetwork(stations: stationPoints))
             }
             hasSetInitialRegion = true
+        }
+        .onChange(of: controller.fitCoordinatesTrigger) { _, _ in
+            isCentredOnUser = false
+            withAnimation(.easeInOut(duration: 0.4)) {
+                cameraPosition = .region(regionForCoordinates(controller.fitCoordinates))
+            }
         }
         .onChange(of: controller.focusFitTrigger) { _, _ in
             guard hasFocusPath else { return }

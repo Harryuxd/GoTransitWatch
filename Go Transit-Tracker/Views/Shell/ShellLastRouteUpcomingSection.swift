@@ -69,7 +69,7 @@ struct ShellLastRouteUpcomingSection: View {
                         }
                     }
                 } else if activeTrips.isEmpty {
-                    Text(scheduleError ?? "No upcoming trains on this corridor right now.")
+                    Text(scheduleError ?? String(localized: "No upcoming trains on this corridor right now."))
                         .font(.system(size: 13))
                         .foregroundStyle(ShellTheme.secondaryText)
                         .padding(.horizontal, ShellTheme.horizontalPadding)

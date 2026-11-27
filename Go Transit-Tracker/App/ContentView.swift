@@ -116,7 +116,7 @@ struct RootTabView: View {
     @StateObject private var appShellNavigation = AppShellNavigationModel()
 
     var body: some View {
-        TransitV2RootView(selection: selectedSectionBinding)
+        TransitV2RootView()
         .environmentObject(appShellNavigation)
         .tint(Color.lime)
         .appPreferredColorScheme()
@@ -216,13 +216,6 @@ struct RootTabView: View {
                 appShellNavigation.shellOverlays[appShellNavigation.shellOverlays.count - 1] = .serviceAlert(alert)
             }
         }
-    }
-
-    private var selectedSectionBinding: Binding<AppSection> {
-        Binding(
-            get: { appShellNavigation.selectedSection ?? .myTrains },
-            set: { appShellNavigation.selectedSection = $0 }
-        )
     }
 
     private func applyTabBarChrome() {

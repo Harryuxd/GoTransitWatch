@@ -275,6 +275,22 @@ nonisolated enum AppLocaleResolver {
 }
 
 /// ActivityKit reads attributes and content states outside the app's main actor.
+/// When to tell a rider to be on the platform. GO's delay predictions shrink as a late train
+/// makes up time, so counting down to the prediction made a rider miss trip 3860 (+3m
+/// predicted, left +1.5m). Small delays count to the timetable; big ones keep a 2-min buffer.
+/// Mirrors `boardByDepartureSeconds` in `live-activity-server/lib/trip-updater.ts`.
+nonisolated enum DepartureBoardBy {
+    static let scheduleThreshold: TimeInterval = 5 * 60
+    static let buffer: TimeInterval = 2 * 60
+    static let finalApproachWindow: TimeInterval = 10 * 60
+
+    static func date(scheduled: Date, predicted: Date) -> Date {
+        let delay = predicted.timeIntervalSince(scheduled)
+        guard delay >= scheduleThreshold else { return min(scheduled, predicted) }
+        return predicted.addingTimeInterval(-buffer)
+    }
+}
+
 /// Keep this contract nonisolated even though the app target defaults to MainActor isolation.
 nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable {
@@ -323,13 +339,21 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         /// Timetable time at each entry of `stopCodes`. Nil when unknown or misaligned;
         /// the timetable progress floor then falls back to even spacing.
         var stopTimes: [Date]?
+        /// GO's predicted departure when `departureDate` is the rider's board-by time
+        /// (see `DepartureBoardBy`). Departure detection must use this, not the countdown.
+        var liveDepartureDate: Date?
+        /// Timetable departure from the boarding stop; the stale-feed countdown falls back to it.
+        var scheduledDepartureDate: Date?
+
+        /// When the train is actually expected to leave — for "has it gone?" checks.
+        var expectedDepartureDate: Date { liveDepartureDate ?? departureDate }
 
         enum CodingKeys: String, CodingKey {
             case kind, routeLabel, departureDate, arrivalDate, lineName, lineCode
             case statusLabel, statusDetail, statusKey, fromPlatformText, toPlatformText, stopPlatforms
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
             case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
-            case fromPlatformConfirmed, stopTimes
+            case fromPlatformConfirmed, stopTimes, liveDepartureDate, scheduledDepartureDate
         }
 
         init(
@@ -411,6 +435,8 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             fromPlatformConfirmed = try container.decodeIfPresent(Bool.self, forKey: .fromPlatformConfirmed)
             let times = try? container.decodeIfPresent([Date].self, forKey: .stopTimes)
             stopTimes = times.flatMap { $0.count == stopCodes.count ? $0 : nil }
+            liveDepartureDate = try container.decodeIfPresent(Date.self, forKey: .liveDepartureDate)
+            scheduledDepartureDate = try container.decodeIfPresent(Date.self, forKey: .scheduledDepartureDate)
         }
 
         static func reminder(
@@ -789,6 +815,7 @@ extension TripReminderActivityAttributes.ContentState {
             return true
         }
 
+        let departureDate = expectedDepartureDate
         let isPreDeparture = now < departureDate.addingTimeInterval(-60)
 
         // Pre-departure: if train is at or approaching origin, it has NOT left yet.
@@ -1048,6 +1075,48 @@ extension TripReminderActivityAttributes.ContentState {
             return originDwellGraceSeconds
         }
         return 300
+    }
+
+    /// Display-side board-by countdown: keeps the predicted departure in `liveDepartureDate`
+    /// and counts down to `DepartureBoardBy.date`. A stale feed in the last 10 min counts to
+    /// the timetable instead (trip 3860).
+    func withBoardByCountdown(
+        scheduledDeparture: Date,
+        hasLeftOrigin: Bool
+    ) -> Self {
+        var state = self
+        state.scheduledDepartureDate = scheduledDeparture
+        guard !hasLeftOrigin else { return state }
+        let boardBy = DepartureBoardBy.date(scheduled: scheduledDeparture, predicted: departureDate)
+        guard boardBy != departureDate else { return state }
+        return state.replacingDepartureDate(boardBy, live: departureDate)
+    }
+
+    func replacingDepartureDate(_ date: Date, live: Date?) -> Self {
+        var copy = Self(
+            kind: kind, routeLabel: routeLabel, departureDate: date, arrivalDate: arrivalDate,
+            lineName: lineName, lineCode: lineCode, statusLabel: statusLabel, statusDetail: statusDetail,
+            statusKey: statusKey, fromPlatformText: fromPlatformText, toPlatformText: toPlatformText,
+            stopPlatforms: stopPlatforms, isInMotion: isInMotion, atStationCode: atStationCode,
+            atStationName: atStationName, prevStopCode: prevStopCode, nextStopCode: nextStopCode,
+            stopCodes: stopCodes, lastPassedIndex: lastPassedIndex, trainLatitude: trainLatitude,
+            trainLongitude: trainLongitude, trainDistanceToOriginKm: trainDistanceToOriginKm,
+            observedAt: observedAt
+        )
+        copy.fromPlatformConfirmed = fromPlatformConfirmed
+        copy.stopTimes = stopTimes
+        copy.liveDepartureDate = live
+        copy.scheduledDepartureDate = scheduledDepartureDate
+        return copy
+    }
+
+    /// Countdown target for a stale feed before departure: the timetable once within 10 min of it.
+    func staleDepartureTarget(now: Date) -> Date {
+        guard let scheduled = scheduledDepartureDate,
+              now >= scheduled.addingTimeInterval(-DepartureBoardBy.finalApproachWindow) else {
+            return departureDate
+        }
+        return min(departureDate, scheduled)
     }
 
     /// Max corridor distance used to place the CarPlay approach arc dot.

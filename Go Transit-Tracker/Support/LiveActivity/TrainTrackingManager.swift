@@ -301,7 +301,7 @@ final class TrainTrackingManager: ObservableObject {
     /// Add to Tracked list and start / replace the Live Activity when possible.
     func track(_ payload: TripReminderPayload, entitlementManager: EntitlementManager? = nil) async {
         guard ScheduleResumePolicy.canSave(departure: payload.departureDate, arrival: payload.arrivalDate) else {
-            lastError = "This trip has ended. Choose an upcoming trip."
+            lastError = String(localized: "This trip has ended. Choose an upcoming trip.")
             return
         }
         guard NetworkMonitor.shared.isConnected else {
@@ -461,7 +461,7 @@ final class TrainTrackingManager: ObservableObject {
         entitlementManager: EntitlementManager? = nil
     ) async {
         guard ScheduleResumePolicy.canSave(departure: payload.departureDate, arrival: payload.arrivalDate) else {
-            lastError = "This trip has ended. Choose an upcoming trip."
+            lastError = String(localized: "This trip has ended. Choose an upcoming trip.")
             return
         }
         lastError = nil
@@ -650,7 +650,7 @@ final class TrainTrackingManager: ObservableObject {
         guard manager.hasAccess(to: .tracking) else { return }
         if hasLiveActivity(forTripID: payload.id) { return }
         if trackingKindActivities().count + startingLiveActivityTripIDs.count >= Self.maxConcurrentTrackingLiveActivities {
-            lastError = "Live Activity limit reached. End another trip’s Live Activity to start this one. Your trip is saved."
+            lastError = String(localized: "Live Activity limit reached. End another trip’s Live Activity to start this one. Your trip is saved.")
             return
         }
         // NOTE: deliberately no extra "past arrival" cutoff here — callers already gate
@@ -1683,7 +1683,7 @@ enum TrackingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .premiumRequired:
-            return "GO transit watch Pro is required to track trains."
+            return String(localized: "GO transit watch Pro is required to track trains.")
         case .offline:
             return "You’re currently offline. Connect to the internet to track trains."
         }

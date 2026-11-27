@@ -209,23 +209,6 @@ final class UPExpressViewModel: ObservableObject {
             ?? selectedServiceDate
     }
 
-    // MARK: - Prewarm
-
-    /// Built at launch idle so the first UP Express tap adopts a ready model
-    /// and an in-memory timetable instead of creating both on the tap.
-    private static var prewarmed: UPExpressViewModel?
-
-    static func prewarm() async {
-        guard prewarmed == nil else { return }
-        prewarmed = UPExpressViewModel()
-        await UPExpressService.shared.warmFromDisk()
-    }
-
-    static func takePrewarmed() -> UPExpressViewModel {
-        defer { prewarmed = nil }
-        return prewarmed ?? UPExpressViewModel()
-    }
-
     func startLiveRefresh() {
         guard viewingToday else { return }
         scheduleNextRefresh()

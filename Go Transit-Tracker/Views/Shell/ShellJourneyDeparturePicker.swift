@@ -1,0 +1,229 @@
+import SwiftUI
+
+struct ShellJourneyDeparturePicker: View {
+    let legs: [GoViewModel.JourneyLeg]
+    let index: Int
+    let onSelect: (GoViewModel.GoTrip) -> Void
+    @EnvironmentObject private var settings: AppSettings
+    @State private var options: [JourneyDepartureOptions.Option] = []
+    @State private var isLoading = true
+    @State private var failed = false
+    @State private var retry = 0
+
+    private var selected: GoViewModel.JourneyLeg { legs[index] }
+    @ScaledMetric(relativeTo: .body) private var tileWidth = 124.0
+    @ScaledMetric(relativeTo: .title) private var numeralSize = 40.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TimelineView(.periodic(from: .now, by: 15)) { clock in
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(displayOptions) { option in
+                                departure(option.leg, trip: option.trip, now: clock.date,
+                                          isSelected: option.leg.id == selected.id && option.leg.departDate == selected.departDate)
+                                    .id(option.id)
+                            }
+                            if isLoading && options.isEmpty {
+                                ForEach(0..<2, id: \.self) { _ in
+                                    RoundedRectangle(cornerRadius: 18)
+                                        .fill(ShellTheme.secondaryText.opacity(0.12))
+                                        .frame(width: tileWidth + 24, height: 142)
+                                        .shimmering()
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollTargetBehavior(.viewAligned)
+                    .onChange(of: options.count) {
+                        let current = JourneyDepartureOptions.Option(leg: selected, trip: nil)
+                        proxy.scrollTo(current.id, anchor: .leading)
+                    }
+                }
+            }
+            if failed {
+                Button { retry += 1 } label: {
+                    Label(String(localized: "Retry", comment: "Try loading data again"), systemImage: "arrow.clockwise")
+                }
+                .font(.footnote.weight(.semibold))
+            }
+        }
+        .task(id: retry) {
+            if retry == 0, let cached = DepartureOptionsCache.options[cacheKey] {
+                options = cached
+                isLoading = false
+                return
+            }
+            isLoading = true
+            failed = false
+            defer { isLoading = false }
+            guard let date = selected.departDate else { return }
+            do {
+                let network = try await GOBusGTFSSchedule.shared.raptorNetwork(on: date)
+                let found = await JourneyDepartureOptions.options(in: network, legs: legs, index: index)
+                guard !Task.isCancelled else { return }
+                DepartureOptionsCache.store(found, for: cacheKey)
+                options = found
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+            }
+        }
+    }
+
+    /// One trip's legs and the leg being chosen; reopening the same trip reuses its options.
+    private var cacheKey: String {
+        legs.map { "\($0.id)@\(Int($0.departDate?.timeIntervalSince1970 ?? 0))" }.joined(separator: ",") + "#\(index)"
+    }
+
+    private var displayOptions: [JourneyDepartureOptions.Option] {
+        let other = options.filter { $0.leg.id != selected.id }
+        return (other + [.init(leg: selected, trip: nil)]).sorted {
+            ($0.leg.departDate ?? .distantPast) < ($1.leg.departDate ?? .distantPast)
+        }
+    }
+
+    @ViewBuilder
+    private func departure(_ leg: GoViewModel.JourneyLeg, trip: GoViewModel.GoTrip?, now: Date, isSelected: Bool) -> some View {
+        let color = journeyPanelColor(for: leg)
+        let shape = RoundedRectangle(cornerRadius: 18)
+        let hasDeparted = leg.departDate.map { $0 <= now } ?? false
+        let tile = VStack(alignment: .leading, spacing: 7) {
+            if leg.mode == .bus {
+                JourneyBusRouteBadge(number: leg.lineCode ?? "GO", size: 34)
+            } else {
+                Label {
+                    Text(leg.lineCode ?? "GO")
+                } icon: {
+                    JourneyGOLogo(height: 12)
+                }
+                .font(.caption.weight(.bold))
+            }
+            if let date = leg.departDate {
+                let seconds = date.timeIntervalSince(now)
+                let isCountdown = seconds > 0 && seconds <= 3600
+                let time = date.formattedTransitTime(using: settings.timeFormat)
+                let minutes = Int((seconds / 60).rounded(.up))
+                if isCountdown {
+                    Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .abbreviated)))
+                        .font(.system(size: numeralSize, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                    Text(time).font(.caption)
+                } else {
+                    Text(time)
+                        .font(.system(size: numeralSize, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                }
+                if journeyCalendar.startOfDay(for: date) > journeyCalendar.startOfDay(for: now) {
+                    Text(journeyDay(date)).font(.caption)
+                }
+            }
+            Text("Scheduled")
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(isSelected ? Color.white.opacity(0.17) : ShellTheme.fieldBackground, in: Capsule())
+            if !isSelected && trip == nil {
+                Text("No connection").font(.caption.weight(.medium))
+            }
+        }
+        .foregroundStyle(isSelected ? Color.white : ShellTheme.primaryText)
+        .frame(width: tileWidth, alignment: .leading)
+        .padding(12)
+        .frame(minHeight: 142, alignment: .topLeading)
+        .background(isSelected ? color : ShellTheme.cardBackground, in: shape)
+        .overlay(shape.strokeBorder(isSelected ? Color.clear : ShellTheme.cardBorder))
+        .opacity(hasDeparted ? 0.5 : 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+        if !hasDeparted, !isSelected, let trip {
+            Button {
+                ShellHaptics.selection()
+                onSelect(trip)
+            } label: {
+                tile
+            }
+            .buttonStyle(.plain)
+        } else {
+            tile
+        }
+    }
+}
+
+struct JourneyGOLogo: View {
+    let height: CGFloat
+
+    var body: some View {
+        Image("GO_Transit_white")
+            .renderingMode(.template)
+            .resizable().scaledToFit()
+            .frame(height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+struct JourneyBusRouteBadge: View {
+    let number: String
+    let size: CGFloat
+
+    var body: some View {
+        VStack(spacing: 2) {
+            JourneyGOLogo(height: size * 0.19)
+            Text(number)
+                .font(.system(size: size * 0.37, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, 4)
+        }
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background(GOBusRouteColor.fill(for: number).mix(with: .black, by: 0.25), in: Circle())
+        .overlay(Circle().strokeBorder(.white.opacity(0.35)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("GO bus route \(number)")
+    }
+}
+
+func journeyRouteColor(for leg: GoViewModel.JourneyLeg) -> Color {
+    leg.mode == .bus ? GOBusRouteColor.fill(for: leg.lineCode ?? "")
+        : GOLine.find(code: leg.lineCode)?.displayColor ?? Color(hex: "00853E")
+}
+
+func journeyPanelColor(for leg: GoViewModel.JourneyLeg) -> Color {
+    // Darken bright route colors to give white type sufficient contrast.
+    journeyRouteColor(for: leg).mix(with: .black, by: 0.42, in: .perceptual)
+}
+
+private var journeyCalendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+    return calendar
+}
+
+func journeyTime(_ date: Date, comparedTo reference: Date?, format: AppSettings.TimeFormat) -> String {
+    let time = date.formattedTransitTime(using: format)
+    guard let reference, !journeyCalendar.isDate(date, inSameDayAs: reference) else { return time }
+    return journeyDay(date) + " · " + time
+}
+
+private func journeyDay(_ date: Date) -> String {
+    var style = Date.FormatStyle().weekday(.abbreviated).month(.abbreviated).day()
+    style.timeZone = journeyCalendar.timeZone
+    return date.formatted(style)
+}
+
+/// Departure choices per trip, so reopening Trip Details doesn't replan them.
+@MainActor
+private enum DepartureOptionsCache {
+    static var options: [String: [JourneyDepartureOptions.Option]] = [:]
+
+    static func store(_ found: [JourneyDepartureOptions.Option], for key: String) {
+        if options.count >= 24 { options.removeAll() }
+        options[key] = found
+    }
+}

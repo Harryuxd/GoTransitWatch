@@ -242,7 +242,7 @@ struct ProPaywallView: View {
                 if selectedProduct == nil {
                     await entitlementManager.loadProducts()
                     if selectedProduct == nil {
-                        message = "This plan is temporarily unavailable. Please try again shortly."
+                        message = String(localized: "This plan is temporarily unavailable. Please try again shortly.")
                     }
                     return
                 }
@@ -425,10 +425,10 @@ struct ProPaywallView: View {
                     Text(isLoadingPrices ? "$00.00/month" : priceLabel)
                         .font(.system(size: 20, weight: .black, design: .rounded))
                         .foregroundStyle(priceTextColor)
-                        // Price-shaped placeholder instead of "Loading price…" text.
+                        // Price-shaped placeholder instead of String(localized: "Loading price…") text.
                         .redacted(reason: isLoadingPrices ? .placeholder : [])
                         .shimmering(active: isLoadingPrices)
-                        .accessibilityLabel(isLoadingPrices ? "Loading price" : priceLabel)
+                        .accessibilityLabel(isLoadingPrices ? String(localized: "Loading price…") : priceLabel)
 
                     if let originalPrice {
                         Text(originalPrice)
@@ -479,7 +479,7 @@ struct ProPaywallView: View {
     private func priceLabel(for product: Product?, period: String = "") -> String {
         if let product { return product.displayPrice + period }
         return entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts
-            ? "Loading price…" : "Price unavailable"
+            ? String(localized: "Loading price…") : String(localized: "Price unavailable")
     }
 
     @MainActor
@@ -537,7 +537,7 @@ struct ProPaywallView: View {
 
         switch await entitlementManager.restorePurchases() {
         case .success:
-            message = "Purchases restored."
+            message = String(localized: "Purchases restored.")
             if entitlementManager.isProActive {
                 entitlementManager.dismissPaywall()
                 dismiss()
@@ -548,10 +548,10 @@ struct ProPaywallView: View {
     }
 
     private var subscriptionDisclosureText: String {
-        let monthly = entitlementManager.monthlyProduct.map { "Monthly (\($0.displayPrice)/month)" } ?? "Monthly"
-        let yearly = entitlementManager.yearlyProduct.map { "Yearly (\($0.displayPrice)/year)" } ?? "Yearly"
-        let lifetime = entitlementManager.lifetimeProduct.map { "a one-time purchase for \($0.displayPrice)" } ?? "a one-time purchase"
-        return "GO transit watch Pro \(monthly) and \(yearly) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is \(lifetime). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions."
+        let monthly = entitlementManager.monthlyProduct.map { String(localized: "Monthly (\($0.displayPrice)/month)") } ?? String(localized: "Monthly")
+        let yearly = entitlementManager.yearlyProduct.map { String(localized: "Yearly (\($0.displayPrice)/year)") } ?? String(localized: "Yearly")
+        let lifetime = entitlementManager.lifetimeProduct.map { String(localized: "a one-time purchase for \($0.displayPrice)") } ?? String(localized: "a one-time purchase")
+        return String(localized: "GO transit watch Pro \(monthly) and \(yearly) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is \(lifetime). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions.")
     }
 
     private var paywallBackground: some ShapeStyle {

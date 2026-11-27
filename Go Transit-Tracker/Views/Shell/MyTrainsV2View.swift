@@ -83,8 +83,8 @@ struct MyTrainsV2View: View {
         .background(ShellTheme.sheetBackground)
         .shellPinnedHeader { pinnedHeader }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if floatsSettings && !navigation.isPresentingSettings {
-                ShellFloatingHeaderControls { settingsButton }
+            if floatsSettings {
+                ShellHiddenWhileSettingsOpen { ShellFloatingHeaderControls { settingsButton } }
             }
         }
         .onAppear {
@@ -118,7 +118,9 @@ struct MyTrainsV2View: View {
 
                 Spacer(minLength: 8)
 
-                if panelWidth == nil && !floatsSettings && !settingsOnMap && !navigation.isPresentingSettings { settingsButton }
+                if panelWidth == nil && !floatsSettings && !settingsOnMap {
+                    ShellHiddenWhileSettingsOpen { settingsButton }
+                }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
             .shellReportsBesideStatusColumn($headerBesideStatusColumn)
@@ -349,7 +351,7 @@ struct MyTrainsV2View: View {
 
             Button {
                 ShellHaptics.selection()
-                navigation.isPresentingUPExpressTab = false
+                navigation.isPresentingBusesTab = false
                 navigation.isPresentingSearchTab = true
             } label: {
                 findTrainButtonLabel

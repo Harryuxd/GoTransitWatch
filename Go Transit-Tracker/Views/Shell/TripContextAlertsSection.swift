@@ -69,7 +69,7 @@ struct TripContextAlertsSection: View {
     }
 
     private var lineName: String {
-        GOLine.find(code: trip.lineCode)?.name ?? trip.lineName ?? "this line"
+        GOLine.find(code: trip.lineCode)?.name ?? trip.lineName ?? String(localized: "this line")
     }
 
     var body: some View {
@@ -227,7 +227,7 @@ struct TripContextAlertsSection: View {
                 // Expanded, every alert is listed below, so the header summarises
                 // instead of repeating the first one.
                 Text(isBannerExpanded
-                    ? "\(tripRelevantAlerts.count) service alerts may affect this trip"
+                    ? String(localized: "\(tripRelevantAlerts.count) service alerts may affect this trip")
                     : (primary?.alertTitle ?? "Service alert"))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(bannerText)

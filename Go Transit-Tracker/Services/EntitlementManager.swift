@@ -92,6 +92,12 @@ final class EntitlementManager: ObservableObject {
 
     /// Cap applied to schedule/departure loads. `nil` means the full board.
     var freeTripLimit: Int? {
+        #if DEBUG
+        // Lets UI tests cover the capped preview without changing the product flag.
+        if !isProActive, ProcessInfo.processInfo.arguments.contains("-UITestCappedSchedules") {
+            return Self.freeTripPreviewLimit
+        }
+        #endif
         if isProActive || Self.freeTierIncludesFullSchedules { return nil }
         return Self.freeTripPreviewLimit
     }
@@ -239,14 +245,14 @@ final class EntitlementManager: ObservableObject {
                 return lhsIndex < rhsIndex
             }
             if availableProducts.isEmpty {
-                productLoadMessage = "Purchases are temporarily unavailable. Please try again."
+                productLoadMessage = String(localized: "Purchases are temporarily unavailable. Please try again.")
             }
             #if DEBUG
             let fetchedIDs = availableProducts.map(\.id)
             storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: fetchedIDs, errorDescription: nil)
             #endif
         } catch {
-            productLoadMessage = "Couldn’t connect to the App Store. Check your connection and try again."
+            productLoadMessage = String(localized: "Couldn’t connect to the App Store. Check your connection and try again.")
             #if DEBUG
             storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: [], errorDescription: error.localizedDescription)
             #endif
@@ -531,15 +537,15 @@ enum StoreKitPurchaseError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .productUnavailable:
-            return "This subscription is temporarily unavailable. Please reload the prices and try again."
+            return String(localized: "This subscription is temporarily unavailable. Please reload the prices and try again.")
         case .lifetimeProductUnavailable:
-            return "Lifetime access is temporarily unavailable. Please reload the prices and try again."
+            return String(localized: "Lifetime access is temporarily unavailable. Please reload the prices and try again.")
         case .cancelled:
-            return "Purchase cancelled."
+            return String(localized: "Purchase cancelled.")
         case .pending:
-            return "Purchase pending approval."
+            return String(localized: "Purchase pending approval.")
         case .unknown:
-            return "Purchase could not be completed."
+            return String(localized: "Purchase could not be completed.")
         }
     }
 }

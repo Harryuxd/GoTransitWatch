@@ -55,19 +55,19 @@ enum AppSection: Int, CaseIterable, Hashable, Identifiable {
         transitV2Sections
     }
 
-    /// Tabs shown in the Transit V2 tab bar (between Routes and UP Express / More).
+    /// Tabs shown in the Transit V2 tab bar (between Routes and Buses).
     static var transitV2Sections: [AppSection] {
-        transitV2SectionsBeforeUP + transitV2SectionsAfterUP
+        transitV2SectionsBeforeBuses + transitV2SectionsAfterBuses
     }
 
-    /// My Trips · Union (UP Express tab is inserted after Union in `ShellMainTabChrome`).
-    static var transitV2SectionsBeforeUP: [AppSection] {
+    /// My Trips · Union (the Buses tab is inserted after Union in `ShellMainTabChrome`).
+    static var transitV2SectionsBeforeBuses: [AppSection] {
         [.myTrains, .union]
     }
 
     /// Settings is no longer a standalone tab — it opens from a gear button in the
     /// rightmost Search tab (`ShellAddRouteFlow`).
-    static var transitV2SectionsAfterUP: [AppSection] {
+    static var transitV2SectionsAfterBuses: [AppSection] {
         []
     }
 
@@ -117,8 +117,18 @@ enum ShellOverlay: Identifiable, Hashable {
 }
 
 @MainActor
+final class SettingsPresentationState: ObservableObject {
+    @Published var isPresented = false
+}
+
+@MainActor
 final class AppShellNavigationModel: ObservableObject {
     @Published var selectedSection: AppSection? = .myTrains
+    /// Shell views read this directly; passing it down as a `@Binding` redraws the whole shell on every sheet update.
+    var resolvedSelectedSection: AppSection {
+        get { selectedSection ?? .myTrains }
+        set { selectedSection = newValue }
+    }
     /// When set, Trips opens Trip Detail for this Live Activity / deep-link trip.
     @Published var pendingTripDeepLink: PendingTripDeepLink?
     /// Union board presented as a sheet (no longer a root tab).
@@ -182,20 +192,35 @@ final class AppShellNavigationModel: ObservableObject {
     /// True while the Routes tab (`ShellTab.search`) is the active tab.
     @Published var isPresentingSearchTab = false
 
-    /// True while the UP Express plan tab (`ShellTab.upExpress`) is active.
-    @Published var isPresentingUPExpressTab = false
+    /// True while the Buses plan tab (`ShellTab.buses`) is active.
+    @Published var isPresentingBusesTab = false
+
+    /// Routes shows the UP Express board instead of GO trains. Not saved: a relaunch starts on GO trains.
+    @Published var isShowingUPExpressInRoutes = false
 
     /// True while the rightmost Find tab (`ShellTab.find`) is active.
     @Published var isPresentingFindTab = false
 
+    /// Observed only by the Settings sheet and the gear buttons, so opening Settings on
+    /// the phone doesn't redraw every view that watches this model.
+    let settingsPresentation = SettingsPresentationState()
+
     /// Separates Settings' paywall presenter from the covered tab chrome.
-    @Published var isPresentingSettings = false {
-        didSet { if isPresentingSettings != oldValue { paneStack.removeAll() } }
+    var isPresentingSettings: Bool {
+        get { settingsPresentation.isPresented }
+        set {
+            guard newValue != settingsPresentation.isPresented else { return }
+            // The wide layout shows Settings in the pane, which the whole shell lays out.
+            if usesSecondaryPane { objectWillChange.send() }
+            settingsPresentation.isPresented = newValue
+            if !paneStack.isEmpty { paneStack.removeAll() }
+            if newValue { ShellOpenSignpost.beginSettingsOpen() }
+        }
     }
 
-    /// Routes, UP Express, or Find — all use the taller plan-sheet detents.
+    /// Routes, Buses, or Find — all use the taller plan-sheet detents.
     var isPresentingExpandedPlanTab: Bool {
-        isPresentingSearchTab || isPresentingUPExpressTab || isPresentingFindTab
+        isPresentingSearchTab || isPresentingBusesTab || isPresentingFindTab
     }
 
     /// One-shot: expand the home chrome sheet to `.large` (e.g. deep links).
@@ -216,15 +241,21 @@ final class AppShellNavigationModel: ObservableObject {
 
     /// Selects the native search tab.
     func presentSearch() {
-        isPresentingUPExpressTab = false
+        isPresentingBusesTab = false
         isPresentingFindTab = false
         isPresentingSearchTab = true
     }
 
-    func presentUPExpress() {
+    func presentBuses() {
         isPresentingSearchTab = false
         isPresentingFindTab = false
-        isPresentingUPExpressTab = true
+        isPresentingBusesTab = true
+    }
+
+    /// Opens Routes on the UP Express board.
+    func presentUPExpress() {
+        presentSearch()
+        isShowingUPExpressInRoutes = true
         prefersLargeHomeSheet = true
     }
 
@@ -241,13 +272,13 @@ final class AppShellNavigationModel: ObservableObject {
     /// Selects the rightmost Find tab (Add Route flow).
     func presentFind() {
         isPresentingSearchTab = false
-        isPresentingUPExpressTab = false
+        isPresentingBusesTab = false
         isPresentingFindTab = true
     }
 
     func leavePlanTabs() {
         isPresentingSearchTab = false
-        isPresentingUPExpressTab = false
+        isPresentingBusesTab = false
         isPresentingFindTab = false
     }
 
@@ -313,9 +344,10 @@ final class AppShellNavigationModel: ObservableObject {
         let from = GOStation.canonicalStopCode(for: fromCode) ?? fromCode.uppercased()
         let to = GOStation.canonicalStopCode(for: toCode) ?? toCode.uppercased()
         selectedSection = .myTrains
-        isPresentingUPExpressTab = false
+        isPresentingBusesTab = false
         isPresentingFindTab = false
         isPresentingSearchTab = true
+        isShowingUPExpressInRoutes = false
         settings.lastFromStopCode = from
         settings.lastToStopCode = to
 

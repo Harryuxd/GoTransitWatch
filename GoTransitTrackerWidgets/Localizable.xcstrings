@@ -752,27 +752,75 @@
       "comment" : "Count of remaining stops on a leg, e.g. '3 stops'",
       "localizations" : {
         "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%lld paradas"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld parada"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld paradas"
+                }
+              }
+            }
           }
         },
         "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%lld arrêts"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld arrêt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld arrêts"
+                }
+              }
+            }
           }
         },
         "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%lld स्टॉप"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld स्टॉप"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld स्टॉप"
+                }
+              }
+            }
           }
         },
         "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%lld ਸਟਾਪ"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld ਸਟਾਪ"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld ਸਟਾਪ"
+                }
+              }
+            }
           }
         },
         "zh-Hans" : {
@@ -785,6 +833,24 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%lld 站"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stop"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stops"
+                }
+              }
+            }
           }
         }
       }

@@ -199,6 +199,43 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Buses tab pair, kept apart from the train pair so neither overwrites the other.
+    @Published var lastBusFromStopCode: String? {
+        didSet { defaults.set(lastBusFromStopCode, forKey: Keys.lastBusFromStopCode) }
+    }
+
+    @Published var lastBusToStopCode: String? {
+        didSet { defaults.set(lastBusToStopCode, forKey: Keys.lastBusToStopCode) }
+    }
+
+    /// Trial Search design, switched in Settings → Developer. Release builds keep the current one.
+    @Published var debugPlacesSearchDesign: Bool {
+        didSet { defaults.set(debugPlacesSearchDesign, forKey: Keys.debugPlacesSearchDesign) }
+    }
+
+    var usesPlacesSearchDesign: Bool {
+        #if DEBUG
+        debugPlacesSearchDesign
+        #else
+        false
+        #endif
+    }
+
+    /// Saved "FROM|TO" bus stop pairs, newest first.
+    @Published var favoriteBusRouteKeys: [String] {
+        didSet { defaults.set(favoriteBusRouteKeys, forKey: Keys.favoriteBusRouteKeys) }
+    }
+
+    /// Places and stops saved in Search. Kept on this phone.
+    @Published var favoritePlaces: [SearchPlace] {
+        didSet { defaults.set(try? JSONEncoder().encode(favoritePlaces), forKey: Keys.favoritePlaces) }
+    }
+
+    /// Places and stops recently chosen in Search. Kept on this phone.
+    @Published var recentPlaces: [SearchPlace] {
+        didSet { defaults.set(try? JSONEncoder().encode(recentPlaces), forKey: Keys.recentPlaces) }
+    }
+
     @Published var favoriteRouteKeys: [String] {
         didSet { defaults.set(favoriteRouteKeys, forKey: Keys.favoriteRouteKeys) }
     }
@@ -295,7 +332,13 @@ final class AppSettings: ObservableObject {
         static let hasCompletedOnboarding = "settings.hasCompletedOnboarding"
         static let lastFromStopCode = "settings.lastFromStopCode"
         static let lastToStopCode = "settings.lastToStopCode"
+        static let lastBusFromStopCode = "settings.lastBusFromStopCode"
+        static let lastBusToStopCode = "settings.lastBusToStopCode"
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
+        static let favoriteBusRouteKeys = "settings.favoriteBusRouteKeys"
+        static let favoritePlaces = "settings.favoritePlaces"
+        static let recentPlaces = "settings.recentPlaces"
+        static let debugPlacesSearchDesign = "settings.debugPlacesSearchDesign"
         static let favoriteLineCodes = "settings.favoriteLineCodes"
         static let favoriteStationCodes = "settings.favoriteStationCodes"
         static let searchDirectOnly = "settings.searchDirectOnly"
@@ -348,7 +391,16 @@ final class AppSettings: ObservableObject {
         let storedToStopCode = self.defaults.string(forKey: Keys.lastToStopCode)
         lastFromStopCode = storedFromStopCode
         lastToStopCode = storedToStopCode
+        lastBusFromStopCode = self.defaults.string(forKey: Keys.lastBusFromStopCode)
+        lastBusToStopCode = self.defaults.string(forKey: Keys.lastBusToStopCode)
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
+        favoriteBusRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteBusRouteKeys) ?? []
+        favoritePlaces = self.defaults.data(forKey: Keys.favoritePlaces)
+            .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
+        recentPlaces = self.defaults.data(forKey: Keys.recentPlaces)
+            .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
+        debugPlacesSearchDesign = self.defaults.object(forKey: Keys.debugPlacesSearchDesign) as? Bool ?? false
+            || UserDefaults.standard.bool(forKey: Keys.debugPlacesSearchDesign)
         favoriteLineCodes = self.defaults.stringArray(forKey: Keys.favoriteLineCodes) ?? []
         favoriteStationCodes = self.defaults.stringArray(forKey: Keys.favoriteStationCodes) ?? []
         searchDirectOnly = self.defaults.bool(forKey: Keys.searchDirectOnly)
@@ -444,6 +496,36 @@ final class AppSettings: ObservableObject {
         return true
     }
 
+    func isFavoriteBusRoute(from: String, to: String) -> Bool {
+        favoriteBusRouteKeys.contains("\(from)|\(to)")
+    }
+
+    /// Adds or removes a bus stop pair. Returns `true` when it is now a favourite.
+    @discardableResult
+    func toggleFavoriteBusRoute(from: String, to: String) -> Bool {
+        let key = "\(from)|\(to)"
+        if favoriteBusRouteKeys.contains(key) {
+            favoriteBusRouteKeys.removeAll { $0 == key }
+            return false
+        }
+        favoriteBusRouteKeys = Array(([key] + favoriteBusRouteKeys).prefix(Self.favoriteRouteLimit))
+        return true
+    }
+
+    func isFavoritePlace(_ place: SearchPlace) -> Bool { favoritePlaces.contains { $0.id == place.id } }
+
+    func toggleFavoritePlace(_ place: SearchPlace) {
+        if isFavoritePlace(place) {
+            favoritePlaces.removeAll { $0.id == place.id }
+        } else {
+            favoritePlaces = Array(([place] + favoritePlaces).prefix(12))
+        }
+    }
+
+    func recordRecentPlace(_ place: SearchPlace) {
+        recentPlaces = Array(([place] + recentPlaces.filter { $0.id != place.id }).prefix(8))
+    }
+
     func recordShellRecentSearch(_ item: ShellRecentSearch, limit: Int = 12) {
         // Also keep legacy recentRouteKeys in sync for widgets and departures
         recordRecentRouteKey("\(item.fromCode)|\(item.toCode)")
@@ -480,6 +562,7 @@ final class AppSettings: ObservableObject {
     func clearShellRecentSearches() {
         recentRouteKeys = []
         shellRecentSearches = []
+        recentPlaces = []
     }
 
     func completeOnboarding() {
@@ -615,4 +698,16 @@ extension View {
     func appPreferredColorScheme() -> some View {
         modifier(AppPreferredColorSchemeModifier())
     }
+}
+
+/// A place or GO stop saved from Search. Here because the widget builds this file too.
+nonisolated struct SearchPlace: Codable, Hashable, Identifiable, Sendable {
+    let name: String
+    let address: String
+    let latitude: Double
+    let longitude: Double
+    /// Set when this is a GO stop rather than an address.
+    var stopCode: String? = nil
+
+    var id: String { stopCode.map { "stop|\($0)" } ?? "\(name)|\(latitude)|\(longitude)" }
 }

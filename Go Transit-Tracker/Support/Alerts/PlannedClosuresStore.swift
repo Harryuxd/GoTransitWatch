@@ -40,23 +40,23 @@ struct PlannedClosure: Codable, Identifiable, Hashable {
     // MARK: Display
 
     var title: String {
-        let stretch = segments.map { "\($0.from.name) and \($0.to.name)" }.joined(separator: ", and ")
+        let stretch = segments.map { String(localized: "\($0.from.name) and \($0.to.name)", comment: "Two ends of a closed stretch. Do not translate station names.") }.joined(separator: String(localized: ", and ", comment: "Joins two closed stretches of a line. Keep the spaces."))
         switch kind {
         case "closure":
-            return segments.isEmpty ? "No \(lineName) trains" : "No trains between \(stretch)"
+            return segments.isEmpty ? String(localized: "No \(lineName) trains", comment: "Planned closure text. Do not translate line or station names.") : String(localized: "No trains between \(stretch)", comment: "Planned closure text. Do not translate line or station names.")
         case "partial":
-            return segments.isEmpty ? "\(lineName) trains on part of the line only" : "Trains only between \(stretch)"
+            return segments.isEmpty ? String(localized: "\(lineName) trains on part of the line only", comment: "Planned closure text. Do not translate line or station names.") : String(localized: "Trains only between \(stretch)", comment: "Planned closure text. Do not translate line or station names.")
         case "reduced":
-            return segments.isEmpty ? "Reduced \(lineName) service" : "Reduced service between \(stretch)"
+            return segments.isEmpty ? String(localized: "Reduced \(lineName) service", comment: "Planned closure text. Do not translate line or station names.") : String(localized: "Reduced service between \(stretch)", comment: "Planned closure text. Do not translate line or station names.")
         case "evening":
-            return "Late-evening trains cancelled"
+            return String(localized: "Late-evening trains cancelled", comment: "Planned closure text. Do not translate line or station names.")
         default:
-            return "\(lineName) service changes planned"
+            return String(localized: "\(lineName) service changes planned", comment: "Planned closure text. Do not translate line or station names.")
         }
     }
 
     var directionLabel: String {
-        direction == "both" ? "both directions" : direction
+        direction == "both" ? String(localized: "both directions", comment: "Planned closure text. Do not translate line or station names.") : direction
     }
 
     var dateRangeLabel: String {

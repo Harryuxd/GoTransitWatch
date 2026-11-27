@@ -131,7 +131,7 @@ private extension LegalDocument {
                 ),
                 LegalSection(
                     heading: "What The App Accesses",
-                    body: "• Location: Used only when you enable nearby station sorting, auto-switching your departure station, or a Commute Routine. Never tracked in the background without explicit user action.\n• Calendar: Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities: Used only when you create departure reminders, start train tracking, or set up a Commute Routine.\n• Subscription Status: Verified securely through Apple's StoreKit APIs to unlock GO transit watch Pro features."
+                    body: "• Location: Used only to show the GO stops closest to you, plan a trip from where you are, sort stations by distance, switch your departure station, or run a Commute Routine. Never tracked in the background without explicit user action.\n• Place search: When you type an address or place in Search, that text is sent to Apple Maps to find matches. When you plan a trip from your location or a place, the place and the GO stop are sent to Apple Maps to show the way between them. If you open Apple Maps, Google Maps or Waze from there, the start and end of that walk or drive are passed to the app you choose.\n• Calendar: Used only when you tap Add to Calendar for a scheduled trip.\n• Notifications & Live Activities: Used only when you create departure reminders, start train tracking, or set up a Commute Routine.\n• Subscription Status: Verified securely through Apple's StoreKit APIs to unlock GO transit watch Pro features."
                 ),
                 LegalSection(
                     heading: "Live Train Tracking & Live Activities",

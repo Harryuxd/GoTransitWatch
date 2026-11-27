@@ -5,7 +5,7 @@ final class SnapshotUITests: GoTransitTrackerUITestCase {
         continueAfterFailure = false
         MainActor.assumeIsolated {
             app = XCUIApplication()
-            app.launchArguments.append("-UITesting")
+            app.launchArguments += ["-UITesting"] + Self.skipTourArguments
             setupSnapshot(app)
             app.launch()
         }
@@ -14,13 +14,14 @@ final class SnapshotUITests: GoTransitTrackerUITestCase {
     func testCaptureScreenshots() {
         MainActor.assumeIsolated {
             waitForMainShell()
+            dismissOverlays()
 
             // 1. Routes / Home departures explorer
             sleep(2)
             snapshot("01_Routes")
 
-            // 2. My Trains
-            tapTab(named: "My Trains")
+            // 2. My Trips
+            tapTab(named: "My Trips")
             sleep(2)
             snapshot("02_MyTrains")
 
@@ -29,15 +30,18 @@ final class SnapshotUITests: GoTransitTrackerUITestCase {
             sleep(2)
             snapshot("03_Union")
 
-            // 4. UP Express
-            tapTab(named: "UP Express")
+            // 4. Buses
+            tapTab(named: "Buses")
             sleep(2)
-            snapshot("04_UPExpress")
+            snapshot("04_Buses")
 
-            // 5. More / Settings & Tools
-            tapTab(named: "More")
+            // 5. Settings (gear on Search)
+            tapTab(named: "Search")
+            let settings = app.buttons["Settings"].firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 8))
+            settings.tap()
             sleep(2)
-            snapshot("05_More")
+            snapshot("05_Settings")
         }
     }
 }

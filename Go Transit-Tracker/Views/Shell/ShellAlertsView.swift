@@ -286,7 +286,7 @@ struct ShellAlertsView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         HStack {
-            Text(title.uppercased())
+            Text(LocalizedStringKey(title)).textCase(.uppercase)
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(ShellTheme.tertiaryText)

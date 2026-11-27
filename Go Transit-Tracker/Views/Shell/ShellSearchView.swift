@@ -28,6 +28,8 @@ struct ShellSearchView: View {
     /// Favourite the rider last picked from the line menu. Cleared when they pick a
     /// line, so choosing Lakeshore East ticks the line, not a favourite on it.
     @State private var activeFavoriteID: String?
+    /// The rider left UP Express through the line menu, so From/To are already right.
+    @State private var leftUPExpressFromMenu = false
     @State private var isEditingFavorites = false
     @State private var hasManuallyChangedFromThisSession: Bool = false
     @State private var routesListViewportHeight: CGFloat = 0
@@ -61,7 +63,156 @@ struct ShellSearchView: View {
         )
     }
 
+    private var showsUPExpress: Bool { navigation.isShowingUPExpressInRoutes }
+
+    /// Only the visible board polls.
+    private var refreshesGOBoard: Bool {
+        settings.autoRefreshDepartures && viewingToday && !showsUPExpress
+    }
+
     var body: some View {
+        // A ZStack, so the lifecycle handlers below belong to Routes and not to
+        // whichever board is showing.
+        ZStack {
+            if showsUPExpress {
+                ShellUPExpressView(isActive: navigation.isPresentingSearchTab) { lineFilterMenu }
+            } else {
+                goBoard
+            }
+        }
+        .navigationTitle("")
+        .navigationBarHidden(true)
+        .onAppear {
+            // Routes is a train board. Search owns its bus / mixed mode locally.
+            routeViewModel.configureInitialServiceMode(.trains)
+            location.requestLocationIfNeeded()
+            hydrateFromSettings()
+            syncRouteViewModel()
+            applyPendingRouteServiceDateIfNeeded()
+            if refreshesGOBoard {
+                routeViewModel.startAutoRefresh()
+            }
+        }
+        .onDisappear {
+            location.stopUpdating()
+            routeViewModel.stopAutoRefresh()
+        }
+        .onChange(of: location.authorizationStatus) { previous, status in
+            // First grant from the system prompt (no longer asked in onboarding).
+            guard previous == .notDetermined,
+                  status == .authorizedWhenInUse || status == .authorizedAlways else { return }
+            settings.enableLocationBasedSuggestions()
+        }
+        .onChange(of: location.nearestStation) { _, nearest in
+            guard let nearest,
+                  autoSwitchFromStationEnabled,
+                  !hasManuallyChangedFromThisSession,
+                  nearest.stopCode != fromStation.stopCode else { return }
+            applyFromStationPick(nearest)
+        }
+        .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
+            if isEnabled, autoSwitchFromStationEnabled {
+                hasManuallyChangedFromThisSession = false
+                location.requestLocationIfNeeded()
+                if let nearest = location.nearestStation, nearest.stopCode != fromStation.stopCode {
+                    applyFromStationPick(nearest)
+                }
+            }
+        }
+        .onScheduleResume { previous, current in
+            location.requestLocationIfNeeded()
+            if autoSwitchFromStationEnabled,
+               !hasManuallyChangedFromThisSession,
+               let nearest = location.nearestStation,
+               nearest.stopCode != fromStation.stopCode {
+                applyFromStationPick(nearest)
+            }
+            guard !showsUPExpress else { return }
+            Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
+        }
+        .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
+            if isEnabled, refreshesGOBoard {
+                routeViewModel.startAutoRefresh()
+            } else {
+                routeViewModel.stopAutoRefresh()
+            }
+        }
+        .onChange(of: navigation.isPresentingSearchTab) { _, presenting in
+            if presenting {
+                routeViewModel.configureInitialServiceMode(.trains)
+                location.requestLocationIfNeeded()
+                hydrateFromSettings()
+                syncRouteViewModel()
+                applyPendingRouteServiceDateIfNeeded()
+                if refreshesGOBoard {
+                    routeViewModel.startAutoRefresh()
+                }
+            }
+        }
+        .onChange(of: showsUPExpress) { _, showing in
+            if showing {
+                routeViewModel.stopAutoRefresh()
+                AppAnalytics.logScreenView(.upExpress)
+            } else {
+                // A menu pick has already set From/To (and saves a tick later, so don't
+                // re-read it here). Anything else, like a widget's route, is in settings.
+                if !leftUPExpressFromMenu { hydrateFromSettings() }
+                leftUPExpressFromMenu = false
+                syncRouteViewModel()
+                if refreshesGOBoard, navigation.isPresentingSearchTab {
+                    routeViewModel.startAutoRefresh()
+                }
+            }
+        }
+        .onChange(of: navigation.shellOverlays.isEmpty) { _, noOverlays in
+            // A stacked sheet (trip detail / wrapped) covers Routes — stop the board
+            // poll so it doesn't fire a redundant NextService + glance round behind it.
+            if noOverlays {
+                if refreshesGOBoard, navigation.isPresentingSearchTab {
+                    routeViewModel.startAutoRefresh()
+                }
+            } else {
+                routeViewModel.stopAutoRefresh()
+            }
+        }
+        .onChange(of: entitlementManager.isProActive) { _, _ in
+            // Unlocking (or losing) Pro changes the free 2-trip cap — reload the
+            // board immediately so the full schedule appears right after purchase.
+            routeViewModel.restartLoadTrips(forceScheduleRefresh: true)
+        }
+        .onReceive(ShellSpotlightTargets.shared.$revision) { _ in
+            guard needsSpotlight else { return }
+            let ready = spotlightReadyNow
+            if ready != spotlightTargetsReady { spotlightTargetsReady = ready }
+        }
+        .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
+        .sheet(isPresented: $isEditingFavorites) {
+            ShellFavoriteRoutesEditor()
+                .environmentObject(settings)
+                .presentationDetents([.medium, .large])
+        }
+        .fullScreenCover(isPresented: $isShowingSpotlight) {
+            ShellSpotlightTourView(onlySteps: spotlightOnlySteps) { completed in
+                if completed {
+                    // The full tour now includes favourites, so both count as seen.
+                    hasSeenSpotlight = true
+                    hasSeenFavoritesSpotlight = true
+                }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { isShowingSpotlight = false }
+            }
+            .presentationBackground(.clear)
+        }
+        .onChange(of: entitlementManager.presentedPaywallSource == nil) { _, noPaywall in
+            guard !noPaywall, isShowingSpotlight else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { isShowingSpotlight = false }
+        }
+    }
+
+    private var goBoard: some View {
         List {
             if !sameStation {
                 ShellHomeUpcomingTrainsSection(
@@ -117,124 +268,10 @@ struct ShellSearchView: View {
         }
         .refreshable {
             ShellHaptics.lightImpact()
-            await routeViewModel.loadTrips(forceScheduleRefresh: true)
+            await routeViewModel.reloadTrips(forceScheduleRefresh: true)
             ShellHaptics.refreshCompleted()
         }
         .background(ShellTheme.sheetBackground)
-        .navigationTitle("")
-        .navigationBarHidden(true)
-        .onAppear {
-            // Routes is a train board. Search owns its bus / mixed mode locally.
-            routeViewModel.configureInitialServiceMode(.trains)
-            location.requestLocationIfNeeded()
-            hydrateFromSettings()
-            syncRouteViewModel()
-            applyPendingRouteServiceDateIfNeeded()
-            if settings.autoRefreshDepartures, viewingToday {
-                routeViewModel.startAutoRefresh()
-            }
-        }
-        .onDisappear {
-            location.stopUpdating()
-            routeViewModel.stopAutoRefresh()
-        }
-        .onChange(of: location.authorizationStatus) { previous, status in
-            // First grant from the system prompt (no longer asked in onboarding).
-            guard previous == .notDetermined,
-                  status == .authorizedWhenInUse || status == .authorizedAlways else { return }
-            settings.enableLocationBasedSuggestions()
-        }
-        .onChange(of: location.nearestStation) { _, nearest in
-            guard let nearest,
-                  autoSwitchFromStationEnabled,
-                  !hasManuallyChangedFromThisSession,
-                  nearest.stopCode != fromStation.stopCode else { return }
-            applyFromStationPick(nearest)
-        }
-        .onChange(of: settings.allowAutoSwitchFromStation) { _, isEnabled in
-            if isEnabled, autoSwitchFromStationEnabled {
-                hasManuallyChangedFromThisSession = false
-                location.requestLocationIfNeeded()
-                if let nearest = location.nearestStation, nearest.stopCode != fromStation.stopCode {
-                    applyFromStationPick(nearest)
-                }
-            }
-        }
-        .onScheduleResume { previous, current in
-            location.requestLocationIfNeeded()
-            if autoSwitchFromStationEnabled,
-               !hasManuallyChangedFromThisSession,
-               let nearest = location.nearestStation,
-               nearest.stopCode != fromStation.stopCode {
-                applyFromStationPick(nearest)
-            }
-            Task { await routeViewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
-        }
-        .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
-            if isEnabled, viewingToday {
-                routeViewModel.startAutoRefresh()
-            } else {
-                routeViewModel.stopAutoRefresh()
-            }
-        }
-        .onChange(of: navigation.isPresentingSearchTab) { _, presenting in
-            if presenting {
-                routeViewModel.configureInitialServiceMode(.trains)
-                location.requestLocationIfNeeded()
-                hydrateFromSettings()
-                syncRouteViewModel()
-                applyPendingRouteServiceDateIfNeeded()
-                if settings.autoRefreshDepartures, viewingToday {
-                    routeViewModel.startAutoRefresh()
-                }
-            }
-        }
-        .onChange(of: navigation.shellOverlays.isEmpty) { _, noOverlays in
-            // A stacked sheet (trip detail / wrapped) covers Routes — stop the board
-            // poll so it doesn't fire a redundant NextService + glance round behind it.
-            if noOverlays {
-                if settings.autoRefreshDepartures, viewingToday, navigation.isPresentingSearchTab {
-                    routeViewModel.startAutoRefresh()
-                }
-            } else {
-                routeViewModel.stopAutoRefresh()
-            }
-        }
-        .onChange(of: entitlementManager.isProActive) { _, _ in
-            // Unlocking (or losing) Pro changes the free 2-trip cap — reload the
-            // board immediately so the full schedule appears right after purchase.
-            Task { await routeViewModel.loadTrips(forceScheduleRefresh: true) }
-        }
-        .onReceive(ShellSpotlightTargets.shared.$revision) { _ in
-            guard needsSpotlight else { return }
-            let ready = spotlightReadyNow
-            if ready != spotlightTargetsReady { spotlightTargetsReady = ready }
-        }
-        .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
-        .sheet(isPresented: $isEditingFavorites) {
-            ShellFavoriteRoutesEditor()
-                .environmentObject(settings)
-                .presentationDetents([.medium, .large])
-        }
-        .fullScreenCover(isPresented: $isShowingSpotlight) {
-            ShellSpotlightTourView(onlySteps: spotlightOnlySteps) { completed in
-                if completed {
-                    // The full tour now includes favourites, so both count as seen.
-                    hasSeenSpotlight = true
-                    hasSeenFavoritesSpotlight = true
-                }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { isShowingSpotlight = false }
-            }
-            .presentationBackground(.clear)
-        }
-        .onChange(of: entitlementManager.presentedPaywallSource == nil) { _, noPaywall in
-            guard !noPaywall, isShowingSpotlight else { return }
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { isShowingSpotlight = false }
-        }
     }
 
     /// Changes whenever the board might newly be ready for the one-time tour.
@@ -271,7 +308,7 @@ struct ShellSearchView: View {
     }
 
     private func presentSpotlightIfReady() async {
-        guard needsSpotlight, settings.hasCompletedOnboarding,
+        guard needsSpotlight, settings.hasCompletedOnboarding, !showsUPExpress,
               !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
               navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
               entitlementManager.presentedPaywallSource == nil, !navigation.isShowingWhatsNew,
@@ -350,6 +387,8 @@ struct ShellSearchView: View {
             onSelectFavorite: selectFavoriteRoute,
             onEditFavorites: { isEditingFavorites = true },
             onUnlockFavorites: favoritesUnlockAction,
+            isUPExpressSelected: showsUPExpress,
+            onSelectUPExpress: selectUPExpress,
             onSelectAll: clearLineFilter,
             onSelectLine: selectLineFilter
         )
@@ -486,6 +525,7 @@ struct ShellSearchView: View {
     private func selectFavoriteRoute(_ route: ShellFavoriteRouteItem) {
         guard hasFavoriteRoutesAccess else { return presentFavoritesPaywall() }
         ShellHaptics.selection()
+        leaveUPExpress()
         hasManuallyChangedFromThisSession = true
         fromStation = route.from
         toStation = route.to
@@ -501,13 +541,27 @@ struct ShellSearchView: View {
         syncRouteViewModel()
     }
 
+    private func selectUPExpress() {
+        guard !showsUPExpress else { return }
+        ShellHaptics.selection()
+        navigation.isShowingUPExpressInRoutes = true
+    }
+
+    private func leaveUPExpress() {
+        guard showsUPExpress else { return }
+        leftUPExpressFromMenu = true
+        navigation.isShowingUPExpressInRoutes = false
+    }
+
     private func clearLineFilter() {
+        leaveUPExpress()
         AppAnalytics.logEvent(.lineFilterChanged(screen: .routes, line: nil))
         activeFavoriteID = nil
         selectedLineCode = nil
     }
 
     private func selectLineFilter(_ line: GOLine) {
+        leaveUPExpress()
         AppAnalytics.logEvent(.lineFilterChanged(screen: .routes, line: line.code))
         hasManuallyChangedFromThisSession = true
         activeFavoriteID = nil
@@ -565,6 +619,7 @@ struct ShellSearchView: View {
     }
 
     private func syncRouteViewModel() {
+        guard !showsUPExpress else { return }
         if !LaunchRoutesPreparation.shared.consumePreparedRoute(from: fromStation, to: toStation) {
             routeViewModel.selectRoute(from: fromStation, to: toStation)
         }
@@ -989,12 +1044,17 @@ private struct ShellHomeUpcomingTrainsSection: View {
 
 /// Green next-service CTA — dark label on lime/glass so it stays readable on light Routes.
 struct ShellRoutesNextServiceDayButtonChrome: ViewModifier {
+    /// Status green, and the app's lime in dark mode.
+    private static let tint = Color(uiColor: UIColor { traits in
+        UIColor(traits.userInterfaceStyle == .dark ? ShellTheme.accent : ShellTheme.onTime).resolvedColor(with: traits)
+    })
+
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content
                 .foregroundStyle(Color.contrastTextOnLime)
-                .shellGreenGlassCapsule()
+                .shellGreenGlassCapsule(tint: Self.tint)
         } else {
             content
                 .foregroundStyle(Color.contrastTextOnLime)

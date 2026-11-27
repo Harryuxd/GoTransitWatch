@@ -149,7 +149,7 @@ struct NewFeatureRequestSheet: View {
                 dismiss()
             } catch {
                 isSubmitting = false
-                errorMessage = "Failed to submit request: \(error.localizedDescription)"
+                errorMessage = String(localized: "Failed to submit request: \(error.localizedDescription)")
                 ShellHaptics.lightImpact()
             }
         }

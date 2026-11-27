@@ -3,7 +3,7 @@
 //  Go Transit-Tracker
 //
 //  Find My–style chrome: this view is the *content* of the root’s native home
-//  sheet. It is a native `TabView` (Routes · My Trips · Union · UP Express · Search), not
+//  sheet. It is a native `TabView` (Routes · My Trips · Union · Buses · Search), not
 //  a full-screen root. Settings opens from a gear in the Search tab. Trip detail
 //  and Wrapped open as stacked `.sheet`s on this chrome.
 //
@@ -16,7 +16,10 @@ struct ShellMainTabChrome: View {
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
     @ObservedObject private var iconManager = AppIconManager.shared
 
-    @Binding var selection: AppSection
+    private var selection: AppSection {
+        get { appShellNavigation.resolvedSelectedSection }
+        nonmutating set { appShellNavigation.resolvedSelectedSection = newValue }
+    }
 
     /// Matches the home chrome medium peek (`TransitV2RootView`).
     private static let tripDetailMediumDetent: PresentationDetent = .fraction(0.52)
@@ -34,6 +37,7 @@ struct ShellMainTabChrome: View {
             }
         }
         .accessibilityIdentifier("uitest.mainTabView")
+        .modifier(ShellRiderMapReplayMask())
         .environment(\.shellSelectedTripID, openTripDetailID)
         .tint(ShellTheme.accent)
         .fontDesign(.rounded)
@@ -59,20 +63,8 @@ struct ShellMainTabChrome: View {
             }
         }
         // Attached here (always mounted) rather than inside one tab, so the gear on
-        // My Trips, UP Express or Search opens Settings even before Search has loaded.
-        .shellSheet(isPresented: settingsSheetBinding,
-                    onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
-            // Settings is a static form; it opens instantly without a skeleton.
-            SettingsView(sheetTitle: "Settings")
-                .environmentObject(settings)
-                .environmentObject(entitlementManager)
-                .environmentObject(appShellNavigation)
-                .fontDesign(.rounded)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
-                .appPreferredColorScheme()
-        }
+        // My Trips or Search opens Settings even before Search has loaded.
+        .modifier(ShellSettingsPresenter(presentation: appShellNavigation.settingsPresentation))
         .shellSheet(item: wrappedOverlayBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { item in
             ShellPresentedContent(signpost: "open.wrapped", rows: 5) {
                 TrainWrappedView(year: item.year)
@@ -120,11 +112,6 @@ struct ShellMainTabChrome: View {
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
                 .appPreferredColorScheme()
                 .shellPaywallHost()
-        }
-        .shellCover(item: chromePaywallBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { source in
-            ProPaywallView(source: source)
-                .fontDesign(.rounded)
-                .environmentObject(entitlementManager)
         }
         .sheet(isPresented: $appShellNavigation.isShowingWhatsNew) {
             ShellWhatsNewSheet {
@@ -176,8 +163,8 @@ struct ShellMainTabChrome: View {
                 selection = section
             case .search:
                 appShellNavigation.presentSearch()
-            case .upExpress:
-                appShellNavigation.presentUPExpress()
+            case .buses:
+                appShellNavigation.presentBuses()
             case .find:
                 appShellNavigation.presentFind()
             }
@@ -325,15 +312,15 @@ struct ShellMainTabChrome: View {
                 .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.section(.union))
             }
 
-            Tab("UP Express", systemImage: "airplane.departure", value: ShellTab.upExpress) {
-                ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
-                    upExpressTabRoot
+            Tab("Buses", image: "BusTab", value: ShellTab.buses) {
+                ShellDeferredTabContent(tab: ShellTab.buses, selection: tabSelection) {
+                    busesTabRoot
                 } placeholder: {
                     ShellBoardTabSkeleton()
                 }
-                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.upExpress)
+                .shellTabPanel(isSelected: tabSelection.wrappedValue == ShellTab.buses)
             }
-            .accessibilityLabel("UP Express")
+            .accessibilityLabel("Buses")
 
             // Rightmost search tab (`role: .search` pins it to the
             // trailing slot). Hosts the chained "Add Route" flow + a settings gear.
@@ -352,9 +339,9 @@ struct ShellMainTabChrome: View {
         }
     }
 
-    private var upExpressTabRoot: some View {
+    private var busesTabRoot: some View {
         NavigationStack {
-            ShellUPExpressView()
+            ShellBusesView()
                 .shellPanelNavigationContent()
         }
     }
@@ -371,7 +358,7 @@ struct ShellMainTabChrome: View {
             .tag(ShellTab.search)
             .accessibilityLabel("Routes")
 
-            ForEach(AppSection.transitV2SectionsBeforeUP) { section in
+            ForEach(AppSection.transitV2SectionsBeforeBuses) { section in
                 deferredTabContent(for: section)
                     .tabItem {
                         if let customImage = section.customTabImageName {
@@ -384,18 +371,18 @@ struct ShellMainTabChrome: View {
                     .tag(ShellTab.section(section))
             }
 
-            ShellDeferredTabContent(tab: ShellTab.upExpress, selection: tabSelection) {
-                upExpressTabRoot
+            ShellDeferredTabContent(tab: ShellTab.buses, selection: tabSelection) {
+                busesTabRoot
             } placeholder: {
                 ShellBoardTabSkeleton()
             }
                 .tabItem {
-                    Label("UP Express", systemImage: "airplane.departure")
+                    Label("Buses", image: "BusTab")
                 }
-                .tag(ShellTab.upExpress)
-                .accessibilityLabel("UP Express")
+                .tag(ShellTab.buses)
+                .accessibilityLabel("Buses")
 
-            ForEach(AppSection.transitV2SectionsAfterUP) { section in
+            ForEach(AppSection.transitV2SectionsAfterBuses) { section in
                 deferredTabContent(for: section)
                     .tabItem {
                         if let customImage = section.customTabImageName {
@@ -423,23 +410,12 @@ struct ShellMainTabChrome: View {
         }
     }
 
-    private var chromePaywallBinding: Binding<PurchaseSource?> {
-        Binding(
-            get: {
-                guard appShellNavigation.shellOverlays.isEmpty,
-                      !appShellNavigation.isPresentingSettings else { return nil }
-                return entitlementManager.presentedPaywallSource
-            },
-            set: { entitlementManager.presentedPaywallSource = $0 }
-        )
-    }
-
     private var tabSelection: Binding<ShellTab> {
         Binding(
             get: {
                 if appShellNavigation.isPresentingFindTab { return .find }
                 if appShellNavigation.isPresentingSearchTab { return .search }
-                if appShellNavigation.isPresentingUPExpressTab { return .upExpress }
+                if appShellNavigation.isPresentingBusesTab { return .buses }
                 let resolved = AppSection.transitV2Sections.contains(selection) ? selection : .myTrains
                 return .section(resolved)
             },
@@ -466,9 +442,9 @@ struct ShellMainTabChrome: View {
                 case .search:
                     appShellNavigation.presentSearch()
                     AppAnalytics.logScreenView(.routes)
-                case .upExpress:
-                    appShellNavigation.presentUPExpress()
-                    AppAnalytics.logScreenView(.upExpress)
+                case .buses:
+                    appShellNavigation.presentBuses()
+                    AppAnalytics.logScreenView(.buses)
                 case .find:
                     appShellNavigation.presentFind()
                     AppAnalytics.logScreenView(.addRoute)
@@ -492,14 +468,11 @@ struct ShellMainTabChrome: View {
             _ = GOStopSearchCatalog.shared.isEmpty
             _ = ShellRouteCatalog.shared.isEmpty
         }
-        // Pre-build the Search and UP Express tab models (and load UP's saved
-        // timetable) once launch has settled, so their first tap shows content
-        // sooner. No network: UP's live feeds still load when the tab opens.
+        // Pre-build the Search tab models once launch has settled, so the first
+        // tap shows content sooner.
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             ShellAddRouteFlowPrewarm.prewarm()
-            await Task.yield()
-            await UPExpressViewModel.prewarm()
         }
     }
 
@@ -584,18 +557,6 @@ struct ShellMainTabChrome: View {
                 if newValue == nil, case .stationDetail = appShellNavigation.shellOverlays.last {
                     appShellNavigation.popOverlay()
                 }
-            }
-        )
-    }
-
-    /// The wide layout shows Settings in the pane, not a sheet. As with trips, a
-    /// sheet dismissed because the device opened mustn't close Settings.
-    private var settingsSheetBinding: Binding<Bool> {
-        Binding(
-            get: { appShellNavigation.isPresentingSettings && !appShellNavigation.usesSecondaryPane },
-            set: { newValue in
-                guard !appShellNavigation.usesSecondaryPane else { return }
-                appShellNavigation.isPresentingSettings = newValue
             }
         )
     }
@@ -969,5 +930,93 @@ extension View {
 
     fileprivate func shellTabPanel(isSelected: Bool) -> some View {
         modifier(ShellTabPanel(isSelected: isSelected))
+    }
+}
+
+/// Presents Settings (and the chrome's paywall, which yields to it) from a modifier
+/// that alone observes `SettingsPresentationState`, so opening Settings redraws this
+/// modifier instead of the whole tab view underneath.
+private struct ShellSettingsPresenter: ViewModifier {
+    @ObservedObject var presentation: SettingsPresentationState
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var entitlementManager: EntitlementManager
+    @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+
+    func body(content: Content) -> some View {
+        content
+            .shellSheet(isPresented: settingsSheetBinding,
+                        onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) {
+                // Settings is a static form; it opens instantly without a skeleton.
+                SettingsView(sheetTitle: "Settings")
+                    .environmentObject(settings)
+                    .environmentObject(entitlementManager)
+                    .environmentObject(appShellNavigation)
+                    .fontDesign(.rounded)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                    .appPreferredColorScheme()
+            }
+            .shellCover(item: chromePaywallBinding, onDismiss: ServiceAlertNotificationRouter.notifyPresenterReady) { source in
+                ProPaywallView(source: source)
+                    .fontDesign(.rounded)
+                    .environmentObject(entitlementManager)
+            }
+    }
+
+    /// The wide layout shows Settings in the pane, not a sheet. As with trips, a
+    /// sheet dismissed because the device opened mustn't close Settings.
+    private var settingsSheetBinding: Binding<Bool> {
+        Binding(
+            get: { presentation.isPresented && !appShellNavigation.usesSecondaryPane },
+            set: { newValue in
+                guard !appShellNavigation.usesSecondaryPane else { return }
+                appShellNavigation.isPresentingSettings = newValue
+            }
+        )
+    }
+
+    private var chromePaywallBinding: Binding<PurchaseSource?> {
+        Binding(
+            get: {
+                guard appShellNavigation.shellOverlays.isEmpty,
+                      !presentation.isPresented else { return nil }
+                return entitlementManager.presentedPaywallSource
+            },
+            set: { entitlementManager.presentedPaywallSource = $0 }
+        )
+    }
+}
+
+/// Hides a gear button while Settings is open, redrawing only itself when Settings
+/// opens or closes rather than the screen around it.
+struct ShellHiddenWhileSettingsOpen<Content: View, Hidden: View>: View {
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    private let content: Content
+    private let hidden: Hidden
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder hidden: () -> Hidden) {
+        self.content = content()
+        self.hidden = hidden()
+    }
+
+    var body: some View {
+        Observed(presentation: navigation.settingsPresentation, content: content, hidden: hidden)
+    }
+
+    private struct Observed: View {
+        @ObservedObject var presentation: SettingsPresentationState
+        let content: Content
+        let hidden: Hidden
+
+        var body: some View {
+            if presentation.isPresented { hidden } else { content }
+        }
+    }
+}
+
+extension ShellHiddenWhileSettingsOpen where Hidden == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(content: content, hidden: { EmptyView() })
     }
 }

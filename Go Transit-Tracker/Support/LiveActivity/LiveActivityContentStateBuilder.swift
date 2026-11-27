@@ -244,7 +244,9 @@ enum LiveActivityContentStateBuilder {
             ]
         )
 
-        return state
+        let departed = hasLeft || DepartureStatus(fromString: arrivedStatus) == .departed
+            || arrivedStatus == "Arrived"
+        return state.withBoardByCountdown(scheduledDeparture: snapshot.scheduledDepartureDate ?? payload.departureDate, hasLeftOrigin: departed)
     }
 
     /// Strong signals the train has left the rider’s boarding stop — not glance `Next` alone.
@@ -431,7 +433,7 @@ enum LiveActivityContentStateBuilder {
             nextStopCode: snapshot.nextStopCode
         )
 
-        return .reminder(
+        return TripReminderActivityAttributes.ContentState.reminder(
             routeLabel: payload.routeLabel,
             departureDate: snapshot.departureDate,
             arrivalDate: snapshot.arrivalDate,
@@ -444,7 +446,7 @@ enum LiveActivityContentStateBuilder {
             stopPlatforms: snapshot.stopPlatforms,
             stopCodes: stopCodes,
             lastPassedIndex: lastPassed
-        )
+        ).withBoardByCountdown(scheduledDeparture: snapshot.scheduledDepartureDate ?? payload.departureDate, hasLeftOrigin: false)
     }
 
     /// Lock Screen / Island read `statusLabel` for platform chips.

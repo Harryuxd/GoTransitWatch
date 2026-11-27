@@ -9,6 +9,8 @@ enum SearchJourneyMap {
         let coordinates: [CLLocationCoordinate2D]
         let lineCode: String?
         var walking = false
+        /// A lift to or from a stop.
+        var riding = false
     }
 
     static func legs(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation) -> [GoViewModel.JourneyLeg] {
@@ -20,6 +22,14 @@ enum SearchJourneyMap {
                       intermediateStops: (trip.timelineStops ?? []).filter { !$0.isNotStopping }.dropFirst().dropLast().map {
                           .init(code: $0.code, name: $0.name, time: $0.time, isMajor: $0.isMajor)
                       })]
+    }
+
+    /// Until (or unless) GTFS has the bus's shape, draw it stop to stop. Needs a stop in
+    /// between: one straight line across town would be misleading.
+    private static func throughStops(_ codes: [String]) -> [CLLocationCoordinate2D] {
+        let points = codes.compactMap { GOStopCoordinateDirectory.coordinate(forCode: $0) }
+            .map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        return points.count >= 3 ? points : []
     }
 
     static func segments(legs: [GoViewModel.JourneyLeg], busPaths: [String: [CLLocationCoordinate2D]] = [:]) -> [Segment] {
@@ -35,7 +45,7 @@ enum SearchJourneyMap {
             let coordinates = leg.mode == .train
                 ? GORailTrackShapes.corridorCoordinates(lineCode: leg.lineCode,
                     fromCode: leg.boardStopCode ?? "", toCode: leg.alightStopCode ?? "", fallback: fallback)
-                : busPaths[leg.id] ?? []
+                : busPaths[leg.id] ?? throughStops(stops)
             guard coordinates.count >= 2 else { previousEnd = nil; continue }
             if let last = previousEnd, let first = coordinates.first,
                GORailTrackShapes.distanceMeters(last, first) > 20 {

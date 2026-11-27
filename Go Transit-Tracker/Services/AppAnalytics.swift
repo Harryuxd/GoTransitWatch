@@ -10,6 +10,7 @@ enum AppAnalytics {
         case departures = "departures_screen"
         case myTrains = "my_trains_screen"
         case union = "union_board_screen"
+        case buses = "buses_screen"
         case upExpress = "up_express_screen"
         case networkMap = "network_map_screen"
         case tripDetail = "trip_detail_screen"
@@ -180,6 +181,12 @@ enum AppAnalytics {
         case searchDirectOnlyToggled(enabled: Bool)
         case favoriteRouteToggled(saved: Bool)
         case favoriteRouteOpened
+        /// A complete From/To pair on Buses. Never says which stops.
+        case busPairChosen
+        /// Nearby buses were shown. Never says where.
+        case busNearbyShown
+        /// A place from Apple Maps was chosen in Search. Never says which.
+        case searchPlaceChosen
         case dataIssueReportQueued
         case featureRequestSubmitted
         case featureRequestVoteChanged(action: String)
@@ -212,6 +219,7 @@ enum AppAnalytics {
         case addRoute = "add_route"
         case union
         case upExpress = "up_express"
+        case buses
         case myTrips = "my_trips"
         case myTripsPast = "my_trips_past"
         case history
@@ -268,6 +276,15 @@ enum AppAnalytics {
             logMessage = nil
         case .favoriteRouteOpened:
             name = "favorite_route_opened"
+            logMessage = nil
+        case .busPairChosen:
+            name = "bus_pair_chosen"
+            logMessage = nil
+        case .busNearbyShown:
+            name = "bus_nearby_shown"
+            logMessage = nil
+        case .searchPlaceChosen:
+            name = "search_place_chosen"
             logMessage = nil
         case .dataIssueReportQueued:
             name = "data_issue_report_queued"

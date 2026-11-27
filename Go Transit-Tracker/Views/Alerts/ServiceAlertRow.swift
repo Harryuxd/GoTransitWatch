@@ -19,7 +19,7 @@ struct AlertsSectionHeader: View {
 
     var body: some View {
         HStack {
-            Text(title.uppercased())
+            Text(LocalizedStringKey(title)).textCase(.uppercase)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(ShellTheme.secondaryText)
             Spacer(minLength: 0)

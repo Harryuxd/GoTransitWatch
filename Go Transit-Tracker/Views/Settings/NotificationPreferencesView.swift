@@ -186,13 +186,13 @@ struct NotificationPreferencesView: View {
     private var systemNotificationPermissionFooter: String {
         switch authorizationStatus {
         case .notDetermined:
-            return "Enable alerts for delays, platform changes, and saved-trip reminders."
+            return String(localized: "Enable alerts for delays, platform changes, and saved-trip reminders.")
         case .denied:
-            return "Turn on Allow Notifications in iOS Settings to receive alerts from GO transit watch."
+            return String(localized: "Turn on Allow Notifications in iOS Settings to receive alerts from GO transit watch.")
         case .authorized, .provisional, .ephemeral:
-            return "Manage notification sounds, banners, and delivery in iOS Settings."
+            return String(localized: "Manage notification sounds, banners, and delivery in iOS Settings.")
         @unknown default:
-            return "Manage notification permission and delivery in iOS Settings."
+            return String(localized: "Manage notification permission and delivery in iOS Settings.")
         }
     }
 

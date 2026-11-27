@@ -230,10 +230,10 @@ final class AppIconManager: ObservableObject {
     /// follows is actually true.
     private static func warmSeasonalChangeMessage(for option: AppIconOption) -> String {
         switch option {
-        case .fall:    return "🍁 It's fall! Switch to our cozy Fall icon?"
-        case .winter:  return "❄️ Winter's here! Switch to our Winter icon?"
-        case .spring:  return "🌸 Spring has sprung! Switch to our Spring icon?"
-        case .primary: return "☀️ Summer's here! Switch back to our classic icon?"
+        case .fall:    return String(localized: "🍁 It's fall! Switch to our cozy Fall icon?", comment: "Toast offering a seasonal app icon.")
+        case .winter:  return String(localized: "❄️ Winter's here! Switch to our Winter icon?", comment: "Toast offering a seasonal app icon.")
+        case .spring:  return String(localized: "🌸 Spring has sprung! Switch to our Spring icon?", comment: "Toast offering a seasonal app icon.")
+        case .primary: return String(localized: "☀️ Summer's here! Switch back to our classic icon?", comment: "Toast offering a seasonal app icon.")
         }
     }
 }

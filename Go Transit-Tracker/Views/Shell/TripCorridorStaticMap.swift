@@ -20,10 +20,18 @@ struct TripCorridorStaticMap: View {
         let isDestination: Bool
     }
 
+    /// A combined trip's legs, each in its own colour.
+    struct Segment {
+        let coordinates: [CLLocationCoordinate2D]
+        let color: Color
+        let walking: Bool
+    }
+
     var fullCoordinates: [CLLocationCoordinate2D]
     var passedCoordinates: [CLLocationCoordinate2D]
     var upcomingCoordinates: [CLLocationCoordinate2D]
     var connector: [CLLocationCoordinate2D]? = nil
+    var segments: [Segment] = []
     var stopPins: [StopPin]
     var trainCoordinate: CLLocationCoordinate2D?
     var lineColor: Color
@@ -63,7 +71,7 @@ struct TripCorridorStaticMap: View {
         }
         let train = trainCoordinate.map { "\(round5($0.latitude)),\(round5($0.longitude))" } ?? "-"
         let w = Int(size.width.rounded()), h = Int(size.height.rounded())
-        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|t\(train)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
+        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|s\(segments.count)|t\(train)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
     }
 
     private func regenerateIfNeeded(size: CGSize) async {
@@ -82,6 +90,7 @@ struct TripCorridorStaticMap: View {
             passed: passedCoordinates,
             upcoming: upcomingCoordinates,
             connector: connector,
+            segments: segments.map { ($0.coordinates, UIColor($0.color), $0.walking) },
             stopPins: stopPins,
             train: trainCoordinate,
             lineColor: uiLine,
@@ -124,6 +133,7 @@ struct TripCorridorStaticMap: View {
         passed: [CLLocationCoordinate2D],
         upcoming: [CLLocationCoordinate2D],
         connector: [CLLocationCoordinate2D]?,
+        segments: [(coordinates: [CLLocationCoordinate2D], color: UIColor, walking: Bool)],
         stopPins: [StopPin],
         train: CLLocationCoordinate2D?,
         lineColor: UIColor,
@@ -167,7 +177,13 @@ struct TripCorridorStaticMap: View {
             }
 
             // The whole trip route is one solid line; progress shows on the stop dots.
-            if full.count >= 2 {
+            if !segments.isEmpty {
+                let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+                for segment in segments {
+                    stroke(segment.coordinates, color: segment.color.resolvedColor(with: traits),
+                           width: segment.walking ? 2.5 : 4.5, dash: segment.walking ? [0.5, 5] : [])
+                }
+            } else if full.count >= 2 {
                 stroke(full, color: lineColor, width: 4.5)
             } else {
                 stroke(passed, color: lineColor, width: 4.5)

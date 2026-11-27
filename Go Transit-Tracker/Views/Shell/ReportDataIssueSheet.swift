@@ -146,7 +146,7 @@ struct ReportDataIssueSheet: View {
     // MARK: - Options
 
     private func sectionLabel(_ title: String) -> some View {
-        Text(title.uppercased())
+        Text(LocalizedStringKey(title)).textCase(.uppercase)
             .font(.system(size: 13, weight: .semibold))
             .tracking(ShellTheme.sectionLabelTracking)
             .foregroundStyle(ShellTheme.secondaryText)
@@ -273,7 +273,7 @@ struct ReportDataIssueSheet: View {
             }
             .postHogMask()
 
-            Text(imageErrorMessage ?? "Optional. Add up to \(DataIssueImageProcessor.maxImages), like a photo of the station board.")
+            Text(imageErrorMessage ?? String(localized: "Optional. Add up to \(DataIssueImageProcessor.maxImages), like a photo of the station board."))
                 .font(.system(size: 13))
                 .foregroundStyle(imageErrorMessage == nil ? ShellTheme.tertiaryText : Color.red)
                 .padding(.horizontal, 4)
@@ -337,8 +337,8 @@ struct ReportDataIssueSheet: View {
             }
             if failed > 0 {
                 imageErrorMessage = failed == 1
-                    ? "Couldn't add one of those photos. Try a different one."
-                    : "Couldn't add \(failed) of those photos. Try different ones."
+                    ? String(localized: "Couldn't add one of those photos. Try a different one.")
+                    : String(localized: "Couldn't add \(failed) of those photos. Try different ones.")
             }
             isProcessingImages = false
         }

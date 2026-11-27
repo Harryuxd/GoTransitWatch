@@ -1,32 +1,55 @@
 import SwiftUI
 
-/// Vehicle legs share the stop spine used in Routes and My Trips. Connection
-/// time is labelled separately from walking so waiting is not presented as a walk.
+/// Itinerary cards pair each scheduled departure choice with its ride and transfer.
 struct ShellBusJourneySection: View {
     let legs: [GoViewModel.JourneyLeg]
-    var isAccessible: Bool = false
+    let destinationName: String
+    let destinationArrival: Date
     var firstBoardingPlatform: String? = nil
+    var onSelectDeparture: ((Int, GoViewModel.GoTrip) -> Void)? = nil
+    var onSelectStop: ((String) -> Void)? = nil
+    var refreshPlatforms = true
+    var firstLegPlatformAccess: Bool? = nil
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var boardingPlatforms: [String: String] = [:]
     @State private var expandedLegIDs: Set<String> = []
+    @ScaledMetric(relativeTo: .body) private var stopMarkerRowHeight: CGFloat = 22
 
     var body: some View {
-        ShellCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 16) {
-
-                ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
-                    legRow(leg)
-                    if index < legs.count - 1 {
-                        VStack(spacing: 12) {
-                            transferDivider
-                            connection(after: leg, before: legs[index + 1])
-                            transferDivider
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
+                VStack(alignment: .leading, spacing: 10) {
+                    if let onSelectDeparture {
+                        ShellJourneyDeparturePicker(legs: legs, index: index) {
+                            onSelectDeparture(index, $0)
                         }
                     }
+                    legRow(leg)
+                }
+                .id("journey-leg-\(index)")
+                if index < legs.count - 1 {
+                    connection(after: leg, before: legs[index + 1])
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 18)
                 }
             }
+            ShellCard(padding: 16) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(ShellTheme.accent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Destination").font(.caption.weight(.semibold)).foregroundStyle(ShellTheme.secondaryText)
+                        Text(destinationName).font(.headline)
+                        Text(journeyTime(destinationArrival, comparedTo: legs.first?.departDate, format: settings.timeFormat))
+                            .font(.subheadline.monospacedDigit())
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.top, 12)
         }
         .task(id: PlatformRefreshID(legs: legs, enabled: shouldRefreshPlatforms)) {
             boardingPlatforms = [:]
@@ -46,72 +69,133 @@ struct ShellBusJourneySection: View {
     }
 
     private var shouldRefreshPlatforms: Bool {
-        scenePhase == .active && entitlementManager.hasAccess(to: .platformNumbers)
+        refreshPlatforms && scenePhase == .active && entitlementManager.hasAccess(to: .platformNumbers)
     }
 
     private func legRow(_ leg: GoViewModel.JourneyLeg) -> some View {
-        ShellStopSpine(stops: stopItems(leg), lineColor: tint(leg), boardingDetail: AnyView(
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    if leg.mode == .bus {
-                        ShellBusRouteBadge(number: leg.lineCode ?? "GO", numberSize: 13)
-                    } else {
-                        GOLineBadge(lineCode: leg.lineCode, logoHeight: 16, fontSize: 11, layout: .inline)
-                    }
-                    Text("Toward \(GOStation.compactGlanceStationName(leg.alightStopName ?? leg.alightStopCode ?? "destination"))")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+        let expanded = expandedLegIDs.contains(leg.id)
+        let destination = leg.alightStopName ?? leg.alightStopCode
+        let hasPlatformAccess = (leg.id == legs.first?.id ? firstLegPlatformAccess : nil)
+            ?? entitlementManager.hasAccess(to: .platformNumbers)
+        let platform = ProFeatureGate.platformChipRawText(
+            platform: boardingPlatforms[leg.id] ?? (leg.id == legs.first?.id ? firstBoardingPlatform : nil),
+            likelyPlatform: nil, hasPlatformAccess: hasPlatformAccess
+        )
+        return VStack(alignment: .leading, spacing: 14) {
+            if leg.mode == .bus {
+                JourneyBusRouteBadge(number: leg.lineCode ?? "GO", size: 44)
+            } else {
+                Label {
+                    Text([leg.lineCode, GOLine.find(code: leg.lineCode)?.name]
+                        .compactMap { $0 }.joined(separator: " · ").ifEmpty("GO"))
+                } icon: {
+                    JourneyGOLogo(height: 18)
+                        .foregroundStyle(.white)
                 }
-                if let depart = leg.departDate, let arrive = leg.arriveDate {
-                    let minutes = max(1, Int(arrive.timeIntervalSince(depart) / 60))
-                    Text("\(PassengerStopCount.label(leg.passengerStopCount)) · \(AppTheme.durationLabel(minutes: minutes)) ride")
-                        .font(.system(size: 12))
-                        .foregroundStyle(ShellTheme.secondaryText)
+                .font(.headline.weight(.heavy))
+            }
+            if let destination {
+                Text("Toward \(GOStation.compactGlanceStationName(destination))")
+                    .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                stopRow(leg.boardStopName ?? leg.boardStopCode ?? String(localized: "Board here"),
+                        code: leg.boardStopCode, date: leg.departDate, isEndpoint: true)
+                if let platform, platform != "--" {
+                    ShellPlatformChip(platformText: platform, isBus: leg.mode == .bus, style: .onRoute)
+                        .padding(.leading, ShellStopRail.columnWidth + ShellStopRail.labelSpacing)
                 }
-                if !leg.intermediateStops.isEmpty {
+                if expanded {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            if expandedLegIDs.contains(leg.id) { expandedLegIDs.remove(leg.id) }
-                            else { expandedLegIDs.insert(leg.id) }
-                        }
+                        expandedLegIDs.remove(leg.id)
                     } label: {
-                        Label(expandedLegIDs.contains(leg.id) ? "Hide stops" : "Show stops", systemImage: expandedLegIDs.contains(leg.id) ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(Array(leg.intermediateStops.enumerated()), id: \.offset) { _, stop in
+                                stopRow(stop.name, code: nil, date: stop.time, isEndpoint: false)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(ShellTheme.accent)
+                    .accessibilityHint(Text("Hide stops"))
+                } else if !leg.intermediateStops.isEmpty {
+                    Button {
+                        expandedLegIDs.insert(leg.id)
+                    } label: {
+                        Label(PassengerStopCount.label(leg.intermediateStops.count), systemImage: "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .padding(.leading, ShellStopRail.columnWidth + ShellStopRail.labelSpacing)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Show stops"))
                 }
+                stopRow(destination ?? String(localized: "Exit here"),
+                        code: leg.alightStopCode, date: leg.arriveDate, isEndpoint: true)
             }
-        ))
+            .backgroundPreferenceValue(StopEndpoints.self) { endpoints in
+                GeometryReader { geometry in
+                    if let first = endpoints.first, let last = endpoints.last, endpoints.count == 2 {
+                        let start = geometry[first]
+                        let end = geometry[last]
+                        ShellStopRail(fill: AnyShapeStyle(Color.white.opacity(0.20)),
+                                      height: abs(end.y - start.y) + 2 * ShellStopRail.endInset)
+                            .position(x: start.x, y: (start.y + end.y) / 2)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 14)
+            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(journeyPanelColor(for: leg), in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private func stopItems(_ leg: GoViewModel.JourneyLeg) -> [ShellStopItem] {
-        func item(_ id: String, _ name: String, _ date: Date?, endpoint: Bool) -> ShellStopItem {
-            .init(id: id, name: name, time: date?.formattedTransitTime(using: settings.timeFormat),
-                  stopDate: date, isEndpoint: endpoint)
-        }
-        var boarding = item("board", leg.boardStopName ?? leg.boardStopCode ?? "Board here", leg.departDate, endpoint: true)
-        boarding.platformText = ProFeatureGate.platformChipRawText(
-            platform: boardingPlatforms[leg.id] ?? (leg.id == legs.first?.id ? firstBoardingPlatform : nil), likelyPlatform: nil,
-            hasPlatformAccess: entitlementManager.hasAccess(to: .platformNumbers)
-        ) ?? "--"
-        boarding.isBusPlatform = leg.mode == .bus
-        var stops = [boarding]
-        if expandedLegIDs.contains(leg.id) {
-            stops += leg.intermediateStops.enumerated().map { index, stop in
-                item("\(stop.code)-\(index)", stop.name, stop.time, endpoint: false)
+    private func stopRow(_ name: String, code: String?, date: Date?, isEndpoint: Bool) -> some View {
+        let nameAndTime = HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(name)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let date {
+                Text(date.formattedTransitTime(using: settings.timeFormat))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
             }
         }
-        stops.append(item("alight", leg.alightStopName ?? leg.alightStopCode ?? "Exit here", leg.arriveDate, endpoint: true))
-        return stops
-    }
-
-    private var transferDivider: some View {
-        Rectangle()
-            .fill(ShellTheme.cardBorder)
-            .frame(height: 1)
+        .font(isEndpoint ? .body.weight(.semibold) : .subheadline)
+        return HStack(alignment: .top, spacing: ShellStopRail.labelSpacing) {
+            ZStack {
+                Circle()
+                    .fill(.white)
+                    .frame(width: ShellStopRail.dotDiameter, height: ShellStopRail.dotDiameter)
+                    .anchorPreference(key: StopEndpoints.self, value: .center) { isEndpoint ? [$0] : [] }
+            }
+            .frame(width: ShellStopRail.columnWidth, height: stopMarkerRowHeight)
             .accessibilityHidden(true)
+            if let code, let onSelectStop, GOStation.station(forStopCode: code) != nil {
+                Button { onSelectStop(code) } label: { nameAndTime.frame(minHeight: 44, alignment: .leading) }
+                    .buttonStyle(.plain)
+            } else {
+                nameAndTime.accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private struct StopEndpoints: PreferenceKey {
+        static var defaultValue: [Anchor<CGPoint>] { [] }
+
+        static func reduce(value: inout [Anchor<CGPoint>], nextValue: () -> [Anchor<CGPoint>]) {
+            value.append(contentsOf: nextValue())
+        }
     }
 
     private func connection(after previous: GoViewModel.JourneyLeg, before next: GoViewModel.JourneyLeg) -> some View {
@@ -119,17 +203,24 @@ struct ShellBusJourneySection: View {
         let minutes = max(0, Int((next.departDate ?? .distantPast).timeIntervalSince(previous.arriveDate ?? .distantFuture) / 60))
         return HStack(spacing: 12) {
             VStack(spacing: 6) {
-                ForEach(0..<4) { _ in Circle().fill(ShellTheme.tertiaryText.opacity(0.35)).frame(width: 5, height: 5) }
+                ForEach(0..<4) { _ in Circle().fill(journeyPanelColor(for: next).opacity(0.6)).frame(width: 5, height: 5) }
             }
             .frame(width: 16)
-            VStack(alignment: .leading, spacing: 4) {
-                Label(sameStop ? "Transfer at \(GOStation.compactGlanceStationName(next.boardStopName ?? "this stop"))" : "Walk to \(GOStation.compactGlanceStationName(next.boardStopName ?? "the next stop"))",
-                      systemImage: sameStop ? "clock" : "figure.walk")
-                    .font(.system(size: 13, weight: .medium))
-                if minutes > 0 {
-                    let waitLabel = AppTheme.durationLabel(minutes: minutes)
-                    Text(sameStop ? "\(waitLabel) wait" : "\(waitLabel) connection time")
-                        .font(.system(size: 12))
+            // A walk gets an icon; the title and its wait time share one left edge.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if !sameStop {
+                    Image(systemName: "figure.walk")
+                        .font(.subheadline.weight(.medium))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(sameStop ? "Transfer at \(GOStation.compactGlanceStationName(next.boardStopName ?? "this stop"))" : "Walk to \(GOStation.compactGlanceStationName(next.boardStopName ?? "the next stop"))")
+                        .font(.subheadline.weight(.medium))
+                    if minutes > 0 {
+                        let waitLabel = AppTheme.durationLabel(minutes: minutes)
+                        Text(sameStop ? "\(waitLabel) wait" : "\(waitLabel) connection time")
+                            .font(.footnote)
+                    }
                 }
             }
             .foregroundStyle(ShellTheme.secondaryText)
@@ -138,7 +229,4 @@ struct ShellBusJourneySection: View {
         }
     }
 
-    private func tint(_ leg: GoViewModel.JourneyLeg) -> Color {
-        leg.mode == .bus ? GOBusRouteColor.fill(for: leg.lineCode ?? "") : (GOLine.find(code: leg.lineCode)?.displayColor ?? ShellTheme.accent)
-    }
 }

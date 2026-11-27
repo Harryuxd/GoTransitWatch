@@ -36,6 +36,11 @@ enum WhatsNewRelease {
             message: "Star a route on Routes and jump back to it from the line menu."
         ),
         WhatsNewItem(
+            symbol: "bus.fill",
+            title: "New Buses Tab",
+            message: "Pick two stops to see every bus between them. UP Express is now in the Routes line menu."
+        ),
+        WhatsNewItem(
             symbol: "bus",
             title: "Buses at Every Station",
             message: "Station details now have a Buses tab. Tap a bus to see its route."

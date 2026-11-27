@@ -179,6 +179,8 @@ enum ShellPlatformChipStyle {
     case filled
     /// Square outline: dark stroke + text in light mode, white in dark mode.
     case outlined
+    /// Opaque chip for colored ride cards. The icon still indicates certainty.
+    case onRoute
 }
 
 /// Platform label chip. Known platforms use yellow; pending / Pro / empty use grey.
@@ -290,7 +292,7 @@ struct ShellPlatformChip: View {
     var body: some View {
         Group {
             switch style {
-            case .filled:
+            case .filled, .onRoute:
                 filledChip(
                     label: chipLabel,
                     isKnown: presentation.isKnown,
@@ -365,6 +367,7 @@ struct ShellPlatformChip: View {
             }
         }
         .foregroundStyle(
+            style == .onRoute ? AnyShapeStyle(Color.black) :
             certainty == .scheduled ? AnyShapeStyle(Color.primary) :
             certainty == .likely ? AnyShapeStyle(ShellTheme.primaryText) :
             (isKnown ? AnyShapeStyle(Color.black) : AnyShapeStyle(ShellTheme.secondaryText))
@@ -372,7 +375,14 @@ struct ShellPlatformChip: View {
         .padding(.horizontal, hPadding)
         .padding(.vertical, vPadding)
         .background {
-            if certainty == .likely {
+            if style == .onRoute {
+                Capsule().fill(isKnown && certainty == .confirmed ? Self.fill : Color.white)
+                    .overlay {
+                        if certainty == .likely {
+                            Capsule().strokeBorder(.black.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
+                        }
+                    }
+            } else if certainty == .likely {
                 Self.likelyOutline
             } else if certainty == .confirmed {
                 if isKnown {
@@ -384,7 +394,7 @@ struct ShellPlatformChip: View {
                 }
             }
         }
-        .scheduledPlatformAppearance(active: certainty == .scheduled, borderLineWidth: 1.2)
+        .scheduledPlatformAppearance(active: style != .onRoute && certainty == .scheduled, borderLineWidth: 1.2)
     }
 
     /// Dashed grey: our guess, so it never looks like GO said it.
@@ -408,7 +418,7 @@ struct ShellPlatformChip: View {
             return PlatformChipPresentation(
                 label: ProFeatureGate.noPlatformInfoBadge,
                 isKnown: false,
-                accessibilityLabel: "No platform information available for this trip"
+                accessibilityLabel: String(localized: "No platform information available for this trip")
             )
         }
 
@@ -428,14 +438,14 @@ struct ShellPlatformChip: View {
                 label: ProFeatureGate.lockedPlatformBadge,
                 isKnown: false,
                 isLocked: true,
-                accessibilityLabel: isBus ? "Gate numbers require GO transit watch Pro" : "Platform numbers require GO transit watch Pro"
+                accessibilityLabel: isBus ? String(localized: "Gate numbers require GO transit watch Pro") : String(localized: "Platform numbers require GO transit watch Pro")
             )
         }
 
         return PlatformChipPresentation(
             label: isBus ? "Gate --" : "Platform --",
             isKnown: false,
-            accessibilityLabel: isBus ? "Gate not available yet" : "Platform not available yet"
+            accessibilityLabel: isBus ? String(localized: "Gate not available yet") : String(localized: "Platform not available yet")
         )
     }
 

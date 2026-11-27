@@ -2,30 +2,30 @@
 //  ShellUPExpressView.swift
 //  Go Transit-Tracker
 //
-//  V2 UP Express plan tab — same light sheet chrome as Routes (`ShellSearchView`):
+//  UP Express board shown inside Routes — same light sheet chrome as Routes (`ShellSearchView`):
 //  pinned header, from/to corridor menus, upcoming rows via `ShellTripScheduleRow`.
 //
 
 import SwiftUI
 import Combine
 
-struct ShellUPExpressView: View {
+struct ShellUPExpressView<LineMenu: View>: View {
+    /// True while Routes is the visible tab; only the visible board refreshes or moves the map.
+    let isActive: Bool
+    /// Routes' line menu, the way back to GO trains.
+    @ViewBuilder let lineMenu: LineMenu
+
     @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var navigation: AppShellNavigationModel
-    /// Set in the iPhone Duo panel, where Settings lives in the vertical bar instead.
-    @Environment(\.shellTabPanelWidth) private var panelWidth
+    @Environment(\.shellStatusColumnInset) private var statusColumnInset
+    @Environment(\.shellUsesWideLayout) private var usesWideLayout
     /// Side panel (iPad, open iPhone Duo) only: hides the panel, from a button beside the header controls.
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
-    /// The map shows its own Settings button while the sheet is below full height.
-    @Environment(\.shellSettingsOnMap) private var settingsOnMap
-    /// Full-height sheet on iPhone Duo's closed display: the header is level with the
-    /// status column, so its controls float bottom-trailing instead (as Routes' filter does).
-    @State private var headerBesideStatusColumn = false
-
-    private var floatsSettings: Bool { panelWidth == nil && headerBesideStatusColumn }
+    /// Same rule as Routes: on iPhone Duo's closed display the menu floats bottom-trailing.
+    private var floatsLineMenu: Bool { statusColumnInset > 0 && !usesWideLayout }
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @StateObject private var viewModel = UPExpressViewModel.takePrewarmed()
+    @StateObject private var viewModel = UPExpressViewModel()
 
     private var serviceDateSelection: Binding<Date> {
         Binding(
@@ -53,8 +53,8 @@ struct ShellUPExpressView: View {
             pinnedChrome
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if floatsSettings && !navigation.isPresentingSettings {
-                ShellFloatingHeaderControls { settingsButton }
+            if floatsLineMenu {
+                ShellFloatingHeaderControls { lineMenu.shellGlassCapsule() }
             } else {
                 Color.clear.frame(height: ShellTheme.chromeInset)
             }
@@ -68,7 +68,7 @@ struct ShellUPExpressView: View {
         .onAppear {
             viewModel.prepareInitialLoad()
             updateMapCorridor()
-            if settings.autoRefreshDepartures, viewModel.viewingToday {
+            if isActive, settings.autoRefreshDepartures, viewModel.viewingToday {
                 viewModel.startLiveRefresh()
             }
         }
@@ -82,10 +82,11 @@ struct ShellUPExpressView: View {
             viewModel.stopLiveRefresh()
         }
         .onScheduleResume { previous, current in
+            guard isActive else { return }
             Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
         }
         .onChange(of: settings.autoRefreshDepartures) { _, isEnabled in
-            if isEnabled, viewModel.viewingToday {
+            if isEnabled, isActive, viewModel.viewingToday {
                 viewModel.startLiveRefresh()
             } else {
                 viewModel.stopLiveRefresh()
@@ -94,8 +95,10 @@ struct ShellUPExpressView: View {
         .onChange(of: viewModel.fromStation.stopID) { _, _ in updateMapCorridor() }
         .onChange(of: viewModel.toStation.stopID) { _, _ in updateMapCorridor() }
         .onChange(of: viewModel.stations) { _, _ in updateMapCorridor() }
-        .onChange(of: navigation.isPresentingUPExpressTab) { _, presenting in
-            if presenting {
+        .onChange(of: isActive) { _, active in
+            if !active {
+                viewModel.stopLiveRefresh()
+            } else {
                 updateMapCorridor()
                 if settings.autoRefreshDepartures, viewModel.viewingToday {
                     viewModel.startLiveRefresh()
@@ -109,7 +112,7 @@ struct ShellUPExpressView: View {
     }
 
     private func updateMapCorridor() {
-        guard navigation.isPresentingUPExpressTab else { return }
+        guard isActive else { return }
         mapController.showCorridor(from: viewModel.fromGOStation, to: viewModel.toGOStation,
                                    lineCode: UPExpressBrand.routeID,
                                    stations: viewModel.stations.map { $0.asGOStation() })
@@ -124,10 +127,9 @@ struct ShellUPExpressView: View {
             HStack(alignment: .center, spacing: 12) {
                 ShellUPExpressLogo(height: 36, tint: ShellTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if panelWidth == nil && !floatsSettings && !settingsOnMap && !navigation.isPresentingSettings { settingsButton }
+                if !floatsLineMenu { lineMenu.shellClearsStatusColumn() }
                 if let collapsePanel { ShellPanelCollapseButton(action: collapsePanel) }
             }
-            .shellReportsBesideStatusColumn($headerBesideStatusColumn)
             .padding(.horizontal, ShellTheme.horizontalPadding)
 
             ShellUPHomeRouteSelectors(
@@ -144,22 +146,6 @@ struct ShellUPExpressView: View {
             ShellSheetChromeFadeBackground()
                 .ignoresSafeArea(edges: .top)
         }
-    }
-
-    /// Same gear as My Trips / Search — another way into Settings.
-    private var settingsButton: some View {
-        Button {
-            ShellHaptics.selection()
-            navigation.isPresentingSettings = true
-        } label: {
-            Image(systemName: "gear")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .shellGlassCircle()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Settings")
     }
 
     private var serviceDateMenu: some View {

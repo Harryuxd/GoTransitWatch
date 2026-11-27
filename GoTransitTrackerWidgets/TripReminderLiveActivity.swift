@@ -171,6 +171,7 @@ private struct LiveActivityBusJourneyCard: View {
     let state: TripReminderActivityAttributes.ContentState
     let legs: [TripLiveActivityJourneyLeg]
     var expandedIsland = false
+    var isStale = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
@@ -292,6 +293,9 @@ private struct LiveActivityBusJourneyCard: View {
         }
         let left: String
         let right: Text?
+        // Long spellings ("1 hour, 58 minutes") were cut off, and the card has no
+        // height left for a second line, so departures use the Island's short units.
+        var leaves: Date?
         switch guidance.phase {
         case .arrived:
             left = String(localized: "Arrived at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing arrival time, e.g. 'Arrived at 4:57 PM'")
@@ -299,8 +303,8 @@ private struct LiveActivityBusJourneyCard: View {
         case .boarding, .transfer:
             left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
             right = leg.departure.map { date in
-                date.timeIntervalSince(now) <= OriginBoardingState.departsNowSeconds
-                    ? Text("Departs now") : Text("Leaves in ") + countdown(to: date)
+                if date.timeIntervalSince(now) > OriginBoardingState.departsNowSeconds { leaves = date }
+                return Text(leaves == nil ? "Departs now" : "Leaves in ")
             }
         case .riding:
             left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
@@ -309,7 +313,19 @@ private struct LiveActivityBusJourneyCard: View {
         return HStack {
             Text(left)
             Spacer(minLength: 8)
-            if let right, !isCancelled { right.monospacedDigit() }
+            if let right, !isCancelled {
+                HStack(spacing: 0) {
+                    right
+                    if let leaves {
+                        LiveActivityIslandCountdown(target: leaves, now: now,
+                                                    nowWithin: OriginBoardingState.departsNowSeconds,
+                                                    isStale: isStale, alignment: .trailing,
+                                                    pointSize: expandedIsland ? 14 : 16, weight: .heavy)
+                    }
+                }
+                .monospacedDigit()
+                .layoutPriority(1)
+            }
         }
         .font(.system(size: expandedIsland ? 14 : 16, weight: .heavy, design: .rounded))
         .foregroundStyle(LiveActivityTheme.paper)
@@ -464,7 +480,7 @@ private struct TripLiveActivityFullView: View {
             if state.kind == .tracking {
                 // Journeys draw their own leg-colored card with a status row.
                 if let legs = journeyLegs {
-                    LiveActivityBusJourneyCard(attributes: attributes, state: state, legs: legs, expandedIsland: expandedIsland)
+                    LiveActivityBusJourneyCard(attributes: attributes, state: state, legs: legs, expandedIsland: expandedIsland, isStale: isStale)
                         .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 0 : 24, style: .continuous))
                 } else {
                 // Split: dark trip card on top, colored status band flush below.
@@ -962,27 +978,20 @@ private struct TripLiveActivitySmallFamilyView: View {
     }
 
     private func smallArrivalPlatformChip(_ platform: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: attributes.vehicleSymbol)
-                .font(.system(
-                    size: LiveActivitySmallFamilyMetrics.platformPillIconSize + 1,
-                    weight: .bold
-                ))
-            Text(attributes.isBus ? platform.replacingOccurrences(of: "P", with: "G") : platform)
-                .font(.system(
-                    size: LiveActivitySmallFamilyMetrics.platformPillTextSize + 2,
-                    weight: .heavy,
-                    design: .rounded
-                ))
-                .monospacedDigit()
-                .lineLimit(1)
-        }
-        .foregroundStyle(Color.black)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(LiveActivityTheme.platformBadge, in: Capsule())
-        .fixedSize(horizontal: true, vertical: false)
-        .accessibilityLabel("Platform \(platform)")
+        let value = attributes.isBus ? platform.replacingOccurrences(of: "P", with: "G") : platform
+        return Text(String(localized: "Platform \(value)", comment: "Live Activity platform label, e.g. 'Platform 5'. Do not translate the platform value."))
+            .font(.system(
+                size: LiveActivitySmallFamilyMetrics.platformPillTextSize + 2,
+                weight: .bold,
+                design: .rounded
+            ))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(Color.black)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(LiveActivityTheme.platformBadge, in: Capsule())
     }
 
     /// Arrival composition matching pre-departure card UI without the arch:
@@ -2980,10 +2989,41 @@ private struct LiveActivityCompactTrailing: View {
                 let display = liveActivityDisplayedPlatform(state: state,
                                                           fromCode: attributes.fromCode,
                                                           toCode: attributes.toCode)
-                LiveActivityPlatformPill(platformText: display.text, role: display.role,
-                                         isBus: attributes.isBus, isLimitedInWidth: isLimitedInWidth)
+                if boardsBus, !liveActivityHasKnownPlatform(display.text) {
+                    if attributes.journeyLegs == nil {
+                        // The leading side already counts down for these.
+                        HStack(spacing: 3) {
+                            Image(systemName: "bus.fill")
+                            Text(state.lineCode ?? attributes.lineCode ?? "GO")
+                        }
+                        .font(.system(size: isLimitedInWidth ? 11 : 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(LiveActivityTheme.paper)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    } else {
+                        // Few GO buses publish a gate, so show the time left over an empty "G–".
+                        LiveActivityIslandCountdown(target: state.departureDate, now: now,
+                                                    nowWithin: OriginBoardingState.departsNowSeconds,
+                                                    isStale: isStale, isNarrow: isLimitedInWidth, alignment: .trailing)
+                            .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .frame(width: isLimitedInWidth ? 28 : 62, alignment: .trailing)
+                            .accessibilityLabel(String(localized: "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
+                    }
+                } else {
+                    LiveActivityPlatformPill(platformText: display.text, role: display.role,
+                                             isBus: attributes.isBus, isLimitedInWidth: isLimitedInWidth)
+                }
             }
         }
+    }
+
+    /// The first vehicle is a bus, so there is a gate (if any) rather than a platform.
+    private var boardsBus: Bool {
+        attributes.journeyLegs?.first.map { $0.mode == "bus" } ?? attributes.isBus
     }
 
     static func remainingLabel(until arrival: Date, now: Date, narrow: Bool = false) -> String {
@@ -3111,7 +3151,7 @@ private struct LiveActivityMinimalTimeLeft: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = timeline.date
-            let departed = now >= state.departureDate || liveActivityHasLeftOrigin(
+            let departed = now >= state.expectedDepartureDate || liveActivityHasLeftOrigin(
                 state: state,
                 fromCode: attributes.fromCode,
                 toCode: attributes.toCode,
@@ -3456,7 +3496,7 @@ private func liveActivityJourneyPhase(
         ?? compactStationName(fromName)
     let originName = originLabel.isEmpty ? fromCode.uppercased() : originLabel
 
-    if isUnavailable || (!isCancelled && now >= state.departureDate && !hasLeft && state.isInMotion == nil && state.atStationCode == nil) {
+    if isUnavailable || (!isCancelled && now >= state.expectedDepartureDate && !hasLeft && state.isInMotion == nil && state.atStationCode == nil) {
         return .trackingUnavailable(scheduledArrival: state.arrivalDate)
     }
 
@@ -3639,7 +3679,7 @@ private func liveActivityInboundTrainStatusSubtext(
         return String(localized: "Inbound train delayed", comment: "Live Activity subtext when the inbound train is delayed")
     }
 
-    if Date() >= state.departureDate {
+    if Date() >= state.expectedDepartureDate {
         return String(localized: "Live tracking unavailable", comment: "Live Activity subtext when real-time tracking is unavailable")
     }
 
@@ -3687,7 +3727,7 @@ private func liveActivityBannerContent(
         // update arrives — a static "Last estimate" timestamp doesn't move and is
         // useless to someone actively watching a countdown.
         let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
-        let target = hasLeft ? state.arrivalDate : state.departureDate
+        let target = hasLeft ? state.arrivalDate : state.staleDepartureTarget(now: now)
         let seconds = target.timeIntervalSince(now)
         let primary: String
         let countdownTarget: Date?
@@ -5794,6 +5834,12 @@ private struct LiveActivityIslandCountdown: View {
     /// Narrow slot: one unit only ("1h", "35m").
     var isNarrow = false
     var alignment: Alignment = .center
+    /// Slot widths below are tuned for 13pt and scale with this.
+    var pointSize: CGFloat = 13
+    var weight: Font.Weight = .bold
+    private var scale: CGFloat { pointSize / 13 }
+    /// Heavy monospaced digits run wider than the Island's bold; 1.0 cut off "1h 58m".
+    private var slotScale: CGFloat { scale * (weight == .heavy ? 1.3 : 1) }
 
     var body: some View {
         let seconds = target.timeIntervalSince(now)
@@ -5820,15 +5866,15 @@ private struct LiveActivityIslandCountdown: View {
             Text(.currentDate, format: .offset(to: target.addingTimeInterval(59),
                                                allowedFields: [.hour, .minute], maxFieldCount: 2, sign: .never))
                 .textVariant(.sizeDependent)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .frame(width: hasShortUnits ? 50 : 66, alignment: alignment)
+                .font(.system(size: pointSize, weight: weight, design: .rounded))
+                .frame(width: (hasShortUnits ? 50 : 66) * slotScale, alignment: alignment)
         } else {
             // Size-dependent text picks the longest spelling that fits: 33pt gives "35m"; 66pt at 11pt type gives "1 hr 23 min".
             Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
                 until: target, now: now, maxFieldCount: isNarrow ? 1 : 2))
                 .textVariant(.sizeDependent)
-                .font(.system(size: hours || isNarrow ? 11 : 13, weight: .bold, design: .rounded))
-                .frame(width: hours ? 66 : (isNarrow ? 28 : (hasShortUnits ? 33 : 50)), alignment: alignment)
+                .font(.system(size: (hours || isNarrow ? 11 : 13) * scale, weight: weight, design: .rounded))
+                .frame(width: (hours ? 66 : (isNarrow ? 28 : (hasShortUnits ? 33 : 50))) * slotScale, alignment: alignment)
         }
     }
 }

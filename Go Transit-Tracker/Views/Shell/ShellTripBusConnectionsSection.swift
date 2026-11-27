@@ -29,9 +29,9 @@ struct ShellTripBusConnectionsSection: View {
                     .foregroundStyle(ShellTheme.secondaryText)
 
                 if isLoading && connections.isEmpty {
-                    TripDetailLoadingSkeleton(label: "Loading bus connections")
+                    TripDetailLoadingSkeleton(label: String(localized: "Loading bus connections"))
                 } else if connections.isEmpty {
-                    Text(loadError ?? "No upcoming buses from the terminal right now.")
+                    Text(loadError ?? String(localized: "No upcoming buses from the terminal right now."))
                         .font(.system(size: 13))
                         .foregroundStyle(ShellTheme.secondaryText)
                 } else {
@@ -106,7 +106,7 @@ struct ShellTripBusConnectionsSection: View {
             )
         } catch {
             if connections.isEmpty {
-                loadError = "Bus connections are temporarily unavailable."
+                loadError = String(localized: "Bus connections are temporarily unavailable.")
             }
         }
     }

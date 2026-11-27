@@ -15,19 +15,27 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         XCTAssertFalse(welcome.waitForExistence(timeout: 2))
     }
 
-    func testTabBar_canOpenMyTrains() {
+    func testTabBar_canOpenMyTrips() {
         waitForMainShell()
-        tapTab(named: "My Trains")
+        dismissOverlays()
+        tapTab(named: "My Trips")
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "train"))
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "trip"))
                 .firstMatch
                 .waitForExistence(timeout: 8)
         )
     }
 
-    func testTabBar_canOpenMoreTab() {
+    func testTabBar_canOpenBusesTab() {
         waitForMainShell()
-        tapTab(named: "More")
+        dismissOverlays()
+        tapTab(named: "Buses")
+        XCTAssertTrue(app.staticTexts["Buses"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testSearchGear_opensSettings() {
+        waitForMainShell()
+        openSettings()
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Settings"))
                 .firstMatch
@@ -54,7 +62,7 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         let launchPaywallClose = app.buttons["Close"]
         if launchPaywallClose.waitForExistence(timeout: 3) { launchPaywallClose.tap() }
         tapTab(named: "Search")
-        let field = app.textFields["Route number, stop, or line"]
+        let field = app.textFields["Route, stop, or place"]
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("Union")

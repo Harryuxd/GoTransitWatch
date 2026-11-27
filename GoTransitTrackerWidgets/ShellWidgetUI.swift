@@ -165,8 +165,10 @@ enum WidgetSimpleFormatting {
 
 struct WidgetSimpleCorridorHeader: View {
     let title: String
-    /// When set, a route too long for one line stacks as "↓ From / To" instead of truncating.
+    /// When set, a route too long for one line stacks From over To beside a stop spine instead of truncating.
     var stops: (from: String, to: String)? = nil
+    /// Spine rail colour; GO green when nil.
+    var lineColor: Color? = nil
     var updated: Date? = nil
     var timeFormat: AppSettings.TimeFormat? = nil
 
@@ -180,9 +182,8 @@ struct WidgetSimpleCorridorHeader: View {
                         Text(title)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
-                        HStack(alignment: .center, spacing: 5) {
-                            Image(systemName: "arrow.down")
-                                .font(.system(size: 12, weight: .semibold))
+                        HStack(alignment: .center, spacing: 6) {
+                            WidgetRouteSpine(color: lineColor ?? WidgetRouteSpine.defaultColor)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(stops.from)
                                 Text(stops.to)
@@ -190,6 +191,7 @@ struct WidgetSimpleCorridorHeader: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     Text(title)
@@ -210,6 +212,41 @@ struct WidgetSimpleCorridorHeader: View {
                     .layoutPriority(1)
             }
         }
+    }
+}
+
+/// Two-stop version of the app's stop spine: a line-coloured rail with a white
+/// dot beside each stop name. Stretches to the height of the From / To stack.
+struct WidgetRouteSpine: View {
+    var color: Color
+    static let defaultColor = Color(hex: "#00853F")
+
+    static func color(forLineCode code: String?) -> Color? {
+        guard let code, let line = GOLine.find(code: code) else { return nil }
+        return Color(hex: line.color)
+    }
+
+    var body: some View {
+        Capsule()
+            .fill(color)
+            .frame(width: 7)
+            .overlay {
+                VStack {
+                    dot
+                    Spacer(minLength: 0)
+                    dot
+                }
+                // Centres each dot on its ~18pt text line.
+                .padding(.vertical, 6)
+            }
+            .padding(.vertical, 1)
+            .accessibilityHidden(true)
+    }
+
+    private var dot: some View {
+        Circle()
+            .fill(.white)
+            .frame(width: 4, height: 4)
     }
 }
 
@@ -552,6 +589,7 @@ struct WidgetRouteBoard: View {
                 WidgetSimpleCorridorHeader(
                     title: corridorTitle,
                     stops: (selection.fromStation.widgetShortName, selection.toStation.widgetShortName),
+                    lineColor: WidgetRouteSpine.color(forLineCode: rows.first?.lineCode),
                     updated: showsUpdatedInHeader ? updated : nil,
                     timeFormat: showsUpdatedInHeader ? timeFormat : nil
                 )
@@ -670,6 +708,7 @@ struct WidgetMyTrainsBoard: View {
                     stops: trains.first.flatMap {
                         WidgetSimpleFormatting.corridorStops(fromCode: $0.fromCode, toCode: $0.toCode)
                     },
+                    lineColor: WidgetRouteSpine.color(forLineCode: trains.first?.lineCode),
                     updated: showsUpdatedInHeader ? updated : nil,
                     timeFormat: showsUpdatedInHeader ? timeFormat : nil
                 )

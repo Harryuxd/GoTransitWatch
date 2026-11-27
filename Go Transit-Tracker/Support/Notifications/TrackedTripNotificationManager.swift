@@ -1135,10 +1135,14 @@ final class TrackedTripNotificationManager {
 
         let toCode = payload.toCode.uppercased()
 
-        // Leave soon — 15 minutes before the (live-adjusted) departure. Skipped when the
-        // rider set their own reminder for this trip so they don't get two.
+        // Leave soon — 15 minutes before the board-by time, not GO's shrinking delay
+        // prediction (trip 3860). Skipped when the rider set their own reminder for this trip.
         let leaveSoonID = "track-\(payload.id)-sched-leave_soon"
-        let leaveSoonFireDate = snapshot.departureDate.addingTimeInterval(-15 * 60)
+        let boardBy = DepartureBoardBy.date(
+            scheduled: snapshot.scheduledDepartureDate ?? payload.departureDate,
+            predicted: snapshot.departureDate
+        )
+        let leaveSoonFireDate = boardBy.addingTimeInterval(-15 * 60)
         let hasOwnReminder = ReminderManager.shared.pendingReminders.contains { $0.payload.id == payload.id }
         if TripNotificationPreferences.current.allows("leave_soon"),
            !hasOwnReminder,
@@ -1151,7 +1155,7 @@ final class TrackedTripNotificationManager {
                 identifier: leaveSoonID,
                 type: "leave_soon",
                 title: title,
-                body: String(localized: "\(payload.fromName) → \(payload.toName) at \(timeFormatter.string(from: snapshot.departureDate)).", comment: "Scheduled reminder body with origin, destination, and departure time. Do not translate the station names."),
+                body: String(localized: "\(payload.fromName) → \(payload.toName) at \(timeFormatter.string(from: boardBy)).", comment: "Scheduled reminder body with origin, destination, and departure time. Do not translate the station names."),
                 fireDate: leaveSoonFireDate,
                 payload: payload
             )
