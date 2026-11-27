@@ -533,6 +533,8 @@ class GoViewModel: ObservableObject {
     /// On-device RAPTOR reads the real GTFS feed from disk, not `service`. Tests
     /// that feed a fake timetable turn it off so real trains don't leak in.
     var plansWithLocalNetwork = true
+    /// How long one search source may take before the search stops waiting for it.
+    var sourceTimeout: Duration = SourceTimeout.searchBudget
     private let platformPatternsKey = SharedDefaults.platformPatternsKey
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
@@ -1479,6 +1481,17 @@ class GoViewModel: ObservableObject {
             partialRequestID = nil
         }
         let partialID: UUID? = progressive ? requestID : nil
+        failedSources = []
+        // After 3 s the board shows whatever rows it has, with "Finding more
+        // trips…" below them while the remaining sources finish.
+        let firstRowsDeadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled, self.loadTripsRequestID == requestID, !self.trips.isEmpty,
+                  self.isLoading else { return }
+            self.isLoading = false
+            self.isLoadingMore = true
+        }
+        defer { firstRowsDeadline.cancel() }
         isSearchingTrips = true
         cancelLoadMore()
 
@@ -1491,6 +1504,8 @@ class GoViewModel: ObservableObject {
             if loadTripsRequestID == requestID {
                 isLoading = false
                 isSearchingTrips = false
+                isLoadingMore = false
+                pendingSources = []
             }
         }
 
@@ -1555,8 +1570,11 @@ class GoViewModel: ObservableObject {
         var parsedLiveTrips: [GoTrip] = []
         var shortTurnNotice: String?
 
+        let fareFrom = fromStation.stopCode, fareTo = toStation.stopCode, fareKey = fareRouteKey
         do {
-            async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
+            async let fareTask = withinBudget(nil, requestID: requestID) { @MainActor in
+                await self.loadFareSummary(from: fareFrom, to: fareTo, routeKey: fareKey)
+            } ?? nil
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
@@ -1568,12 +1586,21 @@ class GoViewModel: ObservableObject {
                     forceRefresh: forceScheduleRefresh,
                     partialRequestID: partialID
                 )
-                let response = try await ShellOpenSignpost.measure("search.live") {
-                    try await loadNextServiceResponse(
-                        stopCode: fromStation.stopCode,
-                        forceRefresh: forceScheduleRefresh
-                    )
+                let liveStop = fromStation.stopCode
+                let live = await ShellOpenSignpost.measure("search.live") {
+                    await withinBudget(.live, requestID: requestID) { @MainActor () -> Result<NextServiceResponse, Error> in
+                        do {
+                            return .success(try await self.loadNextServiceResponse(
+                                stopCode: liveStop,
+                                forceRefresh: forceScheduleRefresh
+                            ))
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
                 }
+                guard let live else { throw URLError(.timedOut) }
+                let response = try live.get()
                 guard isCurrentLoad(requestID) else { return }
 
                 // NextService live rows are train-only; suppress them in Buses mode.
@@ -1641,7 +1668,9 @@ class GoViewModel: ObservableObject {
         } catch {
             guard isCurrentLoad(requestID) else { return }
 
-            async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
+            async let fareTask = withinBudget(nil, requestID: requestID) { @MainActor in
+                await self.loadFareSummary(from: fareFrom, to: fareTo, routeKey: fareKey)
+            } ?? nil
 
             let scheduledTrips = await loadScheduledTrips(
                 for: selectedServiceDate,
@@ -1914,6 +1943,21 @@ class GoViewModel: ObservableObject {
         pendingSources.remove(source)
         isLoadingMore = !pendingSources.isEmpty
         trips = annotateLastTrain(on: selectedServiceDate, mergedPartialTrips())
+    }
+
+    /// Runs one search source within the time budget. A timeout is recorded in
+    /// `failedSources` for that load and returns nil.
+    private func withinBudget<T: Sendable>(
+        _ source: TripSource?,
+        requestID: UUID,
+        _ operation: @escaping @Sendable () async -> T
+    ) async -> T? {
+        let result = await SourceTimeout.run(sourceTimeout, operation)
+        if case .none = result, let source, !Task.isCancelled, loadTripsRequestID == requestID {
+            failedSources.insert(source)
+            pendingSources.remove(source)
+        }
+        return result
     }
 
     /// A source that failed or timed out stops holding the search.
@@ -2664,15 +2708,26 @@ class GoViewModel: ObservableObject {
         // returns nothing for them, so plan the Union transfer from both halves.
         let plansUnionTransfer = serviceMode.includesTrains
             && RailTransferPlanner.needsUnionTransfer(fromCode: fromCode, toCode: toCode)
+        // Every source below runs within the search's time budget; a timeout
+        // counts as "no results" and is recorded in `failedSources`.
+        let loadID = loadTripsRequestID
+        let budget = sourceTimeout
+        let scheduleService = service
         async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer
-            ? try? service.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+            ? (await withinBudget(.journeyDay, requestID: loadID) {
+                try? await scheduleService.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+            } ?? nil)
             : nil
         async let unionTransferTask: [GoTrip]? = plansUnionTransfer
-            ? RailTransferPlanner.load(service: service, date: serviceDate, from: fromCode, to: toCode)
+            ? (await withinBudget(.journeyDay, requestID: loadID) { @MainActor in
+                await RailTransferPlanner.load(service: scheduleService, date: serviceDate, from: fromCode, to: toCode)
+            } ?? nil)
             : nil
         // First search after launch fetches the stop-name directory; let it run
         // alongside the bus and Journey requests instead of ahead of them.
-        async let stopNamesReady: Void = StopNameDirectory.loadIfNeeded(service: service)
+        async let stopNamesReady: Void? = SourceTimeout.run(budget) { @MainActor in
+            await StopNameDirectory.loadIfNeeded(service: scheduleService)
+        }
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyyMMdd"
@@ -2704,12 +2759,14 @@ class GoViewModel: ObservableObject {
         async let busTripsByLine: [[GoTrip]] = withTaskGroup(of: (Int, [GoTrip]).self) { group in
             for (index, busLine) in busLines.enumerated() {
                 group.addTask { @MainActor in
-                    (index, await self.loadDirectBusTrips(
-                        for: serviceDate,
-                        fromCode: busFromCode,
-                        toCode: busToCode,
-                        lineCode: busLine
-                    ))
+                    (index, await self.withinBudget(.journeyDay, requestID: loadID) { @MainActor in
+                        await self.loadDirectBusTrips(
+                            for: serviceDate,
+                            fromCode: busFromCode,
+                            toCode: busToCode,
+                            lineCode: busLine
+                        )
+                    } ?? [])
                 }
             }
             var ordered = Array(repeating: [GoTrip](), count: busLines.count)
@@ -2771,25 +2828,31 @@ class GoViewModel: ObservableObject {
 
         let journeyService = service
         let journeyInterval = ShellOpenSignpost.begin("search.journey")
-        let windowPayloads: [Data] = await withTaskGroup(of: (Int, Data?).self, returning: [Data].self) { group in
+        var journeyTimedOut = false
+        let windowPayloads: [Data] = await withTaskGroup(of: (Int, Data?, Bool).self, returning: [Data].self) { group in
             for (index, windowStart) in windowStarts.enumerated() {
                 let dateString = dateFormatter.string(from: windowStart)
                 let timeString = timeFormatter.string(from: windowStart)
                 group.addTask {
-                    (index, try? await journeyService.getJourney(
-                        date: dateString,
-                        fromStop: fromCode,
-                        toStop: toCode,
-                        startTime: timeString,
-                        maxJourney: journeyMaxPerWindow
-                    ))
+                    let result = await SourceTimeout.run(budget) {
+                        try? await journeyService.getJourney(
+                            date: dateString,
+                            fromStop: fromCode,
+                            toStop: toCode,
+                            startTime: timeString,
+                            maxJourney: journeyMaxPerWindow
+                        )
+                    }
+                    guard let result else { return (index, nil, true) }
+                    return (index, result, false)
                 }
             }
 
             var payloads: [Data] = []
             payloads.reserveCapacity(windowStarts.count)
             var nowWindowPublish: Task<Void, Never>?
-            for await (index, data) in group {
+            for await (index, data, timedOut) in group {
+                if timedOut { journeyTimedOut = true }
                 guard let data else { continue }
                 payloads.append(data)
                 if index == nowWindowIndex, let partialRequestID {
@@ -2809,12 +2872,15 @@ class GoViewModel: ObservableObject {
         }
 
         ShellOpenSignpost.end(journeyInterval)
+        if journeyTimedOut, !Task.isCancelled, loadTripsRequestID == loadID {
+            failedSources.insert(.journeyDay)
+        }
         guard !Task.isCancelled else { return [] }
         // From here to the end of the build: the awaits plus the detached builder.
         let buildInterval = ShellOpenSignpost.begin("search.buildMain")
         let directBusTrips = await busTripsByLine
 
-        await stopNamesReady
+        _ = await stopNamesReady
         var decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
             windowPayloads.compactMap { data in
                 try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
@@ -2865,9 +2931,11 @@ class GoViewModel: ObservableObject {
         guard !Task.isCancelled else { return [] }
         let planned: [GoTrip]?
         if let earlyRaptor {
-            planned = await earlyRaptor.value
+            planned = await withinBudget(.raptor, requestID: loadID) { await earlyRaptor.value } ?? nil
         } else if raptorAllowed, Self.plansConnections(around: journeyTrips, mode: serviceMode) {
-            planned = await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
+            planned = await withinBudget(.raptor, requestID: loadID) { @MainActor in
+                await self.raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
+            } ?? nil
         } else {
             planned = nil
         }
@@ -2892,7 +2960,9 @@ class GoViewModel: ObservableObject {
                !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
                 let busFrom = BusConnectionPlanner.busEndpoint(for: fromCode)
                 let busTo = BusConnectionPlanner.busEndpoint(for: toCode)
-                let connections = await BusConnectionPlanner.load(service: service, date: serviceDate, from: busFrom, to: busTo)
+                let connections = await withinBudget(.journeyDay, requestID: loadID) { @MainActor in
+                    await BusConnectionPlanner.load(service: scheduleService, date: serviceDate, from: busFrom, to: busTo)
+                } ?? []
                 for connection in connections {
                     if let index = finalized.firstIndex(where: {
                         $0.tripNumber == connection.tripNumber && abs($0.departDate.timeIntervalSince(connection.departDate)) < 60

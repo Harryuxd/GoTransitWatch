@@ -105,11 +105,26 @@
   - When early rows are on, the NextService rows that pass the existing ≥4 gate also go through `publishPartial`, so an early Journey or RAPTOR publish can't drop them. 4.3a removes the gate.
   - The now-window publish is awaited inside the sweep and the RAPTOR task before the build, so nothing publishes after the final board.
   - Ran 90 search, planner and board tests: 89 pass. The one failure predates this change: `BusConnectionPlannerTests.testDepartureCountdownUsesDaysAfter24Hours` expects "1 day", but `AppTheme.durationLabel` has no plural variant and returns "1 days". The signpost check is folded into 3.3.
-- [ ] 4.3 Add the time budget:
+- [x] 4.3 Add the time budget:
   - each source is wrapped in a 12 s timeout that records it in `failedSources`;
   - after 3 s, rows already found are shown even if sources are still loading.
 
   Verify: a unit test with a stub service whose Journey call never returns shows the other sources' trips and finishes within 12 s.
+
+  - `SourceTimeout.run` releases the caller at the deadline even when the work ignores cancellation, as a shared GTFS parse or a stuck request does. Late results are discarded.
+  - `GoViewModel.withinBudget` runs a source in the budget (`sourceTimeout`, 12 s) and records a timeout in `failedSources`. These run within it:
+    - each Journey window;
+    - the rail timetable;
+    - the Union transfer;
+    - each direct bus line;
+    - RAPTOR, early or after Journey;
+    - the bus connection planner;
+    - NextService (a timeout takes the existing live-failure path);
+    - the fare lookup and the stop-name directory (these two aren't recorded as failures).
+  - After 3 s, a load that has rows sets `isLoading = false` and `isLoadingMore = true`. Both clear when the load ends.
+  - `SearchTimeBudgetTests`: with Journey stuck for 30 s and a 1 s budget, the timetable's three Ajax trains show, `.journeyDay` is recorded and the load ends in about 1 s. The helper is tested for in-time values, a deadline that ignores cancellation, and caller cancellation.
+  - Not covered by a test: the 3 s switch.
+  - Known gap: the budget is per source. Steps that run one after another can add up, such as the end-of-day step that loads following days after the last train. The platform enrichment moves after the first paint in 4.3b.
 - [ ] 4.3a Remove the four-match gate on live NextService results in `loadTrips`, and publish any valid live match through `publishPartial`.
 
   Verify: with a stub that returns one live trip and a slow schedule, the trip shows before the schedule finishes.
