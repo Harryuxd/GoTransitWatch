@@ -2803,8 +2803,19 @@ class GoViewModel: ObservableObject {
             windowStarts = [max(now, startOfDay)]
         } else {
             let strideStep = (fromStation.isBusOnlyStop || toStation.isBusOnlyStop) ? 4 : 2
-            windowStarts = stride(from: 0, through: 22, by: strideStep).compactMap { hourOffset in
+            let allWindows = stride(from: 0, through: 22, by: strideStep).compactMap { hourOffset in
                 calendar.date(byAdding: .hour, value: hourOffset, to: startOfDay)
+            }
+            // Today's boards only show trips still to leave, and later windows cover
+            // those. Windows that start more than one window before now only return
+            // departed trips, and GO's Journey API answers them slowly (4–5 s each for
+            // Union → Niagara Falls at 13:00, against 0.1 s for later windows).
+            if calendar.isDateInToday(startOfDay),
+               let nowWindow = allWindows.last(where: { $0 <= now }) {
+                let earliestUseful = nowWindow.addingTimeInterval(-Double(strideStep) * 3600)
+                windowStarts = allWindows.filter { $0 >= earliestUseful }
+            } else {
+                windowStarts = allWindows
             }
         }
         // Early rows go to the board only for a first paint, and never for the free
@@ -2888,9 +2899,13 @@ class GoViewModel: ObservableObject {
                 payloads.append(data)
                 if index == nowWindowIndex, let partialRequestID {
                     nowWindowPublish = Task { [weak self] in
+                        // Direct trips only: one window can't tell whether a transfer just
+                        // waits for a through train it doesn't include (Union → Niagara
+                        // Falls lists trains to Oakville that wait hours for the 16:59).
+                        // Transfers arrive with the full day, where those are dropped.
                         let built = await Task.detached(priority: .userInitiated) { () -> [GoTrip] in
                             guard let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data) else { return [] }
-                            return ScheduledTripBuilder.build(nowWindowInput(response)).trips
+                            return ScheduledTripBuilder.build(nowWindowInput(response)).trips.filter { $0.transferCount == 0 }
                         }.value
                         guard !built.isEmpty else { return }
                         self?.publishPartial(built, source: .journeyNow, requestID: partialRequestID)
@@ -2950,7 +2965,9 @@ class GoViewModel: ObservableObject {
             ScheduledTripBuilder.build(builderInput)
         }.value
         let fastestTrainMinutes = built.fastestTrainMinutes
-        var finalized = built.trips
+        // Also when RAPTOR doesn't run: drop transfers that leave earlier only to
+        // wait for the same arrival as a simpler trip.
+        var finalized = BusConnectionPlanner.removingDominatedConnections(built.trips)
 
         ShellOpenSignpost.end(buildInterval)
         guard !Task.isCancelled else { return [] }

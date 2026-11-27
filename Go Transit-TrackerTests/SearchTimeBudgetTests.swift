@@ -43,6 +43,18 @@ final class SearchTimeBudgetTests: XCTestCase {
         }
     }
 
+    /// Other tests save Union → Ajax schedules; a saved day is used when a sweep
+    /// is incomplete, so start and finish clean.
+    private func clearSavedUnionAjaxBoards() {
+        let store = SharedDefaults.userDefaults()
+        for key in store.dictionaryRepresentation().keys where key.hasPrefix("transit.cache.v1.trips.v2.UN|AJ|") {
+            store.removeObject(forKey: key)
+        }
+    }
+
+    override func setUp() async throws { clearSavedUnionAjaxBoards() }
+    override func tearDown() async throws { clearSavedUnionAjaxBoards() }
+
     func testHangingJourneyStillShowsTheOtherSourcesTrips() async throws {
         try XCTSkipUnless(NetworkMonitor.shared.isConnected, "Offline loads read the saved schedule instead")
         let entitlements = EntitlementManager.shared
