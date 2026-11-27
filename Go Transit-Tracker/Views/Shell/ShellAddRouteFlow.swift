@@ -235,10 +235,13 @@ final class ShellAddRouteModel: ObservableObject {
         let request = UUID()
         placeRequest = request
         isChoosingStops = true
-        let pair = await PlaceTripPlanner.best(from: origins, to: targets, time: tripTime)
+        let plan = await PlaceTripPlanner.best(from: origins, to: targets, time: tripTime)
         guard placeRequest == request else { return }
         isChoosingStops = false
-        guard let pair, result == current else { return }
+        guard let plan, result == current else { return }
+        let pair = plan.pair
+        // The search for this pair shows these trips first instead of planning again.
+        PlannedTripSeeds.store(plan)
         func moved(_ endpoint: SearchPlaceEndpoint?, _ code: String) -> SearchPlaceEndpoint? {
             guard let endpoint, let stop = endpoint.options.first(where: { resolveStation($0.entry).stopCode == code }) else { return endpoint }
             return SearchPlaceEndpoint(place: endpoint.place, stop: stop, options: endpoint.options, isManual: endpoint.isManual)

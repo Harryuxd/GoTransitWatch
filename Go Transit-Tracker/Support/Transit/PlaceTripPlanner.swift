@@ -44,6 +44,14 @@ nonisolated enum PlaceTripPlanner {
         let to: String
     }
 
+    /// The best pair and its trips in the planning window, so the search can show
+    /// them at once instead of planning the same pair again.
+    struct Plan: Sendable {
+        let pair: Pair
+        let trips: [GoViewModel.GoTrip]
+        let serviceDay: Date
+    }
+
     /// Stops worth considering: those on foot, then stations and terminals by road.
     static func candidates(from stops: [PlaceStop]) -> [PlaceStop] {
         let walkable = stops.filter { $0.distance <= PlaceAccess.maxWalk }.prefix(6)
@@ -69,20 +77,34 @@ nonisolated enum PlaceTripPlanner {
         return cost
     }
 
+    /// The pair whose next few trips are best overall, with those trips.
+    static func plan(in network: RaptorPlanner.Network, from: [Candidate], to: [Candidate],
+                     at base: Date, arriveBy: Bool) -> Plan? {
+        guard let found = bestJourneys(in: network, from: from, to: to, at: base, arriveBy: arriveBy) else { return nil }
+        return Plan(pair: found.pair, trips: RaptorPlanner.trips(found.journeys, in: network),
+                    serviceDay: Calendar.current.startOfDay(for: network.serviceDayStart))
+    }
+
     /// The pair whose next few trips are best overall.
     static func best(in network: RaptorPlanner.Network, from: [Candidate], to: [Candidate],
                      at base: Date, arriveBy: Bool) -> Pair? {
+        bestJourneys(in: network, from: from, to: to, at: base, arriveBy: arriveBy)?.pair
+    }
+
+    private static func bestJourneys(in network: RaptorPlanner.Network, from: [Candidate], to: [Candidate],
+                                     at base: Date, arriveBy: Bool) -> (pair: Pair, journeys: [RaptorPlanner.Journey])? {
         let zero = base.timeIntervalSince(network.serviceDayStart)
         let window = 4.0 * 3600
         let earliest = Int32(clamping: Int(arriveBy ? zero - window : zero))
         let latest = Int32(clamping: Int(arriveBy ? zero : zero + window))
-        var best: (pair: Pair, cost: Double)?
+        var best: (pair: Pair, cost: Double, journeys: [RaptorPlanner.Journey])?
         for origin in from {
             let origins = network.stopGroup(for: key(origin.code, in: network))
             for target in to where target.code != origin.code {
                 let targets = network.stopGroup(for: key(target.code, in: network))
                 guard origins.isDisjoint(with: targets) else { continue }
-                let costs = RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+                let journeys = RaptorPlanner.journeys(in: network, from: origins, to: targets, earliest: earliest, latest: latest)
+                let costs = journeys
                     .compactMap {
                         cost((Double($0.departure), Double($0.arrival), $0.transfers), from: origin, to: target, base: zero, arriveBy: arriveBy)
                     }
@@ -92,10 +114,10 @@ nonisolated enum PlaceTripPlanner {
                 let padded = Array(costs) + Array(repeating: last + 60, count: 3 - costs.count)
                 let total = padded[0] * 0.7 + padded[1] * 0.2 + padded[2] * 0.1
                 // A station and its bus bays cost the same: keep the first, the station.
-                if best == nil || total < best!.cost - 0.01 { best = (Pair(from: origin.code, to: target.code), total) }
+                if best == nil || total < best!.cost - 0.01 { best = (Pair(from: origin.code, to: target.code), total, journeys) }
             }
         }
-        return best?.pair
+        return best.map { ($0.pair, $0.journeys) }
     }
 
     /// One stop and the best trip from (or to) it.
@@ -165,12 +187,12 @@ nonisolated enum PlaceTripPlanner {
     }
 
     /// Plans at the chosen time; when nothing runs then, at 6 the next morning.
-    static func best(from: [Candidate], to: [Candidate], time: SearchTripTime, now: Date = Date()) async -> Pair? {
+    static func best(from: [Candidate], to: [Candidate], time: SearchTripTime, now: Date = Date()) async -> Plan? {
         var arriveBy = false
         if case .arriveBy = time { arriveBy = true }
         let base = time.date ?? now
         if let network = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: time.serviceDay(now: now)) {
-            let found = await Task.detached(priority: .userInitiated) { best(in: network, from: from, to: to, at: base, arriveBy: arriveBy) }.value
+            let found = await Task.detached(priority: .userInitiated) { plan(in: network, from: from, to: to, at: base, arriveBy: arriveBy) }.value
             if let found { return found }
         }
         let calendar = Calendar.current
@@ -178,6 +200,29 @@ nonisolated enum PlaceTripPlanner {
         guard let six = calendar.date(byAdding: .hour, value: 6, to: day),
               let morning = base < six ? six : calendar.date(byAdding: .day, value: 1, to: six),
               let network = try? await GOBusGTFSSchedule.shared.raptorNetwork(on: morning) else { return nil }
-        return await Task.detached(priority: .userInitiated) { best(in: network, from: from, to: to, at: morning, arriveBy: false) }.value
+        return await Task.detached(priority: .userInitiated) { plan(in: network, from: from, to: to, at: morning, arriveBy: false) }.value
+    }
+}
+
+/// Trips the place planner already found for a pair, handed to the search that
+/// follows so its first rows need no second RAPTOR run. Kept briefly, used once.
+@MainActor
+enum PlannedTripSeeds {
+    private static var seeds: [String: (trips: [GoViewModel.GoTrip], storedAt: Date)] = [:]
+    private static let lifetime: TimeInterval = 120
+
+    private static func key(_ from: String, _ to: String, _ day: Date) -> String {
+        "\(GOStation.scheduleStopCode(for: from))|\(GOStation.scheduleStopCode(for: to))|\(Int(Calendar.current.startOfDay(for: day).timeIntervalSince1970))"
+    }
+
+    static func store(_ plan: PlaceTripPlanner.Plan) {
+        seeds = seeds.filter { Date().timeIntervalSince($0.value.storedAt) < lifetime }
+        seeds[key(plan.pair.from, plan.pair.to, plan.serviceDay)] = (plan.trips, Date())
+    }
+
+    static func take(from: String, to: String, serviceDay: Date) -> [GoViewModel.GoTrip]? {
+        let key = key(from, to, serviceDay)
+        guard let seed = seeds.removeValue(forKey: key), Date().timeIntervalSince(seed.storedAt) < lifetime else { return nil }
+        return seed.trips
     }
 }

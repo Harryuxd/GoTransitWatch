@@ -151,9 +151,16 @@
   - The cache file and network fetch are injectable for tests.
   - Fixed while testing: the feed's date is now read from disk with `FileManager` each time, and set after a 200. `URL.resourceValues` caches its values on the URL, so a stored URL kept reporting the pre-refresh date, which would have restarted the download on every search.
   - `GTFSFeedRefreshTests`: a 2-day-old feed plans in under 0.4 s with the cached copy, then the file is replaced and its date updates; a fresh feed isn't refetched; missing and 8-day-old feeds wait for the download.
-- [ ] 4.3d Have `PlaceTripPlanner.best` return the winning pair's journeys, and publish them as the first results for place searches.
+- [x] 4.3d Have `PlaceTripPlanner.best` return the winning pair's journeys, and publish them as the first results for place searches.
 
   Verify: on Brantford Bus Terminal → Current location, the `search.raptor` signpost fires once before the first row, not twice.
+
+  - `PlaceTripPlanner.best(from:to:time:)` now returns a `Plan`: the pair, the winning pair's trips converted off the main actor with `RaptorPlanner.trips`, and the service day.
+  - `improveStops` stores the plan in `PlannedTripSeeds`, kept for 2 minutes and used once.
+  - When the search for that pair and day starts on an empty board, it publishes the seed as its `.raptor` rows straight away, filtered to the selected modes. The full-day RAPTOR still runs and replaces them with a superset, so the board gains the rest of the day without a second plan before first paint.
+  - Skipped for the free preview.
+  - `PlannedTripSeedTests` covers the pair and day matching and single use. It also checks that the search shows the seeded train trips, minus a bus option in trains mode, while Journey and the timetable are held.
+  - The signpost check is folded into 3.3.
 - [ ] 4.4 Prewarm `GOBusGTFSSchedule.raptorNetwork(on:)` for today, only when the GTFS zip is cached and under 24 h old:
   - from `ShellMainTabChrome.warmSearchCatalogs`;
   - when the Search tab presents.

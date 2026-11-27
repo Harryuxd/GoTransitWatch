@@ -2801,6 +2801,17 @@ class GoViewModel: ObservableObject {
         // RAPTOR starts with the Journey sweep when the stop types alone say it's
         // needed; a trains-only search on one line still waits for Journey's result.
         let raptorAllowed = plansWithLocalNetwork && AppSettings.plansWithRaptor
+        // A place search already planned this pair: show those trips at once.
+        // The full-day plan below still runs and replaces them with a superset.
+        if raptorAllowed, publishesEarly, let partialRequestID,
+           let seeded = PlannedTripSeeds.take(from: fromStation.stopCode, to: toStation.stopCode, serviceDay: startOfDay) {
+            let includesTrains = serviceMode.includesTrains, includesBuses = serviceMode.includesBuses
+            let allowed = seeded.filter { trip in
+                let modes = Set((trip.journeyLegs ?? []).map(\.mode))
+                return (!modes.contains(.train) || includesTrains) && (!modes.contains(.bus) || includesBuses)
+            }
+            if !allowed.isEmpty { publishPartial(allowed, source: .raptor, requestID: partialRequestID) }
+        }
         let earlyRaptor: Task<[GoTrip]?, Never>?
         if raptorAllowed, Self.plansConnectionsBeforeJourney(from: fromStation, to: toStation, mode: serviceMode) {
             earlyRaptor = Task { [weak self] in
