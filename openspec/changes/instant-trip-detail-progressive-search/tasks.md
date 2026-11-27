@@ -15,9 +15,15 @@
 
 ## 2. Trip Details opens instantly
 
-- [ ] 2.0 Stop `ShellJourneyDeparturePicker` from running RAPTOR in its body. Compute `JourneyDepartureOptions.options` once per trip and leg in a detached task, show a skeleton row until the options are ready, and cache the result per trip ID. This is the measured 2 s hang (see `docs/perf/trip-detail-hang-2026-11.md`).
+- [x] 2.0 Stop `ShellJourneyDeparturePicker` from running RAPTOR in its body. Compute `JourneyDepartureOptions.options` once per trip and leg in a detached task, show a skeleton row until the options are ready, and cache the result per trip ID. This is the measured 2 s hang (see `docs/perf/trip-detail-hang-2026-11.md`).
 
   Verify: re-run the 1.2 scenario; no `JourneyDepartureOptions` frames on the main thread, and iOS reports no hang when the trip opens.
+
+  - The picker loads its options in `.task(id:)`, with skeleton tiles until they're ready, and caches them per trip legs and leg index (`DepartureOptionsCache`).
+  - `JourneyDepartureOptions.options` is `@concurrent`, so its pattern scan and RAPTOR suffix searches run off the main actor.
+  - No view calls RAPTOR anymore. `raptorTrips`, `PlaceTripPlanner` and the departure options all run off the main actor.
+  - `JourneyDepartureOptionsTests` pass.
+  - The trace check is folded into 3.3.
 - [x] 2.1 In `ShellTripDetailContent`, replace the computed `busJourneyLegs` with a stored `let legs` set once in `init`, and update every reader.
 
   Verify: the app builds; opening a single-train trip and a three-bus trip shows the same legs, stats and stop counts as before.
