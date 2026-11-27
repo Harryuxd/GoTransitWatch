@@ -3131,11 +3131,15 @@ struct ShellAddRouteFlow: View {
                     }
 
                     if routeViewModel.isLoading || routeViewModel.isLoadingMore {
-                        ForEach(0..<2, id: \.self) { _ in
-                            ShellScheduleSkeletonRow()
-                                .shellScheduleListRowChrome()
-                                .listRowSeparator(.hidden)
+                        ShellSearchFindingMoreRow()
+                            .shellScheduleListRowChrome()
+                            .listRowSeparator(.hidden)
+                    } else if displayedTrips.count <= 2, !routeViewModel.failedSources.isEmpty {
+                        ShellSearchFewerTripsNote {
+                            Task { await routeViewModel.reloadTrips(forceScheduleRefresh: true) }
                         }
+                        .shellScheduleListRowChrome()
+                        .listRowSeparator(.hidden)
                     }
                 }
             }

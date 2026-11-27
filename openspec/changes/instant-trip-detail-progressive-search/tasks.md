@@ -171,7 +171,7 @@
   - The per-day cache and the shared build make repeat calls free.
   - `GTFSFeedRefreshTests.testPrewarmBuildsOnlyFromAFreshCachedFeedAndNeverDownloads`: no feed and a 2-day-old feed skip the build, a fresh feed builds, and nothing is fetched in any case.
   - The cold-launch `search.raptorNetwork` timing is folded into 3.3.
-- [ ] 4.5 Update the result states in `ShellAddRouteFlow.resultView`:
+- [x] 4.5 Update the result states in `ShellAddRouteFlow.resultView`:
 
   | State | Shows |
   |---|---|
@@ -183,6 +183,14 @@
   | Error | Existing error state |
 
   Verify: force each state with the stub service in previews or UI tests, and screenshot each.
+
+  - The two skeleton rows under existing results are replaced by `ShellSearchFindingMoreRow` (small spinner, "Finding more trips…"), shown while `isLoading || isLoadingMore`.
+  - When loading ends with two trips or fewer and `failedSources` isn't empty, `ShellSearchFewerTripsNote` shows below the rows. Its Retry button calls `reloadTrips(forceScheduleRefresh: true)`.
+  - Loading with no rows, Empty and Error are unchanged.
+  - Both views are in `Views/Shell/Search/ShellSearchResultStates.swift`, with previews.
+  - `SearchResultStateRenderTests` renders loading, rows still loading and thin with a failure, in light, dark and xxxLarge, as test attachments. The renders were checked by eye.
+  - `ImageRenderer` can't draw `ProgressView`, so the spinner shows as a placeholder in the renders.
+  - The text uses the same fixed point sizes as the neighbouring empty states, so it doesn't grow with Dynamic Type.
 - [ ] 4.6 Check that free riders past grace still get only the preview departures, now published progressively, with the paywall unchanged.
 
   Verify: run with the free-tier toggle and confirm the row count matches `EntitlementManager.freeTripLimit`.
