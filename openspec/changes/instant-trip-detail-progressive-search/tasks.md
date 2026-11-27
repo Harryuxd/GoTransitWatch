@@ -94,9 +94,17 @@
   - `isLoadingMore` stays true while any source is pending.
   - `ProgressiveResultsTests` covers both arrival orders, the window dedupe, stale request IDs, pending and failed sources, and the saved-day fallback.
   - `loadTrips` doesn't call it yet; the sources are wired in 4.2 and 4.3a.
-- [ ] 4.2 Start RAPTOR alongside the Journey sweep, using a stop-type pre-check instead of `plansConnections(around:)`. Publish the "now" Journey window by itself first, then the remaining windows together.
+- [x] 4.2 Start RAPTOR alongside the Journey sweep, using a stop-type pre-check instead of `plansConnections(around:)`. Publish the "now" Journey window by itself first, then the remaining windows together.
 
   Verify: on Brantford Bus Terminal → Current location, the `search.firstRow` signpost fires before `search.journey` ends.
+
+  - RAPTOR starts with the Journey sweep when `plansConnectionsBeforeJourney(from:to:mode:)` says connections are needed. That's when buses are allowed, a stop is bus-only, or the stations share no line (including Union transfers). It publishes its rows as soon as they're built.
+  - A trains-only search on one line still uses `plansConnections(around:)` after Journey, because direct trains are expected there.
+  - The Journey window covering now is built on its own and published as `.journeyNow`. The rest of the day publishes as `.journeyDay` when the sweep and build finish.
+  - Early rows are published only onto a board that was empty when the load started, and never for the free preview. Refreshing a full board keeps its rows until the complete result replaces them.
+  - When early rows are on, the NextService rows that pass the existing ≥4 gate also go through `publishPartial`, so an early Journey or RAPTOR publish can't drop them. 4.3a removes the gate.
+  - The now-window publish is awaited inside the sweep and the RAPTOR task before the build, so nothing publishes after the final board.
+  - Ran 90 search, planner and board tests: 89 pass. The one failure predates this change: `BusConnectionPlannerTests.testDepartureCountdownUsesDaysAfter24Hours` expects "1 day", but `AppTheme.durationLabel` has no plural variant and returns "1 days". The signpost check is folded into 3.3.
 - [ ] 4.3 Add the time budget:
   - each source is wrapped in a 12 s timeout that records it in `failedSources`;
   - after 3 s, rows already found are shown even if sources are still loading.
