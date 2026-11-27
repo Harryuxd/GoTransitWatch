@@ -215,9 +215,16 @@
 
 ## 5. Localization
 
-- [ ] 5.1 Add "Finding more trips…", the fewer-trips-than-usual note and "Retry" to the String Catalog. Include translator comments, and provide en, fr-CA, zh-Hans, zh-Hant, pa, es-MX and hi per `TRANSLATION.md`, marked `needs_review` where machine-translated.
+- [x] 5.1 Add "Finding more trips…", the fewer-trips-than-usual note and "Retry" to the String Catalog. Include translator comments, and provide en, fr-CA, zh-Hans, zh-Hant, pa, es-MX and hi per `TRANSLATION.md`, marked `needs_review` where machine-translated.
 
   Verify: `xcstringstool` validation passes, and the strings fit the result row at the largest standard Dynamic Type size.
+
+  - Added "Finding more trips…", "Fewer trips than usual" and "GO's schedule didn't fully load. There may be more trips." with translator comments in fr-CA, zh-Hans, zh-Hant, pa, es-MX and hi, all `needs_review`.
+  - "Retry" was already in the catalog.
+  - Terms follow the catalog's existing words for trip (trajet, viaje, 行程, यात्रा, ਟ੍ਰਿੱਪ), and GO stays untranslated.
+  - The entries were inserted as text, so the rest of the catalog's order is untouched.
+  - `xcstringstool print` and `node scripts/check-localization.mjs` pass.
+  - `SearchResultStateRenderTests.testRenderLongestTranslations` renders fr-CA, hi and pa at xxxLarge, and all fit.
 
 ## 6. Integration and docs
 

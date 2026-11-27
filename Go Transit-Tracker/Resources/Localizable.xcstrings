@@ -259,6 +259,129 @@
     "." : {
       "shouldTranslate" : false
     },
+    "Fewer trips than usual" : {
+      "comment" : "Note title when a search ends with few trips because a schedule source failed or timed out.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Menos viajes de lo habitual"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Moins de trajets que d'habitude"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "सामान्य से कम यात्राएँ"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਆਮ ਨਾਲੋਂ ਘੱਟ ਟ੍ਰਿੱਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "行程比平时少"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "行程比平時少"
+          }
+        }
+      }
+    },
+    "Finding more trips…" : {
+      "comment" : "Row below search results while more trips are still loading. Keep it short; it sits beside a small spinner.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Buscando más viajes…"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recherche d'autres trajets…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "और यात्राएँ खोजी जा रही हैं…"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਹੋਰ ਟ੍ਰਿੱਪ ਲੱਭੇ ਜਾ ਰਹੇ ਹਨ…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在查找更多行程…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在尋找更多行程…"
+          }
+        }
+      }
+    },
+    "GO's schedule didn't fully load. There may be more trips." : {
+      "comment" : "Note body when a search ends with few trips because a schedule source failed or timed out. Keep 'GO' untranslated.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "El horario de GO no se cargó por completo. Puede haber más viajes."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "L'horaire de GO ne s'est pas chargé au complet. Il pourrait y avoir d'autres trajets."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO की समय-सारणी पूरी तरह लोड नहीं हुई। और यात्राएँ हो सकती हैं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO ਦੀ ਸਮਾਂ-ਸਾਰਣੀ ਪੂਰੀ ਤਰ੍ਹਾਂ ਲੋਡ ਨਹੀਂ ਹੋਈ। ਹੋਰ ਟ੍ਰਿੱਪ ਹੋ ਸਕਦੇ ਹਨ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO 时刻表未完全加载，可能还有更多行程。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO 時刻表未完全載入，可能還有更多行程。"
+          }
+        }
+      }
+    },
     "·" : {
       "shouldTranslate" : false
     },

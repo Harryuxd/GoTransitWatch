@@ -34,19 +34,19 @@ final class SearchResultStateRenderTests: XCTestCase {
         }
     }
 
-    private func render(_ name: String, scheme: ColorScheme, size: DynamicTypeSize) throws {
+    private func render(_ name: String, scheme: ColorScheme, size: DynamicTypeSize, locale: String = "en") throws {
         let view = VStack(alignment: .leading, spacing: 0) { state(name) }
             .frame(width: 393)
             .background(ShellTheme.sheetBackground)
             .environment(\.colorScheme, scheme)
             .environment(\.dynamicTypeSize, size)
-            .environment(\.locale, Locale(identifier: "en"))
+            .environment(\.locale, Locale(identifier: locale))
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         let image = try XCTUnwrap(renderer.uiImage, "\(name) didn't render")
         XCTAssertGreaterThan(image.size.height, 20)
         let attachment = XCTAttachment(image: image)
-        attachment.name = "\(name)-\(scheme == .dark ? "dark" : "light")-\(size == .large ? "default" : "xxxLarge")"
+        attachment.name = "\(name)-\(locale)-\(scheme == .dark ? "dark" : "light")-\(size == .large ? "default" : "xxxLarge")"
         attachment.lifetime = .keepAlways
         add(attachment)
     }
@@ -57,6 +57,15 @@ final class SearchResultStateRenderTests: XCTestCase {
                 try render(name, scheme: scheme, size: .large)
             }
             try render(name, scheme: .light, size: .xxxLarge)
+        }
+    }
+
+    /// The longest translations must fit the rows (5.1).
+    func testRenderLongestTranslations() throws {
+        for locale in ["fr-CA", "hi", "pa"] {
+            for name in ["rowsStillLoading", "thinWithFailure"] {
+                try render(name, scheme: .light, size: .xxxLarge, locale: locale)
+            }
         }
     }
 }
