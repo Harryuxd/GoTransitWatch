@@ -537,6 +537,8 @@ class GoViewModel: ObservableObject {
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsTask: Task<Void, Never>?
+    /// The load doing the work; a newer `loadTrips` cancels it.
+    private var activeLoad: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
     private var loadMoreRequestID = UUID()
     private var lastQueriedCursorTime: Date?
@@ -1432,6 +1434,27 @@ class GoViewModel: ObservableObject {
     /// - Parameter forceScheduleRefresh: When true (pull-to-refresh), refetch the full-day
     ///   Journey schedule. Auto-refresh polls keep the cached day schedule and only update live.
     func loadTrips(forceScheduleRefresh: Bool = false) async {
+        // Every caller (route changes, refresh timer, pull-to-refresh, Search)
+        // goes through here, so a new load always cancels the one before it,
+        // along with its network and planner work. Cancelling the caller
+        // cancels this load too.
+        activeLoad?.cancel()
+        let load = Task { await runLoadTrips(forceScheduleRefresh: forceScheduleRefresh) }
+        activeLoad = load
+        await withTaskCancellationHandler {
+            await load.value
+        } onCancel: {
+            load.cancel()
+        }
+        if activeLoad == load { activeLoad = nil }
+    }
+
+    /// Still the newest load, and not cancelled.
+    private func isCurrentLoad(_ requestID: UUID) -> Bool {
+        loadTripsRequestID == requestID && !Task.isCancelled
+    }
+
+    private func runLoadTrips(forceScheduleRefresh: Bool) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
         let completeInterval = ShellOpenSignpost.begin("search.complete")
@@ -1536,7 +1559,7 @@ class GoViewModel: ObservableObject {
                         forceRefresh: forceScheduleRefresh
                     )
                 }
-                guard loadTripsRequestID == requestID else { return }
+                guard isCurrentLoad(requestID) else { return }
 
                 // NextService live rows are train-only; suppress them in Buses mode.
                 parsedLiveTrips = serviceMode.includesTrains ? parseNextService(response) : []
@@ -1558,7 +1581,7 @@ class GoViewModel: ObservableObject {
                 }
 
                 var scheduledTrips = await scheduledTripsTask
-                guard loadTripsRequestID == requestID else { return }
+                guard isCurrentLoad(requestID) else { return }
 
                 let liveUnionPlatforms = await unionPlatformsTask
                 if !liveUnionPlatforms.isEmpty {
@@ -1584,19 +1607,19 @@ class GoViewModel: ObservableObject {
             } else {
                 let serviceDate = selectedServiceDate
                 let scheduled = await loadScheduledTrips(for: serviceDate, forceRefresh: forceScheduleRefresh)
-                guard loadTripsRequestID == requestID else { return }
+                guard isCurrentLoad(requestID) else { return }
                 trips = annotateLastTrain(on: serviceDate, scheduled)
             }
 
             let fare = await fareTask
-            guard loadTripsRequestID == requestID else { return }
+            guard isCurrentLoad(requestID) else { return }
             routeFare = fare
             routeFareDual = cachedFareDual(for: fareRouteKey)
             isShowingCachedData = offlineScheduleUpdatedAt != nil
             error = nil
             didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
         } catch {
-            guard loadTripsRequestID == requestID else { return }
+            guard isCurrentLoad(requestID) else { return }
 
             async let fareTask = loadFareSummary(from: fromStation.stopCode, to: toStation.stopCode, routeKey: fareRouteKey)
 
@@ -1604,7 +1627,7 @@ class GoViewModel: ObservableObject {
                 for: selectedServiceDate,
                 forceRefresh: forceScheduleRefresh
             )
-            guard loadTripsRequestID == requestID else { return }
+            guard isCurrentLoad(requestID) else { return }
             if scheduledTrips.isEmpty {
                 if offlineScheduleUpdatedAt != nil {
                     trips = []
@@ -1628,7 +1651,7 @@ class GoViewModel: ObservableObject {
             }
 
             let fare = await fareTask
-            guard loadTripsRequestID == requestID else { return }
+            guard isCurrentLoad(requestID) else { return }
             routeFare = fare
             routeFareDual = cachedFareDual(for: fareRouteKey)
         }
@@ -1638,7 +1661,7 @@ class GoViewModel: ObservableObject {
             parsedLiveTrips: parsedLiveTrips
         )
 
-        guard loadTripsRequestID == requestID else { return }
+        guard isCurrentLoad(requestID) else { return }
 
         if let shortTurnNotice, shouldAdvanceToNextAvailableTrain(trips) {
             serviceDateNotice = shortTurnNotice
@@ -1646,7 +1669,7 @@ class GoViewModel: ObservableObject {
 
         if !trips.isEmpty, !isShowingCachedData {
             let enriched = await enrichPlatformsFromTripSchedule(trips)
-            guard loadTripsRequestID == requestID else { return }
+            guard isCurrentLoad(requestID) else { return }
             trips = enriched
         }
 
@@ -2676,9 +2699,11 @@ class GoViewModel: ObservableObject {
 
         // RAPTOR plans first; the Union and bus planners only run when it can't
         // (no GTFS feed), since its itineraries replace theirs.
+        guard !Task.isCancelled else { return [] }
         let planned = plansWithLocalNetwork && AppSettings.plansWithRaptor && Self.plansConnections(around: journeyTrips, mode: serviceMode)
             ? await raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
             : nil
+        guard !Task.isCancelled else { return [] }
         if let raptorTrips = planned {
             #if DEBUG
             NSLog("[RAPTOR] %@→%@: %d options (%@) beside %d from Journey", fromCode, toCode, raptorTrips.count,
@@ -2716,6 +2741,7 @@ class GoViewModel: ObservableObject {
             }
         }
 
+        guard !Task.isCancelled else { return [] }
         // Free preview: return only the next few departures and never cache the
         // (intentionally withheld) rest of the day, locally or in the shared cache.
         if let freePreviewLimit {

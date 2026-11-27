@@ -50,9 +50,15 @@
   - `GOBusGTFSSchedule` takes an injectable feed loader, parser and shape scanner for tests.
   - `GOBusGTFSScheduleSharingTests`: 8 bus callers plus one rail caller give one parse per key; four overlapping map requests give at most two scans, with each shape scanned once; a feed failure reaches every waiter.
   - The trace check is folded into 3.3.
-- [ ] 3.0b Cancel superseded searches: when `loadTrips` starts a new request, cancel the previous `loadTripsTask` and its child work, and check `Task.isCancelled` between the bus, Journey and RAPTOR phases.
+- [x] 3.0b Cancel superseded searches: when `loadTrips` starts a new request, cancel the previous `loadTripsTask` and its child work, and check `Task.isCancelled` between the bus, Journey and RAPTOR phases.
 
   Verify: the re-run trace shows at most one `search.complete` running at a time for a single search.
+
+  - `loadTrips` now runs its work in a task it owns, and each new call cancels the previous one. This covers every caller: route changes, the refresh timer, pull-to-refresh, Search and Buses. Cancelling the caller (leaving Search) cancels the load.
+  - Load guards also stop on cancellation, so a cancelled network call doesn't show an error state.
+  - `loadScheduledTrips` checks `Task.isCancelled` after the Journey sweep, after the build, before and after RAPTOR, and before caching.
+  - `SupersededSearchCancellationTests`: a second search cancels the first one's in-flight Journey and timetable requests and the first returns within 2 s; cancelling the caller stops its requests, clears the spinner and shows no error.
+  - The trace check is folded into 3.3.
 - [x] 3.1 Extract the candidate building, dedupe, merge and platform prediction in `loadScheduledTrips` into a `nonisolated struct ScheduledTripBuilder`. It takes a `Sendable` input snapshot: codes, mode, day, free-preview limit, preferred line, the prediction table and decoded responses. Run it in `Task.detached(priority: .userInitiated)`.
 
   Verify: a unit test in `Go Transit-TrackerTests` feeds a recorded Journey fixture to the builder and gets the same trips the old path produced.
