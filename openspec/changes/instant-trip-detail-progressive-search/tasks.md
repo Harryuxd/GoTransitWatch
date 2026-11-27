@@ -133,9 +133,14 @@
   - A refresh of a full board keeps the old rule, where only four or more live matches replace it before the schedule, so a refresh can't shrink a full board to one row.
   - `LiveFirstMatchTests`: one live Union → Brampton train shows while the stubbed schedule is held, and survives the final merge.
   - `SupersededSearchCancellationTests` now waits briefly for request cancellation to settle, because `SourceTimeout` releases the search before its requests finish cancelling.
-- [ ] 4.3b Move `loadFareSummary` and `enrichPlatformsFromTripSchedule` after `isLoading = false`. Both patch rows in place, guarded by the request ID.
+- [x] 4.3b Move `loadFareSummary` and `enrichPlatformsFromTripSchedule` after `isLoading = false`. Both patch rows in place, guarded by the request ID.
 
   Verify: with an 8 s stubbed fare call, rows appear first and the fare fills in later without a flicker.
+
+  - The fare loads in its own task from the start of the load, within the budget, and is applied after `isLoading` and `isLoadingMore` turn false.
+  - Schedule platform enrichment then runs within the budget and patches rows by trip ID, so row order and the other rows stay as they were.
+  - The saved board is written after both, so it keeps the fare and platforms.
+  - `FareAfterFirstPaintTests` uses a 2 s fare instead of 8 s to keep the run short. Rows show in under 1.5 s with no fare and no loading rows under them, then the fare fills in with the same rows.
 - [ ] 4.3c Make `GOBusGTFSSchedule.feedData()` return a cached feed up to 7 days old immediately, and refresh it in the background when it's over 24 h old.
 
   Verify: set the cached zip's modification date to 2 days ago; the search plans with no network wait, and the file's date updates afterwards.

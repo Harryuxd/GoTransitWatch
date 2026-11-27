@@ -1570,11 +1570,17 @@ class GoViewModel: ObservableObject {
         var parsedLiveTrips: [GoTrip] = []
         var shortTurnNotice: String?
 
+        // The fare loads alongside the trips but is applied after the rows are up,
+        // so a slow Fares call never holds the board.
         let fareFrom = fromStation.stopCode, fareTo = toStation.stopCode, fareKey = fareRouteKey
-        do {
-            async let fareTask = withinBudget(nil, requestID: requestID) { @MainActor in
+        let fareLoad = Task { @MainActor [weak self] () -> FareQuote? in
+            guard let self else { return nil }
+            return await self.withinBudget(nil, requestID: requestID) { @MainActor in
                 await self.loadFareSummary(from: fareFrom, to: fareTo, routeKey: fareKey)
             } ?? nil
+        }
+        defer { fareLoad.cancel() }
+        do {
 
             if isSelectedDateToday {
                 async let unionPlatformsTask = fetchLiveUnionPlatformsIfNeeded()
@@ -1658,19 +1664,11 @@ class GoViewModel: ObservableObject {
                 trips = annotateLastTrain(on: serviceDate, scheduled)
             }
 
-            let fare = await fareTask
-            guard isCurrentLoad(requestID) else { return }
-            routeFare = fare
-            routeFareDual = cachedFareDual(for: fareRouteKey)
             isShowingCachedData = offlineScheduleUpdatedAt != nil
             error = nil
             didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
         } catch {
             guard isCurrentLoad(requestID) else { return }
-
-            async let fareTask = withinBudget(nil, requestID: requestID) { @MainActor in
-                await self.loadFareSummary(from: fareFrom, to: fareTo, routeKey: fareKey)
-            } ?? nil
 
             let scheduledTrips = await loadScheduledTrips(
                 for: selectedServiceDate,
@@ -1698,11 +1696,6 @@ class GoViewModel: ObservableObject {
                 self.error = nil
                 didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
             }
-
-            let fare = await fareTask
-            guard isCurrentLoad(requestID) else { return }
-            routeFare = fare
-            routeFareDual = cachedFareDual(for: fareRouteKey)
         }
 
         await handleEndOfDayServiceIfNeeded(
@@ -1716,13 +1709,27 @@ class GoViewModel: ObservableObject {
             serviceDateNotice = shortTurnNotice
         }
 
+        // Rows are final: show them, then patch in the fare and schedule platforms.
+        isLoading = false
+        isLoadingMore = false
+        pendingSources = []
+
+        let fare = await fareLoad.value
+        guard isCurrentLoad(requestID) else { return }
+        routeFare = fare
+        routeFareDual = cachedFareDual(for: fareRouteKey)
+
         if !trips.isEmpty, !isShowingCachedData {
-            let enriched = await enrichPlatformsFromTripSchedule(trips)
+            let shown = trips
+            let enriched = await withinBudget(nil, requestID: requestID) { @MainActor in
+                await self.enrichPlatformsFromTripSchedule(shown)
+            } ?? shown
             guard isCurrentLoad(requestID) else { return }
-            trips = enriched
+            // Patched by trip, so rows keep their order and nothing else changes.
+            let enrichedByID = Dictionary(enriched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            trips = trips.map { enrichedByID[$0.id] ?? $0 }
         }
 
-        isLoading = false
         if didRefreshFromNetwork, offlineScheduleUpdatedAt == nil {
             lastUpdated = Date()
             isShowingCachedData = false
