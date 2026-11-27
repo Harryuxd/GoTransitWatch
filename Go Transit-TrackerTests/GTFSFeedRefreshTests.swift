@@ -93,4 +93,26 @@ final class GTFSFeedRefreshTests: XCTestCase {
         _ = try await schedule(file: missing, recorder: other, newFeed: newFeed, delay: .milliseconds(100)).trips(on: Date())
         XCTAssertEqual(other.parsedData, [newFeed])
     }
+
+    func testPrewarmBuildsOnlyFromAFreshCachedFeedAndNeverDownloads() async throws {
+        let recorder = Recorder()
+        let missing = directory.appendingPathComponent("none.zip")
+        let ran = await schedule(file: missing, recorder: recorder, newFeed: Data(), delay: .zero).prewarmNetworkIfCached(on: Date())
+        XCTAssertFalse(ran, "No cached feed: nothing to prewarm")
+
+        let stale = directory.appendingPathComponent("stale.zip")
+        try Data("old".utf8).write(to: stale)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 24 * 3600)],
+                                              ofItemAtPath: stale.path)
+        let ranStale = await schedule(file: stale, recorder: recorder, newFeed: Data(), delay: .zero).prewarmNetworkIfCached(on: Date())
+        XCTAssertFalse(ranStale, "A feed over a day old isn't prewarmed")
+
+        let fresh = directory.appendingPathComponent("fresh.zip")
+        try Data("fresh".utf8).write(to: fresh)
+        let ranFresh = await schedule(file: fresh, recorder: recorder, newFeed: Data(), delay: .zero).prewarmNetworkIfCached(on: Date())
+        XCTAssertTrue(ranFresh, "A fresh cached feed is built ahead of the first search")
+
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(recorder.fetchCount, 0, "A prewarm never downloads")
+    }
 }

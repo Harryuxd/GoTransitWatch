@@ -78,6 +78,22 @@ actor GOBusGTFSSchedule {
         return trips
     }
 
+    /// Builds today's RAPTOR network ahead of the first search, only from a cached
+    /// feed under a day old: a prewarm never downloads.
+    nonisolated static func prewarmToday() {
+        Task.detached(priority: .utility) { await shared.prewarmNetworkIfCached(on: Date()) }
+    }
+
+    /// Whether a prewarm ran a build (for tests).
+    @discardableResult
+    func prewarmNetworkIfCached(on date: Date) async -> Bool {
+        guard loadFeed == nil,
+              let modified = (try? FileManager.default.attributesOfItem(atPath: cacheFile.path))?[.modificationDate] as? Date,
+              Date().timeIntervalSince(modified) < Self.freshFeedAge else { return false }
+        _ = try? await raptorNetwork(on: date)
+        return true
+    }
+
     /// The RAPTOR network (rail + bus) for one Toronto service day, built off the
     /// main thread from the same cached zip. About 0.75 s to build; kept for up to 3 days.
     func raptorNetwork(on date: Date) async throws -> RaptorPlanner.Network {

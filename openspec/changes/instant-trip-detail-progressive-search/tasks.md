@@ -161,11 +161,16 @@
   - Skipped for the free preview.
   - `PlannedTripSeedTests` covers the pair and day matching and single use. It also checks that the search shows the seeded train trips, minus a bus option in trains mode, while Journey and the timetable are held.
   - The signpost check is folded into 3.3.
-- [ ] 4.4 Prewarm `GOBusGTFSSchedule.raptorNetwork(on:)` for today, only when the GTFS zip is cached and under 24 h old:
+- [x] 4.4 Prewarm `GOBusGTFSSchedule.raptorNetwork(on:)` for today, only when the GTFS zip is cached and under 24 h old:
   - from `ShellMainTabChrome.warmSearchCatalogs`;
   - when the Search tab presents.
 
   Verify: on a cold launch with a cached feed, the first bus search's `search.raptorNetwork` interval is under 50 ms; with no cached feed, nothing is downloaded at launch.
+
+  - `GOBusGTFSSchedule.prewarmToday()` builds today's network at `.utility` priority, only from a cached feed under 24 h old. It's called 3 s after launch from `warmSearchCatalogs` and from `AppShellNavigation.presentSearch()`.
+  - The per-day cache and the shared build make repeat calls free.
+  - `GTFSFeedRefreshTests.testPrewarmBuildsOnlyFromAFreshCachedFeedAndNeverDownloads`: no feed and a 2-day-old feed skip the build, a fresh feed builds, and nothing is fetched in any case.
+  - The cold-launch `search.raptorNetwork` timing is folded into 3.3.
 - [ ] 4.5 Update the result states in `ShellAddRouteFlow.resultView`:
 
   | State | Shows |

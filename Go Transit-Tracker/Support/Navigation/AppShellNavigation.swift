@@ -244,6 +244,8 @@ final class AppShellNavigationModel: ObservableObject {
         isPresentingBusesTab = false
         isPresentingFindTab = false
         isPresentingSearchTab = true
+        // Usually already built at launch; covers a day change or an evicted network.
+        GOBusGTFSSchedule.prewarmToday()
     }
 
     func presentBuses() {

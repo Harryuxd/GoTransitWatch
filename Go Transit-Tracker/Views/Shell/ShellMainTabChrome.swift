@@ -473,6 +473,8 @@ struct ShellMainTabChrome: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             ShellAddRouteFlowPrewarm.prewarm()
+            // The first bus search then plans on a built network.
+            GOBusGTFSSchedule.prewarmToday()
         }
     }
 
