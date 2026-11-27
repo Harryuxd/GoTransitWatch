@@ -4,8 +4,8 @@ pages_build_output_dir = "site/web"
 compatibility_date = "2026-10-20"
 
 [vars]
-# Confirmed AdSense account. Verification is enabled; ad serving awaits site approval.
-ADSENSE_PUBLISHER_ID = "ca-pub-8904155467163897"
+# Empty keeps the AdSense tag and /ads.txt off the site. See docs/website-adsense.md to enable.
+ADSENSE_PUBLISHER_ID = ""
 ADSENSE_AUTO_ADS_ENABLED = "false"
 
 [[kv_namespaces]]

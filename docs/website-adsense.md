@@ -3,8 +3,9 @@
 The website uses **Google AdSense**; the iOS app continues to use AdMob.
 The existing `site/web/app-ads.txt` only authorizes app advertising and does not
 activate website ads. The owner confirmed that AdSense uses the same publisher
-ID: `ca-pub-8904155467163897`. This is configured in the root `wrangler.toml`,
-with `ADSENSE_AUTO_ADS_ENABLED=false` until site approval and consent setup.
+ID: `ca-pub-8904155467163897`. It was removed from the root `wrangler.toml` on
+November 23, 2026, so the site carries no AdSense tag or `ads.txt`. Set it there again to
+start site review, with `ADSENSE_AUTO_ADS_ENABLED=false` until approval and consent setup.
 
 ## Connect the site
 
