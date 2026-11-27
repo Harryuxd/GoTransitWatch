@@ -17,6 +17,7 @@ enum ShellScheduleRowActions {
         source: AppAnalytics.TripDetailSource
     ) {
         // Reading a trip is separate from saving it or starting tracking.
+        ShellOpenSignpost.beginTripOpen()
         ShellHaptics.lightImpact()
         navigation.presentTripDetail(TripDetailSelection(id: trip.id, trip: trip, from: from, to: to), source: source)
     }

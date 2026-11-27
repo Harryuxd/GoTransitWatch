@@ -113,17 +113,58 @@ struct ShellSheetSkeleton: View {
 /// Signpost intervals for "tap → content mounted", visible in Instruments'
 /// Points of Interest track.
 enum ShellOpenSignpost {
-    static let signposter = OSSignposter(subsystem: "ca.gotransitwatch.perf", category: .pointsOfInterest)
+    nonisolated static let signposter = OSSignposter(subsystem: "ca.gotransitwatch.perf", category: .pointsOfInterest)
 
-    static func begin(_ name: StaticString) -> (StaticString, OSSignpostIntervalState) {
+    nonisolated static func begin(_ name: StaticString) -> (StaticString, OSSignpostIntervalState) {
         (name, signposter.beginInterval(name, id: signposter.makeSignpostID()))
     }
 
-    static func end(_ interval: (StaticString, OSSignpostIntervalState)) {
+    nonisolated static func end(_ interval: (StaticString, OSSignpostIntervalState)) {
         signposter.endInterval(interval.0, interval.1)
     }
 
-    static func event(_ name: StaticString) {
+    nonisolated static func event(_ name: StaticString) {
         signposter.emitEvent(name)
+    }
+
+    /// Gear tap → Settings root on screen. Begun from the navigation model so
+    /// every gear site is covered; ended by the Settings root's first appear.
+    private static var settingsOpen: (StaticString, OSSignpostIntervalState)?
+
+    static func beginSettingsOpen() {
+        if let settingsOpen { end(settingsOpen) }
+        settingsOpen = begin("open.settings")
+    }
+
+    static func endSettingsOpen() {
+        guard let settingsOpen else { return }
+        end(settingsOpen)
+        self.settingsOpen = nil
+    }
+
+    /// Row tap → Trip Details on screen ("open.tripDetail").
+    private static var tripOpen: (StaticString, OSSignpostIntervalState)?
+
+    static func beginTripOpen() {
+        if let tripOpen {
+            end(tripOpen)
+        } else {
+            AppAnalytics.beginReplayQuietPeriod()
+        }
+        tripOpen = begin("open.tripDetail")
+    }
+
+    static func endTripOpen() {
+        guard let tripOpen else { return }
+        end(tripOpen)
+        self.tripOpen = nil
+        AppAnalytics.endReplayQuietPeriod()
+    }
+
+    /// Times one async phase of a search (search.journey, search.raptor, …).
+    nonisolated static func measure<T>(_ name: StaticString, _ body: () async throws -> T) async rethrows -> T {
+        let interval = begin(name)
+        defer { end(interval) }
+        return try await body()
     }
 }

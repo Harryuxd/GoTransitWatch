@@ -90,6 +90,57 @@ enum AppAnalytics {
         #endif
     }
 
+    // MARK: - Replay quiet periods
+
+    /// Screenshot replay captures the screen on the main thread, which froze the app for up to 3 s
+    /// while a sheet opened or a search loaded (`docs/perf/trip-detail-hang-2026-11.md`). Busy
+    /// moments pause capture and it resumes shortly after the last one ends. Only a recording that
+    /// was running is resumed, and sampling and opt-out are re-checked by the SDK on resume.
+    private static var replayBusyCount = 0
+    private static var replayPausedByBusy = false
+    private static var replayResumeTask: Task<Void, Never>?
+    private static var replayWatchdogTask: Task<Void, Never>?
+
+    static func beginReplayQuietPeriod() {
+        guard isConfigured, hasConsent else { return }
+        replayBusyCount += 1
+        replayResumeTask?.cancel()
+        replayResumeTask = nil
+        guard !replayPausedByBusy, PostHogSDK.shared.isSessionReplayActive() else { return }
+        PostHogSDK.shared.stopSessionRecording()
+        replayPausedByBusy = true
+        // A missed end call must never leave replay off for the rest of the session.
+        replayWatchdogTask?.cancel()
+        replayWatchdogTask = Task {
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            replayBusyCount = 0
+            resumeReplayIfPaused()
+        }
+    }
+
+    static func endReplayQuietPeriod() {
+        guard replayBusyCount > 0 else { return }
+        replayBusyCount -= 1
+        guard replayBusyCount == 0, replayPausedByBusy else { return }
+        replayResumeTask?.cancel()
+        // Lets the sheet's staged sections and the result rows settle before capture restarts.
+        replayResumeTask = Task {
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, replayBusyCount == 0 else { return }
+            resumeReplayIfPaused()
+        }
+    }
+
+    private static func resumeReplayIfPaused() {
+        replayWatchdogTask?.cancel()
+        replayWatchdogTask = nil
+        guard replayPausedByBusy else { return }
+        replayPausedByBusy = false
+        guard isConfigured, hasConsent else { return }
+        PostHogSDK.shared.startSessionRecording(resumeCurrent: true)
+    }
+
     static func setConsent(_ enabled: Bool) {
         UserDefaults.standard.set(enabled, forKey: consentKey)
         guard isConfigured else { return }

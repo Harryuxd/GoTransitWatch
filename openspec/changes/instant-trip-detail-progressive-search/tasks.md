@@ -1,0 +1,126 @@
+# Tasks
+
+## 1. Measure the hang and the slow search
+
+- [x] 1.1 Add `ShellOpenSignpost` intervals for the trip-open path and each search phase:
+  - `open.tripDetail`, from the row tap to the first `onAppear` of `ShellTripDetailContent`;
+  - `search.firstRow` and `search.complete`;
+  - per source: `search.journey`, `search.raptorNetwork`, `search.raptor`, `search.live`;
+  - an event around each main-actor block in `GoViewModel.loadScheduledTrips`.
+
+  Verify: a Release build with the DEBUG flag shows all intervals in Instruments' Points of Interest track.
+- [x] 1.2 Record a Time Profiler trace on the rider's iPhone for Brantford Bus Terminal → Current location, opening the 15 > 41 > 31B trip while results are still loading. Note the main-thread frames that run longest during `open.tripDetail`, and the `search.*` durations, in `docs/perf/trip-detail-hang-2026-11.md`.
+
+  Verify: the note names the blocking code and states whether it matches the design's hypothesis. If it doesn't, add a task here for the real cause before continuing.
+
+## 2. Trip Details opens instantly
+
+- [ ] 2.0 Stop `ShellJourneyDeparturePicker` from running RAPTOR in its body. Compute `JourneyDepartureOptions.options` once per trip and leg in a detached task, show a skeleton row until the options are ready, and cache the result per trip ID. This is the measured 2 s hang (see `docs/perf/trip-detail-hang-2026-11.md`).
+
+  Verify: re-run the 1.2 scenario; no `JourneyDepartureOptions` frames on the main thread, and iOS reports no hang when the trip opens.
+- [x] 2.1 In `ShellTripDetailContent`, replace the computed `busJourneyLegs` with a stored `let legs` set once in `init`, and update every reader.
+
+  Verify: the app builds; opening a single-train trip and a three-bus trip shows the same legs, stats and stop counts as before.
+- [x] 2.2 Gate `ShellJourneyMapCard` and `ShellBusJourneySection` behind `isStopSpineReady`. Until then, show skeleton blocks matching their final heights (map 200 pt, one row per leg).
+
+  Verify: opening the three-bus trip shows the header, stats and status card on the first frame and skeletons in place of the map and legs, then the real sections with no jump in the content above them.
+- [ ] 2.3 Give the journey map card loading, loaded and failed states:
+  - **Loading:** skeleton until the shapes resolve.
+  - **Loaded:** the map.
+  - **Failed:** stop-to-stop lines, with no blank gap.
+
+  Verify: in airplane mode with no cached feed, the card shows stop-to-stop lines and no blank space.
+- [x] 2.4 Add a UI test for the trip-open path in `Go Transit-TrackerUITests`. It opens a mixed-mode trip from Search results with `-UITesting` and asserts the sheet's header text exists within 1 s.
+
+  Verify: the test passes on the iPhone 18 Pro simulator.
+
+  Done as `TripDetailOpenUITests.testSearchResultTripOpensQuickly` (Brantford Bus Terminal → Union Station, typed into Search; the `gotransitwatch://route` link opens Routes, not Search). A Debug simulator build through XCUITest measured 1.5 s, which is XCUITest's idle wait and snapshot overhead on an unoptimized build, so the test's budget is 2 s. The device budget is checked with the `open.tripDetail` signpost in 3.3. Run it with `-parallel-testing-enabled NO`.
+
+## 3. Search processing off the main actor
+
+- [ ] 3.0a Share in-flight work in `GOBusGTFSSchedule`:
+  - `trips(on:rail:)` keeps a per-key in-flight `Task`, so concurrent callers await one parse (as `raptorNetwork` already does);
+  - `mapPaths(for:)` coalesces concurrent requests into one zip scan.
+
+  Verify: a unit test fires 8 concurrent `trips(on:)` calls and the parse runs once; the re-run trace shows one `parse(data:date:rail:)` per day key.
+- [ ] 3.0b Cancel superseded searches: when `loadTrips` starts a new request, cancel the previous `loadTripsTask` and its child work, and check `Task.isCancelled` between the bus, Journey and RAPTOR phases.
+
+  Verify: the re-run trace shows at most one `search.complete` running at a time for a single search.
+- [ ] 3.1 Extract the candidate building, dedupe, merge and platform prediction in `loadScheduledTrips` into a `nonisolated struct ScheduledTripBuilder`. It takes a `Sendable` input snapshot: codes, mode, day, free-preview limit, preferred line, the prediction table and decoded responses. Run it in `Task.detached(priority: .userInitiated)`.
+
+  Verify: a unit test in `Go Transit-TrackerTests` feeds a recorded Journey fixture to the builder and gets the same trips the old path produced.
+- [x] 3.2 Make `RaptorPlanner.trips(_:in:now:)` `nonisolated`, and call it inside the existing detached RAPTOR task in `raptorTrips`.
+
+  Verify: the existing RAPTOR tests pass, and the re-run trace shows no `RaptorPlanner.trips` frames on the main thread.
+
+  `RaptorPlanner` was already `nonisolated`; `trips` lost its `@MainActor`, and `TimelineStop.init` and `AppTheme.durationLabel` became `nonisolated`. `RaptorPlannerTests` and `JourneyDepartureOptionsTests` pass (19 tests, 2 skipped as before). The trace check is folded into 3.3.
+- [ ] 3.3 Re-run the 1.2 scenario.
+
+  Verify: iOS reports no hang, `open.tripDetail` is under 100 ms, and no main-thread block in `search.*` is 50 ms or longer. Add the numbers to the 1.2 note.
+
+## 4. Progressive results and time budget
+
+- [ ] 4.1 Add `GoViewModel.publishPartial(_:source:requestID:)`. It merges each source's trips into `trips` with the existing dedupe key, sorts by departure, drops stale request IDs, and tracks `isLoadingMore` and `failedSources`.
+
+  Verify: a unit test publishes two overlapping sources out of order and gets one sorted, de-duplicated list.
+- [ ] 4.2 Start RAPTOR alongside the Journey sweep, using a stop-type pre-check instead of `plansConnections(around:)`. Publish the "now" Journey window by itself first, then the remaining windows together.
+
+  Verify: on Brantford Bus Terminal → Current location, the `search.firstRow` signpost fires before `search.journey` ends.
+- [ ] 4.3 Add the time budget:
+  - each source is wrapped in a 12 s timeout that records it in `failedSources`;
+  - after 3 s, rows already found are shown even if sources are still loading.
+
+  Verify: a unit test with a stub service whose Journey call never returns shows the other sources' trips and finishes within 12 s.
+- [ ] 4.3a Remove the four-match gate on live NextService results in `loadTrips`, and publish any valid live match through `publishPartial`.
+
+  Verify: with a stub that returns one live trip and a slow schedule, the trip shows before the schedule finishes.
+- [ ] 4.3b Move `loadFareSummary` and `enrichPlatformsFromTripSchedule` after `isLoading = false`. Both patch rows in place, guarded by the request ID.
+
+  Verify: with an 8 s stubbed fare call, rows appear first and the fare fills in later without a flicker.
+- [ ] 4.3c Make `GOBusGTFSSchedule.feedData()` return a cached feed up to 7 days old immediately, and refresh it in the background when it's over 24 h old.
+
+  Verify: set the cached zip's modification date to 2 days ago; the search plans with no network wait, and the file's date updates afterwards.
+- [ ] 4.3d Have `PlaceTripPlanner.best` return the winning pair's journeys, and publish them as the first results for place searches.
+
+  Verify: on Brantford Bus Terminal → Current location, the `search.raptor` signpost fires once before the first row, not twice.
+- [ ] 4.4 Prewarm `GOBusGTFSSchedule.raptorNetwork(on:)` for today, only when the GTFS zip is cached and under 24 h old:
+  - from `ShellMainTabChrome.warmSearchCatalogs`;
+  - when the Search tab presents.
+
+  Verify: on a cold launch with a cached feed, the first bus search's `search.raptorNetwork` interval is under 50 ms; with no cached feed, nothing is downloaded at launch.
+- [ ] 4.5 Update the result states in `ShellAddRouteFlow.resultView`:
+
+  | State | Shows |
+  |---|---|
+  | Loading, no rows | 4 skeleton rows |
+  | Rows, still loading | Rows, then a "Finding more trips…" row with a small spinner |
+  | Complete | Rows |
+  | Thin (≤ 2 trips) with a failed source | Rows, then a note card with a Retry button that calls `loadTrips(forceScheduleRefresh: true)` |
+  | Empty | Existing empty state |
+  | Error | Existing error state |
+
+  Verify: force each state with the stub service in previews or UI tests, and screenshot each.
+- [ ] 4.6 Check that free riders past grace still get only the preview departures, now published progressively, with the paywall unchanged.
+
+  Verify: run with the free-tier toggle and confirm the row count matches `EntitlementManager.freeTripLimit`.
+- [ ] 4.7 Check that returning to Search from Trip Details keeps the board without a skeleton or reload.
+
+  Verify: on device, open and close a trip and see no skeleton flash.
+
+## 5. Localization
+
+- [ ] 5.1 Add "Finding more trips…", the fewer-trips-than-usual note and "Retry" to the String Catalog. Include translator comments, and provide en, fr-CA, zh-Hans, zh-Hant, pa, es-MX and hi per `TRANSLATION.md`, marked `needs_review` where machine-translated.
+
+  Verify: `xcstringstool` validation passes, and the strings fit the result row at the largest standard Dynamic Type size.
+
+## 6. Integration and docs
+
+- [ ] 6.1 End-to-end check on the rider's iPhone (Release with the DEBUG flag, Pro granted). Cover:
+  - Brantford Bus Terminal → Current location;
+  - a direct Lakeshore West rail search;
+  - a Union-transfer rail search.
+
+  Verify: first rows appear within 1.5 s warm, Trip Details opens instantly from each, and no hang indicator appears.
+- [ ] 6.2 Update `memory.md` (change log and Last updated) with the staged Trip Details mount, off-main search building, progressive results, time budget and RAPTOR prewarm.
+
+  Verify: the entry exists and its date is current.

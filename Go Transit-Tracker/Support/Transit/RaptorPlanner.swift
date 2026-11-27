@@ -582,8 +582,7 @@ nonisolated enum RaptorPlanner {
     // MARK: - App models
 
     /// Same shape the existing planners produce: one `JourneyLeg` per vehicle.
-    /// Main actor: the app's trip models are main-actor isolated.
-    @MainActor
+    /// Nonisolated so the search can build trips off the main actor; the trip models' inits are nonisolated.
     static func trips(_ journeys: [Journey], in network: Network, now: Date = Date()) -> [GoViewModel.GoTrip] {
         journeys.map { journey in
             let parts = journey.legs.map { leg -> (leg: GoViewModel.JourneyLeg, stops: [(code: String, name: String, time: Date)]) in

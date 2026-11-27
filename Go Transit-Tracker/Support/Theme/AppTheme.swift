@@ -101,7 +101,7 @@ enum AppTheme {
 
     /// Compact ride length for trip cards: `45 min`, `1hr`, `1hr 1 min`.
     /// Uses hours once the trip is longer than 60 minutes.
-    static func durationLabel(minutes: Int) -> String {
+    nonisolated static func durationLabel(minutes: Int) -> String {
         let total = max(1, minutes)
         if total > 24 * 60 {
             let days = total / (24 * 60)
