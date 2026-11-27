@@ -382,6 +382,88 @@
         }
       }
     },
+    "Get notified when your trains are delayed." : {
+      "comment" : "Onboarding: subtitle under \"Select your stations and lines\"; the picks drive delay notifications.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recibe una notificación cuando tus trenes se retrasen."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recevez une notification quand vos trains sont en retard."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "जब आपकी ट्रेनें देर से हों तो सूचना पाएं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਜਦੋਂ ਤੁਹਾਡੀਆਂ ਰੇਲਗੱਡੀਆਂ ਲੇਟ ਹੋਣ ਤਾਂ ਸੂਚਨਾ ਲਵੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "您的列车延误时收到通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "您的列車延誤時收到通知。"
+          }
+        }
+      }
+    },
+    "Select your stations and lines" : {
+      "comment" : "Onboarding: title of the step where riders pick the GO stations and lines they use.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Selecciona tus estaciones y líneas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Choisissez vos stations et lignes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "अपने स्टेशन और लाइनें चुनें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਆਪਣੇ ਸਟੇਸ਼ਨ ਅਤੇ ਲਾਈਨਾਂ ਚੁਣੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "选择您的车站和线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "選擇您的車站和路線"
+          }
+        }
+      }
+    },
     "·" : {
       "shouldTranslate" : false
     },
@@ -12555,46 +12637,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "閘口或車位錯誤或缺少"
-          }
-        }
-      }
-    },
-    "Get delay alerts for what you ride. Each station sits under the lines that stop there." : {
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Recibe avisos de retraso de lo que viajas. Cada estación aparece bajo las líneas que paran allí."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Recevez des alertes de retard pour ce que vous empruntez. Chaque station figure sous les lignes qui s'y arrêtent."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "आप जो यात्रा करते हैं उसके लिए देरी अलर्ट पाएं। हर स्टेशन उन लाइनों के नीचे है जो वहाँ रुकती हैं।"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਜੋ ਤੁਸੀਂ ਸਫ਼ਰ ਕਰਦੇ ਹੋ ਉਸ ਲਈ ਦੇਰੀ ਅਲਰਟ ਲਵੋ। ਹਰ ਸਟੇਸ਼ਨ ਉਨ੍ਹਾਂ ਲਾਈਨਾਂ ਹੇਠ ਹੁੰਦਾ ਹੈ ਜੋ ਉੱਥੇ ਰੁਕਦੀਆਂ ਹਨ।"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "为您乘坐的线路获取延误提醒。每个车站都列在停靠该站的线路下方。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "為您乘坐的路線取得延誤提醒。每個車站都列在停靠該站的路線下方。"
           }
         }
       }
@@ -33093,46 +33135,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "無法傳送截圖，請移除部分截圖或直接傳送回報。"
-          }
-        }
-      }
-    },
-    "Your stations & lines" : {
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tus estaciones y líneas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vos stations et lignes"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "आपके स्टेशन और लाइनें"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਤੁਹਾਡੇ ਸਟੇਸ਼ਨ ਤੇ ਲਾਈਨਾਂ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "您的车站和线路"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "您的車站和路線"
           }
         }
       }

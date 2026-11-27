@@ -216,12 +216,12 @@ struct OnboardingFavouritesPage: View {
                 .accessibilityHidden(true)
                 .padding(.bottom, 4)
 
-            Text("Your stations & lines")
+            Text("Select your stations and lines", comment: "Onboarding: title of the step where riders pick the GO stations and lines they use.")
                 .font(.system(size: isPad ? 36 : 28, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.paper)
                 .multilineTextAlignment(.center)
 
-            Text("Get delay alerts for what you ride. Each station sits under the lines that stop there.")
+            Text("Get notified when your trains are delayed.", comment: "Onboarding: subtitle under \"Select your stations and lines\"; the picks drive delay notifications.")
                 .font(.system(size: isPad ? 18 : 15, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.paper.opacity(0.7))
                 .multilineTextAlignment(.center)
