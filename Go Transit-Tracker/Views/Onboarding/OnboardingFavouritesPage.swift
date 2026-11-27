@@ -18,6 +18,9 @@ struct OnboardingFavouritesPage: View {
     @EnvironmentObject private var stationCatalog: StationCatalog
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Side safe-area insets (iPhone Duo's status column). The page spans them; its
+    /// content keeps clear of them, except the chip rows, which scroll out to the edge.
+    var sideInsets = EdgeInsets()
     @State private var query = ""
     /// Each line's stations, A to Z, built once per catalog change. Filtering and
     /// sorting the whole catalog per line used to run on every keystroke and tap.
@@ -171,6 +174,8 @@ struct OnboardingFavouritesPage: View {
                 }
             }
             .padding(.horizontal, 24)
+            .padding(.leading, sideInsets.leading)
+            .padding(.trailing, sideInsets.trailing)
             // At rest the header sits below the top fade.
             .padding(.top, Self.edgeFade + 4)
             .padding(.bottom, Self.edgeFade)
@@ -193,6 +198,8 @@ struct OnboardingFavouritesPage: View {
                     .frame(height: Self.edgeFade)
             }
         }
+        // The list spans the side safe area (supplied as `sideInsets`, padded above).
+        .ignoresSafeArea(.container, edges: .horizontal)
         .background(Color.clear)
     }
 
@@ -349,15 +356,21 @@ struct OnboardingFavouritesPage: View {
                     }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.leading, 24 + sideInsets.leading)
+            .padding(.trailing, 24 + sideInsets.trailing)
         }
         .scrollIndicators(.hidden)
-        // Bleed to the screen edges like the rest of the page's 24pt gutter.
-        .padding(.horizontal, -24)
+        // Bleed to the screen edges past the 24pt gutter and, on iPhone Duo, under the
+        // status column to the edge of the display.
+        .padding(.leading, -24 - sideInsets.leading)
+        .padding(.trailing, -24 - sideInsets.trailing)
+        // Keep the floating chips' shadows from being cut off above and below each row.
+        .scrollClipDisabled()
     }
 }
 
-/// Favourite pick chip: bordered when off, filled with the line colour when on.
+/// Favourite pick chip: a white capsule floating on a soft shadow when off; when on,
+/// filled with the line colour and pressed into the page with an inner shadow.
 private struct OnboardingFavouriteChip: View {
     let title: String
     let color: Color
@@ -385,8 +398,19 @@ private struct OnboardingFavouriteChip: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(minHeight: 44)
-            .background(Capsule().fill(selected ? color : Color.clear))
-            .overlay(Capsule().strokeBorder(selected ? color : Color.paper.opacity(0.35), lineWidth: 1))
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(
+                            color
+                                .shadow(.inner(color: .black.opacity(0.35), radius: 3, x: 0, y: 2))
+                        )
+                } else {
+                    Capsule()
+                        .fill(Color(uiColor: .systemBackground))
+                        .shadow(color: .black.opacity(0.10), radius: 6, x: 0, y: 2)
+                }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

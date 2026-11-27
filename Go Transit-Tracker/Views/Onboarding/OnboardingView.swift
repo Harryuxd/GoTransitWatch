@@ -32,6 +32,9 @@ struct OnboardingView: View {
     @State private var isRequestingNotifications = false
     /// Full window, including safe areas, for shape decisions.
     @State private var windowSize: CGSize = .zero
+    /// Side safe-area insets (iPhone Duo's status column), applied to the pages by hand
+    /// because the pager itself spans them.
+    @State private var sideInsets = EdgeInsets()
 
     private enum Step: Int, CaseIterable {
         case welcome, favourites, notifications
@@ -83,24 +86,37 @@ struct OnboardingView: View {
                 .background(OnboardingForceLightAppearance())
 
             if hasStarted {
-                TabView(selection: $page) {
-                    OnboardingFavouritesPage()
-                        .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
-                        // Ends just above the page dots and the Continue / Skip pair.
-                        .padding(.bottom, 196)
-                        .tag(Step.favourites.rawValue)
+                // Native paging scroll view rather than `TabView(.page)`: the UIKit
+                // pager clips its pages at iPhone Duo's status column and, when made to
+                // span it, sizes its pages narrower than itself. Here each page is
+                // exactly the display's width, so the station chip rows can scroll out
+                // to the edge, and pages pad their content by `sideInsets` themselves.
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 0) {
+                        OnboardingFavouritesPage(sideInsets: sideInsets)
+                            .padding(.top, 48 - OnboardingFavouritesPage.edgeFade)
+                            // Ends just above the page dots and the Continue / Skip pair.
+                            .padding(.bottom, 196)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(Step.favourites.rawValue)
 
-                    OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
-                        // The column layout paints its own full-height background under the footer.
-                        .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
-                        .tag(Step.notifications.rawValue)
+                        OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
+                            // The column layout paints its own full-height background under the footer.
+                            .padding(.bottom, usesColumnNotificationLayout ? 0 : 188)
+                            .padding(.leading, sideInsets.leading)
+                            .padding(.trailing, sideInsets.trailing)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(Step.notifications.rawValue)
+                    }
+                    .scrollTargetLayout()
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: pageScrollID)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
                 .background(OnboardingTabSplashUnderlay(isWelcomePage: usesSplashTabUnderlay))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Pages stay clear of iPhone Duo's status column; backgrounds above
-                // still run edge to edge.
-                .ignoresSafeArea(edges: .vertical)
+                .ignoresSafeArea()
                 .transition(.opacity)
             }
 
@@ -119,6 +135,9 @@ struct OnboardingView: View {
                 height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
             )
         } action: { windowSize = $0 }
+        .onGeometryChange(for: EdgeInsets.self) { proxy in
+            EdgeInsets(top: 0, leading: proxy.safeAreaInsets.leading, bottom: 0, trailing: proxy.safeAreaInsets.trailing)
+        } action: { sideInsets = $0 }
         .preferredColorScheme(.light)
         .onAppear {
             settings.applyOnboardingFallbackRouteIfNeeded()
@@ -246,6 +265,11 @@ struct OnboardingView: View {
     }
 
     // MARK: - Navigation / actions
+
+    /// The paging scroll view's position, bound to `page`.
+    private var pageScrollID: Binding<Int?> {
+        Binding(get: { page }, set: { if let newPage = $0 { page = newPage } })
+    }
 
     private func goToPage(_ index: Int) {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
