@@ -120,15 +120,26 @@ enum BusConnectionPlanner {
         }
     }
 
-    /// A later direct departure that arrives earlier is preferable to an
-    /// out-and-back transfer itinerary. Retain alternatives with real tradeoffs.
+    /// Drops a transfer itinerary when another trip leaves no earlier, arrives no
+    /// later and changes no more often, and is better on at least one of those.
+    /// Journey can offer a train out to a transfer that waits for the same bus a
+    /// rider could catch directly later (Brampton → Guelph: KI to Mount Pleasant
+    /// at 20:19 for the 21:24 route 33 bus, which arrives at the same minute).
+    /// Direct trips always stay, and cancelled trips never dominate.
     static func removingDominatedConnections(_ trips: [GoViewModel.GoTrip]) -> [GoViewModel.GoTrip] {
-        trips.filter { trip in
+        let minute: TimeInterval = 60
+        func arrivalMinute(_ trip: GoViewModel.GoTrip) -> Int { Int(trip.arrivalDate.timeIntervalSince1970 / minute) }
+        func departMinute(_ trip: GoViewModel.GoTrip) -> Int { Int(trip.departDate.timeIntervalSince1970 / minute) }
+        return trips.filter { trip in
             guard trip.transferCount > 0 else { return true }
             return !trips.contains { alternative in
-                alternative.departDate >= trip.departDate
-                    && alternative.arrivalDate < trip.arrivalDate
-                    && alternative.transferCount < trip.transferCount
+                guard alternative.status != .cancelled,
+                      departMinute(alternative) >= departMinute(trip),
+                      arrivalMinute(alternative) <= arrivalMinute(trip),
+                      alternative.transferCount <= trip.transferCount else { return false }
+                return departMinute(alternative) > departMinute(trip)
+                    || arrivalMinute(alternative) < arrivalMinute(trip)
+                    || alternative.transferCount < trip.transferCount
             }
         }
     }
