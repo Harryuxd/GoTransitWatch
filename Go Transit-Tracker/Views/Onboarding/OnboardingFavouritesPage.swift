@@ -165,11 +165,13 @@ struct OnboardingFavouritesPage: View {
                     }
                     .postHogMask()
                 } else {
-                    LazyVStack(alignment: .leading, spacing: 28) {
-                        unionSection(favourites: favouriteStations)
+                    // Wider than the chip rows' own spacing so each line reads as its
+                    // own group, even with the chips' floating shadows between them.
+                    LazyVStack(alignment: .leading, spacing: 44) {
                         ForEach(lines, id: \.code) { line in
                             lineSection(line, stations: sortedStationsByLine[line.code] ?? [], favourites: favouriteStations)
                         }
+                        unionSection(favourites: favouriteStations)
                     }
                 }
             }
