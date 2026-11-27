@@ -1,4 +1,4 @@
-# App Store Connect — fr-CA (Français, Canada — Version 1.2)
+# App Store Connect — fr-CA (Français, Canada — Version 1.3)
 
 > Field limits: Title ≤30 chars · Subtitle ≤30 chars · Keywords ≤100 bytes · Promotional ≤170 chars · Description ≤4000 chars · What's New ≤4000 chars · IAP display name ≤30 chars · IAP description ≤55 chars.
 > Brand/do-not-translate: GO transit watch, GO Transit, UP Express, Union Station, PRESTO, Metrolinx, Pearson.
@@ -49,14 +49,16 @@ Politique de confidentialité : https://gotransitwatch.ca/legal/privacy/
 Conditions d'utilisation : https://gotransitwatch.ca/legal/terms/
 
 ## What's New
-• Corrections de bogues
-• Disponible en français, chinois simplifié et traditionnel, pendjabi, espagnol et hindi pour les usagers de l'Ontario.
-• Nouveauté Performance et statistiques : explorez les observations en gare, la fiabilité des trains, les tendances de retard et les prévisions d'arrivée historiques, avec horaires semaine et fin de semaine séparés.
-• Détails du trajet plus clairs avec cartes de statut de départ et d'arrivée raffinées. Balayez entre les onglets de gare et voyez des badges de quai compacts et des heures faciles à lire.
-• La Dynamic Island affiche maintenant le temps restant jusqu'à votre destination pendant un trajet. Embarquement, départs retardés et progression arrêt par arrêt améliorés, avec moins d'alertes répétées.
-• Meilleure recherche d'itinéraire : le chargement reste visible jusqu'à la fin et un bouton « prochain jour de service » aide à trouver des trains après la fin du service ou la fin de semaine.
-• Lancement plus rapide et visite guidée de Routes pour les couleurs de quai, le choix de la date et l'enregistrement de trajets.
-• Joignez une capture d'écran lors du signalement d'un problème de données, plus des correctifs pour les horaires de minuit, les quais partagés et les logos de correspondance UP Express.
+• Offerte en français, chinois simplifié et traditionnel, pendjabi, espagnol et hindi, notifications comprises.
+• Itinéraires favoris : ajoutez une étoile à un trajet dans l'onglet Itinéraires et retrouvez-le dans le menu des lignes.
+• Fermetures prévues : voyez les fermetures à venir sur votre ligne avant de partir.
+• Autobus à chaque station : les détails des stations ont un onglet Autobus. Touchez un autobus pour voir son trajet.
+• Les usagers gratuits voient maintenant le quai du prochain train. Pro affiche les quais de tous les trains.
+• Tableau d'Union : plus de quais prévus et probables à l'avance, et l'horaire complet de la journée la nuit.
+• Recherche : activez « Trajets directs seulement » pour masquer les correspondances.
+• Les comptes à rebours de la Dynamic Island sont plus lisibles et continuent entre les mises à jour.
+• Accessibilité : contraste plus fort, texte minimal plus grand et zones tactiles plus larges.
+• Réglages plus rapides, correctifs de widgets et Live Activities plus stables.
 
 ## IAP — display names
 - Monthly: GO transit watch Pro Mensuel

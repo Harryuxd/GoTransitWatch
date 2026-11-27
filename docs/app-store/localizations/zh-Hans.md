@@ -1,4 +1,4 @@
-# App Store Connect — zh-Hans (简体中文 — Version 1.2)
+# App Store Connect — zh-Hans (简体中文 — Version 1.3)
 
 > Field limits: Title ≤30 chars · Subtitle ≤30 chars · Keywords ≤100 bytes (CJK ≈ 3 bytes/char) · Promotional ≤170 chars · Description ≤4000 chars · What's New ≤4000 chars · IAP display name ≤30 chars · IAP description ≤55 chars.
 > Brand/do-not-translate: GO transit watch, GO Transit, UP Express, Union Station, PRESTO, Metrolinx, Pearson.
@@ -49,14 +49,16 @@ GO transit watch 为独立应用，与 Metrolinx、GO Transit、UP Express 或 P
 使用条款：https://gotransitwatch.ca/legal/terms/
 
 ## What's New
-• 错误修复
-• 新增安大略省多语言支持：法语、简体与繁体中文、旁遮普语、西班牙语和印地语。
-• 全新“表现与统计”：查看车站观测、列车准点率、延误规律和历史到达预测，区分工作日与周末时刻表。
-• 更清晰的行程详情：优化出发与到达状态卡片；支持左右滑动切换车站详情标签页，显示紧凑站台徽章与易读时间。
-• 行程进行中，灵动岛现可显示距目的地的剩余时间；优化登车、延误出发与逐站进度，并减少重复提醒。
-• 更好的路线搜索：搜索完成前保持加载状态，并在当日服务结束后或周末提供“下一服务日”按钮。
-• 更快启动速度，新增 Routes 引导教程（介绍站台颜色、日期选择与保存行程）。
-• 报告数据问题时支持附上截图，并修复午夜时刻表、共享站台及 UP Express 换乘标志问题。
+• 现支持法语、简体和繁体中文、旁遮普语、西班牙语和印地语，包括通知。
+• 收藏路线：为路线加星标，并从线路菜单快速返回。
+• 计划停运：出行前查看您线路上即将进行的停运。
+• 各车站的巴士：车站详情新增巴士标签。轻点巴士即可查看其路线。
+• 免费用户现可查看下一班列车的站台。Pro 显示所有列车的站台。
+• Union 看板：提前显示更多计划和可能的站台，夜间显示全天时刻表。
+• 搜索：开启“仅直达行程”即可隐藏需要换乘的行程。
+• 灵动岛倒计时更易读，并在更新之间持续计时。
+• 辅助功能：对比度更强、最小文字更大、点按区域更大。
+• 设置打开更快，修复小组件问题，实时活动更稳定。
 
 ## IAP — display names
 - Monthly: GO transit watch Pro 月度版

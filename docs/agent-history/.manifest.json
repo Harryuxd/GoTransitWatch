@@ -6,8 +6,8 @@
       "title": "OpenSpec project structure",
       "branch": "",
       "created": "2026-11-21T04:14:00.000Z",
-      "updated": "2026-11-21T06:45:22.977Z",
-      "messages": 374,
+      "updated": "2026-11-25T05:37:13.968Z",
+      "messages": 542,
       "file": "cursor/2026-11-21-3zg6ahb-openspec-project-structure.md",
       "summary": "lets setup open spec for our project to give it more structure https://openspec.dev/"
     },
@@ -28,8 +28,8 @@
       "title": "Rating popup timing",
       "branch": "release/testflight-1.2",
       "created": "2026-11-20T22:58:47.074Z",
-      "updated": "2026-11-20T23:27:13.036Z",
-      "messages": 65,
+      "updated": "2026-11-24T04:49:44.812Z",
+      "messages": 754,
       "file": "claude/2026-11-20-g931e0g-rating-popup-timing.md",
       "summary": "when does the rating thing popup to users, we need more reviews"
     },
@@ -48,10 +48,10 @@
       "provider": "claude",
       "handle": "rkhec2f",
       "title": "Upcoming closures from GO construction notices",
-      "branch": "feat/go-closure-notices",
+      "branch": "fix/platform-assigned-title",
       "created": "2026-11-19T02:01:54.710Z",
-      "updated": "2026-11-20T05:21:34.709Z",
-      "messages": 504,
+      "updated": "2026-11-23T21:58:11.471Z",
+      "messages": 550,
       "file": "claude/2026-11-19-rkhec2f-upcoming-closures-from-go-construction-notices.md",
       "summary": "Background (from the session that started this one): We reverse-engineered the competitor rerouteapp.ca. Its `api.rerouteapp.ca/api/alert..."
     },
@@ -72,8 +72,8 @@
       "title": "Live Activity disconnection issues",
       "branch": "release/testflight-1.2",
       "created": "2026-11-16T04:49:50.109Z",
-      "updated": "2026-11-19T02:19:12.538Z",
-      "messages": 476,
+      "updated": "2026-11-24T01:18:46.016Z",
+      "messages": 1377,
       "file": "claude/2026-11-16-z5pf1cp-live-activity-disconnection-issues.md",
       "summary": "@\"/Users/harryoluarry/Downloads/diagnostics.txt\" @\"/Users/harryoluarry/Downloads/trip.json\" this trip had issues staying connected as it ..."
     },
@@ -259,8 +259,8 @@
       "title": "Reddit app promotion draft",
       "branch": "",
       "created": "2026-10-20T01:33:00.000Z",
-      "updated": "2026-11-10T21:16:25.377Z",
-      "messages": 88,
+      "updated": "2026-11-23T21:01:59.172Z",
+      "messages": 114,
       "file": "cursor/2026-10-20-d0vbr80-reddit-app-promotion-draft.md",
       "summary": "help me prepare a reddit post to promote my app to post in gotansit subreddit, tell me what images i need to attach as well and the title..."
     },
@@ -395,7 +395,84 @@
       "messages": 176,
       "file": "claude/2026-10-21-8d3702e-agent-recall-continuation.md",
       "summary": "/agent-recall continue what codex was doing before i ran out of credits"
+    },
+    "1cd525a9-60fd-47d4-abba-1bd1d54cd470": {
+      "provider": "claude",
+      "handle": "8gcxjva",
+      "title": "Up Express navigation stats",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-24T01:55:36.919Z",
+      "updated": "2026-11-26T00:48:43.428Z",
+      "messages": 1182,
+      "file": "claude/2026-11-24-8gcxjva-up-express-navigation-stats.md",
+      "summary": "/openspec-explore do people navigate to up express often? Check stats"
+    },
+    "402f0247-4476-4ffc-9ee4-ff25621ec3e4": {
+      "provider": "cursor",
+      "handle": "xkjr107",
+      "title": "CarPlay chip platform text",
+      "branch": "",
+      "created": "2026-11-23T18:31:00.000Z",
+      "updated": "2026-11-23T20:45:50.377Z",
+      "messages": 76,
+      "file": "cursor/2026-11-23-xkjr107-carplay-chip-platform-text.md",
+      "summary": "Instead of the train icon when arrived, lets do text so Platform 2 for the chip for carplay /openspec-propose"
+    },
+    "693f5506-2ac0-419e-a195-656a42f01798": {
+      "provider": "cursor",
+      "handle": "82mb8pr",
+      "title": "Redis data fetching optimization",
+      "branch": "",
+      "created": "2026-11-21T16:18:00.000Z",
+      "updated": "2026-11-23T15:41:13.178Z",
+      "messages": 532,
+      "file": "cursor/2026-11-21-82mb8pr-redis-data-fetching-optimization.md",
+      "summary": "Can we improve fetching data using redis? how does that work to make things show faster in the app /openspec-explore"
+    },
+    "268377c8-49fa-4a5b-bd95-bb1767f043ae": {
+      "provider": "claude",
+      "handle": "n1egat3",
+      "title": "Train-to-train trips via Union transfer",
+      "branch": "feat/rail-union-transfer",
+      "created": "2026-10-21T16:38:06.634Z",
+      "updated": "2026-10-21T20:29:05.271Z",
+      "messages": 396,
+      "file": "claude/2026-10-21-n1egat3-train-to-train-trips-via-union-transfer.md",
+      "summary": "Background (from the session that started this one): GO transit watch is a SwiftUI iOS app (repo /Users/harryoluarry/Go Transit-Tracker) ..."
+    },
+    "0622f232-4709-4f36-9203-a2cba0c22550": {
+      "provider": "claude",
+      "handle": "bt55npk",
+      "title": "Wrapped sheet Apple Music design",
+      "branch": "release/testflight-1.0",
+      "created": "2026-10-21T00:28:10.037Z",
+      "updated": "2026-10-21T16:42:53.508Z",
+      "messages": 1450,
+      "file": "claude/2026-10-21-bt55npk-wrapped-sheet-apple-music-design.md",
+      "summary": "Lets work on the wrapped sheet look, i like the background gradient color, you can keep that. I want you to design it like apple music di..."
+    },
+    "be41e3b9-ae37-4376-bbf8-4d71b8952c97": {
+      "provider": "cursor",
+      "handle": "z373ghg",
+      "title": "Routes page trip loading",
+      "branch": "",
+      "created": "2026-10-19T14:52:00.000Z",
+      "updated": "2026-10-21T00:28:55.721Z",
+      "messages": 2081,
+      "file": "cursor/2026-10-19-z373ghg-routes-page-trip-loading.md",
+      "summary": "bruhhh Theres still load issues in routes page when i tested on my phone it only loaded 5 trips when i checked at 5:30am, cant we do like..."
+    },
+    "d5847339-dc6b-452f-b58b-753a32e371af": {
+      "provider": "cursor",
+      "handle": "g34z92n",
+      "title": "Wrapped sheet Apple Music design",
+      "branch": "",
+      "created": "2026-10-21T00:27:00.000Z",
+      "updated": "2026-10-21T00:27:34.900Z",
+      "messages": 16,
+      "file": "cursor/2026-10-21-g34z92n-wrapped-sheet-apple-music-design.md",
+      "summary": "Lets work on the wrapped sheet look, i like the background gradient color, you can keep that. I want you to design it like apple music di..."
     }
   },
-  "lastExport": "2026-11-21"
+  "lastExport": "2026-11-26"
 }

@@ -1,0 +1,11 @@
+• Now in French, Simplified and Traditional Chinese, Punjabi, Spanish and Hindi, including notifications.
+• Favourite routes: star a route on Routes and jump back to it from the line menu.
+• Planned closures: see upcoming closures on your line before you travel.
+• New Buses tab: pick two stops to see every bus between them, free. UP Express is now in the Routes line menu.
+• Buses at every station: station details now have a Buses tab. Tap a bus to see its route.
+• Free riders now see the platform for the next train. Pro shows platforms for every train.
+• Union board: more scheduled and likely platforms ahead of time, and a full day's schedule overnight.
+• Search: turn on Direct trips only to hide trips with a transfer.
+• Dynamic Island countdowns are easier to read and keep ticking between updates.
+• Accessibility: stronger contrast, larger minimum text and bigger tap targets.
+• Faster Settings, widget fixes and steadier Live Activities.

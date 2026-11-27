@@ -3,17 +3,17 @@ provider: cursor
 id: cbba585b-292b-4d99-8801-1788a3dee718
 handle: 3zg6ahb
 title: "OpenSpec project structure"
-branch: 
+branch:
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-11-21T04:14:00.000Z
-updated: 2026-11-21T06:45:22.977Z
-messages: 374
+updated: 2026-11-25T05:37:13.968Z
+messages: 542
 ---
 # OpenSpec project structure (cursor 3zg6ahb)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-11-21T04:14:00.000Z
-updated: 2026-11-21T06:45:22.977Z
+updated: 2026-11-25T05:37:13.968Z
 
 #0 user 2026-11-21 04:14
 lets setup open spec for our project to give it more structure
@@ -1181,3 +1181,556 @@ The build is installed and running on your iPhone 15 Pro. It's a debug build wit
 I've removed the temporary debug code, so nothing extra is in this build. When you go through the tour on your phone, tell me whether "Add to My Trips" gets cut off there too. If it does, the simplest fix is to always show that step's bubble below the train card.
 
 I still need to flag that the tour fix isn't fully working on Duo, since step 3 is clipped in the Duo screenshot, and I want to be upfront about that.
+
+#374 assistant
+I'm weighing whether to swap all ~60 usages of departureDate by hand, which is error-prone. A cleaner option would be to set departureDate to the board-by date at construction for display, but the logic still needs the predicted date. I'm checking which logic actually depends on departureDate for departure detection: hasPassedBoardingOrigin with originDwellGrace, the "Likely departed" check, and the departedFallback notification. I'm considering whether departureDate could simply equal the board-by date.
+
+Checking whether a smaller delay would break the departure logic if departureDate is set to the scheduled time. A train running a few minutes late would show "Boarding at X · Departs shortly" before it leaves, which is the behavior I want. The risky case is the "Likely departed" check, which only fires with no position data at all, so that's rare with live glance.
+
+Checking the departure-detection paths is the next step: the grace window on departed checks already covers delays under five minutes, so a scheduled-time departureDate wouldn't flip to "Departed" early. The open question is the server's departed fallback notification, which may fire before the train actually leaves, so I need to look at TrackedTripNotificationManager.
+
+I'm planning to keep the change small: update the two builder sites so the pre-departure time is the scheduled time (or predicted minus two minutes for delays of five minutes or more), then confirm the fallback notifications respect the delay grace. The arrival logic stays as it is, and the "leave soon" timing will follow the scheduled time automatically. I still need to decide whether the route list rows and trip detail countdown should follow the same live-delay logic.
+
+I'm going to check the departed fallback logic next, and I'll also look at whether the trip detail countdown reads from the live activity snapshot or computes its own shown departure.
+
+
+Rather than changing about 60 display sites, I'll keep the countdown in `departureDate` as is and have the builders shift it to the scheduled or adjusted time. The existing grace period should still cover the departure checks, and I'll verify that, especially the "Train Departed" fallback notification.
+
+#375 -> grep departedFallback|originDwellGrace|func hasPassedBoardingOrigin in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#376 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#377 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#378 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/Notifications/TrackedTripNotificationManager.swift
+
+#379 assistant
+I'm realizing the departed fallback would trigger at the scheduled departure, so with a +4 minute delay it would fire too early. It should key off the predicted departure instead, which means I need to store that predicted time somewhere. The snapshot in the app-side Live Activity updater looks like the right place for a `predictedDepartureDate`, kept out of the ContentState.
+
+I need to check what type `snapshot` is in TrackedTripNotificationManager, since it might be the ContentState or a separate struct. I'll look at the updater's snapshot type to see where the predicted departure could live.
+
+
+The "Train Departed" fallback fires at snapshot.departureDate, so using the earlier "be there by" time would send a false alert for a late train, and the fallback should keep the predicted time instead. I'm checking what type snapshot is next.
+
+#380 -> grep struct \w*Snapshot|var departureDate|snapshot: (\w+) in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support
+
+#381 assistant
+I'm keeping the snapshot's departure date as the predicted value, so the logic and fallbacks stay unchanged, and applying the board-by adjustment only where the ContentState is built, both in the client builder and on the server. The widget also uses that date for things like whether the boarding origin has passed, which I've already checked is fine with the grace period, plus the "boarding at origin" state, so I still need to sort out how leaving soon fits in.
+
+I'm going to use the board-by time for the leave-soon notification too, instead of the predicted departure. I also need to check whether the server's content state feeds back into later polls, since a previously pushed ETA could reset things there.
+
+I'm weighing whether to add an optional scheduled departure time to the content state, since the stop times may not reliably give me the scheduled origin time. I'm planning a shared helper that picks the board-by time from the scheduled and predicted departures: small or negative delays keep the scheduled time, and larger delays move to two minutes before the predicted time.
+
+I'm checking where the boarding-time rule should apply: the train hasn't left the origin yet, so the board-by time should replace the predicted departure, and I need to confirm that the payload's departure date is the scheduled time.
+
+I'm checking whether the widget's stale-data handling already uses `context.isStale`, since the plan is to count down to the scheduled time and show a "Last update" note once the latest update gets old.
+
+I'm checking whether `isStale` is already used anywhere, since a stale-data note before departure would be easier to add if that hook exists.
+
+
+I'll keep departure detection as is and apply the new "be there by" rule only to the rider-facing departure date, then check how the Live Activity currently handles stale data.
+
+#382 -> grep isStale|staleDate in /Users/harryoluarry/Go Transit-Tracker
+
+#383 assistant
+I already have isStale and the Live Activity's stale tint, so the open question is where staleDate gets set. I'll grep for "staleDate" in the app's Support code first, then search more broadly for "staleDate:" in the Transit-Tracker app and "stale-date" on the server side.
+
+#384 -> grep staleDate|stale-date|staleWindowSeconds in /Users/harryoluarry/Go Transit-Tracker
+
+#385 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#386 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/live-activity-clock.ts
+
+#387 -> grep isStale.*(pre|depart|Departs|countdown)|Estimated|live update unavailable in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#388 assistant
+There's already a stale banner: "Estimated from last update at …". I'll check when it appears and whether it covers the minutes before departure.
+
+I'm checking the stale banner at line 3746, which says "Estimated from last update at 9:00." It already exists, so I need to see when it's shown, likely when the data is stale and the vehicle is en route. I also want to check how pre-departure stale data is handled.
+
+#389 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#390 assistant
+Stale handling already exists: a system staleDate drives isStale, which shows a banner and counts down to departureDate. Since a delay under five minutes already sets departureDate to the scheduled time, the stale case mostly takes care of itself, but for delays of five minutes or more it should count down to the scheduled time instead, which means adding a scheduledDepartureDate field to ContentState.
+
+I'm checking whether the stale pre-departure countdown should target the scheduled time when it's within ten minutes of it, and settling on the simple rule of taking whichever of the two departure times comes first. The existing "Estimated from last update at 9:00" banner wording already fits, so no new strings are needed. I'm also wondering about the freshness interval and whether the stale flag actually fired for that trip, since the server kept pushing updates even though the phone had a gap.
+
+Next I'll look at where the stale banner actually shows up; it seems to be limited to the banner, while the Island countdowns stay on departureDate, which I'm fine with. Then I'll make the changes: a shared helper in TripReminderModels.swift, and a new scheduledDepartureDate field on ContentState, starting with its current definition and decoder.
+
+
+The stale-data fallback is already in place, and a delay under 5 minutes already counts down to the scheduled time. For 5+ minute delays I'll add an optional scheduled departure field, then look at the ContentState definition next.
+
+#391 -> grep observedAt|fromPlatformConfirmed|stopTimes in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#392 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#393 assistant
+Now the app-side builder that turns the snapshot into ContentState:
+
+I'm adding a `scheduledDepartureDate` property to the struct, as a var set after init like the stop times. Next I'll check how the content state is built in the builder around line 95.
+
+#394 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#395 assistant
+I'm noting that the widget's `hasPassedBoardingOrigin` check reads ContentState.departureDate, so an earlier board-by time makes departure detection fire sooner. With a 4-minute delay the grace is 300 seconds, so motion at the origin is fine. The motion-away clock path near line 859, though, still uses a fixed 120-second grace, and I'm checking how that interacts with a train approaching from upstream.
+
+I'm weighing whether a predicted departure time should drive the widget's logic, since the 120-second motion-away grace would flip a train approaching from upstream to "Departed" too early. The cleanest option looks like keeping a separate live departure date that the logic functions use, and I'm going to count the widget's departureDate references to see how many sites need changing.
+
+
+Widget departure detection also reads departureDate, so the state will carry a separate optional liveDepartureDate for GO's prediction; I'm sorting the widget's uses of departureDate into display and logic next.
+
+#396 -> grep departureDate in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets
+
+#397 assistant
+Next I'm going through the display logic at a few specific spots. At line 3154, `departed` becomes true once the current time passes the departure date or the train has left, so after the boarding cutoff the island switches to the arrival countdown early, even while a +4 train is still waiting at its scheduled time. I'm also checking how line 3499 labels a train "likely departed" when there's no position data, and then the text output near 3682 and 3777, along with `dwellingPastDeparture` at 4973. I'm still unsure what the rider should see between the boarding cutoff and the actual departure, since the text there reads "Boarding · departs shortly."
+
+I'm going to check how the island's countdown should behave around departure. The plan is to add an expected-departure date that uses the live time when it exists, and switch the relevant display logic over to it. Then I'll look at the surrounding code around those spots.
+
+#398 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#399 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#400 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#401 assistant
+I'm going through the board-by states, and 3154 and 3499 should switch to expected. 3682 also shows "Live tracking unavailable" once the departure date has passed, which needs to change to expected too. Next I'm turning to the Swift ContentState and adding the live and scheduled departure date fields with a computed expected departure.
+
+I'm checking the rest of the ContentState extension for other uses of departureDate, like the stop-floor logic and the next passenger stop lookup.
+
+
+Several widget checks still assume the scheduled time, so they need to read the predicted time instead. The boarding states already cope with the gap, so I'm checking the other ContentState helpers that use departureDate next.
+
+#402 -> grep departureDate in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#403 assistant
+Now the ContentState edits: the two new optional fields, plus departure detection reading the predicted time.
+
+#404 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#405 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#406 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#407 assistant
+Now the shared rule itself:
+
+I'm adding a DepartureBoardBy helper to TripReminderModels.swift, since that file is shared with the widget target and ContentState is already used there. I'll put it right after the ContentState extension that has originDwellGrace.
+
+#408 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#409 assistant
+I'm checking that the ContentState enum case names match, and that the init argument order lines up: statusKey after statusDetail, and stopPlatforms after toPlatformText, which both look right. I still need to look up the cases of TripLiveActivityKind.
+
+#410 -> grep enum TripLiveActivityKind in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared
+
+#411 assistant
+I'm dropping the kind guard since it's redundant. Next I'm adding a top-level DepartureBoardBy enum, and I'll place it right before the TripReminderActivityAttributes struct as a nonisolated enum.
+
+#412 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#413 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#414 assistant
+I'm checking whether taking the minimum of scheduled and predicted times is safe, since trains rarely leave early, so that looks fine. Next I need the scheduled departure for the app's tracking state, which comes from payload.departureDate. I'm wondering whether that field ever gets overwritten with a live time, so I'll search the code for where it's updated.
+
+I'm going to grep the updater for `payload.departureDate` to see whether it's ever used as the scheduled departure.
+
+#415 -> grep scheduledDeparture\s*=|let scheduledDeparture in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#416 assistant
+Snapshot doesn't carry the scheduled time, but payload.departureDate does, so that's what I'll use. I need to check where the reminder states get built from the snapshot, so I'm going to look at the builder around line 420, lines 410 to 450.
+
+#417 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#418 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#419 assistant
+Applying the rule at both builder exits. The tracking state passes `hasLeft`; the reminder state is always before departure.
+
+I'm checking that relevanceScore uses departureDate, which looks fine. The stale boundary at board-by also means a re-render at that point, which works. I still need to confirm whether observedAt gets set on the app path, since trackingState doesn't seem to set it here. Next I'll edit the trackingState return and reminderState.
+
+#420 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#421 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#422 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#423 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift
+
+#424 assistant
+Next I'll check for app code that rebuilds a ContentState from an existing one, since that would silently drop the two new fields:
+
+I'm checking whether ContentState gets built and fed again anywhere, like when server push states are merged or observedAt is set after creation. I also want to find any spot that copies departureDate from an existing state, since that would drop liveDepartureDate, so I'm grepping the app's Support code for those patterns.
+
+#425 -> grep departureDate: (state|current|existing|old|latest|content|s|prior|previous)\w*\.departureDate in /Users/harryoluarry/Go Transit-Tracker
+
+#426 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/TrainTrackingManager.swift
+
+#427 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/TrainTrackingManager.swift
+
+#428 assistant
+I've found that payload.departureDate gets overwritten by the live snapshot.departureDate in both mergedPayload and seededPayload, so it can't be relied on as the scheduled time. The earlier trip.json value of 14:12 may have been correct only because the delay was under 60 seconds. I need a dependable scheduled departure, and the snapshot's scheduledDeparture looks like the place to get it.
+
+I'm checking whether the snapshot carries a timetable, since stopTimes at the origin index could give a reliable scheduled departure. If not, I'll fall back to the snapshot's scheduledDeparture, so I'm looking at the snapshot fields around lines 23-60 and 240-260.
+
+
+Payload's departureDate can be overwritten by the live snapshot departure, so I'm checking what the snapshot holds for the real scheduled time.
+
+#429 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#430 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#431 assistant
+The snapshot gets the true timetable time from Schedule/Trip (`tracks.scheduledDeparture`), but it doesn't keep it. I'll add it to the snapshot. First, a check on how snapshots are cached:
+
+I'm adding a nullable scheduled departure date field to Snapshot, filled from the schedule/trip value, so the board-by time can prefer it over stop times and the live payload departure.
+
+The fallback to payload departure is fine in the end: if the scheduled value is missing, the board-by time just stays where it was. I still need to check whether Snapshot is Codable, so I'm looking at how storeSnapshot encodes it around line 139.
+
+#432 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#433 assistant
+In-memory cache only, so adding a field is safe.
+
+#434 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#435 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#436 assistant
+I'm checking whether `snapshot` is a variable at this point. It was mutated above, so it is, but it might get reassigned later in `refresh`, so I want to look at lines 490 to 505.
+
+#437 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityTripUpdater.swift
+
+#438 assistant
+I'm noting that if the tracks are nil, the scheduled departure falls back to the payload's departure date, which is also what the updater uses for its prediction, so the builder can use the snapshot's value with that fallback.
+
+Now I'm applying the same change to both builder calls.
+
+#439 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && perl -0pi -e 's/withBoardByCountdown\(scheduledDeparture: payload\.departureDate,/withBoardByCountdown(scheduledDeparture: snapshot.scheduledDepartureDate ?? payload.departureDate,/g' "Go Transit-Tracker/Support/LiveActivity/LiveActivityContentStateBuilder.swift" && rg -n "withBoardByCountdown" "Go Transit-Tracker/Support/LiveActivity/LiveActivityC…
+
+#440 assistant
+Now the leave-soon notification. It currently fires 15 minutes before the predicted departure:
+
+I'm checking the two places that call staleDate with the departure date in TrainTrackingManager and TrackedTripNotificationManager, and those look fine since they mark the board-by boundary. The leave-soon notification is scheduled at the departure time minus fifteen minutes, so it should use the board-by time instead, and I'll look at lines 1138 to 1160 to see how it's set up.
+
+#441 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/Notifications/TrackedTripNotificationManager.swift
+
+#442 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/Notifications/TrackedTripNotificationManager.swift
+
+#443 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/Notifications/TrackedTripNotificationManager.swift
+
+#444 assistant
+Now the widget. The "has it gone?" checks switch to the predicted time, and the stale banner counts to the timetable in the last 10 minutes.
+
+Now I'm working through the widget logic: the three call sites at 3154, 3499 and 3682 need to switch over to expectedDepartureDate, and the stale banner at 3730 should use staleDepartureTarget instead. I also suspect liveActivityHasLeftOrigin is calling hasPassedBoardingOrigin, which is already shadowed.
+
+#445 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#446 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#447 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#448 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#449 assistant
+Next I'll look for app-side code that reads the Live Activity state's `departureDate` for logic:
+
+The banner is still showing the delay as text ("Delayed +3m") since statusDetail wasn't changed. Next I want to find other app-side spots that check whether the train has departed using ContentState.departureDate, like TrainTrackingManager, CarPlay, or the Shell rows, so I'm grepping for those reads.
+
+#450 -> grep (state|contentState|content\.state)\.departureDate in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#451 assistant
+App side is done. Now the server: the ContentState type and where `trip-updater.ts` builds the pushed state.
+
+Next I'm checking whether the staleDate and relevance logic holds up, and whether CarPlay depends on the departureDate in ContentState or just uses the snapshot, which I'll skip. Then I'm moving to the server side, looking at trip-updater.ts around lines 930 to 1000 and the types.ts ContentState definition.
+
+#452 -> grep stopTimes|observedAt|fromPlatformConfirmed in /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib
+
+#453 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#454 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/types.ts
+
+#455 assistant
+I need to make sure the server's snapshot init doesn't pick up the board-by value as the departure date. If it reads `previous?.departureDate` after the change, the next poll would start from board-by and keep shifting it by another two minutes on each update. So the init should prefer `previous?.liveDepartureDate` and fall back to `previous?.departureDate`. I also want to check the other places that read `previous.departureDate`.
+
+I still need to check the other spots in the server that read the previous departure date, such as the session's last content state used in the push policy and the poll runner, so I'll search for every remaining use.
+
+
+The next poll seeds from previous?.departureDate, so a big delay would keep shaving 2 minutes off on every poll. I'm switching that seed to the predicted time and then checking every server read of the previous departure.
+
+#456 -> grep (previous|lastContentState|contentState|state|next|prev|current|content)\??\.departureDate in /Users/harryoluarry/Go Transit-Tracker/live-activity-server
+
+#457 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#458 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/attention-policy.ts
+
+#459 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/push-policy.ts
+
+#460 assistant
+The push policy using board-by departure looks fine, since rideInProgress just fires a couple minutes earlier, which is acceptable. The session polling start check also seems fine. The attention check at line 164 infers departure from isInMotion and a 30-minute window, which could misfire for an approaching late train, so I'll switch it to use liveDep.
+
+I'm working through the server-side changes now: the trip-updater lines around 693 and 803–807 should switch to the live departure, and the board-by departure value can stay as it is. To implement it, I'll add a helper that picks the boarding departure from the scheduled and predicted times, then check how `buildContentState` already tells whether the train has left, and add a `scheduledDepartureDate` field to the trip snapshot.
+
+#461 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#462 -> grep scheduledDeparture =|scheduledDeparture;|^export function|^function in /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#463 assistant
+I'm checking whether the server's payload departureDate gets live-updated, or whether the app's mergedPayload is already live. Line 741 sets scheduledDeparture from Schedule/Trip, so I plan to record the scheduled time on the snapshot there; I'll view lines 735-745 to confirm. Then in buildContentState I need to decide whether the flight has departed, which depends on hasEvidenceLeftBoardingOrigin.
+
+The departure check will come down to whether lastPassed reaches fromIndex, or whether the status already says departed or arrived. Once the progress code has run, I can treat `fromIndex >= 0 && lastPassed >= fromIndex` as the departed signal.
+
+#464 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#465 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#466 assistant
+Now the server edits: type fields, the shared rule, the predicted-time seed, and applying the rule at the content-state boundary.
+
+#467 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/types.ts
+
+#468 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/types.ts
+
+#469 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#470 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#471 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#472 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#473 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#474 assistant
+I'm checking whether ContentState is imported in trip-updater, and it is, since the file uses that type. The previous ContentState on the server likely comes from the app's registration, which now includes liveDepartureDate, so that lines up. Next I'll look at the buildContentState return.
+
+#475 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#476 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#477 assistant
+I can keep the `statusKey` update as it is. The attention-policy check on line 164 should switch to `liveDepartureOf`. On the app side, the new keys are safe for older builds because the decoder ignores unknown keys. The one catch is that an older app would read the board-by time as the departure date and use it for detection, which I'm fine with since production apps get updated.
+
+The old builds are the real worry here: with an older app, a train running late but still moving could trip the "Departed" check early, once the 120-second grace window passes. I should check whether the server can tell which app build is calling, perhaps through an `appVersion` field somewhere else, since `RegisterSessionBody` doesn't show one.
+
+
+Older app builds don't know about liveDepartureDate and could show "Departed" early, so I'm checking whether the server can tell the client's version.
+
+#478 -> grep appBuild|appVersion|clientVersion|CFBundleVersion|capabilities in /Users/harryoluarry/Go Transit-Tracker/live-activity-server
+
+#479 -> grep struct RegisterSessionBody|notificationPreferences|"locale"|locale: in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support
+
+#480 assistant
+I'm settling on a gate for the board-by countdown: the server should only apply it when the registering client has actually sent a `scheduledDepartureDate`, since new builds always do. The trouble is that `buildContentState` has no access to the session, so I'm looking at whether the server's own previous state can carry that signal instead.
+
+I'm checking whether the registration body's `scheduledDepartureDate` can serve as the gate, since `session.contentState` holds what the app sent and `lastContentState` is separate. Re-registration would refresh that field from the app, so it should reflect the client's support. Next I want to see every place `buildContentState` gets called, which means looking through the poll runner, the register endpoint, and the QA runner.
+
+
+The server can't see client versions, so I'll gate the "be there by" time on `scheduledDepartureDate` being present in the registered content state. Next I'm locating the `buildContentState` call sites.
+
+#481 -> grep buildContentState\( in /Users/harryoluarry/Go Transit-Tracker/live-activity-server
+
+#482 assistant
+I'm adding an optional `boardBy` flag to `buildContentState` that defaults to false. The poll runner would set it from whether the session has a scheduled departure date. For the scheduled-start runner, I'm checking where its content state comes from and whether it carries that same date.
+
+I'm going to skip the QA runner, since it just gets false. When the flag is off, I need to make sure liveDepartureDate isn't emitted at all, even though the poll seed still carries the previous scheduledDepartureDate, which is harmless.
+
+#483 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#484 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/trip-updater.ts
+
+#485 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/poll-runner.ts
+
+#486 assistant
+I'm checking whether `contentState` stays as the registration body, since `LiveActivitySession` extends `RegisterSessionBody` and carries that field. Next I want to see if polling overwrites it, so I'll grep the server lib for `contentState =`.
+
+#487 -> grep \.contentState\b in /Users/harryoluarry/Go Transit-Tracker/live-activity-server
+
+#488 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/session-store.ts
+
+#489 assistant
+The registered `contentState` stays as the app sent it, so it's a reliable opt-in signal. Wiring it into both runners:
+
+I'm checking whether the app registers with a ContentState built by the builder, which sets scheduledDepartureDate, by looking at where LiveActivityPushSessionClient gets its contentState. The builder seems to set that date in every state, so the remaining question is whether the UP Express and bus states go through it too. After that I'll update the poll-runner and scheduled-start-run.
+
+...the poll-runner and scheduled-start-runner still need to be updated.
+
+#490 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/poll-runner.ts
+
+#491 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/scheduled-start-runner.ts
+
+#492 -> edit /Users/harryoluarry/Go Transit-Tracker/live-activity-server/lib/attention-policy.ts
+
+#493 assistant
+I'm checking whether the scheduled-start body for new builds pulls its contentState from the builder's reminder and tracking state, starting with LiveActivityPushSessionClient around line 200.
+
+#494 -> grep contentState in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/LiveActivityPushSessionClient.swift
+
+#495 -> grep registerScheduledStart|scheduleStart\(|ScheduledStartBody\( in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#496 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/LiveActivity/TrainTrackingManager.swift
+
+#497 assistant
+Both registration paths build their state through `trackingState`, so new builds always opt in. Next, tests. I'll check how existing tests construct a ContentState:
+
+Checking that trackingState always sets scheduledDepartureDate, since the server's session after a push-to-start depends on it. The app registers that session with contentState from its current activity content, which comes from the server push. I also need to handle old app builds that send no fields, and confirm the app avoids overwriting a newer server push.
+
+Next I'm going through the server-side fallbacks: when the refresh and scheduled-only paths leave scheduledDepartureDate unset, the bus case should still land on the same boarding time as the payload's departureDate. Then I'm checking whether the app's notification evaluation reads departureDate anywhere beyond staleDate, which looks like it doesn't. Last, I'm planning Swift tests in a new DepartureBoardByTests file: the boarding rules, live countdown behavior, the passed-boarding-origin check, the stale target, and a Codable round-trip. First I need to find how the existing tests build a ContentState.
+
+#498 -> grep ContentState\.tracking\(|ContentState\(\s*$ in /Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests
+
+#499 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests/LiveActivityObservedAtTests.swift
+
+#500 assistant
+I'm checking whether the change-detection logic compares departureDate, and deciding that a live departure change without a scheduled one doesn't really matter here. Next I'm planning the tests, including a hasPassedBoardingOrigin case, and working out whether the stop codes should be generic "BR" values or a real station code.
+
+I'm working out the test case: a train predicted four minutes late, checked at T+150 with stop codes MO, BR, BE, UN. Under the old logic, the origin-passed grace window has ended, so it reads as departed; with the live departure time it reads as still pre-departure, so the test should return false.
+
+#501 -> write /Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests/DepartureBoardByTests.swift
+
+#502 assistant
+I'm checking whether the test target uses file-system synchronized groups, so I'll look in the project for PBXFileSystemSynchronizedRootGroup.
+
+#503 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && rg -c "PBXFileSystemSynchronizedRootGroup" *.xcodeproj/project.pbxproj; rg -n "LiveActivityObservedAtTests" *.xcodeproj/project.pbxproj | head -3
+
+#504 assistant
+Test files are auto-included. Now the server test, then the server suite and typecheck:
+
+#505 -> read /Users/harryoluarry/Go Transit-Tracker/live-activity-server/tests/spine-progress.test.ts
+
+#506 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server" && cat package.json | rg -n '"(test|typecheck|build)"'
+
+#507 -> write /Users/harryoluarry/Go Transit-Tracker/live-activity-server/tests/board-by.test.ts
+
+#508 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server" && rg -n '"test' package.json; npm run typecheck 2>&1 | tail -20
+
+#509 assistant
+Typecheck is clean. Adding the new test to the suite script and running everything:
+
+#510 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server" && perl -pi -e 's#tests/i18n.test.ts"#tests/i18n.test.ts tests/board-by.test.ts"#' package.json && npm run test:notifications 2>&1 | rg -n "^# (tests|pass|fail)|not ok|✖" | head -40
+
+#511 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server" && git stash -q && node --import tsx --test tests/qa-shadow.test.ts 2>&1 | rg "^# (pass|fail)|✖" | head; git stash pop -q && git status --short | head -20
+
+#512 assistant
+The earlier failure was already there before my changes, since it still fails with them stashed. Other uncommitted files from other sessions are in the working tree too, and the stash pop seems to have restored everything, which status confirms. Next I'll run the Swift build and my tests, so I need the scheme name and an iPhone 18 Pro simulator.
+
+
+The one failing server test (shadow-tick alerts) was already failing without my changes, while the other server tests and the 4 new ones pass. Building the app and running the new Swift tests is next.
+
+#513 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && xcodebuild test -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -destination "id=8821AFC6-8F77-415F-BE83-FF7E71AAE9C3" -only-testing:"Go Transit-TrackerTests/DepartureBoardByTests" -only-testing:"Go Transit-TrackerTests/LiveActivityObservedAtTests" -only-testing:"Go Transit-TrackerTests/LiveActivityClockPolicyTests" 2>&1 | rg -…
+
+#514 -> $ xcrun simctl list devices available | rg -i "iphone" | head
+
+#515 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && xcodebuild test -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -destination "id=4146C09A-E5AA-40B1-86EA-B5F005A86B9F" -only-testing:"Go Transit-TrackerTests/DepartureBoardByTests" -only-testing:"Go Transit-TrackerTests/LiveActivityObservedAtTests" -only-testing:"Go Transit-TrackerTests/LiveActivityClockPolicyTests" 2>&1 | rg -…
+
+#516 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && x=$(ls -td ~/Library/Developer/Xcode/DerivedData/Go_Transit-Tracker-*/Logs/Test/*.xcresult | head -1) && xcrun xcresulttool get test-results summary --path "$x" 2>/dev/null | rg -n '"(passedTests|failedTests|skippedTests|totalTestCount)"'
+
+#517 assistant
+All 20 tests pass, including the 7 new ones. The app and widget both compile. Since departure detection changed, I'll run the full unit test suite to catch regressions:
+
+The 20 tests pass, seven of them new, and the widget target compiles too, which makes sense since the app embeds the widget. Next I want to check the broader set of Live Activity tests, possibly the full unit suite in the background, which could take around five minutes.
+
+#518 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && xcodebuild test -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -destination "id=4146C09A-E5AA-40B1-86EA-B5F005A86B9F" -only-testing:"Go Transit-TrackerTests" 2>&1 | rg -n "Test Case .*failed|TEST (SUCCEEDED|FAILED)|error:" | head -40
+
+#519 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && x=$(ls -td ~/Library/Developer/Xcode/DerivedData/Go_Transit-Tracker-*/Logs/Test/*.xcresult | head -1) && echo "$x" && xcrun xcresulttool get test-results summary --path "$x" 2>/dev/null | rg -n '"(result|passedTests|failedTests|totalTestCount)"|testIdentifierString|failureText' | head -30
+
+#520 assistant
+The full run died at launch because the simulator wouldn't start the host app, after about 17 minutes, and the results bundle came back empty. That may just be simulator flakiness. I'll retry once with a narrower set of test classes, the LiveActivity, Origin, TrackedTrip, and Spine ones, so it finishes faster, and first I need the list of test files.
+
+
+The full test run failed: the simulator couldn't launch the test host app after 17 minutes, so the result bundle is empty. I'm running the Live Activity, origin and notification test classes directly instead.
+
+#521 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests" && ls | rg -i "liveactivity|origin|tracked|spine|depart|boarding|notification|clock" | sed 's/\.swift$//' | tr '\n' ' '
+
+#522 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && args=""; for c in ArrivalWelcomeNotificationTests BusLiveActivityJourneyTests DepartureBoardByTests DepartureStatusParsingTests LiveActivityClockPolicyTests LiveActivityContentStateBuilderTests LiveActivityContentStatePushPolicyTests LiveActivityCountdownTests LiveActivityNextStopTests LiveActivityObservedAtTests LiveActivityPushAndGoldenTests Live…
+
+#523 -> $ x=$(ls -td ~/Library/Developer/Xcode/DerivedData/Go_Transit-Tracker-*/Logs/Test/*.xcresult | head -1) && xcrun xcresulttool get test-results summary --path "$x" 2>/dev/null | rg -n '"(passedTests|failedTests|totalTestCount)"' | tail -3
+
+#524 assistant
+158 of 158 Live Activity, origin and notification tests pass. Updating `memory.md`:
+
+The 158 pass is done, so next I'm updating memory.md. I'll read the relevant section first, starting with the head of the recent change log.
+
+#525 -> grep Last updated|## Recent change log in /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#526 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#527 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#528 assistant
+The Live Activity countdown now counts down to a "be there by" time instead of GO's predicted departure. Under trip 3860's conditions it would have said "Departs now" at 9:12, not 9:15. Server tests pass except one that was already failing. All 158 Live Activity, origin and notification tests pass on the simulator. Nothing is committed, deployed or on your phone yet.
+
+**How the countdown works now (your threshold rule):**
+- **Delay under 5 minutes:** it counts down to the scheduled time. The delay still shows as text, like "+3m".
+- **Delay of 5 minutes or more:** it counts down to GO's prediction minus 2 minutes.
+- **After the train leaves:** the card shows the real departure time, as before.
+- **Leave-soon notification:** fires 15 minutes before the "be there by" time.
+
+**Stale data:** in the last 10 minutes, if live data is more than 2 minutes old, the countdown falls back to the scheduled time. I reused the existing line "Estimated from last update at 9:00" rather than adding "Last update 9:00", so no new strings need translating.
+
+**Decision for you:** the threshold rule applies to the whole time before departure, not only the last 10 minutes. Applying it only near the end would make the countdown jump back by up to 5 minutes as you enter that window, which seemed worse. I can limit it to the final 10 minutes if you'd prefer.
+
+**What still uses GO's prediction:** if "Departed" keyed off the earlier time, a late train could be marked gone while it's still pulling in. So these keep the prediction:
+- "Departed" detection on the card and in the Dynamic Island.
+- The "Train Departed" fallback notification.
+- The server's next poll.
+- The intermediate-stop alerts.
+
+The state now carries the prediction and the scheduled time in two new optional fields, `liveDepartureDate` and `scheduledDepartureDate`.
+
+**Older app builds:** they can't read the new fields and would show "Departed" early. The server only applies the new countdown when the app that registered the trip sends `scheduledDepartureDate`, which only new builds do.
+
+The rule lives in `DepartureBoardBy` (`TripReminderModels.swift`) and `boardByDepartureSeconds` (`live-activity-server/lib/trip-updater.ts`). New tests are in `DepartureBoardByTests.swift` and `tests/board-by.test.ts`, and `memory.md` has a change-log entry.
+
+**Test caveats:**
+- The full Swift suite didn't run: the simulator failed to launch the test app after 17 minutes, so I ran the 14 Live Activity, origin and notification test classes instead.
+- The server's "shadow ticks record attention alerts and favourite service alerts" test fails with or without these changes.
+
+The fix only reaches riders once the server is deployed and a new build is installed. Should I deploy the server, send a build to your phone, and commit?
+
+I've finished the work but haven't committed or deployed it, so I'll check with the user before going further. I need to tell them the server still needs deploying and the app needs a build. I also need to flag a deviation: the rule covers the whole pre-departure period, not only the final 10 minutes, to avoid countdown jumps. The stale state reuses the existing "Estimated from last update at 9:00" copy rather than adding a new "Last update 9:00" string. And the pre-existing qa-shadow failure should be mentioned too.
+
+#529 user 2026-11-25 05:36
+deploy server
+
+#530 assistant
+I'll check how this server is normally deployed.
+
+I'm trying to figure out how the server was deployed before, so I'll check memory.md and the transcripts for any mention of "vercel deploy" and start by grepping memory.md.
+
+#531 -> grep vercel (deploy|--prod)|npx vercel|deploy.*live-activity-server in /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#532 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && cat live-activity-server/scripts/deploy-production.sh 2>/dev/null | head -30; cat .vercel/project.json 2>/dev/null
+
+#533 assistant
+Before deploying, I'll check whether the server folder has other uncommitted changes. The CLI uploads the working tree as-is.
+
+I'm wondering whether the CLI upload deploys the whole working tree, which would sweep in other uncommitted server changes from other sessions. I need to check the git status of live-activity-server to see what's actually pending.
+
+#534 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git status --short live-activity-server .vercelignore
+
+#535 assistant
+Only this session's changes are in the server folder. Deploying to production:
+
+#536 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && ./live-activity-server/scripts/deploy-production.sh 2>&1 | tail -25
+
+#537 assistant
+Deployed. Quick check that production responds:
+
+I'm going to check that production is up with a quick curl, probably against a health-style route or a known endpoint like the stations or announcements API, and look at the HTTP status and whether any cron jobs are throwing errors.
+
+#538 -> $ curl -s -o /dev/null -w "%{http_code}\n" https://go-tracker-live-activity.vercel.app/api/announcements
+
+#539 assistant
+The 401 response is what I'd expect since auth is required, so that's fine for now. I'm also wondering whether the memory line needs updating, and I'll add "deployed" to the change log entry.
+
+#540 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#541 assistant
+The server is live on production at [go-tracker-live-activity.vercel.app](https://go-tracker-live-activity.vercel.app). The build finished cleanly, and a quick request got the expected "401 needs auth" response, so it's serving.
+
+The deploy included only this session's server changes, and the project's environment variables are unchanged.
+
+You won't see the new countdown on your phone yet. The server only uses it for trips registered by the new app build, so trips from your current build still count down to GO's prediction, as before. I made it work that way because the current build would otherwise show "Departed" too early. To get it on your phone, it needs a new build installed.
+
+The changes are deployed but not committed. Should I send a build to your phone and commit everything?

@@ -1,4 +1,4 @@
-# App Store Connect — en-CA (source, Version 1.2)
+# App Store Connect — en-CA (source, Version 1.3)
 
 > Primary/default locale — matches live App Store Connect 1.2 (Build 262).
 > Field limits: Title ≤30 chars · Subtitle ≤30 chars · Keywords ≤100 bytes · Promotional ≤170 chars · Description ≤4000 chars · What's New ≤4000 chars · IAP display name ≤30 chars · IAP description ≤55 chars.
@@ -49,14 +49,16 @@ Privacy policy: https://gotransitwatch.ca/legal/privacy/
 Terms of use: https://gotransitwatch.ca/legal/terms/
 
 ## What's New
-• Bug fixes
-• Localized in French, Simplified & Traditional Chinese, Punjabi, Spanish and Hindi for Ontario riders.
-• New Performance & Stats: explore station observations, train reliability, delay patterns and historical Arrival Forecasts, with separate weekday and weekend schedules.
-• Clearer Trip Details with refined departure and arrival status cards. Swipe between station detail tabs and see compact platform badges and easy-to-read times.
-• Dynamic Island now shows time remaining to your destination during a trip. Improved boarding, delayed departures and stop-by-stop progress, with fewer repeated alerts.
-• Better route searching: loading stays visible until the search finishes, and a next-service-day button helps you find trains after service ends or over weekends.
-• Faster launch and a guided Routes tour for platform colours, date selection and saving trips.
-• Attach a screenshot when reporting a data issue, plus fixes for midnight schedules, shared platforms and UP Express connection logos.
+• Now in French, Simplified and Traditional Chinese, Punjabi, Spanish and Hindi, including notifications.
+• Favourite routes: star a route on Routes and jump back to it from the line menu.
+• Planned closures: see upcoming closures on your line before you travel.
+• Buses at every station: station details now have a Buses tab. Tap a bus to see its route.
+• Free riders now see the platform for the next train. Pro shows platforms for every train.
+• Union board: more scheduled and likely platforms ahead of time, and a full day's schedule overnight.
+• Search: turn on Direct trips only to hide trips with a transfer.
+• Dynamic Island countdowns are easier to read and keep ticking between updates.
+• Accessibility: stronger contrast, larger minimum text and bigger tap targets.
+• Faster Settings, widget fixes and steadier Live Activities.
 
 ## IAP — display names
 - Monthly: GO transit watch Pro Monthly

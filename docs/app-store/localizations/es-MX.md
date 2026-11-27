@@ -1,4 +1,4 @@
-# App Store Connect — es-MX (Español, México — Version 1.2)
+# App Store Connect — es-MX (Español, México — Version 1.3)
 
 > Field limits: Title ≤30 chars · Subtitle ≤30 chars · Keywords ≤100 bytes · Promotional ≤170 chars · Description ≤4000 chars · What's New ≤4000 chars · IAP display name ≤30 chars · IAP description ≤55 chars.
 > Brand/do-not-translate: GO transit watch, GO Transit, UP Express, Union Station, PRESTO, Metrolinx, Pearson.
@@ -49,14 +49,16 @@ Política de privacidad: https://gotransitwatch.ca/legal/privacy/
 Términos de uso: https://gotransitwatch.ca/legal/terms/
 
 ## What's New
-• Corrección de errores
-• Disponible en francés, chino simplificado y tradicional, punyabí, español e hindi para los pasajeros de Ontario.
-• Nuevo Rendimiento y estadísticas: explora observaciones de estaciones, fiabilidad de trenes, patrones de retraso y pronósticos históricos de llegada, con horarios separados entre semana y fin de semana.
-• Detalles del viaje más claros con tarjetas refinadas de estado de salida y llegada. Desliza entre las pestañas de la estación y ve insignias compactas de andén y horarios fáciles de leer.
-• La Dynamic Island ahora muestra el tiempo restante hasta tu destino durante un viaje. Mejor abordaje, salidas retrasadas y progreso parada por parada, con menos alertas repetidas.
-• Mejor búsqueda de rutas: la carga permanece visible hasta que termina la búsqueda, y un botón de próximo día de servicio te ayuda a encontrar trenes cuando termina el servicio o en fin de semana.
-• Inicio más rápido y recorrido guiado en Routes para colores de andén, selección de fecha y guardar viajes.
-• Adjunta una captura de pantalla al reportar un problema de datos, además de correcciones para horarios de medianoche, andenes compartidos y logotipos de conexión de UP Express.
+• Ahora en francés, chino simplificado y tradicional, punyabí, español e hindi, incluidas las notificaciones.
+• Rutas favoritas: marca una ruta con estrella y vuelve a ella desde el menú de líneas.
+• Cierres planeados: consulta los próximos cierres de tu línea antes de viajar.
+• Autobuses en cada estación: los detalles de la estación tienen una pestaña de autobuses. Toca uno para ver su ruta.
+• Los usuarios gratuitos ahora ven el andén del próximo tren. Pro muestra los andenes de todos los trenes.
+• Tablero de Union: más andenes programados y probables por adelantado, y el horario completo del día por la noche.
+• Búsqueda: activa «Solo viajes directos» para ocultar los transbordos.
+• Las cuentas regresivas de la Dynamic Island son más legibles y siguen avanzando entre actualizaciones.
+• Accesibilidad: mayor contraste, texto mínimo más grande y áreas táctiles más amplias.
+• Configuración más rápida, correcciones de widgets y Live Activities más estables.
 
 ## IAP — display names
 - Monthly: GO transit watch Pro Mensual

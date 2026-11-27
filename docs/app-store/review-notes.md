@@ -1,4 +1,4 @@
-GO transit watch 1.2 — App Review Information
+GO transit watch 1.3 — App Review Information
 
 NO SIGN-IN REQUIRED
 No account or registration is required. Leave “Sign-in required” unchecked.
@@ -19,24 +19,20 @@ Free riders retain full-day Routes and UP Express schedules and the network map.
 Please use the Canadian storefront for StoreKit testing.
 
 NEW FEATURES TO CHECK
-• Performance & Stats: tap a station on the map—Union Station is a useful example—then select “Performance & Stats”. Review station observations, Arrival Forecast, recent history and Train Reliability. Reliability has separate Weekdays/Weekends/Special schedules when available, plus First/Last 12 hours. Station sections support horizontal swiping.
-
-• Open a train’s Trip Details to inspect the departure/arrival status card and historical Arrival Forecast when data is available. Historical performance is available without a Pro purchase. Station sightings and whole-trip reliability use different datasets; missing history is not a cancellation or a prediction of today’s outcome.
-
-• Track an eligible upcoming train, then return Home or lock the device to inspect its Live Activity. Before boarding, the compact Dynamic Island shows the platform; after the train leaves, it shows time remaining to the destination. Notifications and live positions depend on GO’s live feeds and current service.
-
-• Search keeps its loading state through the full lookup. When today’s service has ended, it offers the next service day rather than displaying a premature planning error.
-
-• The Routes guided tour covers date selection, platform colours and saving a trip. “Report data issue” on a trip supports an optional screenshot attachment.
-
-• Localized in French (fr-CA), Simplified & Traditional Chinese (zh-Hans, zh-Hant), Punjabi (pa), Spanish (es-MX) and Hindi (hi).
+• Languages: set the app's language in iOS Settings > Apps > GO transit watch > Language to French (Canada), Simplified or Traditional Chinese, Punjabi, Spanish (Mexico) or Hindi. Station and line names stay in English by design.
+• Favourite routes: on Routes, tap the floating star. The route then appears at the top of the line menu ("All lines").
+• Planned closures: open Settings > Service alerts. The Planned closures section appears when GO has posted closure notices.
+• Buses: tap a station on the map and select "Buses". Tap a bus to see its route.
+• Search: open Search and choose From and To, then use "Direct trips only" to hide trips with a transfer.
+• Platforms: after the preview ends, free riders see the platform for the next train; Pro shows every train.
+• Live Activity: track an eligible upcoming train, then lock the device. The Dynamic Island counts down to departure and then to arrival. Live data depends on GO's feeds and current service.
 
 PRIVACY AND PERMISSIONS
 Location is optional and requested through the native iOS prompt. Riders can select stations manually if permission is denied.
 
 Screenshot attachments use Apple’s system PhotosPicker, without requesting full photo-library access. The published App Privacy disclosure includes Photos or Videos for App Functionality, not linked to identity and not used for tracking.
 
-Usage analytics and masked session replay can be disabled in Settings > Share usage analytics.
+Usage analytics and session replay can be disabled in Settings > Share usage analytics. Replays hide text fields, searches, attached photos, ads, trip maps and the rider's location. Location is never used for tracking.
 
 GO transit watch is independent of Metrolinx/GO Transit. Pro unlocks app features; it does not sell physical transit tickets.
 
