@@ -1613,17 +1613,17 @@ class GoViewModel: ObservableObject {
                 if !stationPlatforms.isEmpty {
                     parsedLiveTrips = Self.applyStationPlatforms(stationPlatforms, to: parsedLiveTrips)
                 }
-                // Only replace the blank board when NextService can provide at least
-                // four direct matches. Some corridors return just one direct match
-                // here; painting that lone row made the board look complete before
-                // the full schedule added the rest.
-                if parsedLiveTrips.count >= 4 {
-                    if let partialID {
+                // Any valid live match shows at once on a first paint; later sources
+                // merge in around it, and "Finding more trips…" stays below it until
+                // they're done. A refresh of a full board keeps the old rule: only a
+                // board of four or more live matches replaces it before the schedule.
+                if let partialID {
+                    if !parsedLiveTrips.isEmpty {
                         publishPartial(parsedLiveTrips, source: .live, requestID: partialID)
-                    } else {
-                        trips = parsedLiveTrips
-                            .sorted { $0.departDate < $1.departDate }
                     }
+                } else if parsedLiveTrips.count >= 4 {
+                    trips = parsedLiveTrips
+                        .sorted { $0.departDate < $1.departDate }
                 }
 
                 var scheduledTrips = await scheduledTripsTask

@@ -125,9 +125,14 @@
   - `SearchTimeBudgetTests`: with Journey stuck for 30 s and a 1 s budget, the timetable's three Ajax trains show, `.journeyDay` is recorded and the load ends in about 1 s. The helper is tested for in-time values, a deadline that ignores cancellation, and caller cancellation.
   - Not covered by a test: the 3 s switch.
   - Known gap: the budget is per source. Steps that run one after another can add up, such as the end-of-day step that loads following days after the last train. The platform enrichment moves after the first paint in 4.3b.
-- [ ] 4.3a Remove the four-match gate on live NextService results in `loadTrips`, and publish any valid live match through `publishPartial`.
+- [x] 4.3a Remove the four-match gate on live NextService results in `loadTrips`, and publish any valid live match through `publishPartial`.
 
   Verify: with a stub that returns one live trip and a slow schedule, the trip shows before the schedule finishes.
+
+  - On a first paint, any valid NextService match goes through `publishPartial(.live)`. The rows show with skeleton rows below them while the schedule loads.
+  - A refresh of a full board keeps the old rule, where only four or more live matches replace it before the schedule, so a refresh can't shrink a full board to one row.
+  - `LiveFirstMatchTests`: one live Union → Brampton train shows while the stubbed schedule is held, and survives the final merge.
+  - `SupersededSearchCancellationTests` now waits briefly for request cancellation to settle, because `SourceTimeout` releases the search before its requests finish cancelling.
 - [ ] 4.3b Move `loadFareSummary` and `enrichPlatformsFromTripSchedule` after `isLoading = false`. Both patch rows in place, guarded by the request ID.
 
   Verify: with an 8 s stubbed fare call, rows appear first and the fare fills in later without a flicker.

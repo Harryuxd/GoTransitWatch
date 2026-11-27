@@ -77,6 +77,7 @@ final class SupersededSearchCancellationTests: XCTestCase {
         let firstFinished = Date()
         await first.value
         XCTAssertLessThan(Date().timeIntervalSince(firstFinished), 2, "The superseded search stops promptly")
+        await waitUntil { service.cancelled >= startedByFirst }
         XCTAssertGreaterThanOrEqual(service.cancelled, startedByFirst, "Its in-flight requests were cancelled")
 
         second.cancel()
@@ -93,6 +94,8 @@ final class SupersededSearchCancellationTests: XCTestCase {
         await waitUntil { service.started > 0 }
         load.cancel()
         await load.value
+        // The search returns at once; its requests finish cancelling just after.
+        await waitUntil { service.cancelled == service.started }
         XCTAssertEqual(service.cancelled, service.started, "Leaving Search stops its requests")
         XCTAssertNil(model.error, "A cancelled search doesn't show an error")
     }
