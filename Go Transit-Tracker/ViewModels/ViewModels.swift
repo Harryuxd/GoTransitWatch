@@ -537,6 +537,13 @@ class GoViewModel: ObservableObject {
     private var refreshTimer: Timer?
     private var platformBootstrapTask: Task<Void, Never>?
     private var loadTripsTask: Task<Void, Never>?
+    /// Progressive results: the search they belong to, each source's latest rows,
+    /// and the sources still loading.
+    private var partialRequestID: UUID?
+    private var partialTrips: [TripSource: [GoTrip]] = [:]
+    private var pendingSources: Set<TripSource> = []
+    /// Sources that failed or timed out in the current search.
+    @Published private(set) var failedSources: Set<TripSource> = []
     /// The load doing the work; a newer `loadTrips` cancels it.
     private var activeLoad: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
@@ -1861,6 +1868,74 @@ class GoViewModel: ObservableObject {
     /// Merges NextService (live ETAs) onto Journey schedule trips.
     /// Match by trip number first — live vs scheduled often land in different minute buckets
     /// (`GoTrip.id`), so id-only merge kept invented distance-based arrivals (e.g. 11:45 vs 11:35).
+    // MARK: - Progressive results
+
+    /// Where a batch of board rows came from. Each source publishes on its own.
+    enum TripSource: String, CaseIterable, Sendable {
+        /// The saved day, shown until a fresh schedule arrives.
+        case saved
+        /// NextService live departures.
+        case live
+        /// The Journey window starting now.
+        case journeyNow
+        /// The rest of the day's Journey windows (and the rail timetable).
+        case journeyDay
+        /// The local GTFS planner.
+        case raptor
+    }
+
+    /// Starts tracking a search's sources. Rows from earlier searches are dropped.
+    func beginPartialResults(_ sources: Set<TripSource>, requestID: UUID) {
+        partialRequestID = requestID
+        partialTrips = [:]
+        pendingSources = sources
+        failedSources = []
+        isLoadingMore = !sources.isEmpty
+    }
+
+    /// Merges one source's trips into the board. Stale requests are ignored, so
+    /// a superseded search can never overwrite a newer one.
+    func publishPartial(_ newTrips: [GoTrip], source: TripSource, requestID: UUID) {
+        guard requestID == partialRequestID else { return }
+        partialTrips[source] = newTrips
+        pendingSources.remove(source)
+        isLoadingMore = !pendingSources.isEmpty
+        trips = annotateLastTrain(on: selectedServiceDate, mergedPartialTrips())
+    }
+
+    /// A source that failed or timed out stops holding the search.
+    func failPartialSource(_ source: TripSource, requestID: UUID) {
+        guard requestID == partialRequestID else { return }
+        failedSources.insert(source)
+        pendingSources.remove(source)
+        isLoadingMore = !pendingSources.isEmpty
+    }
+
+    /// The board for the sources published so far, in a fixed order so arrival
+    /// order never changes the result: Journey rows (now window first), then the
+    /// planner's itineraries where Journey has none, then live rows on top.
+    private func mergedPartialTrips() -> [GoTrip] {
+        var seen = Set<String>()
+        var scheduled: [GoTrip] = []
+        for source in [TripSource.journeyNow, .journeyDay] {
+            for trip in partialTrips[source] ?? [] {
+                let minute = Int(trip.departDate.timeIntervalSince1970 / 60)
+                if seen.insert("\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(minute)").inserted {
+                    scheduled.append(trip)
+                }
+            }
+        }
+        if scheduled.isEmpty, partialTrips[.journeyDay] == nil {
+            scheduled = partialTrips[.saved] ?? []
+        }
+        if let planned = partialTrips[.raptor], !planned.isEmpty {
+            scheduled = Self.merging(planned, into: scheduled)
+        }
+        let live = partialTrips[.live] ?? []
+        guard !live.isEmpty else { return scheduled.sorted { $0.departDate < $1.departDate } }
+        return mergeLiveTrips(live, withScheduled: scheduled)
+    }
+
     private func mergeLiveTrips(_ live: [GoTrip], withScheduled scheduled: [GoTrip]) -> [GoTrip] {
         var merged = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
 

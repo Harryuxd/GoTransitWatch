@@ -81,9 +81,19 @@
 
 ## 4. Progressive results and time budget
 
-- [ ] 4.1 Add `GoViewModel.publishPartial(_:source:requestID:)`. It merges each source's trips into `trips` with the existing dedupe key, sorts by departure, drops stale request IDs, and tracks `isLoadingMore` and `failedSources`.
+- [x] 4.1 Add `GoViewModel.publishPartial(_:source:requestID:)`. It merges each source's trips into `trips` with the existing dedupe key, sorts by departure, drops stale request IDs, and tracks `isLoadingMore` and `failedSources`.
 
   Verify: a unit test publishes two overlapping sources out of order and gets one sorted, de-duplicated list.
+
+  - Added `TripSource` (`saved`, `live`, `journeyNow`, `journeyDay`, `raptor`), plus `beginPartialResults`, `publishPartial` and `failPartialSource`.
+  - Each source keeps its latest rows, and the board is rebuilt in a fixed order, so arrival order doesn't change it:
+    - Journey rows, with the now window first, deduped by trip number, line and minute;
+    - the saved day until a fresh schedule arrives;
+    - RAPTOR via `Self.merging`;
+    - live rows on top via `mergeLiveTrips`.
+  - `isLoadingMore` stays true while any source is pending.
+  - `ProgressiveResultsTests` covers both arrival orders, the window dedupe, stale request IDs, pending and failed sources, and the saved-day fallback.
+  - `loadTrips` doesn't call it yet; the sources are wired in 4.2 and 4.3a.
 - [ ] 4.2 Start RAPTOR alongside the Journey sweep, using a stop-type pre-check instead of `plansConnections(around:)`. Publish the "now" Journey window by itself first, then the remaining windows together.
 
   Verify: on Brantford Bus Terminal → Current location, the `search.firstRow` signpost fires before `search.journey` ends.
