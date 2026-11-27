@@ -3,7 +3,7 @@
 > Agents: read this file at the start of every prompt before exploring code or answering product questions.
 > Keep this file current whenever features, architecture, or product decisions change.
 
-**Last updated:** 2026-11-26 (instant Trip Details and progressive Search results with a 12 s source budget; trip sheet redesign with swipeable departures and connection replanning; Live Activity board-by countdown after trip 3860; Buses tab replaces the UP Express tab, UP Express is in the Routes line menu; CarPlay arrival chip reads "Platform N"; Station history outage, 11 server functions; Service alerts removed from Settings; Settings open profiling; see Recent change log)
+**Last updated:** 2026-11-27 (favourite alert notifications start with a station or line label, first user feedback; instant Trip Details and progressive Search results with a 12 s source budget; trip sheet redesign with swipeable departures and connection replanning; Live Activity board-by countdown after trip 3860; Buses tab replaces the UP Express tab, UP Express is in the Routes line menu; CarPlay arrival chip reads "Platform N"; Station history outage, 11 server functions; Service alerts removed from Settings; Settings open profiling; see Recent change log)
 **Branch focus:** `release/testflight-1.2` (version **1.2**, 2026-11-12) is the next App Store update: RAPTOR on device, get-off/transfer alerts, Union train-to-train transfers, plus **AdMob native ads** (free tier only, ATT prompt, full-day schedules free; ads stay off in Release until real AdMob IDs are in `Config/LocalSecrets.xcconfig`). Ship it inside riders' 30-day preview so ads are ready when previews end. `main` holds the watchOS app, which is not in 1.2.
 **App Store name:** Go train watch
 
@@ -128,6 +128,14 @@ Full transcripts of every Claude Code, Codex and Cursor chat for this repo (36 c
 - Claude Code deletes transcripts after 30 days unless `cleanupPeriodDays` is raised in `~/.claude/settings.json`, so the repo copy is the durable record.
 
 ## Recent change log
+
+- **2026-11-27:** **Favourite alert titles start with a scope label** (OpenSpec `station-label-in-alert-notifications`, from the first user feedback: riders following several stations couldn't tell which one "Elevator closures" was about). Free feature.
+  - **Rule (what the alert covers, not which favourite matched):** 1 listed GO station → `[Danforth]` even if not followed; 2+ stops → `[Danforth +4]` with a followed station first (rider's own order), N = other listed stops; no stops → the alert's *tagged* line `[Lakeshore East]` (followed line first on multi-line alerts); bus stops/routes → `[Route 41 +1]`. No label when GO's title already names the place or there's no scope. Batches get `[X] N service alerts` only when every alert shares the label. Alert detail keeps GO's title. Dedup fingerprints unchanged (no resends).
+  - **GO data (2026-11-27 feed, 80 alerts):** train-line alerts list no stops, station alerts exactly one, partial-line closures 2-9; only 2 titles name a station. Text matching still delivers e.g. Stouffville alerts that mention Lakeshore East to LE riders, so the label uses the alert's tagged line (`[Stouffville]`).
+  - **Server:** `lib/alert-scope-label.ts`, `parseFavouriteAlerts` adds `taggedLineCodes`/`routeCodes`, `deliverSubscriptionAlerts` builds titles, `STATION_SHORT_NAMES` + `shortStationName` in `lib/station-names.ts` (also added missing BD, OR, MR, MJ), `alert_label.*` + `service_alerts.batch_title_labelled` in `messages.json`, QA logs alerts listing >9 stops (`logWideStopAlerts`).
+  - **App:** `Support/Alerts/ServiceAlert+ScopeLabel.swift` (uses `GOStation.bundled`, not the live catalogue, so "GO station" matches the server), `FavouriteAlertNotifier.singleTitle/batchTitle`; subscription now sends favourite stations in the rider's order (`FavouriteAlertPushManager.subscriptionStationCodes`, was sorted). New strings `[%@]`, `[%@ +%lld]`, `Route %@`, `%@ %lld service alerts` (needs_review).
+  - **Shared fixture:** `Go Transit-TrackerTests/TestFixtures/alert_scope_labels.json`, run by `tests/alert-scope-label.test.ts` and `AlertScopeLabelTests`.
+  - Local `live-activity-server/.env.production.local` `METROLINX_API_KEY` was stale (401); replaced 2026-11-27 with a working key (file is gitignored).
 
 - **2026-11-26:** Trip Details opens instantly and Search results load progressively (OpenSpec `instant-trip-detail-progressive-search`, perf note `docs/perf/trip-detail-hang-2026-11.md`).
   - **Trip Details:** the map and itinerary mount behind skeletons about 80 ms after open. The map card has loading, loaded and failed (stop-to-stop) states. Departure options are computed off main and cached per trip.

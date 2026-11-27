@@ -699,3 +699,19 @@ test("2726: a track-point glance (H403 → ER) counts as past the boarding stop"
   assert.equal(result.stats.trainLeftAt, T0 + 5 * 60);
   assert.match(result.findings.find(f => f.rule === "departed-early")!.message, /1 min later/);
 });
+
+test("alerts listing more than 9 stops are logged once", async () => {
+  const { logWideStopAlerts } = await import("../lib/qa-runner.js");
+  const lines: string[] = [];
+  const original = console.info;
+  console.info = (...args: unknown[]) => { lines.push(args.join(" ")); };
+  try {
+    const wide = { id: "WIDE-1", fingerprint: "f-wide", title: "Delays", body: "", lineCodes: ["LE"], stationCodes: Array.from({ length: 12 }, (_, i) => `S${i}`) };
+    logWideStopAlerts([wide]);
+    logWideStopAlerts([wide]);
+  } finally {
+    console.info = original;
+  }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /12 stops/);
+});

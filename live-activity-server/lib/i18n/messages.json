@@ -286,5 +286,41 @@
     "pa": "ਤੁਹਾਡੀਆਂ ਮਨਪਸੰਦ ਲਾਈਨਾਂ ਅਤੇ ਸਟੇਸ਼ਨਾਂ ’ਤੇ {count} ਅਲਰਟ ਹਨ — ਦੇਰੀ ਲਈ ਚੈੱਕ ਕਰੋ।",
     "es-MX": "Hay {count} alertas en tus líneas y estaciones favoritas — revisa posibles retrasos.",
     "hi": "आपकी पसंदीदा लाइनों और स्टेशनों पर {count} अलर्ट हैं — देरी के लिए देखें।"
+  },
+  "alert_label.single": {
+    "en": "[{name}]",
+    "fr-CA": "[{name}]",
+    "zh-Hans": "[{name}]",
+    "zh-Hant": "[{name}]",
+    "pa": "[{name}]",
+    "es-MX": "[{name}]",
+    "hi": "[{name}]"
+  },
+  "alert_label.more": {
+    "en": "[{name} +{count}]",
+    "fr-CA": "[{name} +{count}]",
+    "zh-Hans": "[{name} +{count}]",
+    "zh-Hant": "[{name} +{count}]",
+    "pa": "[{name} +{count}]",
+    "es-MX": "[{name} +{count}]",
+    "hi": "[{name} +{count}]"
+  },
+  "alert_label.route": {
+    "en": "Route {route}",
+    "fr-CA": "Circuit {route}",
+    "zh-Hans": "{route} 路",
+    "zh-Hant": "{route} 路",
+    "pa": "ਰੂਟ {route}",
+    "es-MX": "Ruta {route}",
+    "hi": "रूट {route}"
+  },
+  "service_alerts.batch_title_labelled": {
+    "en": "{label} {count} service alerts",
+    "fr-CA": "{label} {count} alertes de service",
+    "zh-Hans": "{label} {count} 条服务警报",
+    "zh-Hant": "{label} {count} 則服務警報",
+    "pa": "{label} {count} ਸੇਵਾ ਅਲਰਟ",
+    "es-MX": "{label} {count} alertas de servicio",
+    "hi": "{label} {count} सेवा अलर्ट"
   }
 }

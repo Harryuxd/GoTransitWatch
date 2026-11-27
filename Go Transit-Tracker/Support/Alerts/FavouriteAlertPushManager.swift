@@ -147,6 +147,15 @@ final class FavouriteAlertPushManager {
         }
     }
 
+    /// Favourite stations plus their schedule aliases, in the rider's own order (not sorted):
+    /// the server names the first followed station in alert labels.
+    static func subscriptionStationCodes(_ favourites: [String]) -> [String] {
+        var seen = Set<String>()
+        return favourites
+            .flatMap { [$0.uppercased(), GOStation.scheduleStopCode(for: $0).uppercased()] }
+            .filter { seen.insert($0).inserted }
+    }
+
     private func synchronize(force: Bool) async {
         guard LiveActivityPushConfig.isConfigured,
               let baseURL = LiveActivityPushConfig.baseURL,
@@ -158,7 +167,7 @@ final class FavouriteAlertPushManager {
         guard !Task.isCancelled else { return }
         let settings = AppSettings.shared
         let lines = Array(Set(settings.favoriteLineCodes.map { $0.uppercased() })).sorted()
-        let stations = Array(Set(settings.favoriteStationCodes.flatMap { [$0.uppercased(), GOStation.scheduleStopCode(for: $0).uppercased()] })).sorted()
+        let stations = Self.subscriptionStationCodes(settings.favoriteStationCodes)
         let enabled = Self.authorized(auth) && TripNotificationPreferences.current.serviceAlerts && (!lines.isEmpty || !stations.isEmpty)
         let announcementsEnabled = Self.authorized(auth) && TripNotificationPreferences.current.appAnnouncements
         if enabled || announcementsEnabled, deviceToken == nil {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { msg } from "./i18n/index.js";
 import { APNsAlertError, sendFavouriteAlertPush } from "./apns.js";
 import { fetchFavouriteAlertFeeds } from "./go-transit.js";
+import { labelledAlertTitle, sharedBatchLabel } from "./alert-scope-label.js";
 import { matchingNewAlerts, parseFavouriteAlerts, type AlertSubscription, type FavouriteAlert } from "./favourite-alerts.js";
 import { alertRedis, listAlertSubscriptions, getAlertSubscription, deleteAlertSubscription, deliveredAlerts, recordDeliveredAlerts } from "./alert-subscription-store.js";
 
@@ -28,11 +29,16 @@ export async function deliverSubscriptionAlerts(
   if (!eligible.length) return 0;
   const first = eligible[0];
   const fingerprints = eligible.map(a => a.fingerprint);
+  const favourites = { lineCodes: subscription.lineCodes, stationCodes: subscription.stationCodes };
+  const batchLabel = eligible.length > 1 ? sharedBatchLabel(eligible, favourites, subscription.locale) : null;
   await dependencies.send({
     pushToken: subscription.pushToken, environment: subscription.environment,
     title: eligible.length === 1
-      ? (first.hasExplicitTitle === false && first.title === "Service alert" ? msg("service_alert.default_title", subscription.locale) : first.title)
-      : msg("service_alerts.batch_title", subscription.locale, { count: eligible.length }),
+      ? labelledAlertTitle(first, favourites, subscription.locale,
+        first.hasExplicitTitle === false && first.title === "Service alert" ? msg("service_alert.default_title", subscription.locale) : first.title)
+      : batchLabel
+        ? msg("service_alerts.batch_title_labelled", subscription.locale, { label: batchLabel, count: eligible.length })
+        : msg("service_alerts.batch_title", subscription.locale, { count: eligible.length }),
     body: eligible.length === 1
       ? first.body
       : msg("service_alerts.batch_body", subscription.locale, { count: eligible.length }),

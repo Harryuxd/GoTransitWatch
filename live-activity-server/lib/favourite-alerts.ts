@@ -24,6 +24,10 @@ export interface FavouriteAlert {
   body: string;
   lineCodes: string[];
   stationCodes: string[];
+  /** Train lines from GO's own `Lines` tags, in feed order (no text matches). Used for labels only. */
+  taggedLineCodes?: string[];
+  /** Bus route codes from GO's `Lines` tags, in feed order. Used for labels only. */
+  routeCodes?: string[];
 }
 const lines: Record<string, string> = {
   LW: "lakeshore west", LE: "lakeshore east", KI: "kitchener", MI: "milton",
@@ -56,12 +60,15 @@ export function parseFavouriteAlerts(feed: unknown): FavouriteAlert[] {
     const fingerprint = createHash("sha256").update(stableKey + "\u001e" + content).digest("hex");
     const legacyFingerprint = createHash("sha256").update(stableKey + "\u001e" + legacyContent).digest("hex");
     const corpus = [title, description, text(a.SubjectEnglish), text(a.BodyEnglish), text(a.AffectedLines)].filter(Boolean).join(" ").toLowerCase();
-    const lineCodes = new Set(list(a.Lines).map(v => normalizeLine(text(object(v).Code) ?? "")).filter(code => code in lines));
+    const taggedCodes = list(a.Lines).map(v => normalizeLine(text(object(v).Code) ?? "")).filter(Boolean);
+    const lineCodes = new Set(taggedCodes.filter(code => code in lines));
     for (const [code, name] of Object.entries(lines)) if (corpus.includes(name)) lineCodes.add(code);
     return {
       id, fingerprint, legacyFingerprint, detail: body, title: title ?? "Service alert", hasExplicitTitle: Boolean(title),
       body: Array.from(body).length > 180 ? Array.from(body).slice(0, 177).join("") + "…" : body,
       lineCodes: [...lineCodes],
+      taggedLineCodes: [...new Set(taggedCodes.filter(code => code in lines))],
+      routeCodes: [...new Set(taggedCodes.filter(code => !(code in lines) && /^\d+[A-Z]?$/.test(code)))],
       stationCodes: list(a.Stops).map(v => (text(object(v).Code) ?? "").trim().toUpperCase()).filter(Boolean),
     };
   });

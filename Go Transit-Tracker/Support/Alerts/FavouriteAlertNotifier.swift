@@ -79,6 +79,19 @@ enum FavouriteAlertNotifier {
         }
     }
 
+    /// Notification title for one alert, with the scope label ("[Danforth] Elevator closures").
+    static func singleTitle(for alert: ServiceAlert, favouriteStations: [String], favouriteLines: [String]) -> String {
+        alert.labelledPushTitle(favouriteStations: favouriteStations, favouriteLines: favouriteLines)
+    }
+
+    /// Notification title for a batch; labelled only when every alert shares one scope.
+    static func batchTitle(for alerts: [ServiceAlert], favouriteStations: [String], favouriteLines: [String]) -> String {
+        if let label = ServiceAlert.sharedBatchLabel(alerts, favouriteStations: favouriteStations, favouriteLines: favouriteLines) {
+            return String(localized: "\(label) \(alerts.count) service alerts", comment: "Batched notification title when every alert shares one place, e.g. '[Union] 3 service alerts'. The first value is the bracket label; keep it first and untranslated.")
+        }
+        return String(localized: "\(alerts.count) service alerts", comment: "Batched notification title for several service alerts, e.g. '3 service alerts'")
+    }
+
     private static func fingerprint(for alert: ServiceAlert) -> String {
         alert.pushStableKey + "\u{1e}" + alert.pushContentFingerprint
     }
@@ -90,7 +103,11 @@ enum FavouriteAlertNotifier {
     ) async {
         let content = UNMutableNotificationContent()
         content.badge = 1
-        content.title = alert.pushDisplayTitle
+        content.title = singleTitle(
+            for: alert,
+            favouriteStations: settings.favoriteStationCodes,
+            favouriteLines: settings.favoriteLineCodes
+        )
         content.body = alert.pushDisplayBody
         content.sound = .default
         content.interruptionLevel = .active
@@ -121,7 +138,11 @@ enum FavouriteAlertNotifier {
     ) async {
         let content = UNMutableNotificationContent()
         content.badge = 1
-        content.title = String(localized: "\(alerts.count) service alerts", comment: "Batched notification title for several service alerts, e.g. '3 service alerts'")
+        content.title = batchTitle(
+            for: alerts,
+            favouriteStations: settings.favoriteStationCodes,
+            favouriteLines: settings.favoriteLineCodes
+        )
         content.body = String(localized: "There are \(alerts.count) alerts on your favourited lines and stations. Check for delays.", comment: "Batched notification body summarising alerts on favourited lines and stations")
         content.sound = .default
         content.interruptionLevel = .active

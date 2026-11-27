@@ -1,0 +1,562 @@
+{
+  "_comment": "Shared scope-label cases for favourite alert notifications. Read by live-activity-server/tests/alert-scope-label.test.ts and Go Transit-TrackerTests/AlertScopeLabelTests.swift. Real alerts come from the GO feeds on 2026-11-27; codes starting SYN- are made up for spec cases the feed did not cover. Expected titles are English.",
+  "shortNames": {
+    "UN": "Union",
+    "OS": "Oshawa",
+    "HA": "Hamilton",
+    "BR": "Brampton",
+    "GL": "Guelph",
+    "DA": "Danforth",
+    "SCTH": "St. Catharines",
+    "PIN": "Pickering"
+  },
+  "single": [
+    {
+      "id": "single-station-followed",
+      "description": "Single station the rider follows",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "M0000526074",
+        "SubjectEnglish": "Elevator closures",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "DA"
+          }
+        ]
+      },
+      "expectedTitle": "[Danforth] Elevator closures"
+    },
+    {
+      "id": "single-station-not-followed",
+      "description": "Single station the rider does not follow",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "M0000534329",
+        "SubjectEnglish": "Overnight tunnel closure begins Dec. 1",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "PIN"
+          }
+        ]
+      },
+      "expectedTitle": "[Pickering] Overnight tunnel closure begins Dec. 1"
+    },
+    {
+      "id": "short-name",
+      "description": "Long catalogue name uses its short form",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "SYN-OS",
+        "SubjectEnglish": "Elevators out of service",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "OS"
+          }
+        ]
+      },
+      "expectedTitle": "[Oshawa] Elevators out of service"
+    },
+    {
+      "id": "several-with-followed",
+      "description": "Partial-line closure including a followed station",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "M0000533122",
+        "SubjectEnglish": "Nov. 28-29: Service adjustments",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "DA"
+          },
+          {
+            "Code": "SC"
+          },
+          {
+            "Code": "EG"
+          },
+          {
+            "Code": "GU"
+          },
+          {
+            "Code": "RO"
+          }
+        ]
+      },
+      "expectedTitle": "[Danforth +4] Nov. 28-29: Service adjustments"
+    },
+    {
+      "id": "several-followed-order",
+      "description": "Several followed stations: rider favourites order picks the lead",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "SYN-UNOS",
+        "SubjectEnglish": "Platform changes",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "UN"
+          },
+          {
+            "Code": "OS"
+          }
+        ]
+      },
+      "expectedTitle": "[Oshawa +1] Platform changes"
+    },
+    {
+      "id": "several-no-followed",
+      "description": "Several stations, none followed: first listed leads",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "M0000534346",
+        "SubjectEnglish": "Parking system under repair in the parking garage",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "AJ"
+          },
+          {
+            "Code": "WH"
+          }
+        ]
+      },
+      "expectedTitle": "[Ajax +1] Parking system under repair in the parking garage"
+    },
+    {
+      "id": "up-express-stations",
+      "description": "UP Express alert listing every UP station",
+      "favourites": {
+        "lines": [],
+        "stations": [
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "M0000534614",
+        "SubjectEnglish": "Dec. 11 and 12: Service adjustments",
+        "Lines": [
+          {
+            "Code": "UP"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "UN"
+          },
+          {
+            "Code": "BL"
+          },
+          {
+            "Code": "MD"
+          },
+          {
+            "Code": "WE"
+          },
+          {
+            "Code": "PA"
+          }
+        ]
+      },
+      "expectedTitle": "[Union +4] Dec. 11 and 12: Service adjustments"
+    },
+    {
+      "id": "line-wide-followed",
+      "description": "No stops: the tagged line",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "M0000533119",
+        "SubjectEnglish": "Nov. 28-29: Service adjustments",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "[Lakeshore East] Nov. 28-29: Service adjustments"
+    },
+    {
+      "id": "multi-line-prefers-followed",
+      "description": "Several tagged lines: the followed one wins",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alert": {
+        "Code": "SYN-LEST",
+        "SubjectEnglish": "Weekend service adjustments",
+        "Lines": [
+          {
+            "Code": "LE"
+          },
+          {
+            "Code": "ST"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "[Lakeshore East] Weekend service adjustments"
+    },
+    {
+      "id": "multi-line-other-followed",
+      "description": "Several tagged lines: the followed one wins (second)",
+      "favourites": {
+        "lines": [
+          "ST"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "SYN-LEST2",
+        "SubjectEnglish": "Weekend service adjustments",
+        "Lines": [
+          {
+            "Code": "LE"
+          },
+          {
+            "Code": "ST"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "[Stouffville] Weekend service adjustments"
+    },
+    {
+      "id": "text-only-match",
+      "description": "Reached the rider through text only: label shows the tagged line",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "M0000534591",
+        "SubjectEnglish": "Dec. 12 and 13: Service adjustments",
+        "Lines": [
+          {
+            "Code": "ST"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "[Stouffville] Dec. 12 and 13: Service adjustments"
+    },
+    {
+      "id": "legacy-gt-code",
+      "description": "Legacy GT line code reads as Kitchener",
+      "favourites": {
+        "lines": [
+          "KI"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "SYN-GT",
+        "SubjectEnglish": "Weekend service adjustments",
+        "Lines": [
+          {
+            "Code": "GT"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "[Kitchener] Weekend service adjustments"
+    },
+    {
+      "id": "bus-routes",
+      "description": "Bus stop codes are not stations: route label",
+      "favourites": {
+        "lines": [],
+        "stations": []
+      },
+      "alert": {
+        "Code": "SYN-BUS",
+        "SubjectEnglish": "Temporary stop relocation",
+        "Lines": [
+          {
+            "Code": "41"
+          },
+          {
+            "Code": "94"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "00726"
+          }
+        ]
+      },
+      "expectedTitle": "[Route 41 +1] Temporary stop relocation"
+    },
+    {
+      "id": "bus-title-names-route",
+      "description": "Title already names the route",
+      "favourites": {
+        "lines": [],
+        "stations": []
+      },
+      "alert": {
+        "Code": "M0000529868",
+        "SubjectEnglish": "Temporary stop relocation – Route 41 and  94",
+        "Lines": [
+          {
+            "Code": "41"
+          },
+          {
+            "Code": "94"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "00726"
+          }
+        ]
+      },
+      "expectedTitle": "Temporary stop relocation – Route 41 and  94"
+    },
+    {
+      "id": "title-names-station",
+      "description": "Title already names the station",
+      "favourites": {
+        "lines": [
+          "MI"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "M0000534419",
+        "SubjectEnglish": "Update - Dixie GO - Public washrooms unavailable",
+        "Lines": [
+          {
+            "Code": "MI"
+          }
+        ],
+        "Stops": [
+          {
+            "Code": "DI"
+          }
+        ]
+      },
+      "expectedTitle": "Update - Dixie GO - Public washrooms unavailable"
+    },
+    {
+      "id": "title-names-line",
+      "description": "Title already names the line",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "SYN-LETITLE",
+        "SubjectEnglish": "Lakeshore East Service Adjustments Nov. 28-29",
+        "Lines": [
+          {
+            "Code": "LE"
+          }
+        ],
+        "Stops": []
+      },
+      "expectedTitle": "Lakeshore East Service Adjustments Nov. 28-29"
+    },
+    {
+      "id": "no-scope",
+      "description": "No stops and no lines: title unchanged",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": []
+      },
+      "alert": {
+        "Code": "SYN-NONE",
+        "SubjectEnglish": "Service update",
+        "Lines": [],
+        "Stops": []
+      },
+      "expectedTitle": "Service update"
+    }
+  ],
+  "batches": [
+    {
+      "id": "batch-same-label",
+      "description": "Every alert shares one label",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alerts": [
+        {
+          "Code": "M0000526074",
+          "SubjectEnglish": "Elevator closures",
+          "Lines": [
+            {
+              "Code": "LE"
+            }
+          ],
+          "Stops": [
+            {
+              "Code": "DA"
+            }
+          ]
+        },
+        {
+          "Code": "M0000533516",
+          "SubjectEnglish": "Tunnel closure",
+          "Lines": [
+            {
+              "Code": "LE"
+            }
+          ],
+          "Stops": [
+            {
+              "Code": "DA"
+            }
+          ]
+        }
+      ],
+      "expectedTitle": "[Danforth] 2 service alerts"
+    },
+    {
+      "id": "batch-mixed-labels",
+      "description": "Alerts at different places",
+      "favourites": {
+        "lines": [
+          "LE"
+        ],
+        "stations": [
+          "DA",
+          "OS",
+          "UN"
+        ]
+      },
+      "alerts": [
+        {
+          "Code": "M0000526074",
+          "SubjectEnglish": "Elevator closures",
+          "Lines": [
+            {
+              "Code": "LE"
+            }
+          ],
+          "Stops": [
+            {
+              "Code": "DA"
+            }
+          ]
+        },
+        {
+          "Code": "M0000534329",
+          "SubjectEnglish": "Overnight tunnel closure begins Dec. 1",
+          "Lines": [
+            {
+              "Code": "LE"
+            }
+          ],
+          "Stops": [
+            {
+              "Code": "PIN"
+            }
+          ]
+        }
+      ],
+      "expectedTitle": "2 service alerts"
+    }
+  ]
+}

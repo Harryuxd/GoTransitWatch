@@ -336,10 +336,25 @@ async function finalize(deps: QADeps, day: string, trip: QATripPlan, state: QATr
 
 export interface QATickResult { day: string | null; active: number; recorded: number; finalized: number; overCap: number; requests: number; ms: number; skipped?: string }
 
+/**
+ * Scope labels assume line-wide alerts list no stops. Log any alert listing more than 9,
+ * once per instance, so a change in how GO fills `Stops` shows up before labels read "[Union +12]".
+ */
+const loggedWideAlerts = new Set<string>();
+export function logWideStopAlerts(alerts: FavouriteAlert[]): FavouriteAlert[] {
+  for (const alert of alerts) {
+    if (alert.stationCodes.length > 9 && !loggedWideAlerts.has(alert.fingerprint)) {
+      loggedWideAlerts.add(alert.fingerprint);
+      console.info(`[qa] alert lists ${alert.stationCodes.length} stops, label will read "+${alert.stationCodes.length - 1}": ${alert.id}`);
+    }
+  }
+  return alerts;
+}
+
 /** One fetch of GO's alert feeds per QA tick, only if a trip needs it; failures skip favourite alerts for the tick. */
 function onceServiceAlerts(deps: QADeps): () => Promise<FavouriteAlert[] | null> {
   let task: Promise<FavouriteAlert[] | null> | null = null;
-  return () => task ??= (deps.serviceAlerts ? deps.serviceAlerts().then(currentFavouriteAlerts) : Promise.resolve(null))
+  return () => task ??= (deps.serviceAlerts ? deps.serviceAlerts().then(currentFavouriteAlerts).then(logWideStopAlerts) : Promise.resolve(null))
     .catch(error => {
       console.warn("[qa] service alert feeds unavailable", error instanceof Error ? error.message : error);
       return null;
