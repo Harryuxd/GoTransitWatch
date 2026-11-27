@@ -48,6 +48,20 @@ final class TripDetailOpenUITests: GoTransitTrackerUITestCase {
         XCTAssertLessThanOrEqual(seconds, Self.openBudget, "Trip Details header took \(seconds) s")
     }
 
+    /// Closing Trip Details returns to the same board: rows are there at once,
+    /// with no skeleton or reload.
+    func testReturningFromTripDetailsKeepsTheBoard() throws {
+        try testSearchResultTripOpensQuickly()
+        let close = app.buttons["Close trip details"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "No close button on Trip Details")
+        close.tap()
+
+        let row = app.descendants(matching: .any)["uitest.searchTripRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 1), "Search rows weren't there on return")
+        attachScreenshot("backOnSearch")
+        XCTAssertFalse(app.staticTexts["Finding more trips…"].exists, "The finished board started loading again")
+    }
+
     private func pick(_ name: String) {
         let suggestion = app.staticTexts[name].firstMatch
         XCTAssertTrue(suggestion.waitForExistence(timeout: 10), "\(name) suggestion not found")

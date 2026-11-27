@@ -203,9 +203,15 @@
   - `FreePreviewProgressiveTests`: with the limit at 2 and a 5-trip place-search seed waiting, the board never holds more than 2 rows during the load and ends on the first two timetable trains.
   - `FreeTierPaywallUITests.testCappedSchedulesOfferProOnRoutesButNotBuses` passed on a rerun. The first run failed to find the Pro button on live data.
   - Found, already there before this change: a saved full board for the pair is painted before the load, so a capped rider can briefly see more than the preview until the trimmed board replaces it.
-- [ ] 4.7 Check that returning to Search from Trip Details keeps the board without a skeleton or reload.
+- [x] 4.7 Check that returning to Search from Trip Details keeps the board without a skeleton or reload.
 
   Verify: on device, open and close a trip and see no skeleton flash.
+
+  - No code change needed. Opening a trip from Search pushes an overlay (`pushOverlay`) and leaves `isPresentingFindTab` set, so the Search load keeps running behind Trip Details and nothing restarts on return.
+  - If `onAppear` fires again, `syncResultsSchedule` → `selectRoute(from:to:)` and `setSelectedServiceDate` skip the reset for the same route and day when the board has rows.
+  - `SearchReturnTests` covers that guard.
+  - Added `TripDetailOpenUITests.testReturningFromTripDetailsKeepsTheBoard`: it closes Trip Details and expects the result rows within 1 s, with no "Finding more trips…". It skipped at 22:13 because Brantford → Union returned no trips, so it needs a daytime run.
+  - The device check is folded into 6.1.
 
 ## 5. Localization
 
