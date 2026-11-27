@@ -46,9 +46,11 @@
 - [ ] 3.0b Cancel superseded searches: when `loadTrips` starts a new request, cancel the previous `loadTripsTask` and its child work, and check `Task.isCancelled` between the bus, Journey and RAPTOR phases.
 
   Verify: the re-run trace shows at most one `search.complete` running at a time for a single search.
-- [ ] 3.1 Extract the candidate building, dedupe, merge and platform prediction in `loadScheduledTrips` into a `nonisolated struct ScheduledTripBuilder`. It takes a `Sendable` input snapshot: codes, mode, day, free-preview limit, preferred line, the prediction table and decoded responses. Run it in `Task.detached(priority: .userInitiated)`.
+- [x] 3.1 Extract the candidate building, dedupe, merge and platform prediction in `loadScheduledTrips` into a `nonisolated struct ScheduledTripBuilder`. It takes a `Sendable` input snapshot: codes, mode, day, free-preview limit, preferred line, the prediction table and decoded responses. Run it in `Task.detached(priority: .userInitiated)`.
 
   Verify: a unit test in `Go Transit-TrackerTests` feeds a recorded Journey fixture to the builder and gets the same trips the old path produced.
+
+  Done as `ScheduledTripBuilder` (`Support/Transit/ScheduledTripBuilder.swift`), run in `Task.detached(priority: .userInitiated)` from `loadScheduledTrips`; the load-more page uses the same builder. The input is the stop codes, train/bus flags, day bounds, direct bus trips, decoded Journey responses, platform table and stop-name snapshot. Free-preview limit and preferred line aren't needed by the build (they only shape the requests before it), so they stay in the view model. `ScheduledTripBuilderTests` compares four recorded Journey fixtures with golden output recorded from the old main-actor code (`scheduled_trip_builder_golden.json`). The `journey_bus_mixed` case is empty in both.
 - [x] 3.2 Make `RaptorPlanner.trips(_:in:now:)` `nonisolated`, and call it inside the existing detached RAPTOR task in `raptorTrips`.
 
   Verify: the existing RAPTOR tests pass, and the re-run trace shows no `RaptorPlanner.trips` frames on the main thread.

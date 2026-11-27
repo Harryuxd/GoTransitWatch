@@ -777,7 +777,7 @@ public enum StationTravelDirection: Sendable {
     case awayFromUnion
 }
 
-public enum StationDefaultPlatforms: Sendable {
+nonisolated public enum StationDefaultPlatforms: Sendable {
     /// Infers travel direction (toward Union vs away from Union).
     public static func travelDirection(
         fromStop: String,

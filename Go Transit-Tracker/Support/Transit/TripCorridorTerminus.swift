@@ -58,7 +58,7 @@ enum TripCorridorTerminus {
         return nil
     }
 
-    static func terminusStopCode(fromJourneyTrip trip: JourneyTrip, lineCode: String) -> String? {
+    nonisolated static func terminusStopCode(fromJourneyTrip trip: JourneyTrip, lineCode: String) -> String? {
         guard let stops = trip.stops?.stop, !stops.isEmpty else { return nil }
         let corridor = GOStation.stations(forLine: lineCode).map {
             normalizedScheduleStopCode($0.stopCode)
@@ -108,7 +108,7 @@ enum TripCorridorTerminus {
             .lowercased()
     }
 
-    private static func normalizedScheduleStopCode(_ code: String) -> String {
+    nonisolated private static func normalizedScheduleStopCode(_ code: String) -> String {
         GOStation.canonicalStopCode(for: code) ?? code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 }

@@ -1061,7 +1061,7 @@ struct GOLine: Sendable {
         }
     }
 
-    static func find(code: String?) -> GOLine? {
+    nonisolated static func find(code: String?) -> GOLine? {
         guard let code else { return nil }
         let norm = normalizedCode(code)
         if norm == "UP" {

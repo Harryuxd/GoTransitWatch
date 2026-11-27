@@ -148,6 +148,9 @@ private enum StopNameDirectory {
         }
     }
 
+    /// Code → name, for builders that run off the main actor.
+    static var snapshot: [String: String] { lookup }
+
     static func name(for code: String?) -> String? {
         guard let code, !code.isEmpty else { return nil }
         return lookup[code] ?? lookup[code.trimmingLeadingZeros()]
@@ -170,7 +173,7 @@ private enum StopNameDirectory {
     }
 }
 
-private func timelineStopHasPassed(status rawStatus: String?) -> Bool {
+nonisolated func timelineStopHasPassed(status rawStatus: String?) -> Bool {
     guard let rawStatus else { return false }
     let status = rawStatus
         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -584,6 +587,13 @@ class GoViewModel: ObservableObject {
             let time: Date?
             let isMajor: Bool
             var id: String { code }
+
+            nonisolated init(code: String, name: String, time: Date?, isMajor: Bool) {
+                self.code = code
+                self.name = name
+                self.time = time
+                self.isMajor = isMajor
+            }
         }
 
         let id: String
@@ -2539,11 +2549,6 @@ class GoViewModel: ObservableObject {
         let startOfDay = serviceDay
         let endOfDay = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: startOfDay) ?? serviceDate
 
-        var scheduledCandidates: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
-        var seenKeys = Set<String>()
-        // Benchmark for the "train is faster" hint (only needed when buses are shown).
-        var fastestTrainMinutes: Int?
-
         // 1. Direct bus route schedule fetching (e.g. Bus 15 Brantford -> Aldershot)
         var busLinesToCheck: [String] = []
         if let preferred = preferredLineCode, !preferred.isEmpty, GOLine.find(code: preferred) == nil {
@@ -2619,30 +2624,9 @@ class GoViewModel: ObservableObject {
 
         ShellOpenSignpost.end(journeyInterval)
         guard !Task.isCancelled else { return [] }
-        // Main-actor share of the build; Decision 3 moves it off main.
+        // From here to the end of the build: the awaits plus the detached builder.
         let buildInterval = ShellOpenSignpost.begin("search.buildMain")
-        // Bus candidates go in first, as before, so dedupe keeps the bus copy.
-        for directBusTrips in await busTripsByLine {
-            for trip in directBusTrips {
-                let minuteBucket = Int(trip.departDate.timeIntervalSince1970 / 60)
-                let key = "\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(minuteBucket)"
-                if seenKeys.insert(key).inserted {
-                    let journeyTrip = JourneyTrip(
-                        number: trip.tripNumber,
-                        display: trip.lineName,
-                        line: trip.lineCode,
-                        type: "B",
-                        stops: nil
-                    )
-                    let resolved = ResolvedRailJourney(
-                        boardingTrip: journeyTrip,
-                        alightingTrip: journeyTrip,
-                        chain: [journeyTrip]
-                    )
-                    scheduledCandidates.append((trip, resolved))
-                }
-            }
-        }
+        let directBusTrips = await busTripsByLine
 
         await stopNamesReady
         var decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
@@ -2661,168 +2645,29 @@ class GoViewModel: ObservableObject {
             decodedResponses.append(timetable)
         }
 
-        for response in decodedResponses {
-            guard let journeys = response.schJourneys else { continue }
-
-            for journey in journeys {
-                for service in journey.services ?? [] {
-                    guard let departDate = dateFromAPIDateTime(service.startTime),
-                          let arriveDate = dateFromAPIDateTime(service.endTime),
-                          departDate >= startOfDay,
-                          departDate <= endOfDay else {
-                        continue
-                    }
-
-                    let serviceTrips = service.trips?.trip ?? []
-                    let endpoints = journeyBoardingEndpoints(
-                        journey: journey,
-                        trips: serviceTrips,
-                        fromCode: fromCode,
-                        toCode: toCode,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    )
-                    let boardingCode = endpoints.from
-                    let alightingCode = endpoints.to
-
-                    // Track the fastest pure-train option on this corridor as a benchmark.
-                    if serviceMode.includesBuses,
-                       let trainResolved = resolveJourneyService(
-                           serviceTrips: serviceTrips,
-                           fromCode: boardingCode,
-                           toCode: alightingCode,
-                           allowBus: false,
-                           serviceCode: service.code,
-                           serviceType: service.type
-                       ),
-                       !trainResolved.chain.contains(where: { !isRailJourneyTrip($0, serviceCode: service.code, serviceType: service.type) }) {
-                        let tDepart = boardDate(on: trainResolved.boardingTrip, stopCode: boardingCode, reference: departDate) ?? departDate
-                        let tArrive = boardDate(on: trainResolved.alightingTrip, stopCode: alightingCode, reference: arriveDate, preferArrival: true) ?? arriveDate
-                        let tMin = max(1, Int(tArrive.timeIntervalSince(tDepart) / 60))
-                        fastestTrainMinutes = min(fastestTrainMinutes ?? Int.max, tMin)
-                    }
-
-                    // Prefer a single through trip. Fall back to a transfer chain
-                    // (rail Niagara pattern, or bus/mixed when Buses/Both is active).
-                    guard let resolved = resolveJourneyService(
-                        serviceTrips: serviceTrips,
-                        fromCode: boardingCode,
-                        toCode: alightingCode,
-                        allowBus: serviceMode.includesBuses,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    ) else { continue }
-
-                    guard journeyMatchesServiceMode(resolved.chain, serviceCode: service.code, serviceType: service.type) else { continue }
-
-                    let preferredTrip = resolved.boardingTrip
-                    let rawLineCode = normalizedLineCode(preferredTrip.line ?? service.code)
-                    let lineCode = resolveBusLineCode(baseLine: rawLineCode, lineVariant: preferredTrip.lineVariant, display: preferredTrip.display)
-                    let mode = primaryMode(for: resolved.chain, serviceCode: service.code, serviceType: service.type)
-                    let express = !resolved.isMultiLeg && inferExpress(
-                        for: preferredTrip.stops?.stop,
-                        lineCode: rawLineCode,
-                        fromCode: boardingCode,
-                        toCode: alightingCode
-                    )
-                    // Prefer board time at the FROM stop over journey-level start
-                    // (journey start can be an earlier bus/transfer leg).
-                    let boardDepartDate = boardDate(
-                        on: preferredTrip,
-                        stopCode: boardingCode,
-                        reference: departDate
-                    ) ?? departDate
-                    let boardArriveDate = boardDate(
-                        on: resolved.alightingTrip,
-                        stopCode: alightingCode,
-                        reference: arriveDate,
-                        preferArrival: true
-                    ) ?? arriveDate
-                    let minuteBucket = Int(boardDepartDate.timeIntervalSince1970 / 60)
-                    let key = "\(preferredTrip.number ?? "-")|\(lineCode)|\(minuteBucket)"
-                    guard seenKeys.insert(key).inserted else { continue }
-
-                    let travelMinutes = max(1, Int(boardArriveDate.timeIntervalSince(boardDepartDate) / 60))
-                    let defaultPlatform = StationDefaultPlatforms.defaultPlatform(
-                        fromStop: boardingCode,
-                        toStop: alightingCode,
-                        lineCode: rawLineCode,
-                        destination: alightingCode
-                    )
-                    let legs = buildJourneyLegs(
-                        chain: resolved.chain,
-                        referenceDate: boardDepartDate,
-                        fromCode: boardingCode,
-                        toCode: alightingCode,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    )
-                    scheduledCandidates.append((
-                        GoTrip(
-                            tripNumber: preferredTrip.number,
-                            lineCode: lineCode,
-                            lineName: GOLine.find(code: rawLineCode)?.name ?? preferredTrip.display?.nonEmpty ?? lineCode,
-                            departDate: boardDepartDate,
-                            arrivalDate: boardArriveDate,
-                            duration: formattedDuration(minutes: travelMinutes),
-                            platform: defaultPlatform,
-                            likelyPlatform: nil,
-                            likelyPlatformConfidence: nil,
-                            likelyPlatformSampleSize: nil,
-                            status: boardDepartDate < now ? .departed : .scheduled,
-                            statusDetail: nil,
-                            mode: mode,
-                            timelineStops: buildTimelineStops(
-                                for: resolved,
-                                referenceDate: boardDepartDate,
-                                fromCode: boardingCode,
-                                toCode: alightingCode
-                            ),
-                            isExpress: express,
-                            terminusStopCode: TripCorridorTerminus.terminusStopCode(
-                                fromJourneyTrip: preferredTrip,
-                                lineCode: lineCode
-                            ),
-                            journeyLegs: legs,
-                            isAccessible: journeyAccessible(service.accessible)
-                        ),
-                        resolved
-                    ))
-                }
-            }
-        }
-
-        // Journey already includes supported transfers. Do not scan every bus
-        // route and hub when it returns no service; those sequential requests can
-        // hold an empty station-to-station search open for minutes.
-
-        let deduped = deduplicateScheduledTrips(scheduledCandidates)
-        let result = dropTransferItinerariesWhenDirectTrainExists(deduped)
-        var finalized = result
-            .sorted { $0.departDate < $1.departDate }
-            .map { trip -> GoTrip in
-                guard let prediction = predictedPlatform(for: trip) else { return trip }
-                return GoTrip(
-                    tripNumber: trip.tripNumber,
-                    lineCode: trip.lineCode,
-                    lineName: trip.lineName,
-                    departDate: trip.departDate,
-                    arrivalDate: trip.arrivalDate,
-                    duration: trip.duration,
-                    platform: trip.platform,
-                    likelyPlatform: trip.platform == nil ? prediction.platform : nil,
-                    likelyPlatformConfidence: trip.platform == nil ? prediction.confidence : nil,
-                    likelyPlatformSampleSize: trip.platform == nil ? prediction.sampleSize : nil,
-                    status: trip.status,
-                    statusDetail: trip.statusDetail,
-                    mode: trip.mode,
-                    timelineStops: trip.timelineStops,
-                    isExpress: trip.isExpress,
-                    terminusStopCode: trip.terminusStopCode,
-                    journeyLegs: trip.journeyLegs,
-                    isAccessible: trip.isAccessible
-                )
-            }
+        // Candidate building, dedupe, transfer pruning and platform prediction run
+        // off the main actor on a snapshot. Journey already includes supported
+        // transfers, so no bus route or hub is scanned when it returns no service.
+        let builderInput = ScheduledTripBuilder.Input(
+            fromCode: fromCode,
+            toCode: toCode,
+            platformFromStop: fromStation.stopCode,
+            platformToStop: toStation.stopCode,
+            includesTrains: serviceMode.includesTrains,
+            includesBuses: serviceMode.includesBuses,
+            serviceDay: startOfDay,
+            endOfDay: endOfDay,
+            now: now,
+            busTripsByLine: directBusTrips,
+            responses: decodedResponses,
+            platformPatterns: platformPatterns,
+            stopNames: StopNameDirectory.snapshot
+        )
+        let built = await Task.detached(priority: .userInitiated) {
+            ScheduledTripBuilder.build(builderInput)
+        }.value
+        let fastestTrainMinutes = built.fastestTrainMinutes
+        var finalized = built.trips
 
         ShellOpenSignpost.end(buildInterval)
         guard !Task.isCancelled else { return [] }
@@ -2985,121 +2830,27 @@ class GoViewModel: ObservableObject {
                 return
             }
 
-            let now = Date()
-            var newCandidates: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
-            var rawServiceCount = 0
+            // One Journey window: small enough to build here.
+            let builder = self.tripBuilder
+            var seenKeys = Set<String>()
+            let page = builder.journeyCandidates(
+                in: [response],
+                fromCode: fromCode,
+                toCode: toCode,
+                serviceDay: serviceDay,
+                endOfDay: endOfDay,
+                now: Date(),
+                seenKeys: &seenKeys,
+                dedupesByKey: false,
+                tracksFastestTrain: false
+            )
 
-            for journey in response.schJourneys ?? [] {
-                for service in journey.services ?? [] {
-                    rawServiceCount += 1
-                    guard let departDate = self.dateFromAPIDateTime(service.startTime),
-                          let arriveDate = self.dateFromAPIDateTime(service.endTime),
-                          departDate >= serviceDay,
-                          departDate <= endOfDay else {
-                        continue
-                    }
-
-                    let serviceTrips = service.trips?.trip ?? []
-                    let endpoints = self.journeyBoardingEndpoints(
-                        journey: journey,
-                        trips: serviceTrips,
-                        fromCode: fromCode,
-                        toCode: toCode,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    )
-                    let boardingCode = endpoints.from
-                    let alightingCode = endpoints.to
-
-                    guard let resolved = self.resolveJourneyService(
-                        serviceTrips: serviceTrips,
-                        fromCode: boardingCode,
-                        toCode: alightingCode,
-                        allowBus: self.serviceMode.includesBuses,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    ) else { continue }
-
-                    guard self.journeyMatchesServiceMode(resolved.chain, serviceCode: service.code, serviceType: service.type) else { continue }
-
-                    let preferredTrip = resolved.boardingTrip
-                    let rawLineCode = self.normalizedLineCode(preferredTrip.line ?? service.code)
-                    let lineCode = self.resolveBusLineCode(baseLine: rawLineCode, lineVariant: preferredTrip.lineVariant, display: preferredTrip.display)
-                    let mode = self.primaryMode(for: resolved.chain, serviceCode: service.code, serviceType: service.type)
-                    let express = !resolved.isMultiLeg && self.inferExpress(
-                        for: preferredTrip.stops?.stop,
-                        lineCode: rawLineCode,
-                        fromCode: boardingCode,
-                        toCode: alightingCode
-                    )
-                    let boardDepartDate = self.boardDate(
-                        on: preferredTrip,
-                        stopCode: boardingCode,
-                        reference: departDate
-                    ) ?? departDate
-                    let boardArriveDate = self.boardDate(
-                        on: resolved.alightingTrip,
-                        stopCode: alightingCode,
-                        reference: arriveDate,
-                        preferArrival: true
-                    ) ?? arriveDate
-                    let travelMinutes = max(1, Int(boardArriveDate.timeIntervalSince(boardDepartDate) / 60))
-                    let defaultPlatform = StationDefaultPlatforms.defaultPlatform(
-                        fromStop: boardingCode,
-                        toStop: alightingCode,
-                        lineCode: rawLineCode,
-                        destination: alightingCode
-                    )
-                    let legs = self.buildJourneyLegs(
-                        chain: resolved.chain,
-                        referenceDate: boardDepartDate,
-                        fromCode: boardingCode,
-                        toCode: alightingCode,
-                        serviceCode: service.code,
-                        serviceType: service.type
-                    )
-                    newCandidates.append((
-                        GoTrip(
-                            tripNumber: preferredTrip.number,
-                            lineCode: lineCode,
-                            lineName: GOLine.find(code: rawLineCode)?.name ?? preferredTrip.display?.nonEmpty ?? lineCode,
-                            departDate: boardDepartDate,
-                            arrivalDate: boardArriveDate,
-                            duration: self.formattedDuration(minutes: travelMinutes),
-                            platform: defaultPlatform,
-                            likelyPlatform: nil,
-                            likelyPlatformConfidence: nil,
-                            likelyPlatformSampleSize: nil,
-                            status: boardDepartDate < now ? .departed : .scheduled,
-                            statusDetail: nil,
-                            mode: mode,
-                            timelineStops: self.buildTimelineStops(
-                                for: resolved,
-                                referenceDate: boardDepartDate,
-                                fromCode: boardingCode,
-                                toCode: alightingCode
-                            ),
-                            isExpress: express,
-                            terminusStopCode: TripCorridorTerminus.terminusStopCode(
-                                fromJourneyTrip: preferredTrip,
-                                lineCode: lineCode
-                            ),
-                            journeyLegs: legs,
-                            isAccessible: self.journeyAccessible(service.accessible)
-                        ),
-                        resolved
-                    ))
-                }
-            }
-
-            if rawServiceCount == 0 {
+            if page.rawServiceCount == 0 {
                 self.hasMoreScheduledTrips = false
                 return
             }
 
-            let newTrips = self.dropTransferItinerariesWhenDirectTrainExists(
-                self.deduplicateScheduledTrips(newCandidates)
-            )
+            let newTrips = builder.finalize(page.candidates)
             var merged = self.trips
             var addedAny = false
             for candidate in newTrips {
@@ -3620,122 +3371,18 @@ class GoViewModel: ObservableObject {
         return []
     }
 
-    /// Prefer rail legs when a journey includes multiple serving trips.
-    private func preferredServingTrip(from trips: [JourneyTrip]) -> JourneyTrip? {
-        trips.first(where: {
-            GOLine.find(code: normalizedLineCode($0.line)) != nil
-        }) ?? trips.first
-    }
+    /// Candidate building and the Journey helpers live in `ScheduledTripBuilder`
+    /// so the search can run them off the main actor.
+    typealias ResolvedRailJourney = ScheduledTripBuilder.ResolvedJourney
 
-    /// Boarding + alighting legs for a journey that gets the rider from → to on rail.
-    struct ResolvedRailJourney {
-        let boardingTrip: JourneyTrip
-        let alightingTrip: JourneyTrip
-        let chain: [JourneyTrip]
-
-        var isMultiLeg: Bool {
-            (boardingTrip.number ?? "") != (alightingTrip.number ?? "")
-                || chain.count > 1
-        }
-    }
-
-    /// Eliminates duplicate trip representations across direct bus schedule and Journey API
-    /// (e.g. Bus 36 vs 36B for the same departure/arrival time and vehicle).
-    private func deduplicateScheduledTrips(
-        _ candidates: [(trip: GoTrip, resolved: ResolvedRailJourney)]
-    ) -> [(trip: GoTrip, resolved: ResolvedRailJourney)] {
-        var unique: [(trip: GoTrip, resolved: ResolvedRailJourney)] = []
-
-        for candidate in candidates {
-            let trip = candidate.trip
-            let tripNum = normalizedJourneyTripNumber(trip.tripNumber)
-            let departMinute = Int(trip.departDate.timeIntervalSince1970 / 60)
-            let arriveMinute = Int(trip.arrivalDate.timeIntervalSince1970 / 60)
-            let baseDigits = String((trip.lineCode ?? "").prefix(while: { $0.isNumber }))
-
-            if let existingIndex = unique.firstIndex(where: { other in
-                let otherTrip = other.trip
-                let otherNum = normalizedJourneyTripNumber(otherTrip.tripNumber)
-
-                // 1. Same trip number (when known and valid)
-                if let tripNum, let otherNum, !tripNum.isEmpty, !otherNum.isEmpty, tripNum != "-", otherNum != "-" {
-                    if tripNum == otherNum { return true }
-                }
-
-                // 2. Same departure minute (±1 min) + same arrival minute (±1 min)
-                let otherDepartMinute = Int(otherTrip.departDate.timeIntervalSince1970 / 60)
-                let otherArriveMinute = Int(otherTrip.arrivalDate.timeIntervalSince1970 / 60)
-                if abs(departMinute - otherDepartMinute) <= 1 && abs(arriveMinute - otherArriveMinute) <= 1 {
-                    let otherBase = String((otherTrip.lineCode ?? "").prefix(while: { $0.isNumber }))
-                    if (!baseDigits.isEmpty && baseDigits == otherBase) || trip.lineCode == otherTrip.lineCode {
-                        return true
-                    }
-                }
-                return false
-            }) {
-                let existing = unique[existingIndex]
-                let newScore = tripQualityScore(candidate)
-                let existingScore = tripQualityScore(existing)
-                if newScore > existingScore {
-                    unique[existingIndex] = candidate
-                }
-            } else {
-                unique.append(candidate)
-            }
-        }
-
-        return unique
-    }
-
-    private func tripQualityScore(_ candidate: (trip: GoTrip, resolved: ResolvedRailJourney)) -> Int {
-        var score = 0
-        // Prefer more specific line codes (e.g. "36B" over "36")
-        score += (candidate.trip.lineCode?.count ?? 0) * 10
-        // Prefer trips with rich journey leg details
-        if let legs = candidate.trip.journeyLegs, !legs.isEmpty { score += 50 }
-        // Prefer trips with intermediate timeline stops
-        if let stops = candidate.trip.timelineStops { score += min(stops.count, 20) }
-        // Prefer trips with known trip numbers
-        if let num = candidate.trip.tripNumber, !num.isEmpty, num != "-" { score += 30 }
-        return score
-    }
-
-    /// Journey can return a transfer (e.g. Hamilton leg + Niagara leg) and a direct train
-    /// that includes the same trip number — keep the through train only.
-    private func dropTransferItinerariesWhenDirectTrainExists(
-        _ candidates: [(trip: GoTrip, resolved: ResolvedRailJourney)]
-    ) -> [GoTrip] {
-        let throughNumbers = Set(
-            candidates
-                .filter { !$0.resolved.isMultiLeg }
-                .compactMap { normalizedJourneyTripNumber($0.trip.tripNumber) }
+    private var tripBuilder: ScheduledTripBuilder {
+        ScheduledTripBuilder(
+            includesTrains: serviceMode.includesTrains,
+            includesBuses: serviceMode.includesBuses,
+            stopNames: StopNameDirectory.snapshot
         )
-
-        return candidates.compactMap { pair -> GoTrip? in
-            guard pair.resolved.isMultiLeg else { return pair.trip }
-            // Only de-dupe rail-only transfer chains against direct trains; bus and
-            // bus↔train itineraries are distinct products and always survive.
-            let hasBusLeg = pair.resolved.chain.contains { !isRailJourneyTrip($0) }
-            if hasBusLeg { return pair.trip }
-            let chainNumbers = Set(pair.resolved.chain.compactMap { normalizedJourneyTripNumber($0.number) })
-            if !chainNumbers.isDisjoint(with: throughNumbers) {
-                return nil
-            }
-            return pair.trip
-        }
     }
 
-    private func normalizedJourneyTripNumber(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        return LiveActivityTripUpdater.normalizeTripNumber(trimmed).uppercased()
-    }
-
-    /// Resolves either a through trip or a transfer chain that gets the rider from → to.
-    /// When `allowBus` is false, only rail legs are considered (classic trains-only
-    /// behavior, incl. the Niagara rail transfer). When true, bus and bus↔train
-    /// itineraries are kept so the Buses / Both modes can surface them.
     func resolveJourneyService(
         serviceTrips: [JourneyTrip],
         fromCode: String,
@@ -3744,98 +3391,10 @@ class GoViewModel: ObservableObject {
         serviceCode: String? = nil,
         serviceType: String? = nil
     ) -> ResolvedRailJourney? {
-        let throughTrips = serviceTrips.filter {
-            tripServesDestination($0, fromCode: fromCode, toCode: toCode)
-                && (allowBus || isRailJourneyTrip($0, serviceCode: serviceCode, serviceType: serviceType))
-        }
-        if let through = preferredServingTrip(from: throughTrips) {
-            return ResolvedRailJourney(
-                boardingTrip: through,
-                alightingTrip: through,
-                chain: [through]
-            )
-        }
-
-        let legTrips = allowBus ? serviceTrips : serviceTrips.filter { isRailJourneyTrip($0, serviceCode: serviceCode, serviceType: serviceType) }
-        guard legTrips.count >= 2 else { return nil }
-
-        guard let boardIndex = legTrips.firstIndex(where: { tripContainsStop($0, stopCode: fromCode) }),
-              let alightIndex = legTrips.lastIndex(where: { tripContainsStop($0, stopCode: toCode) }),
-              boardIndex <= alightIndex else {
-            return nil
-        }
-
-        let chain = Array(legTrips[boardIndex...alightIndex])
-        guard let boarding = chain.first, let alighting = chain.last else { return nil }
-        return ResolvedRailJourney(
-            boardingTrip: boarding,
-            alightingTrip: alighting,
-            chain: chain
-        )
+        tripBuilder.resolveJourneyService(serviceTrips: serviceTrips, fromCode: fromCode, toCode: toCode,
+                                          allowBus: allowBus, serviceCode: serviceCode, serviceType: serviceType)
     }
 
-    /// Rail-station searches can board a bus at a nearby terminal. Only use
-    /// these alternative codes when the planner confirms the requested corridor;
-    /// keep the actual terminal codes in times, legs, and the stop timeline.
-    private func journeyBoardingEndpoints(
-        journey: SchJourney,
-        trips: [JourneyTrip],
-        fromCode: String,
-        toCode: String,
-        serviceCode: String?,
-        serviceType: String?
-    ) -> (from: String, to: String) {
-        guard normalizedScheduleStopCode(journey.from ?? "") == fromCode,
-              normalizedScheduleStopCode(journey.to ?? "") == toCode else {
-            return (fromCode, toCode)
-        }
-        var boardingCode = fromCode
-        var alightingCode = toCode
-        if !trips.contains(where: { tripContainsStop($0, stopCode: fromCode) }),
-           let first = trips.first,
-           !isRailJourneyTrip(first, serviceCode: serviceCode, serviceType: serviceType),
-           let actual = first.departFromCode ?? first.stops?.stop?.first?.code {
-            boardingCode = normalizedScheduleStopCode(actual)
-        }
-        if !trips.contains(where: { tripContainsStop($0, stopCode: toCode) }),
-           let last = trips.last,
-           !isRailJourneyTrip(last, serviceCode: serviceCode, serviceType: serviceType),
-           let actual = last.destinationStopCode ?? last.stops?.stop?.last?.code {
-            alightingCode = normalizedScheduleStopCode(actual)
-        }
-        return (boardingCode, alightingCode)
-    }
-
-    /// Whether a resolved journey's leg composition should be shown for the active mode.
-    /// - `.trains`: pure train only (no bus legs).
-    /// - `.buses`: any itinerary involving a bus (pure bus or bus↔train).
-    /// - `.both`: everything.
-    private func journeyMatchesServiceMode(
-        _ chain: [JourneyTrip],
-        serviceCode: String? = nil,
-        serviceType: String? = nil
-    ) -> Bool {
-        let hasBus = chain.contains { !isRailJourneyTrip($0, serviceCode: serviceCode, serviceType: serviceType) }
-        let hasTrain = chain.contains { isRailJourneyTrip($0, serviceCode: serviceCode, serviceType: serviceType) }
-        switch serviceMode {
-        case .trains: return hasTrain && !hasBus
-        case .buses: return hasBus
-        case .both: return true
-        }
-    }
-
-    /// The primary (boarding) mode for a resolved chain.
-    private func primaryMode(
-        for chain: [JourneyTrip],
-        serviceCode: String? = nil,
-        serviceType: String? = nil
-    ) -> ServiceMode {
-        guard let first = chain.first else { return .train }
-        return isRailJourneyTrip(first, serviceCode: serviceCode, serviceType: serviceType) ? .train : .bus
-    }
-
-    /// Builds per-vehicle legs (bus/train) for a resolved itinerary. Direct trips
-    /// return a single leg; transfers return one leg per vehicle.
     func buildJourneyLegs(
         chain: [JourneyTrip],
         referenceDate: Date,
@@ -3844,198 +3403,16 @@ class GoViewModel: ObservableObject {
         serviceCode: String? = nil,
         serviceType: String? = nil
     ) -> [JourneyLeg] {
-        chain.enumerated().map { index, trip in
-            let isFirst = index == 0
-            let isLast = index == chain.count - 1
-            let boardCode = isFirst ? fromCode : (trip.stops?.stop?.first?.code ?? fromCode)
-            let alightCode = isLast ? toCode : (trip.stops?.stop?.last?.code ?? toCode)
-            let rawLineCode = normalizedLineCode(trip.line ?? (chain.count == 1 ? serviceCode : nil))
-            let legLineCode = resolveBusLineCode(baseLine: rawLineCode, lineVariant: trip.lineVariant, display: trip.display)
-            let legMode: ServiceMode = isRailJourneyTrip(trip, serviceCode: serviceCode, serviceType: serviceType) ? .train : .bus
-            return JourneyLeg(
-                mode: legMode,
-                lineCode: legLineCode,
-                lineName: GOLine.find(code: rawLineCode)?.name
-                    ?? trip.display?.nonEmpty
-                    ?? legLineCode,
-                tripNumber: trip.number,
-                boardStopCode: boardCode,
-                boardStopName: stopDisplayName(boardCode),
-                alightStopCode: alightCode,
-                alightStopName: stopDisplayName(alightCode),
-                departDate: boardDate(on: trip, stopCode: boardCode, reference: referenceDate),
-                arriveDate: boardDate(on: trip, stopCode: alightCode, reference: referenceDate, preferArrival: true),
-                intermediateStops: intermediateLegStops(
-                    on: trip,
-                    boardCode: boardCode,
-                    alightCode: alightCode,
-                    referenceDate: referenceDate
-                )
-            )
-        }
+        tripBuilder.buildJourneyLegs(chain: chain, referenceDate: referenceDate, fromCode: fromCode,
+                                     toCode: toCode, serviceCode: serviceCode, serviceType: serviceType)
     }
 
-    /// Stops passed through between a leg's board and alight points (exclusive),
-    /// in service order, for the planner-parity "Show N stops in between" spine.
-    private func intermediateLegStops(
-        on trip: JourneyTrip,
-        boardCode: String,
-        alightCode: String,
-        referenceDate: Date
-    ) -> [JourneyLeg.LegStop] {
-        let stops = trip.stops?.stop ?? []
-        guard !stops.isEmpty else { return [] }
-        let normalizedBoard = normalizedScheduleStopCode(boardCode)
-        let normalizedAlight = normalizedScheduleStopCode(alightCode)
-        guard let boardIndex = stops.firstIndex(where: {
-                  normalizedScheduleStopCode($0.code ?? "") == normalizedBoard
-              }),
-              let alightIndex = stops.lastIndex(where: {
-                  normalizedScheduleStopCode($0.code ?? "") == normalizedAlight
-              }),
-              boardIndex + 1 < alightIndex else {
-            return []
-        }
-        return stops[(boardIndex + 1)..<alightIndex].compactMap { stop in
-            guard let code = stop.code, !code.isEmpty else { return nil }
-            return JourneyLeg.LegStop(
-                code: code,
-                name: stopDisplayName(code),
-                time: boardDate(on: trip, stopCode: code, reference: referenceDate),
-                isMajor: stop.isMajor ?? false
-            )
-        }
-    }
-
-    /// Parse the Journey-level `Accessible` flag into a Bool.
-    private func journeyAccessible(_ raw: String?) -> Bool {
-        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !value.isEmpty else { return false }
-        return value == "true" || value == "1" || value == "yes" || value == "y"
-    }
-
-    /// Human-readable stop name for cards/detail (rail station name, else stop directory).
     private func stopDisplayName(_ code: String) -> String {
-        let normalized = normalizedScheduleStopCode(code)
-        return GOStation.station(forStopCode: normalized)?.contextMenuName
-            ?? StopNameDirectory.name(for: code)
-            ?? StopNameDirectory.name(for: normalized)
-            ?? code
+        tripBuilder.stopDisplayName(code)
     }
 
     private func isRailJourneyTrip(_ trip: JourneyTrip, serviceCode: String? = nil, serviceType: String? = nil) -> Bool {
-        let type = (trip.type ?? serviceType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if type == "B" || type == "BUS" || type == "RB" { return false }
-        if type == "T" || type == "TRAIN" || type == "RAIL" { return true }
-        return GOLine.find(code: normalizedLineCode(trip.line ?? serviceCode)) != nil
-    }
-
-    private func tripContainsStop(_ trip: JourneyTrip, stopCode: String) -> Bool {
-        let normalized = normalizedScheduleStopCode(stopCode)
-        return trip.stops?.stop?.contains {
-            normalizedScheduleStopCode($0.code ?? "") == normalized
-        } ?? false
-    }
-
-    private func tripServesDestination(_ trip: JourneyTrip, fromCode: String, toCode: String) -> Bool {
-        let normalizedFrom = normalizedScheduleStopCode(fromCode)
-        let normalizedTo = normalizedScheduleStopCode(toCode)
-        guard let stops = trip.stops?.stop, !stops.isEmpty else { return false }
-
-        let normalizedStops = stops.compactMap { stop in
-            stop.code.map(normalizedScheduleStopCode)
-        }
-
-        guard let fromIndex = normalizedStops.firstIndex(of: normalizedFrom),
-              let toIndex = normalizedStops.lastIndex(of: normalizedTo) else {
-            return false
-        }
-
-        return fromIndex < toIndex
-    }
-
-    private func buildTimelineStops(
-        for resolved: ResolvedRailJourney,
-        referenceDate: Date,
-        fromCode: String,
-        toCode: String
-    ) -> [TimelineStop]? {
-        if !resolved.isMultiLeg {
-            return buildTimelineStops(
-                from: resolved.boardingTrip.stops?.stop,
-                referenceDate: referenceDate,
-                fromCode: fromCode,
-                toCode: toCode
-            )
-        }
-
-        var combined: [TimelineStop] = []
-        var seenCodes = Set<String>()
-        for (index, trip) in resolved.chain.enumerated() {
-            let isFirst = index == 0
-            let isLast = index == resolved.chain.count - 1
-            let segmentFrom = isFirst ? fromCode : (trip.stops?.stop?.first?.code ?? fromCode)
-            let segmentTo = isLast ? toCode : (trip.stops?.stop?.last?.code ?? toCode)
-            guard let segment = buildTimelineStops(
-                from: trip.stops?.stop,
-                referenceDate: referenceDate,
-                fromCode: segmentFrom,
-                toCode: segmentTo
-            ) else {
-                continue
-            }
-            for stop in segment {
-                let code = normalizedScheduleStopCode(stop.code)
-                if seenCodes.insert(code).inserted {
-                    combined.append(stop)
-                }
-            }
-        }
-        return combined.isEmpty ? nil : combined
-    }
-
-    private func inferExpress(for stops: [JourneyStop]?,
-                              lineCode: String?,
-                              fromCode: String,
-                              toCode: String) -> Bool {
-        let normalizedLine = normalizedLineCode(lineCode)
-        guard GOLine.find(code: normalizedLine) != nil else { return false }
-        guard let stops, !stops.isEmpty else { return false }
-
-        let corridor = GOStation.stations(forLine: normalizedLine).map { normalizedScheduleStopCode($0.stopCode) }
-        let normalizedFrom = normalizedScheduleStopCode(fromCode)
-        let normalizedTo = normalizedScheduleStopCode(toCode)
-
-        guard let corridorFromIndex = corridor.firstIndex(of: normalizedFrom),
-              let corridorToIndex = corridor.lastIndex(of: normalizedTo),
-              corridorFromIndex < corridorToIndex else {
-            return false
-        }
-
-        let tripStopCodes = stops.compactMap { stop in
-            stop.code.map(normalizedScheduleStopCode)
-        }
-        .reduce(into: [String]()) { partial, code in
-            if partial.last != code {
-                partial.append(code)
-            }
-        }
-
-        guard let tripFromIndex = tripStopCodes.firstIndex(of: normalizedFrom),
-              let tripToIndex = tripStopCodes.lastIndex(of: normalizedTo),
-              tripFromIndex < tripToIndex else {
-            return false
-        }
-
-        let corridorSegment = Array(corridor[corridorFromIndex...corridorToIndex])
-        let intermediateCorridorStops = Array(corridorSegment.dropFirst().dropLast())
-        guard intermediateCorridorStops.count >= 2 else { return false }
-
-        let servedSegment = Array(tripStopCodes[tripFromIndex...tripToIndex])
-        let servedSet = Set(servedSegment)
-        let skippedIntermediateStops = intermediateCorridorStops.filter { !servedSet.contains($0) }
-
-        return skippedIntermediateStops.count >= 2
+        tripBuilder.isRailJourneyTrip(trip, serviceCode: serviceCode, serviceType: serviceType)
     }
 
     private func dateFromAPIDateTime(_ raw: String?) -> Date? {
@@ -4050,63 +3427,8 @@ class GoViewModel: ObservableObject {
         GOLine.normalizedCode(code)
     }
 
-    /// Resolves a bus line code with its branch variant letter (e.g. `"41B"` from
-    /// `line: "41"`, `lineVariant: "41B"` or `display: "41B McMaster University"`).
-    ///
-    /// Priority:
-    /// 1. `lineVariant` if it starts with digits matching `baseLine` and has a letter suffix
-    /// 2. First token of `display` if it matches the pattern (e.g. "41B" from "41B McMaster University")
-    /// 3. Falls back to `baseLine` (the plain numeric code)
     private func resolveBusLineCode(baseLine: String, lineVariant: String? = nil, display: String? = nil) -> String {
-        let base = baseLine.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-
-        // If it's a train line, don't try to resolve variants
-        if GOLine.find(code: base) != nil { return base }
-
-        // Extract the numeric prefix of the base for matching
-        let baseDigits = String(base.prefix(while: { $0.isNumber }))
-        guard !baseDigits.isEmpty else { return base }
-
-        // 1. Check lineVariant — e.g. "41B", "B", "47D"
-        if let variant = lineVariant?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), !variant.isEmpty {
-            // If variant already includes the base digits + letter: "41B"
-            let variantDigits = String(variant.prefix(while: { $0.isNumber }))
-            if variantDigits == baseDigits && variant.count > variantDigits.count {
-                let suffix = variant.dropFirst(variantDigits.count)
-                if suffix.allSatisfy({ $0.isLetter }) {
-                    return "\(baseDigits)\(suffix)"
-                }
-            }
-            // If variant is just the letter: "B", "D"
-            if variant.allSatisfy({ $0.isLetter }) && variant.count <= 2 {
-                return "\(baseDigits)\(variant)"
-            }
-        }
-
-        // 2. Check display — first token e.g. "41B" from "41B McMaster University"
-        if let display = display?.trimmingCharacters(in: .whitespacesAndNewlines),
-           let firstToken = display.split(separator: " ").first {
-            let token = String(firstToken).uppercased()
-            let tokenDigits = String(token.prefix(while: { $0.isNumber }))
-            if tokenDigits == baseDigits && token.count > tokenDigits.count {
-                let suffix = token.dropFirst(tokenDigits.count)
-                if suffix.allSatisfy({ $0.isLetter }) {
-                    return "\(baseDigits)\(suffix)"
-                }
-            }
-            // Handle "41B-" style with trailing dash
-            let tokenClean = token.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-            let cleanDigits = String(tokenClean.prefix(while: { $0.isNumber }))
-            if cleanDigits == baseDigits && tokenClean.count > cleanDigits.count {
-                let suffix = tokenClean.dropFirst(cleanDigits.count)
-                if suffix.allSatisfy({ $0.isLetter }) {
-                    return "\(baseDigits)\(suffix)"
-                }
-            }
-        }
-
-        // 3. Fallback to base
-        return base
+        tripBuilder.resolveBusLineCode(baseLine: baseLine, lineVariant: lineVariant, display: display)
     }
 
     private func formattedDuration(minutes: Int) -> String {
@@ -4134,78 +3456,6 @@ class GoViewModel: ObservableObject {
         }
 
         return dateFromScheduleTime(rawTime, reference: reference)
-    }
-
-    private func buildTimelineStops(from stops: [JourneyStop]?,
-                                    referenceDate: Date,
-                                    fromCode: String,
-                                    toCode: String) -> [TimelineStop]? {
-        guard let stops else { return nil }
-
-        let mapped = stops
-            .sorted {
-                if let lhs = $0.order, let rhs = $1.order, lhs != rhs { return lhs < rhs }
-                return ($0.sortingTime ?? $0.time ?? "") < ($1.sortingTime ?? $1.time ?? "")
-            }
-            .compactMap { stop -> TimelineStop? in
-                guard let code = stop.code else { return nil }
-                let date = dateFromAPIDateTime(stop.sortingTime)
-                    ?? dateFromScheduleTime(stop.time ?? "", reference: referenceDate)
-                guard let date else { return nil }
-                return TimelineStop(
-                    code: code,
-                    name: stop.publicStopName
-                        ?? stop.stopName
-                        ?? stop.name
-                        ?? stop.locationName
-                        ?? StopNameDirectory.name(for: code)
-                        ?? GOStation.displayName(forStopCode: denormalizedStationCode(code)),
-                    time: date,
-                    isMajor: stop.isMajor ?? false,
-                    isPassed: timelineStopHasPassed(status: stop.status)
-                )
-            }
-
-        guard !mapped.isEmpty else { return nil }
-
-        let normalizedFrom = normalizedScheduleStopCode(fromCode)
-        let normalizedTo = normalizedScheduleStopCode(toCode)
-
-        guard let startIndex = mapped.firstIndex(where: { normalizedScheduleStopCode($0.code) == normalizedFrom }),
-              let endIndex = mapped.lastIndex(where: { normalizedScheduleStopCode($0.code) == normalizedTo }),
-              startIndex <= endIndex else {
-            // Don't return an unrelated segment (e.g. Bramalea→Union for a Brampton query).
-            return nil
-        }
-
-        return Array(mapped[startIndex...endIndex])
-    }
-
-    /// Departure (or arrival) time for a stop on a journey trip, when present.
-    private func boardDate(
-        on trip: JourneyTrip,
-        stopCode: String,
-        reference: Date,
-        preferArrival: Bool = false
-    ) -> Date? {
-        let normalized = normalizedScheduleStopCode(stopCode)
-        guard let stop = trip.stops?.stop?.first(where: {
-            normalizedScheduleStopCode($0.code ?? "") == normalized
-        }) else {
-            return nil
-        }
-
-        if preferArrival {
-            return dateFromAPIDateTime(stop.sortingTime)
-                ?? dateFromScheduleTime(stop.time ?? "", reference: reference)
-        }
-        return dateFromAPIDateTime(stop.sortingTime)
-            ?? dateFromScheduleTime(stop.time ?? "", reference: reference)
-    }
-
-    private func denormalizedStationCode(_ code: String) -> String {
-        // App codes now match Metrolinx LocationCodes.
-        GOStation.canonicalStopCode(for: code) ?? code.uppercased()
     }
 
     func startLiveRefresh() {
@@ -4303,18 +3553,8 @@ class GoViewModel: ObservableObject {
                                     tripNumber: String?,
                                     lineCode: String?,
                                     departDate: Date) -> String {
-        let weekday = Calendar.current.component(.weekday, from: departDate)
-        let components = Calendar.current.dateComponents([.hour, .minute], from: departDate)
-        let minuteOfDay = (components.hour ?? 0) * 60 + (components.minute ?? 0)
-
-        return [
-            normalizedScheduleStopCode(fromStop),
-            toStop.map(normalizedScheduleStopCode) ?? "*",
-            normalizedLineCode(lineCode),
-            tripNumber ?? "-",
-            String(weekday),
-            String(minuteOfDay)
-        ].joined(separator: "|")
+        ScheduledTripBuilder.platformPatternKey(fromStop: fromStop, toStop: toStop, tripNumber: tripNumber,
+                                                lineCode: lineCode, departDate: departDate)
     }
 
     private func normalizedPlatformLabel(_ value: String?) -> String? {
@@ -4329,24 +3569,8 @@ class GoViewModel: ObservableObject {
     }
 
     private func predictedPlatform(for trip: GoTrip) -> PlatformPrediction? {
-        let minutesToDeparture = trip.departDate.timeIntervalSinceNow / 60
-        guard minutesToDeparture <= 180 else { return nil }
-
-        let routeKey = platformPatternKey(fromStop: fromStation.stopCode,
-                                          toStop: toStation.stopCode,
-                                          tripNumber: trip.tripNumber,
-                                          lineCode: trip.lineCode,
-                                          departDate: trip.departDate)
-        if let routePrediction = predictionFromPattern(platformPatterns[routeKey]) {
-            return routePrediction
-        }
-
-        let genericKey = platformPatternKey(fromStop: fromStation.stopCode,
-                                            toStop: nil,
-                                            tripNumber: trip.tripNumber,
-                                            lineCode: trip.lineCode,
-                                            departDate: trip.departDate)
-        return predictionFromPattern(platformPatterns[genericKey])
+        ScheduledTripBuilder.predictedPlatform(for: trip, fromStop: fromStation.stopCode,
+                                               toStop: toStation.stopCode, patterns: platformPatterns)
     }
 
     private func recordObservedPlatform(_ platform: String,
@@ -4384,19 +3608,6 @@ class GoViewModel: ObservableObject {
         platformPatterns[key] = pattern
     }
 
-    private func predictionFromPattern(_ pattern: PlatformPattern?) -> PlatformPrediction? {
-        guard let pattern, pattern.total >= 8 else { return nil }
-        guard let top = pattern.counts.max(by: { $0.value < $1.value }) else { return nil }
-
-        let confidence = Double(top.value) / Double(pattern.total)
-        guard confidence >= 0.92 else { return nil }
-
-        return PlatformPrediction(
-            platform: top.key,
-            confidence: confidence,
-            sampleSize: pattern.total
-        )
-    }
 
     private func collectPlatformBootstrapSample() async {
         do {
