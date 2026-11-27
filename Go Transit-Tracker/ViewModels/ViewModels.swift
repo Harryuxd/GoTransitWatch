@@ -962,6 +962,19 @@ class GoViewModel: ObservableObject {
     }
 
     /// Departure cap for this board, given the account's cap (`nil` = full board).
+    /// The account's preview cap; tests can set `testFreeTripLimit` instead of
+    /// launching with `-UITestCappedSchedules`.
+    private var accountTripLimit: Int? {
+        #if DEBUG
+        if let testFreeTripLimit { return testFreeTripLimit }
+        #endif
+        return EntitlementManager.shared.freeTripLimit
+    }
+
+    #if DEBUG
+    var testFreeTripLimit: Int?
+    #endif
+
     func tripLimit(accountLimit: Int?) -> Int? {
         ignoresFreeTripLimit ? nil : accountLimit
     }
@@ -2685,7 +2698,7 @@ class GoViewModel: ObservableObject {
         let serviceDay = calendar.startOfDay(for: serviceDate)
         // Non-Pro riders past their grace window only generate the next couple of
         // departures — the rest of the board is withheld behind the Pro paywall.
-        let freePreviewLimit = tripLimit(accountLimit: EntitlementManager.shared.freeTripLimit)
+        let freePreviewLimit = tripLimit(accountLimit: accountTripLimit)
 
         let scheduleKey = savedScheduleKey(for: serviceDate)
         let savedSchedule = TransitDataCache.loadTrips(key: scheduleKey)

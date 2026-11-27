@@ -191,9 +191,18 @@
   - `SearchResultStateRenderTests` renders loading, rows still loading and thin with a failure, in light, dark and xxxLarge, as test attachments. The renders were checked by eye.
   - `ImageRenderer` can't draw `ProgressView`, so the spinner shows as a placeholder in the renders.
   - The text uses the same fixed point sizes as the neighbouring empty states, so it doesn't grow with Dynamic Type.
-- [ ] 4.6 Check that free riders past grace still get only the preview departures, now published progressively, with the paywall unchanged.
+- [x] 4.6 Check that free riders past grace still get only the preview departures, now published progressively, with the paywall unchanged.
 
   Verify: run with the free-tier toggle and confirm the row count matches `EntitlementManager.freeTripLimit`.
+
+  - Shipping free riders get full schedules (`freeTierIncludesFullSchedules = true`). The two-departure cap applies only under `-UITestCappedSchedules`, and that's the path checked here.
+  - Early RAPTOR, now-window and place-search seed rows are skipped when `freePreviewLimit` is set. The schedule is trimmed before it's published.
+  - Live NextService rows merge in uncapped, as they did before this change.
+  - The paywall code is untouched.
+  - Added the debug-only `GoViewModel.testFreeTripLimit`.
+  - `FreePreviewProgressiveTests`: with the limit at 2 and a 5-trip place-search seed waiting, the board never holds more than 2 rows during the load and ends on the first two timetable trains.
+  - `FreeTierPaywallUITests.testCappedSchedulesOfferProOnRoutesButNotBuses` passed on a rerun. The first run failed to find the Pro button on live data.
+  - Found, already there before this change: a saved full board for the pair is painted before the load, so a capped rider can briefly see more than the preview until the trimmed board replaces it.
 - [ ] 4.7 Check that returning to Search from Trip Details keeps the board without a skeleton or reload.
 
   Verify: on device, open and close a trip and see no skeleton flash.
