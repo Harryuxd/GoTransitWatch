@@ -226,6 +226,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(favoriteBusRouteKeys, forKey: Keys.favoriteBusRouteKeys) }
     }
 
+    @Published private(set) var favoriteBusNumbers: [String] {
+        didSet { defaults.set(favoriteBusNumbers, forKey: Keys.favoriteBusNumbers) }
+    }
+
+    @Published private(set) var favoriteBusStopCodes: [String] {
+        didSet { defaults.set(favoriteBusStopCodes, forKey: Keys.favoriteBusStopCodes) }
+    }
+
     /// Places and stops saved in Search. Kept on this phone.
     @Published var favoritePlaces: [SearchPlace] {
         didSet { defaults.set(try? JSONEncoder().encode(favoritePlaces), forKey: Keys.favoritePlaces) }
@@ -336,6 +344,8 @@ final class AppSettings: ObservableObject {
         static let lastBusToStopCode = "settings.lastBusToStopCode"
         static let favoriteRouteKeys = "settings.favoriteRouteKeys"
         static let favoriteBusRouteKeys = "settings.favoriteBusRouteKeys"
+        static let favoriteBusNumbers = "settings.favoriteBusNumbers"
+        static let favoriteBusStopCodes = "settings.favoriteBusStopCodes"
         static let favoritePlaces = "settings.favoritePlaces"
         static let recentPlaces = "settings.recentPlaces"
         static let debugPlacesSearchDesign = "settings.debugPlacesSearchDesign"
@@ -395,6 +405,8 @@ final class AppSettings: ObservableObject {
         lastBusToStopCode = self.defaults.string(forKey: Keys.lastBusToStopCode)
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         favoriteBusRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteBusRouteKeys) ?? []
+        favoriteBusNumbers = self.defaults.stringArray(forKey: Keys.favoriteBusNumbers) ?? []
+        favoriteBusStopCodes = self.defaults.stringArray(forKey: Keys.favoriteBusStopCodes) ?? []
         favoritePlaces = self.defaults.data(forKey: Keys.favoritePlaces)
             .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
         recentPlaces = self.defaults.data(forKey: Keys.recentPlaces)
@@ -498,6 +510,31 @@ final class AppSettings: ObservableObject {
 
     func isFavoriteBusRoute(from: String, to: String) -> Bool {
         favoriteBusRouteKeys.contains("\(from)|\(to)")
+    }
+
+    func toggleFavoriteBusNumber(_ number: String) {
+        if favoriteBusNumbers.contains(number) {
+            favoriteBusNumbers.removeAll { $0 == number }
+        } else {
+            favoriteBusNumbers.insert(number, at: 0)
+        }
+    }
+
+    func isFavoriteBusStop(_ code: String) -> Bool {
+        favoriteBusStopCodes.contains(Self.favoriteBusStopKey(code))
+    }
+
+    func toggleFavoriteBusStop(_ code: String) {
+        let normalized = Self.favoriteBusStopKey(code)
+        if favoriteBusStopCodes.contains(normalized) {
+            favoriteBusStopCodes.removeAll { $0 == normalized }
+        } else {
+            favoriteBusStopCodes.insert(normalized, at: 0)
+        }
+    }
+
+    private static func favoriteBusStopKey(_ code: String) -> String {
+        Int(code).map { String($0) } ?? code.uppercased()
     }
 
     /// Adds or removes a bus stop pair. Returns `true` when it is now a favourite.

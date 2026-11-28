@@ -2,7 +2,7 @@
 //  BusRouteFilterMenu.swift
 //  Go Transit-Tracker
 //
-//  Buses' version of Routes' line menu: "All buses", then every GO bus number.
+//  Buses' version of Routes' line menu, with favourites and a nearby view.
 //  A popover rather than a native menu: native menus shrink wide badges, and jump
 //  back to the top whenever the board behind them refreshes.
 //
@@ -19,18 +19,29 @@ struct BusRouteFilterMenu: View, Equatable {
 
     let options: [Option]
     let selected: String?
+    let showsNearby: Bool
+    let favoriteNumbers: [String]
     var favorites: [ShellFavoriteRouteItem] = []
     var currentFavoriteID: String?
     /// Free riders see a lock; picking one opens the paywall.
     var favoritesLocked = false
     let onSelect: (String?) -> Void
+    let onShowNearby: () -> Void
+    let onToggleFavoriteNumber: (String) -> Void
     var onSelectFavorite: (ShellFavoriteRouteItem) -> Void = { _ in }
     var onEditFavorites: () -> Void = {}
     @State private var isOpen = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.options == rhs.options && lhs.selected == rhs.selected && lhs.favorites == rhs.favorites
+            && lhs.showsNearby == rhs.showsNearby && lhs.favoriteNumbers == rhs.favoriteNumbers
             && lhs.currentFavoriteID == rhs.currentFavoriteID && lhs.favoritesLocked == rhs.favoritesLocked
+    }
+
+    private var defaultName: String {
+        showsNearby
+            ? String(localized: "bus_filter.nearby", defaultValue: "Nearby buses")
+            : String(localized: "All buses")
     }
 
     /// One option per bus number; "21A" and "21E" are both "21".
@@ -59,10 +70,11 @@ struct BusRouteFilterMenu: View, Equatable {
                     BusRouteCapsule(route: selected)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 } else {
-                    Text("All buses")
+                    Text(verbatim: defaultName)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(ShellTheme.primaryText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 11, weight: .semibold))
@@ -76,15 +88,21 @@ struct BusRouteFilterMenu: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Bus route")
-        .accessibilityValue(selected ?? String(localized: "All buses"))
+        .accessibilityValue(selected ?? defaultName)
         .popover(isPresented: $isOpen) {
             BusRoutePicker(
                 options: options, selected: selected,
+                defaultName: defaultName, showsNearby: showsNearby, favoriteNumbers: favoriteNumbers,
                 favorites: favorites, currentFavoriteID: currentFavoriteID, favoritesLocked: favoritesLocked,
                 onSelect: { code in
                     isOpen = false
                     onSelect(code)
                 },
+                onShowNearby: {
+                    isOpen = false
+                    onShowNearby()
+                },
+                onToggleFavoriteNumber: onToggleFavoriteNumber,
                 onSelectFavorite: { route in dismissThen { onSelectFavorite(route) } },
                 onEditFavorites: { dismissThen(onEditFavorites) }
             )
@@ -106,10 +124,15 @@ struct BusRouteFilterMenu: View, Equatable {
 private struct BusRoutePicker: View {
     let options: [BusRouteFilterMenu.Option]
     let selected: String?
+    let defaultName: String
+    let showsNearby: Bool
+    let favoriteNumbers: [String]
     let favorites: [ShellFavoriteRouteItem]
     let currentFavoriteID: String?
     let favoritesLocked: Bool
     let onSelect: (String?) -> Void
+    let onShowNearby: () -> Void
+    let onToggleFavoriteNumber: (String) -> Void
     let onSelectFavorite: (ShellFavoriteRouteItem) -> Void
     let onEditFavorites: () -> Void
 
@@ -176,12 +199,27 @@ private struct BusRoutePicker: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    favoriteRows
-                        .postHogMask()
-                    Divider().padding(.vertical, 6)
+                    if !showsNearby {
+                        actionRow("location", Text(verbatim: String(localized: "bus_filter.nearby", defaultValue: "Nearby buses")),
+                                  isSelected: false, action: onShowNearby)
+                        Divider().padding(.vertical, 6)
+                    }
+                    if !favoriteNumbers.isEmpty {
+                        header("Favourite buses")
+                        ForEach(favoriteNumbers, id: \.self) { number in
+                            row(code: number, name: options.first { $0.code == number }?.name ?? number)
+                                .id(number)
+                        }
+                        Divider().padding(.vertical, 6)
+                    }
+                    if currentFavoriteID != nil || !favorites.isEmpty {
+                        favoriteRows
+                            .postHogMask()
+                        Divider().padding(.vertical, 6)
+                    }
                     header("Bus Routes")
-                    row(code: nil, name: String(localized: "All buses"))
-                    ForEach(options) { option in
+                    row(code: nil, name: defaultName)
+                    ForEach(options.filter { !favoriteNumbers.contains($0.code) }) { option in
                         row(code: option.code, name: option.name).id(option.code)
                     }
                 }
@@ -197,13 +235,34 @@ private struct BusRoutePicker: View {
     }
 
     private func row(code: String?, name: String) -> some View {
+        HStack(spacing: 0) {
+            selectRow(code: code, name: name)
+            if let code {
+                let isFavorite = favoriteNumbers.contains(code)
+                Button {
+                    onToggleFavoriteNumber(code)
+                } label: {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(isFavorite ? Color("StatusWarningIcon") : ShellTheme.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFavorite ? "Remove from favourites" : "Add to favourites")
+                .accessibilityValue(Text("GO bus route \(code)"))
+                .padding(.trailing, 8)
+            }
+        }
+    }
+
+    private func selectRow(code: String?, name: String) -> some View {
         Button { onSelect(code) } label: {
             HStack(spacing: 12) {
                 Group {
                     if let code {
                         BusRouteCapsule(route: code)
                     } else {
-                        Image(systemName: "circle.grid.2x2").font(.title3)
+                        Image(systemName: showsNearby ? "location" : "circle.grid.2x2").font(.title3)
                     }
                 }
                 .frame(minWidth: 76, alignment: .leading)
@@ -219,7 +278,8 @@ private struct BusRoutePicker: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.leading, 18)
+            .padding(.trailing, code == nil ? 18 : 0)
             .padding(.vertical, 8)
             .frame(minHeight: 46)
             .contentShape(Rectangle())
@@ -287,14 +347,14 @@ enum BusRouteTint {
             return .white
     }
 
-    /// The route colour, darkened just enough for large white numbers to read.
-    static func tile(_ route: String) -> Color {
+    /// Darken the route color for white marks or text on top.
+    static func tile(_ route: String, minimumContrast: Double = 3) -> Color {
         let base = UIColor(hex: GOBusRouteColor.fillHex(for: route))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
         base.getRed(&r, green: &g, blue: &b, alpha: &alpha)
         for step in stride(from: CGFloat(0), through: 1, by: 0.05) {
             let mixed = UIColor(red: r * (1 - step), green: g * (1 - step), blue: b * (1 - step), alpha: 1)
-            if contrast(mixed, .white) >= 3 { return Color(uiColor: mixed) }
+            if contrast(mixed, .white) >= minimumContrast { return Color(uiColor: mixed) }
         }
         return .black
     }

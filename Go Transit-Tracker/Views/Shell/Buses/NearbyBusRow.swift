@@ -12,57 +12,92 @@ struct NearbyBusRow: View {
     let departures: [NearbyBusDeparture]
     let now: Date
     let timeFormat: AppSettings.TimeFormat
+    var showsTopDivider = false
+    var showsProximity = true
+    var showsCountdown = true
     let onTap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var visibleDepartures: ArraySlice<NearbyBusDeparture> { departures.prefix(2) }
 
     var body: some View {
         Button(action: onTap) {
             let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
             layout {
-                BusRouteCapsule(route: bus.route)
-                    .frame(minWidth: 84, alignment: .leading)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: bus.destination)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                    Text(verbatim: bus.stop.name)
-                        .font(.footnote)
-                        .foregroundStyle(ShellTheme.secondaryText)
-                    // Not a Label: in a List its icon takes a wide column.
-                    HStack(spacing: 4) {
-                        Image(systemName: bus.stop.walkMinutes == nil ? "location" : "figure.walk")
-                        Text(verbatim: bus.stop.proximityText)
-                    }
-                        .font(.caption)
-                        .foregroundStyle(ShellTheme.secondaryText)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let next = departures.first {
-                    VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                        Text(verbatim: countdown(next.date))
-                            .font(.system(.title3, design: .rounded, weight: .bold))
-                            .foregroundStyle(next.isLive ? ShellTheme.onTime : ShellTheme.primaryText)
-                        Text(verbatim: departures.prefix(2).map { $0.date.formattedTransitTime(using: timeFormat) }.joined(separator: ", "))
-                            .font(.caption2)
-                            .foregroundStyle(ShellTheme.secondaryText)
-                    }
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .layoutPriority(1)
+                ShellRouteTileMark(code: bus.route, isBus: true)
+                    .frame(width: 62)
+                details
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+            .background(BusRouteTint.tile(bus.route, minimumContrast: 4.5))
+            .overlay(alignment: .top) {
+                if showsTopDivider {
+                    LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 4)
+                        .allowsHitTesting(false)
                 }
             }
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken)
+    }
+
+    private var details: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            stopDetails
+            departuresColumn
+        }
+    }
+
+    private var stopDetails: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: bus.destination)
+                .font(.headline)
+            Text(verbatim: bus.stop.name)
+                .font(.subheadline)
+            if showsProximity {
+                Text(verbatim: bus.stop.proximityText)
+                    .font(.caption)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var departuresColumn: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            ForEach(visibleDepartures) { departure in
+                VStack(alignment: .trailing, spacing: 1) {
+                    if showsCountdown {
+                        HStack(spacing: 4) {
+                            Text(verbatim: countdown(departure.date))
+                                .font(.system(.headline, design: .rounded, weight: .heavy))
+                            if departure.isLive {
+                                Image(systemName: "antenna.radiowaves.left.and.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    Text(verbatim: departure.date.formattedTransitTime(using: timeFormat))
+                        .font(showsCountdown ? .caption : .headline)
+                }
+            }
+        }
+        .monospacedDigit()
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func countdown(_ date: Date) -> String {
@@ -72,9 +107,9 @@ struct NearbyBusRow: View {
     }
 
     private var spoken: String {
-        let time = departures.first?.date.formattedTransitTime(using: timeFormat) ?? ""
+        let time = visibleDepartures.map { $0.date.formattedTransitTime(using: timeFormat) }.joined(separator: ", ")
         let base = String(localized: "Route \(bus.route) to \(bus.destination), departs \(time) from \(bus.stop.name)", comment: "VoiceOver label for a bus. Do not translate the route code or stop names.")
-        return "\(base), \(bus.stop.proximityText)"
+        return showsProximity ? "\(base), \(bus.stop.proximityText)" : base
     }
 }
 

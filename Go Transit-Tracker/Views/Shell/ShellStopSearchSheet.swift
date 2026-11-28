@@ -20,6 +20,7 @@ struct ShellStopSearchSheet: View {
     let onSelect: (GOStation) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var settings: AppSettings
 
     @State private var query = ""
     @State private var results: [GOStopEntry] = []
@@ -97,19 +98,30 @@ struct ShellStopSearchSheet: View {
 
     @ViewBuilder
     private var content: some View {
+        let showsSuggestions = query.trimmingCharacters(in: .whitespaces).isEmpty
+        let favorites = showsSuggestions && mode == .buses ? favoriteStops : []
         if isLoadingCatalog && results.isEmpty {
             loadingState
-        } else if results.isEmpty {
+        } else if results.isEmpty && favorites.isEmpty {
             emptyState
         } else {
             List {
-                if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Section {
-                        ForEach(results) { row($0) }
-                    } header: {
-                        Text(mode == .trains ? "Stations" : "Popular stops")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(ShellTheme.tertiaryText)
+                if showsSuggestions {
+                    if !favorites.isEmpty {
+                        Section {
+                            ForEach(favorites) { row($0).postHogMask() }
+                        } header: {
+                            sectionHeader("Favourite stops")
+                        }
+                    }
+                    let favoriteIDs = Set(favorites.map(\.id))
+                    let suggestions = results.filter { !favoriteIDs.contains($0.id) }
+                    if !suggestions.isEmpty {
+                        Section {
+                            ForEach(suggestions) { row($0) }
+                        } header: {
+                            sectionHeader(mode == .trains ? "Stations" : "Popular stops")
+                        }
                     }
                 } else {
                     ForEach(results) { row($0) }
@@ -121,7 +133,44 @@ struct ShellStopSearchSheet: View {
         }
     }
 
+    private var favoriteStops: [GOStopEntry] {
+        settings.favoriteBusStopCodes.compactMap {
+            guard let stop = GOStopSearchCatalog.shared.entry(forCode: $0),
+                  stop.kind.servesBus, stop.code != otherEndpointCode else { return nil }
+            return stop
+        }
+    }
+
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(ShellTheme.tertiaryText)
+    }
+
     private func row(_ entry: GOStopEntry) -> some View {
+        HStack(spacing: 8) {
+            stopButton(entry)
+            if mode == .buses {
+                let isFavorite = settings.isFavoriteBusStop(entry.code)
+                Button {
+                    ShellHaptics.selection()
+                    settings.toggleFavoriteBusStop(entry.code)
+                } label: {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(isFavorite ? Color("StatusWarningIcon") : ShellTheme.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFavorite ? "Remove from favourites" : "Add to favourites")
+                .accessibilityValue(Text(verbatim: entry.name))
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func stopButton(_ entry: GOStopEntry) -> some View {
         Button {
             select(entry)
         } label: {
@@ -145,8 +194,6 @@ struct ShellStopSearchSheet: View {
             .padding(.vertical, 4)
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     private var loadingState: some View {

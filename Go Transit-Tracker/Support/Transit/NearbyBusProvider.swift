@@ -114,6 +114,7 @@ nonisolated enum NearbyBusPlanner {
     /// One row per route and destination, at its closest stop.
     static func buses(stops: [NearbyBusStop], trips: [BusRouteTrip], live: [String: [NearbyLiveBus]],
                       now: Date, horizon: TimeInterval = 12 * 3600,
+                      departureLimit: Int = departuresPerBus,
                       stopName: (String) -> String) -> [NearbyBus] {
         let formatter = timeFormatter()
         let wanted = Set(stops.map(\.code))
@@ -123,7 +124,7 @@ nonisolated enum NearbyBusPlanner {
             for (index, stop) in trip.stops.enumerated().dropLast() {
                 let code = normalizedCode(stop.code)
                 guard wanted.contains(code), let raw = stop.time, let date = formatter.date(from: raw),
-                      date > now, date <= now.addingTimeInterval(horizon) else { continue }
+                      date > now, date < now.addingTimeInterval(horizon) else { continue }
                 byStop[code, default: []].append((trip, index, date))
             }
         }
@@ -174,7 +175,7 @@ nonisolated enum NearbyBusPlanner {
                 var seen = Set<String>()
                 let departures = row.departures.sorted { $0.date < $1.date }.filter { seen.insert($0.id).inserted }
                 result.append(NearbyBus(route: row.route, destination: row.destination, stop: stop,
-                                        departures: Array(departures.prefix(departuresPerBus))))
+                                        departures: Array(departures.prefix(departureLimit))))
             }
             if contributed { usedStops += 1 }
         }
@@ -193,12 +194,28 @@ nonisolated enum NearbyBusPlanner {
 
 @MainActor
 final class NearbyBusProvider: ObservableObject {
+    struct StopScheduleRequest: Equatable {
+        let stopCode: String
+        let route: String?
+        let day: Date
+    }
+
     @Published private(set) var buses: [NearbyBus] = []
     @Published private(set) var isLoading = false
     @Published private(set) var failed = false
     @Published private(set) var lastUpdated: Date?
     /// Closest stop with a bus coming, or simply the closest until that is known.
     @Published private(set) var closestStop: NearbyBusStop?
+
+    private(set) var stopScheduleRequest: StopScheduleRequest?
+    private(set) var stopScheduleDay: Date?
+    private(set) var showsOtherRoutes = false
+
+    static var serviceCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto")!
+        return calendar
+    }
 
     private let service: GOTransitService
     private var loadID = UUID()
@@ -207,6 +224,86 @@ final class NearbyBusProvider: ObservableObject {
 
     init(service: GOTransitService? = nil) {
         self.service = service ?? .shared
+    }
+
+    /// The full remaining day at a single stop, with tomorrow as a fallback.
+    func loadDepartures(from station: GOStation, request: StopScheduleRequest, now: Date) async {
+        guard !Task.isCancelled else { return }
+        let id = UUID()
+        loadID = id
+        if stopScheduleRequest != request {
+            stopScheduleRequest = request
+            buses = []
+            lastUpdated = nil
+            stopScheduleDay = nil
+        }
+        isLoading = true
+        failed = false
+        defer { if loadID == id { isLoading = false } }
+
+        let calendar = Self.serviceCalendar
+        let day = calendar.startOfDay(for: request.day)
+        guard let previous = calendar.date(byAdding: .day, value: -1, to: day),
+              let next = calendar.date(byAdding: .day, value: 1, to: day),
+              let nextEnd = calendar.date(byAdding: .day, value: 1, to: next) else { return }
+        let stop = NearbyBusStop(code: NearbyBusPlanner.normalizedCode(station.stopCode),
+                                 name: station.displayName, latitude: station.latitude,
+                                 longitude: station.longitude, distance: 0)
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        async let live = isToday ? loadLive([stop]) : [:]
+        async let earlier = GOBusGTFSSchedule.shared.trips(on: previous)
+        async let scheduled = GOBusGTFSSchedule.shared.trips(on: day)
+        let previousTrips = try? await earlier
+        let dayTrips = try? await scheduled
+        let liveByStop = await live
+        guard loadID == id, !Task.isCancelled else { return }
+
+        let timetable = (previousTrips ?? []) + (dayTrips ?? [])
+        let liveBuses = liveByStop[stop.code] ?? []
+        let start = isToday ? now : day.addingTimeInterval(-1)
+        let nextStart = next.addingTimeInterval(-1)
+        var result = stopRows(stop, trips: timetable, live: liveBuses,
+                              route: request.route, after: start, before: next)
+        var resultDay = day
+        var hasSchedule = previousTrips != nil && dayTrips != nil
+        var usesOtherRoutes = false
+        if result.isEmpty, hasSchedule {
+            let nextTrips = try? await GOBusGTFSSchedule.shared.trips(on: next)
+            guard loadID == id, !Task.isCancelled else { return }
+            hasSchedule = nextTrips != nil
+            let nextTimetable = (dayTrips ?? []) + (nextTrips ?? [])
+            result = stopRows(stop, trips: nextTimetable, live: liveBuses, route: request.route,
+                              after: nextStart, before: nextEnd)
+            if !result.isEmpty { resultDay = next }
+            if result.isEmpty, request.route != nil, hasSchedule {
+                result = stopRows(stop, trips: timetable, live: liveBuses, route: nil, after: start, before: next)
+                if result.isEmpty {
+                    result = stopRows(stop, trips: nextTimetable, live: liveBuses, route: nil,
+                                      after: nextStart, before: nextEnd)
+                    if !result.isEmpty { resultDay = next }
+                }
+                usesOtherRoutes = !result.isEmpty
+            }
+        }
+
+        failed = result.isEmpty && !hasSchedule
+        stopScheduleDay = resultDay
+        showsOtherRoutes = usesOtherRoutes
+        buses = result
+        lastUpdated = now
+    }
+
+    private func stopRows(_ stop: NearbyBusStop, trips: [BusRouteTrip], live: [NearbyLiveBus],
+                          route: String?, after start: Date, before end: Date) -> [NearbyBus] {
+        let matchingTrips = trips.filter { BusRouteFilterMenu.matches($0.lineCode, filter: route) }
+        let matchingLive = live.filter {
+            $0.date > start && $0.date < end && BusRouteFilterMenu.matches($0.route, filter: route)
+        }
+        return NearbyBusPlanner.buses(stops: [stop], trips: matchingTrips, live: [stop.code: matchingLive],
+                                     now: start, horizon: end.timeIntervalSince(start),
+                                     departureLimit: .max) {
+            GOStopSearchCatalog.shared.entry(forCode: $0)?.name ?? $0
+        }
     }
 
     /// `route` narrows to one bus number, reaching to its own closest stops.

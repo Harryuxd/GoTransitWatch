@@ -63,6 +63,7 @@ struct ShellBusesView: View {
 
     @StateObject private var location = LocationManager()
     @StateObject private var nearby = NearbyBusProvider()
+    @StateObject private var stopSchedule = NearbyBusProvider()
     @State private var loggedNearby = false
     @State private var isEditingFavorites = false
     /// From follows the rider's closest stop until they choose one themselves.
@@ -85,7 +86,12 @@ struct ShellBusesView: View {
         return (from, to)
     }
 
-    private var showsNearby: Bool { pair == nil && !sameStop }
+    private var stopScheduleRequest: NearbyBusProvider.StopScheduleRequest? {
+        guard let from, to == nil, !fromIsClosest || routeFilter != nil || !viewingToday else { return nil }
+        return .init(stopCode: from.stopCode, route: routeFilter, day: viewModel.selectedServiceDate)
+    }
+
+    private var showsNearby: Bool { pair == nil && !sameStop && stopScheduleRequest == nil }
 
     private var usesLocation: Bool { isActive && navigation.shellOverlays.isEmpty }
 
@@ -120,7 +126,6 @@ struct ShellBusesView: View {
                     ShellHaptics.selection()
                 }
                 if pair == nil {
-                    // Nothing to load yet: keep the date for when both stops are chosen.
                     viewModel.selectedServiceDate = Calendar.current.startOfDay(for: newDate)
                 } else {
                     viewModel.setSelectedServiceDate(newDate)
@@ -142,6 +147,13 @@ struct ShellBusesView: View {
             Color.clear.frame(height: ShellTheme.chromeInset)
         }
         .refreshable {
+            if let from, let request = stopScheduleRequest {
+                ShellHaptics.lightImpact()
+                now = Date()
+                await stopSchedule.loadDepartures(from: from, request: request, now: now)
+                ShellHaptics.refreshCompleted()
+                return
+            }
             if showsNearby {
                 ShellHaptics.lightImpact()
                 now = Date()
@@ -182,6 +194,15 @@ struct ShellBusesView: View {
                                route: routeFilter)) {
             await refreshNearby()
         }
+        .task(id: usesLocation ? stopScheduleRequest : nil) {
+            guard usesLocation, let from, let request = stopScheduleRequest else { return }
+            repeat {
+                now = Date()
+                await stopSchedule.loadDepartures(from: from, request: request, now: now)
+                guard viewingToday, settings.autoRefreshDepartures else { return }
+                try? await Task.sleep(for: .seconds(60))
+            } while !Task.isCancelled
+        }
         .onChange(of: nearby.closestStop) { _, _ in fillFromClosestStop() }
         .onChange(of: isActive) { _, active in
             if active { activate() } else { viewModel.stopAutoRefresh() }
@@ -205,14 +226,23 @@ struct ShellBusesView: View {
         .onChange(of: entitlementManager.isProActive) { _, _ in now = Date() }
         .onScheduleResume { previous, current in
             now = current
-            guard isActive, pair != nil else { return }
+            guard isActive else { return }
+            if pair == nil {
+                if viewModel.needsServiceDayRollover(now: current) {
+                    viewModel.selectedServiceDate = Calendar.current.startOfDay(for: current)
+                }
+                return
+            }
             Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
         }
         // Row countdowns tick on their own; this drops departed buses.
         .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { tick in
             let previous = now
             now = tick
-            if isActive, pair != nil, viewModel.needsServiceDayRollover(now: tick) {
+            guard isActive, viewModel.needsServiceDayRollover(now: tick) else { return }
+            if pair == nil {
+                viewModel.selectedServiceDate = Calendar.current.startOfDay(for: tick)
+            } else {
                 Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: tick) }
             }
         }
@@ -233,6 +263,7 @@ struct ShellBusesView: View {
                 mode: .buses,
                 onSelect: { pick($0, for: endpoint) }
             )
+            .environmentObject(settings)
             .appPreferredColorScheme()
         }
     }
@@ -267,10 +298,16 @@ struct ShellBusesView: View {
                 Spacer(minLength: 8)
                 BusRouteFilterMenu(
                     options: routeOptions, selected: routeFilter,
+                    showsNearby: showsNearby, favoriteNumbers: settings.favoriteBusNumbers,
                     favorites: ShellFavoriteRouteItem.busItems(from: settings.favoriteBusRouteKeys),
                     currentFavoriteID: pair.map { "\($0.from.stopCode)|\($0.to.stopCode)" },
                     favoritesLocked: !hasFavoritesAccess,
                     onSelect: selectRoute,
+                    onShowNearby: showNearby,
+                    onToggleFavoriteNumber: { number in
+                        ShellHaptics.selection()
+                        settings.toggleFavoriteBusNumber(number)
+                    },
                     onSelectFavorite: selectFavorite,
                     onEditFavorites: { hasFavoritesAccess ? isEditingFavorites = true : presentFavoritesPaywall() }
                 )
@@ -306,9 +343,15 @@ struct ShellBusesView: View {
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.bottom, 6)
             .postHogMask(hidesInReplay)
+
+            if let request = stopScheduleRequest {
+                departureHeader("UPCOMING BUSES", updated: stopSchedule.stopScheduleRequest == request ? stopSchedule.lastUpdated : nil)
+            } else if showsNearby, hasLocationAccess, !nearbyRows.isEmpty {
+                departureHeader("NEARBY BUSES", updated: nearby.lastUpdated)
+            }
         }
         .background {
-            ShellSheetChromeFadeBackground()
+            ShellTheme.sheetBackground
                 .ignoresSafeArea(edges: .top)
         }
     }
@@ -353,6 +396,8 @@ struct ShellBusesView: View {
             } header: {
                 boardHeader
             }
+        } else if let from, let request = stopScheduleRequest {
+            stopDepartures(from: from, request: request)
         } else {
             nearbyContent
         }
@@ -367,32 +412,88 @@ struct ShellBusesView: View {
         }
     }
 
+    private func departureHeader(_ title: LocalizedStringKey, updated: Date?) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(ShellTheme.sectionLabelTracking)
+                .foregroundStyle(ShellTheme.tertiaryText)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let updated { ShellRelativeUpdatedLabel(updated: updated) }
+        }
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func stopDepartures(from: GOStation, request: NearbyBusProvider.StopScheduleRequest) -> some View {
+        let calendar = NearbyBusProvider.serviceCalendar
+        let isToday = calendar.isDate(request.day, inSameDayAs: now)
+        let departures = stopSchedule.buses.flatMap { bus in
+            bus.departures.filter { !isToday || $0.date > now }.map { (bus: bus, departure: $0) }
+        }.sorted { $0.departure.date < $1.departure.date }
+        if stopSchedule.stopScheduleRequest != request || (departures.isEmpty && stopSchedule.isLoading) {
+            skeletons(4)
+        } else if departures.isEmpty, stopSchedule.failed {
+            nearbyMessage("wifi.exclamationmark", String(localized: "Schedule unavailable"),
+                          String(localized: "Check your connection and try again."),
+                          action: String(localized: "Try again")) {
+                Task { await stopSchedule.loadDepartures(from: from, request: request, now: .now) }
+            }
+        } else if let first = departures.first {
+            let day = stopSchedule.stopScheduleDay ?? request.day
+            if stopSchedule.showsOtherRoutes, let route = request.route {
+                message(title: String(localized: "No departures for bus \(route)", comment: "Empty departure board for a bus route. The placeholder is the route code."),
+                        detail: String(localized: "Showing other routes from this stop."))
+            }
+            if !calendar.isDate(day, inSameDayAs: request.day) {
+                let time = first.departure.date.formattedTransitTime(using: settings.timeFormat)
+                let title = calendar.isDateInTomorrow(day)
+                    ? String(localized: "Next bus tomorrow at \(time)", comment: "First departure when there is no more service on the selected day. The placeholder is a clock time.")
+                    : String(localized: "Next bus at \(time)", comment: "First departure on the next service date. The date is shown below.")
+                let detail = day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+                message(title: title, detail: detail)
+            }
+            ForEach(Array(departures.enumerated()), id: \.element.departure.id) { index, row in
+                busRow(row.bus, departures: [row.departure], index: index, count: departures.count,
+                       showsProximity: false, showsCountdown: isToday && calendar.isDate(row.departure.date, inSameDayAs: now))
+            }
+        } else {
+            nearbyMessage("bus", String(localized: "No departures at this stop"),
+                          String(localized: "No buses are scheduled for the selected day or the following day."),
+                          action: String(localized: "Choose stop")) { picking = .from }
+        }
+    }
+
+    @ViewBuilder
+    private func busRow(_ bus: NearbyBus, departures: [NearbyBusDeparture], index: Int, count: Int,
+                        showsProximity: Bool = true, showsCountdown: Bool = true) -> some View {
+        NearbyBusRow(bus: bus, departures: departures, now: now, timeFormat: settings.timeFormat,
+                     showsTopDivider: index > 0, showsProximity: showsProximity, showsCountdown: showsCountdown) {
+            if let departure = departures.first { open(bus, departure) }
+        }
+        .contextMenu {
+            if let departure = departures.first, let made = bus.trip(for: departure),
+               !tracker.isSaved(trip: made.trip, from: made.from, to: made.to) {
+                Button("Add to My Trips", systemImage: "plus") {
+                    add(made.trip, from: made.from, to: made.to)
+                }
+            }
+        }
+        .shellScheduleListRowChrome()
+        .listRowSeparator(.hidden)
+        if isActive, let slot = ads.departureAdSlot(afterRowAt: index, rowCount: count) {
+            ShellDepartureAdRow(slot: slot)
+        }
+    }
+
     @ViewBuilder
     private var nearbyContent: some View {
         let rows = nearbyRows
         if !rows.isEmpty, hasLocationAccess {
-            Section {
-                ForEach(Array(rows.enumerated()), id: \.element.bus.id) { index, row in
-                    NearbyBusRow(bus: row.bus, departures: row.departures, now: now, timeFormat: settings.timeFormat) {
-                        open(row.bus, row.departures[0])
-                    }
-                    .shellScheduleListRowChrome()
-                    if isActive, let slot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
-                        ShellDepartureAdRow(slot: slot)
-                    }
-                }
-            } header: {
-                HStack(spacing: 8) {
-                    Text("NEARBY BUSES")
-                        .font(.system(size: 12, weight: .semibold))
-                        .tracking(ShellTheme.sectionLabelTracking)
-                        .foregroundStyle(ShellTheme.tertiaryText)
-                    Spacer(minLength: 8)
-                    if let updated = nearby.lastUpdated { ShellRelativeUpdatedLabel(updated: updated) }
-                }
-                .textCase(nil)
-                .padding(.leading, 4)
-                .padding(.bottom, 2)
+            ForEach(Array(rows.enumerated()), id: \.element.bus.id) { index, row in
+                busRow(row.bus, departures: row.departures, index: index, count: rows.count)
             }
         } else {
             switch location.authorizationStatus {
@@ -418,7 +519,7 @@ struct ShellBusesView: View {
                 } else if let routeFilter {
                     nearbyMessage("bus", String(localized: "Bus \(routeFilter) isn't nearby", comment: "Empty state when the picked bus has no departures nearby. Do not translate the route code."),
                                   String(localized: "It doesn't leave near you soon."),
-                                  action: String(localized: "All buses")) { selectRoute(nil) }
+                                  action: String(localized: "Choose stop")) { picking = .from }
                 } else {
                     nearbyMessage("bus", String(localized: "No buses nearby"),
                                   String(localized: "No GO buses leave near you soon. Choose stops to plan a trip."),
@@ -522,8 +623,14 @@ struct ShellBusesView: View {
     private func refreshNearby() async {
         guard usesLocation, hasLocationAccess, let point = location.userLocation else { return }
         guard showsNearby else {
-            await nearby.findClosestStop(near: point)
+            if pair != nil { await nearby.findClosestStop(near: point) }
             return
+        }
+        if routeFilter != nil, from == nil {
+            await nearby.findClosestStop(near: point)
+            guard !Task.isCancelled else { return }
+            fillFromClosestStop()
+            if stopScheduleRequest != nil { return }
         }
         while !Task.isCancelled {
             now = Date()
@@ -615,9 +722,19 @@ struct ShellBusesView: View {
         fillFromClosestStop()
     }
 
+    private func showNearby() {
+        selectRoute(nil)
+        clearTo()
+        viewModel.selectedServiceDate = Calendar.current.startOfDay(for: .now)
+    }
+
     private func selectRoute(_ route: String?) {
         guard route != routeFilter else { return }
         ShellHaptics.selection()
+        if route == nil, stopScheduleRequest != nil, fromIsClosest {
+            fromIsClosest = false
+            pairChanged()
+        }
         routeFilter = route
         displayedTripCount = Self.pageSize
         AppAnalytics.logEvent(.lineFilterChanged(screen: .buses, line: route))

@@ -73,6 +73,24 @@ final class NearbyBusTests: XCTestCase {
         XCTAssertEqual(buses([stop("00001", 100)], trips, at: Self.date("2026-11-24 00:20:00")).count, 1)
     }
 
+    func testStopBoardKeepsAllDeparturesBeforeMidnight() {
+        let hours = ["09", "12", "16", "23"]
+        let dayTrips = hours.enumerated().map { index, hour in
+            trip(String(index), "21", "21 - Union", [
+                ("00001", "2026-11-24 \(hour):00:00"), ("00009", "2026-11-24 \(hour):30:00")
+            ])
+        }
+        let midnight = Self.date("2026-11-25 00:00:00")
+        let nextTrip = trip("5", "21", "21 - Union", [
+            ("00001", "2026-11-25 00:00:00"), ("00009", "2026-11-25 00:30:00")
+        ])
+        let rows = NearbyBusPlanner.buses(
+            stops: [stop("00001", 0)], trips: dayTrips + [nextTrip], live: [:],
+            now: now, horizon: midnight.timeIntervalSince(now), departureLimit: .max
+        ) { $0 }
+        XCTAssertEqual(rows.first?.departures.map(\.tripNumber), ["0", "1", "2", "3"])
+    }
+
     func testAtMostSixStopsAndThreeDepartures() {
         let stops = (1...9).map { stop(String(format: "%05d", $0), Double($0) * 100) }
         var trips: [BusRouteTrip] = []
