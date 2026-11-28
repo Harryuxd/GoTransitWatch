@@ -31,6 +31,8 @@ import {
   tripNumbersMatch,
   tripDestinationArrivalTimes,
   tripOriginDepartureTimes,
+  liveTrainUsable,
+  tripScheduleCancelled,
 } from "./go-transit.js";
 import { isScheduledOnlyTrip } from "./push-policy.js";
 import { stationDistanceKm, trainDistanceToOriginKm } from "./station-coords.js";
@@ -860,7 +862,8 @@ async function refreshGO(
   const now = nowSwiftDate();
   const nextMatch = findNextServiceTrip(nextRaw, payload);
   const trains = extractActiveTrains(glanceRaw);
-  const train = matchActiveTrain(trains, payload);
+  const matchedTrain = matchActiveTrain(trains, payload);
+  const train = matchedTrain && liveTrainUsable(matchedTrain, now) ? matchedTrain : null;
   const glanceLastStop = (train?.LastStopCode as string | undefined)?.trim();
   if (glanceLastStop) tripLastStopCode = glanceLastStop;
 
@@ -981,6 +984,14 @@ async function refreshGO(
     && (nextMatch.trip || glanceShowsTrainRunning(train, payload.fromCode))) {
     // GO put the trip back into service; don't carry the previous poll's Cancelled.
     snapshot.statusLabel = provenDeparted ? DEPARTURE.departed : DEPARTURE.onTime;
+    snapshot.statusDetail = null;
+  }
+
+  // GO's timetable marks a cancelled run "C" (trip 3230 showed On Time: the board had
+  // dropped it and a frozen glance row looked like it was running).
+  if (!provenDeparted && tripScheduleCancelled(trackRaw)) {
+    nextServiceCancelled = true;
+    snapshot.statusLabel = DEPARTURE.cancelled;
     snapshot.statusDetail = null;
   }
 

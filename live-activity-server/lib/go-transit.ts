@@ -440,6 +440,7 @@ export interface ActiveTrainRecord {
   Status?: string;
   Latitude?: number;
   Longitude?: number;
+  ModifiedDate?: string;
 }
 
 export function extractActiveTrains(data: unknown): ActiveTrainRecord[] {
@@ -449,6 +450,42 @@ export function extractActiveTrains(data: unknown): ActiveTrainRecord[] {
   const trips = root.Trips as Record<string, unknown> | undefined;
   if (Array.isArray(trips?.Trip)) return trips!.Trip as ActiveTrainRecord[];
   return [];
+}
+
+/** GO trains don't run this early away from their first stop (staged early at the origin is normal). */
+export const MAX_EARLY_AWAY_FROM_ORIGIN_SECONDS = 15 * 60;
+/** A moving train that hasn't reported for this long is no longer where it says. */
+export const MAX_SILENCE_WHILE_MOVING_SECONDS = 10 * 60;
+
+/**
+ * ServiceataGlance can keep a row for a train that isn't running: cancelled trip 3230
+ * (2026-11-27) sat "at Bloor, moving", 58 min early, ModifiedDate frozen 23 min before it was
+ * due to leave Bramalea. Mirrors the app's `LiveTrainPlausibility.isUsable`.
+ */
+export function liveTrainUsable(train: ActiveTrainRecord, nowSwift: number): boolean {
+  const atFirstStop = !!train.FirstStopCode?.trim() && !!train.AtStationCode?.trim()
+    && stopCodesMatch(train.AtStationCode, train.FirstStopCode!);
+  if (typeof train.DelaySeconds === "number" && train.DelaySeconds <= -MAX_EARLY_AWAY_FROM_ORIGIN_SECONDS && !atFirstStop) {
+    return false;
+  }
+  const modified = typeof train.ModifiedDate === "string" ? train.ModifiedDate.trim() : "";
+  if (train.IsInMotion === true && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(modified)) {
+    const at = dateFromTransitTime(modified, nowSwift);
+    if (at != null && nowSwift - at > MAX_SILENCE_WHILE_MOVING_SECONDS) return false;
+  }
+  return true;
+}
+
+/** Schedule/Trip marks a cancelled run `Status: "C"` with no stops (trip 3230, 2026-11-27). */
+export function tripScheduleCancelled(data: unknown): boolean {
+  const trips = (data as Record<string, unknown> | null | undefined)?.Trips;
+  const list: unknown[] = Array.isArray(trips)
+    ? trips
+    : Array.isArray((trips as Record<string, unknown> | undefined)?.Trip)
+      ? (trips as Record<string, unknown>).Trip as unknown[]
+      : [];
+  return list.some((trip) =>
+    String((trip as Record<string, unknown> | null)?.Status ?? "").trim().toUpperCase() === "C");
 }
 
 export function matchActiveTrain(
