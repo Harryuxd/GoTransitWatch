@@ -111,6 +111,23 @@ enum ScheduleExceptionMatcher {
         }
     }
 
+    /// GO's Exceptions feed covers today's service and trip numbers repeat every day,
+    /// so a cancellation only applies to a trip departing within this window of now.
+    static let cancellationWindow: TimeInterval = 12 * 3600
+
+    /// True when GO lists this train trip as cancelled (trip 3230 on 2026-11-27 showed
+    /// "On Time" because nothing read `IsCancelled`).
+    static func isCancelled(
+        tripNumber: String?,
+        departure: Date,
+        in exceptions: [TripScheduleException],
+        now: Date = Date()
+    ) -> Bool {
+        guard let tripNumber, abs(departure.timeIntervalSince(now)) < cancellationWindow,
+              let exception = exception(forTripNumber: tripNumber, in: exceptions) else { return false }
+        return exception.isTripCancelled
+    }
+
     private static func indexOfPassengerStop(_ code: String, in stopCodes: [String]) -> Int? {
         stopCodes.firstIndex { LiveActivityStopProgress.passengerCodesMatch(code, $0) }
     }
@@ -199,6 +216,12 @@ enum ScheduleExceptionsStore {
 
     static func exception(forTripNumber tripNumber: String) -> TripScheduleException? {
         cache.exception(forTripNumber: tripNumber)
+    }
+
+    static func isTripCancelled(tripNumber: String?, departure: Date, now: Date = Date()) -> Bool {
+        ScheduleExceptionMatcher.isCancelled(
+            tripNumber: tripNumber, departure: departure, in: cache.allExceptions(), now: now
+        )
     }
 
     #if DEBUG

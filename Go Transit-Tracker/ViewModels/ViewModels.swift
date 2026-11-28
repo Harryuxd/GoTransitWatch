@@ -486,6 +486,14 @@ class GoViewModel: ObservableObject {
 
     @Published var trips: [GoTrip] = [] {
         didSet {
+            // Every source (live board, Journey, RAPTOR, cache) lands here, so GO's
+            // cancellations apply to all of them. Reassigns only when a row changes.
+            if let marked = GoTrip.applyingCancellations(trips, isCancelled: {
+                ScheduleExceptionsStore.isTripCancelled(tripNumber: $0, departure: $1)
+            }) {
+                trips = marked
+                return
+            }
             if !trips.isEmpty, let interval = searchFirstRowInterval {
                 ShellOpenSignpost.end(interval)
                 searchFirstRowInterval = nil
@@ -777,6 +785,57 @@ class GoViewModel: ObservableObject {
             if status == .departed { return false }
             if status == .boarding { return true }
             return departDate > now
+        }
+
+        /// Train runs in this itinerary (the trip itself, or each train leg).
+        var trainRuns: [(tripNumber: String, departure: Date)] {
+            if let journeyLegs, journeyLegs.count > 1 {
+                return journeyLegs.compactMap { leg -> (tripNumber: String, departure: Date)? in
+                    guard leg.mode == .train, let number = leg.tripNumber else { return nil }
+                    return (number, leg.departDate ?? departDate)
+                }
+            }
+            guard mode == .train, let tripNumber else { return [] }
+            return [(tripNumber, departDate)]
+        }
+
+        /// Marks trips cancelled when any of their trains is (GO's Exceptions feed).
+        static func applyingCancellations(
+            _ trips: [GoTrip],
+            isCancelled: (_ tripNumber: String, _ departure: Date) -> Bool
+        ) -> [GoTrip]? {
+            var changed = false
+            let marked = trips.map { trip -> GoTrip in
+                guard trip.status != .cancelled,
+                      trip.trainRuns.contains(where: { isCancelled($0.tripNumber, $0.departure) }) else { return trip }
+                changed = true
+                return trip.withCancelledStatus()
+            }
+            return changed ? marked : nil
+        }
+
+        func withCancelledStatus() -> GoTrip {
+            GoTrip(
+                tripNumber: tripNumber,
+                lineCode: lineCode,
+                lineName: lineName,
+                departDate: departDate,
+                arrivalDate: arrivalDate,
+                duration: duration,
+                platform: platform,
+                likelyPlatform: likelyPlatform,
+                likelyPlatformConfidence: likelyPlatformConfidence,
+                likelyPlatformSampleSize: likelyPlatformSampleSize,
+                status: .cancelled,
+                statusDetail: nil,
+                mode: mode,
+                timelineStops: timelineStops,
+                isExpress: isExpress,
+                isLastTrainToday: isLastTrainToday,
+                terminusStopCode: terminusStopCode,
+                journeyLegs: journeyLegs,
+                isAccessible: isAccessible
+            )
         }
 
         func withLastTrainToday(_ flag: Bool) -> GoTrip {
@@ -1471,6 +1530,14 @@ class GoViewModel: ObservableObject {
         if activeLoad == load { activeLoad = nil }
     }
 
+    private func reapplyCancellations() {
+        if let marked = GoTrip.applyingCancellations(trips, isCancelled: {
+            ScheduleExceptionsStore.isTripCancelled(tripNumber: $0, departure: $1)
+        }) {
+            trips = marked
+        }
+    }
+
     /// Still the newest load, and not cancelled.
     private func isCurrentLoad(_ requestID: UUID) -> Bool {
         loadTripsRequestID == requestID && !Task.isCancelled
@@ -1483,6 +1550,12 @@ class GoViewModel: ObservableObject {
         defer { ShellOpenSignpost.end(completeInterval) }
         AppAnalytics.beginReplayQuietPeriod()
         defer { AppAnalytics.endReplayQuietPeriod() }
+        // Refresh GO's cancellations alongside the load (cached for the alerts TTL);
+        // rows already on the board pick them up once they arrive.
+        Task { [weak self] in
+            await ScheduleExceptionsStore.ensureLoaded()
+            self?.reapplyCancellations()
+        }
         // Sources publish progressively only onto an empty board; a refresh of a
         // full board keeps its rows until the complete result replaces them.
         let progressive = trips.isEmpty
@@ -4536,6 +4609,8 @@ final class TripDetailViewModel: ObservableObject {
     @Published var routeFareDual: RouteFareDual?
     /// Live platform from Union Station departures when originating at Union.
     @Published var liveUnionPlatform: String?
+    /// GO's Exceptions feed lists this trip as cancelled.
+    @Published var isTripCancelled = false
 
     private let tripNumber: String?
     private let fromStopCode: String?
@@ -4642,21 +4717,22 @@ final class TripDetailViewModel: ObservableObject {
         let needle = tripNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return }
 
+        // A cancelled trip can keep a frozen glance row (3230 sat "at Bloor" before it was
+        // due to leave Bramalea), so GO's cancellation wins over any live position.
+        await ScheduleExceptionsStore.ensureLoaded()
+        let cancelled = ScheduleExceptionsStore.isTripCancelled(tripNumber: needle, departure: serviceDate)
+        if isTripCancelled != cancelled { isTripCancelled = cancelled }
+        if cancelled {
+            clearLiveTrain()
+            return
+        }
+
         do {
             let response = try await service.getActiveTrains()
             guard let match = response.activeTrains.first(where: {
                 LiveActivityTripUpdater.tripNumbersMatch($0.tripNumber, needle)
-            }) else {
-                coachCount = nil
-                coachAssetName = nil
-                liveStatus = nil
-                liveStatusDetail = nil
-                liveDelaySeconds = nil
-                liveAtStationCode = nil
-                liveIsInMotion = nil
-                liveTrainCoordinate = nil
-                liveTrainCourse = nil
-                liveActiveTrain = nil
+            }), LiveTrainPlausibility.isUsable(match) else {
+                clearLiveTrain()
                 return
             }
 
@@ -4699,17 +4775,21 @@ final class TripDetailViewModel: ObservableObject {
             #if DEBUG
             print("[TripDetailViewModel] live train snapshot failed: \(error.localizedDescription)")
             #endif
-            coachCount = nil
-            coachAssetName = nil
-            liveStatus = nil
-            liveStatusDetail = nil
-            liveDelaySeconds = nil
-            liveAtStationCode = nil
-            liveIsInMotion = nil
-            liveTrainCoordinate = nil
-            liveTrainCourse = nil
-            liveActiveTrain = nil
+            clearLiveTrain()
         }
+    }
+
+    private func clearLiveTrain() {
+        coachCount = nil
+        coachAssetName = nil
+        liveStatus = nil
+        liveStatusDetail = nil
+        liveDelaySeconds = nil
+        liveAtStationCode = nil
+        liveIsInMotion = nil
+        liveTrainCoordinate = nil
+        liveTrainCourse = nil
+        liveActiveTrain = nil
     }
 
     /// Live status for UI — boarding at origin wins over glance delay seconds.

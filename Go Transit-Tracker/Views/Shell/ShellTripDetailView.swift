@@ -2569,12 +2569,14 @@ private struct ShellTripDetailContent: View {
     }
 
     private var displayedStatus: DepartureStatus {
+        if viewModel.isTripCancelled { return .cancelled }
         guard isCorridorLiveReady else { return trip.status }
         return viewModel.resolvedLiveStatus(fromCode: from.stopCode, fallbackDepart: displayedDepartDate, now: now)
             ?? trip.status
     }
 
     private var displayedStatusDetail: String? {
+        if viewModel.isTripCancelled { return nil }
         guard isCorridorLiveReady else { return trip.statusDetail }
         if isBoardingAtOrigin { return nil }
         return viewModel.liveStatusDetail ?? trip.statusDetail

@@ -489,7 +489,10 @@ enum LiveActivityTripUpdater {
         // the board row minutes later; neither puts the trip back into service. Mirrors the server.
         let glanceShowsRunning = glance?.isInMotion == true
             && !LiveActivityStopProgress.passengerCodesMatch(glance?.atStationCode, payload.fromCode)
+        // GO's Exceptions feed (cached for the alerts TTL) lists cancellations the board drops.
+        await ScheduleExceptionsStore.ensureLoaded()
         let boardCancelled = DepartureStatus(fromString: next?.statusLabel) == .cancelled
+            || ScheduleExceptionsStore.isTripCancelled(tripNumber: payload.tripNumber, departure: payload.departureDate)
         let wasCancelled = DepartureStatus(fromString: cachedForGate?.statusLabel) == .cancelled
         if !provenDeparted,
            boardCancelled || (next == nil && wasCancelled && !glanceShowsRunning) {
@@ -1233,7 +1236,8 @@ enum LiveActivityTripUpdater {
     private static func fetchActiveTrainPatch(for payload: TripReminderPayload) async -> ActiveTrainPatch? {
         do {
             let response = try await GOTransitService.shared.getActiveTrains()
-            guard let train = matchActiveTrain(in: response.activeTrains, payload: payload) else {
+            guard let train = matchActiveTrain(in: response.activeTrains, payload: payload),
+                  LiveTrainPlausibility.isUsable(train) else {
                 return nil
             }
 
