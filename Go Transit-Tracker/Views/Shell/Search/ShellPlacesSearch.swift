@@ -552,10 +552,18 @@ struct ShellPlacesSearchList: View {
         if !otherRoutes.isEmpty {
             header("ROUTES AND LINES")
             ForEach(otherRoutes) { route in
-                ShellPlaceRow(title: route.menuTitle, subtitle: route.subtitle) {
+                ShellPlaceRow(title: route.menuTitle, subtitle: route.subtitle, isCompact: true) {
                     if route.kind == .bus { BusRouteCapsule(route: route.code).scaleEffect(0.88) }
                     else { GOLineBadge(lineCode: route.code, logoHeight: 13, fontSize: 13) }
-                } action: { if gate() { model.selectRoute(route) } }
+                } action: {
+                    if gate() { model.selectRoute(route) }
+                } trailing: {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                        .padding(.trailing, 12)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
@@ -606,7 +614,6 @@ struct ShellPlacesSearchList: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(ShellTheme.secondaryText)
                 .accessibilityAddTraits(.isHeader)
-            Divider()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -676,6 +683,8 @@ struct ShellPlaceRow<Icon: View, Trailing: View>: View {
     let title: String
     let subtitle: String
     var routes: [String] = []
+    /// Smaller title and subtitle, for route and line rows.
+    var isCompact = false
     @ViewBuilder let icon: Icon
     let action: () -> Void
     @ViewBuilder let trailing: Trailing
@@ -691,14 +700,14 @@ struct ShellPlaceRow<Icon: View, Trailing: View>: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: title)
-                            .font(.headline)
+                            .font(isCompact ? .subheadline.weight(.semibold) : .headline)
                             .foregroundStyle(ShellTheme.primaryText)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         if !routes.isEmpty {
                             ShellServingRoutes(codes: routes)
                         } else if !subtitle.isEmpty {
                             Text(verbatim: subtitle)
-                                .font(.subheadline)
+                                .font(isCompact ? .footnote : .subheadline)
                                 .foregroundStyle(ShellTheme.secondaryText)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         }
@@ -714,9 +723,6 @@ struct ShellPlaceRow<Icon: View, Trailing: View>: View {
             trailing
         }
         .padding(.trailing, 8)
-        .overlay(alignment: .bottom) {
-            Divider().padding(.leading, ShellPlacesStyle.rowTextLeading).padding(.trailing, 16)
-        }
     }
 }
 

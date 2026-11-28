@@ -392,6 +392,8 @@ struct TransitV2RootView: View {
                         .toolbar { mapVerticalBarItems }
                         .toolbarVisibility(.visible, for: .navigationBar)
                 }
+                // Black map icons, matching the floating map buttons on other iPhones.
+                .tint(ShellTheme.primaryText)
                 .onAppear { usesVerticalMapBar = true }
             } else {
                 iPhoneMap
