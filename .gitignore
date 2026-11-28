@@ -40,3 +40,8 @@ site/ui/node_modules/
 
 # Claude Code worktrees (full repo copies)
 .claude/worktrees/
+
+# Local media (not part of the app)
+/video/
+*.mp3
+/website preview.png
