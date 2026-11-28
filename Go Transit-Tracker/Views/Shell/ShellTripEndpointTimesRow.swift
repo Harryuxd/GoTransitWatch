@@ -25,6 +25,8 @@ struct ShellTripEndpointTimesRow: View {
     var showsPlatform: Bool = true
     /// Dims station codes + platform chip for completed ("arrived") rows.
     var isMuted: Bool = false
+    /// Show departure and arrival separately even on bus and mixed trips.
+    var usesEndpointArrows: Bool = false
 
     private var isNumericStopCode: Bool {
         fromCode.allSatisfy({ $0.isNumber }) || toCode.allSatisfy({ $0.isNumber })
@@ -32,25 +34,31 @@ struct ShellTripEndpointTimesRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if isBus || isNumericStopCode {
-                    HStack(spacing: 5) {
-                        Image(systemName: "clock.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(timeColor)
-                        Text("\(timeString(fromTime)) – \(timeString(toTime))")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(timeColor)
-                    }
-                } else {
-                    endpoint(code: fromCode, time: fromTime, symbol: "arrow.up.right")
-                    endpoint(code: toCode, time: toTime, symbol: "arrow.down.right")
+            if usesEndpointArrows {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { endpointClocks() }
+                    HStack(spacing: 4) { endpointClocks(compact: true) }
+                    HStack(spacing: 4) { endpointClocks(compact: true, showsCodes: false, compresses: true) }
                 }
-
-                Spacer(minLength: 0)
+                .lineLimit(1)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if isBus || isNumericStopCode {
+                        HStack(spacing: 5) {
+                            Image(systemName: "clock.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("\(timeString(fromTime)) – \(timeString(toTime))")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(timeColor)
+                    } else {
+                        endpointClocks()
+                    }
+                    Spacer(minLength: 0)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
 
             if !isBus && !isNumericStopCode && (showsPlatform || isAccessible) {
                 HStack(spacing: 8) {
@@ -68,22 +76,30 @@ struct ShellTripEndpointTimesRow: View {
         }
     }
 
-    private func endpoint(code: String, time: Date, symbol: String) -> some View {
-        HStack(spacing: 4) {
+    @ViewBuilder
+    private func endpointClocks(compact: Bool = false, showsCodes: Bool = true, compresses: Bool = false) -> some View {
+        endpoint(code: showsCodes ? fromCode : "", time: fromTime, symbol: "arrow.up.right", compact: compact, compresses: compresses)
+        endpoint(code: showsCodes ? toCode : "", time: toTime, symbol: "arrow.down.right", compact: compact, compresses: compresses)
+    }
+
+    private func endpoint(code: String, time: Date, symbol: String, compact: Bool, compresses: Bool) -> some View {
+        HStack(spacing: compact ? 2 : 4) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: compact ? 9 : 11, weight: .bold))
                 .foregroundStyle(timeColor)
-            Text(code)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(isMuted ? ShellTheme.tertiaryText : ShellTheme.secondaryText)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
+                .fixedSize()
+            if !code.isEmpty && !code.allSatisfy(\.isNumber) {
+                Text(code)
+                    .font(.system(size: compact ? 11 : 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(isMuted ? ShellTheme.tertiaryText : ShellTheme.secondaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
             Text(timeString(time))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: compact ? 11 : 13, weight: .semibold))
                 .foregroundStyle(timeColor)
-                .fixedSize(horizontal: true, vertical: false)
+                .minimumScaleFactor(0.75)
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: !compresses, vertical: false)
     }
 
     private func timeString(_ date: Date) -> String {

@@ -3,10 +3,10 @@ import SwiftUI
 /// Itinerary cards pair each scheduled departure choice with its ride and transfer.
 struct ShellBusJourneySection: View {
     let legs: [GoViewModel.JourneyLeg]
-    let destinationName: String
-    let destinationArrival: Date
     var firstBoardingPlatform: String? = nil
-    var onSelectDeparture: ((Int, GoViewModel.GoTrip) -> Void)? = nil
+    let trip: GoViewModel.GoTrip
+    var resumedSelection: JourneyDepartureSelection? = nil
+    var onSelectDeparture: ((JourneyDepartureSelection) -> Void)? = nil
     var onSelectStop: ((String) -> Void)? = nil
     var refreshPlatforms = true
     var firstLegPlatformAccess: Bool? = nil
@@ -16,40 +16,30 @@ struct ShellBusJourneySection: View {
     @State private var boardingPlatforms: [String: String] = [:]
     @State private var expandedLegIDs: Set<String> = []
     @ScaledMetric(relativeTo: .body) private var stopMarkerRowHeight: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var stopSpacing: CGFloat = 17
+
+    private let rideCardInset: CGFloat = 16
+    private let stopPanelInset: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(legs.enumerated()), id: \.element.id) { index, leg in
                 VStack(alignment: .leading, spacing: 10) {
                     if let onSelectDeparture {
-                        ShellJourneyDeparturePicker(legs: legs, index: index) {
-                            onSelectDeparture(index, $0)
-                        }
+                        ShellJourneyDeparturePicker(legs: legs, index: index, currentTrip: trip,
+                                                    resumedSelection: resumedSelection?.index == index ? resumedSelection : nil,
+                                                    onSelect: onSelectDeparture)
                     }
                     legRow(leg)
                 }
                 .id("journey-leg-\(index)")
                 if index < legs.count - 1 {
                     connection(after: leg, before: legs[index + 1])
-                        .padding(.horizontal, 18)
+                        .padding(.leading, rideCardInset + stopPanelInset)
+                        .padding(.trailing, rideCardInset)
                         .padding(.vertical, 18)
                 }
             }
-            ShellCard(padding: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "mappin.circle.fill").font(.title2).foregroundStyle(ShellTheme.accent)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Destination").font(.caption.weight(.semibold)).foregroundStyle(ShellTheme.secondaryText)
-                        Text(destinationName).font(.headline)
-                        Text(journeyTime(destinationArrival, comparedTo: legs.first?.departDate, format: settings.timeFormat))
-                            .font(.subheadline.monospacedDigit())
-                    }
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .combine)
-            }
-            .padding(.top, 12)
         }
         .task(id: PlatformRefreshID(legs: legs, enabled: shouldRefreshPlatforms)) {
             boardingPlatforms = [:]
@@ -100,18 +90,15 @@ struct ShellBusJourneySection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: stopSpacing) {
                 stopRow(leg.boardStopName ?? leg.boardStopCode ?? String(localized: "Board here"),
-                        code: leg.boardStopCode, date: leg.departDate, isEndpoint: true)
-                if let platform, platform != "--" {
-                    ShellPlatformChip(platformText: platform, isBus: leg.mode == .bus, style: .onRoute)
-                        .padding(.leading, ShellStopRail.columnWidth + ShellStopRail.labelSpacing)
-                }
+                        code: leg.boardStopCode, date: leg.departDate, isEndpoint: true,
+                        platform: platform, isBus: leg.mode == .bus)
                 if expanded {
                     Button {
                         expandedLegIDs.remove(leg.id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: stopSpacing) {
                             ForEach(Array(leg.intermediateStops.enumerated()), id: \.offset) { _, stop in
                                 stopRow(stop.name, code: nil, date: stop.time, isEndpoint: false)
                             }
@@ -147,28 +134,36 @@ struct ShellBusJourneySection: View {
                 }
                 .accessibilityHidden(true)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, stopPanelInset)
             .padding(.vertical, 14)
-            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .foregroundStyle(.white)
-        .padding(16)
+        .padding(rideCardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(journeyPanelColor(for: leg), in: RoundedRectangle(cornerRadius: 18))
+        .background(journeyPanelColor(for: leg), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
-    private func stopRow(_ name: String, code: String?, date: Date?, isEndpoint: Bool) -> some View {
+    private func stopRow(_ name: String, code: String?, date: Date?, isEndpoint: Bool,
+                         platform: String? = nil, isBus: Bool = false) -> some View {
         let nameAndTime = HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(name)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let date {
-                Text(date.formattedTransitTime(using: settings.timeFormat))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
+            if date != nil || (platform != nil && platform != "--") {
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let date {
+                        Text(date.formattedTransitTime(using: settings.timeFormat))
+                            .monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let platform, platform != "--" {
+                        ShellPlatformChip(platformText: platform, isBus: isBus, style: .onRoute, large: true)
+                    }
+                }
+                .layoutPriority(1)
             }
         }
         .font(isEndpoint ? .body.weight(.semibold) : .subheadline)
@@ -201,11 +196,12 @@ struct ShellBusJourneySection: View {
     private func connection(after previous: GoViewModel.JourneyLeg, before next: GoViewModel.JourneyLeg) -> some View {
         let sameStop = previous.alightStopCode == next.boardStopCode
         let minutes = max(0, Int((next.departDate ?? .distantPast).timeIntervalSince(previous.arriveDate ?? .distantFuture) / 60))
-        return HStack(spacing: 12) {
+        return HStack(spacing: ShellStopRail.labelSpacing) {
             VStack(spacing: 6) {
                 ForEach(0..<4) { _ in Circle().fill(journeyPanelColor(for: next).opacity(0.6)).frame(width: 5, height: 5) }
             }
-            .frame(width: 16)
+            .frame(width: ShellStopRail.columnWidth)
+            .accessibilityHidden(true)
             // A walk gets an icon; the title and its wait time share one left edge.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if !sameStop {

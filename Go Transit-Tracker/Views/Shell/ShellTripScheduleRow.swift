@@ -468,58 +468,7 @@ struct ShellTripListRow: View {
                             }
 
                             if let legs = journeyLegs, legs.count > 1 {
-                                HStack(alignment: .center, spacing: 6) {
-                                    Text("Transfers:")
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(ShellTheme.tertiaryText)
-
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 6) {
-                                            ForEach(Array(legs.dropFirst().enumerated()), id: \.offset) { index, leg in
-                                                HStack(spacing: 6) {
-                                                    if let code = leg.lineCode, !code.isEmpty {
-                                                        // 2-char codes (train lines, most bus numbers) keep the
-                                                        // round badge — a 20x20 square frame on a Capsule already
-                                                        // renders as a perfect circle. Longer codes (e.g. "40C")
-                                                        // would get clipped in a fixed circle, so let the capsule
-                                                        // widen with padding instead of truncating.
-                                                        Text(code)
-                                                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                                                            .foregroundStyle(.white)
-                                                            .lineLimit(1)
-                                                            .minimumScaleFactor(0.85)
-                                                            .frame(minWidth: 20, minHeight: 20)
-                                                            .padding(.horizontal, code.count > 2 ? 5 : 0)
-                                                            .background(
-                                                                leg.mode == .train
-                                                                    ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
-                                                                    : GOBusRouteColor.fill(for: code),
-                                                                in: Capsule()
-                                                            )
-                                                    }
-
-                                                    if let transferStation = leg.boardStopName ?? leg.alightStopName, !transferStation.isEmpty {
-                                                        Text(transferStation)
-                                                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                                                            .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
-                                                            .lineLimit(1)
-                                                    }
-                                                }
-                                                .padding(.leading, 3)
-                                                .padding(.trailing, 8)
-                                                .padding(.vertical, 3)
-                                                .background {
-                                                    Capsule()
-                                                        .fill(Color.clear)
-                                                }
-                                                .overlay {
-                                                    Capsule()
-                                                        .strokeBorder(ShellTheme.cardBorder, lineWidth: 1)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                ShellTripTransferChips(legs: legs, isCompleted: isCompleted)
                             } else if let transferDetailLabel, transferDetailLabel != "Direct Trip" {
                                 HStack(spacing: 5) {
                                     Image(systemName: "arrow.triangle.swap")
@@ -702,6 +651,8 @@ struct ShellTripScheduleRow: View {
     var now: Date = Date()
     /// Free riders see the platform for the next train only; the list sets this on that row.
     var unlocksPlatform: Bool = false
+    var limitsTerminusToDirectTrips = false
+    var showsAccessibilityBadge = true
     let onTap: () -> Void
 
     @State private var isExpanded = false
@@ -794,11 +745,12 @@ struct ShellTripScheduleRow: View {
             isCompleted: isArrivalBoard ? trip.arrivalDate <= now : false,
             hasDeparted: hasDepartedOrArrived,
             isExpress: trip.isExpress,
-            endsAtLabel: TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to),
+            endsAtLabel: limitsTerminusToDirectTrips && trip.transferCount > 0
+                ? nil : TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to),
             stopsSummary: ShellTripListStopData.stopsSummary(trip: trip, from: from, to: to),
             legCompositionLabel: trip.transferCount > 0 ? trip.legCompositionLabel : nil,
             transferDetailLabel: transferDetailLabel,
-            isAccessible: trip.isAccessible,
+            isAccessible: showsAccessibilityBadge && trip.isAccessible,
             fasterAlternativeLabel: fasterTrainLabel,
             canExpandStops: (loadedStopItems?.count ?? 0) > 2 || ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
             isBus: isBusRow,
@@ -1168,6 +1120,75 @@ struct ShellTripReminderRow: View {
                 lastIndex: last,
                 timeFormat: settings.timeFormat
             )
+        }
+    }
+}
+
+/// Transfer stop names and onward vehicles, shared by the schedule and Search tiles.
+struct ShellTripTransferChips: View {
+    let legs: [GoViewModel.JourneyLeg]
+    var isCompleted = false
+    var showsCount = false
+
+    private var countLabel: String {
+        guard showsCount else { return String(localized: "Transfers:") }
+        let count = max(0, legs.count - 1)
+        return count == 1 ? String(localized: "1 transfer") : String(localized: "\(count) transfers")
+    }
+
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text(countLabel)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(showsCount ? ShellTheme.primaryText : ShellTheme.tertiaryText)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(legs.dropFirst().enumerated()), id: \.offset) { index, leg in
+                        HStack(spacing: 6) {
+                            if let code = leg.lineCode, !code.isEmpty {
+                                // 2-char codes (train lines, most bus numbers) keep the
+                                // round badge — a 20x20 square frame on a Capsule already
+                                // renders as a perfect circle. Longer codes (e.g. "40C")
+                                // would get clipped in a fixed circle, so let the capsule
+                                // widen with padding instead of truncating.
+                                Text(code)
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .frame(minWidth: 20, minHeight: 20)
+                                    .padding(.horizontal, code.count > 2 ? 5 : 0)
+                                    .background(
+                                        leg.mode == .train
+                                            ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
+                                            : GOBusRouteColor.fill(for: code),
+                                        in: Capsule()
+                                    )
+                            }
+
+                            if let transferStation = leg.boardStopName ?? leg.alightStopName, !transferStation.isEmpty {
+                                Text(transferStation)
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.leading, 3)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 3)
+                        .background {
+                            Capsule()
+                                .fill(Color.clear)
+                        }
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(ShellTheme.cardBorder, lineWidth: 1)
+                        }
+                    }
+                }
+            }
         }
     }
 }

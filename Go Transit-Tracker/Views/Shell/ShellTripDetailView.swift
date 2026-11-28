@@ -19,7 +19,8 @@ import PostHog
 struct ShellTripDetailView: View {
     @State private var selectedTrip: GoViewModel.GoTrip
     @State private var revision = UUID()
-    @State private var selectedLegIndex: Int?
+    @State private var resumedSelection: JourneyDepartureSelection?
+    @State private var verticalOffset: CGFloat = 0
     let from: GOStation
     let to: GOStation
     let focusServiceAlerts: Bool
@@ -32,9 +33,11 @@ struct ShellTripDetailView: View {
     }
 
     var body: some View {
-        ShellTripDetailContent(trip: selectedTrip, from: from, to: to, focusServiceAlerts: focusServiceAlerts, initialLegIndex: selectedLegIndex) { index, trip in
-            selectedLegIndex = index
-            selectedTrip = trip
+        ShellTripDetailContent(trip: selectedTrip, from: from, to: to, focusServiceAlerts: focusServiceAlerts,
+                               resumedSelection: resumedSelection, initialVerticalOffset: verticalOffset) { selection, offset in
+            resumedSelection = selection
+            verticalOffset = offset
+            selectedTrip = selection.trip
             revision = UUID()
         }
         // Recreate live data, platform and fare loaders for the newly selected vehicles.
@@ -96,8 +99,10 @@ private struct ShellTripDetailContent: View {
     @State private var isTripMapExpanded = false
     @State private var isExpandedMapMounted = false
     @State private var expandedMapMountTask: Task<Void, Never>?
-    @ObservedObject private var tracker = TrainTrackingManager.shared
-    @ObservedObject private var reminderManager = ReminderManager.shared
+    // Not observed: `TripTrackingObserver` updates `trackingState` only when this trip changes.
+    private var tracker: TrainTrackingManager { .shared }
+    private var reminderManager: ReminderManager { .shared }
+    @State private var trackingState: TripTrackingState
 
     private static let liveMapRefreshIntervalSeconds = 15
     private static let showsRouteDetailMap = true
@@ -125,16 +130,24 @@ private struct ShellTripDetailContent: View {
     let to: GOStation
 
     private let focusServiceAlerts: Bool
-    private let onSelectDeparture: (Int, GoViewModel.GoTrip) -> Void
-    private let initialLegIndex: Int?
+    private let onSelectDeparture: (JourneyDepartureSelection, CGFloat) -> Void
+    private let resumedSelection: JourneyDepartureSelection?
+    private let initialVerticalOffset: CGFloat
+    @State private var verticalScrollPosition = ScrollPosition()
+    @State private var currentVerticalOffset: CGFloat = 0
 
-    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false, initialLegIndex: Int?, onSelectDeparture: @escaping (Int, GoViewModel.GoTrip) -> Void) {
-        self.initialLegIndex = initialLegIndex
+    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false,
+         resumedSelection: JourneyDepartureSelection?, initialVerticalOffset: CGFloat,
+         onSelectDeparture: @escaping (JourneyDepartureSelection, CGFloat) -> Void) {
+        self.resumedSelection = resumedSelection
+        self.initialVerticalOffset = initialVerticalOffset
+        _isStopSpineReady = State(initialValue: resumedSelection != nil)
         self.onSelectDeparture = onSelectDeparture
         self.focusServiceAlerts = focusServiceAlerts
         self.trip = trip
         self.from = from
         self.to = to
+        _trackingState = State(initialValue: .current(trip: trip, from: from, to: to))
         let legs = TripDetailJourney.legs(trip: trip, from: from, to: to)
         self.busJourneyLegs = legs
         let firstLeg = legs?.first
@@ -157,6 +170,11 @@ private struct ShellTripDetailContent: View {
 
     var body: some View {
         trainTripDetailBody
+            .background {
+                TripTrackingObserver(trip: trip, from: from, to: to) { state in
+                    if trackingState != state { trackingState = state }
+                }
+            }
             .supportMailComposer(item: $supportMail)
     }
 
@@ -273,6 +291,12 @@ private struct ShellTripDetailContent: View {
                     }
                     .padding(.bottom, 148)
                 }
+                .scrollPosition($verticalScrollPosition)
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    max(0, $0.contentOffset.y + $0.contentInsets.top)
+                } action: { _, offset in
+                    currentVerticalOffset = offset
+                }
                 .refreshable {
                     isStopSpineReady = true
                     isSupplementalReady = true
@@ -287,10 +311,9 @@ private struct ShellTripDetailContent: View {
                     now = Date()
                     tripContextRefresh = UUID()
                 }
-                .task(id: isStopSpineReady) {
-                    // The legs mount with the stop spine, so wait for them before scrolling.
-                    if isStopSpineReady, let initialLegIndex {
-                        proxy.scrollTo("journey-leg-\(initialLegIndex)", anchor: .top)
+                .task {
+                    if resumedSelection != nil {
+                        verticalScrollPosition.scrollTo(y: initialVerticalOffset)
                     }
                 }
                 .onChange(of: scrollTarget) { _, target in
@@ -319,7 +342,7 @@ private struct ShellTripDetailContent: View {
         .shellToast($reminderToast)
         .onAppear { ShellOpenSignpost.endTripOpen() }
         .task(id: trip.id) {
-            isStopSpineReady = false
+            isStopSpineReady = resumedSelection != nil
             isSupplementalReady = false
             isAlternatesReady = false
             hasLoadedStops = false
@@ -536,12 +559,18 @@ private struct ShellTripDetailContent: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(headerMetadataLine)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 1)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .truncationMode(.tail)
+                    HStack(spacing: 8) {
+                        Text(headerMetadataLine)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .truncationMode(.tail)
+                        if trip.isAccessible {
+                            ShellAccessibleBadge()
+                                .fixedSize()
+                        }
+                    }
 
                     (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
@@ -1502,15 +1531,17 @@ private struct ShellTripDetailContent: View {
 
     private var itinerarySection: some View {
         let journey = busJourneyLegs
-        let chooseDeparture: ((Int, GoViewModel.GoTrip) -> Void)? = trip.status == .cancelled ? nil : onSelectDeparture
+        let chooseDeparture: ((JourneyDepartureSelection) -> Void)? = trip.status == .cancelled ? nil : { selection in
+            onSelectDeparture(selection, currentVerticalOffset)
+        }
         let selectStop: ((String) -> Void)? = journey == nil ? { code in openJourneyStop(code) } : nil
         let platformAccess: Bool? = journey == nil
             ? ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id) : nil
         return ShellBusJourneySection(
             legs: journey ?? [directRideLeg],
-            destinationName: to.routeHeadlineName,
-            destinationArrival: displayedArriveDate,
             firstBoardingPlatform: journey == nil ? resolvedPlatform : trip.platform,
+            trip: trip,
+            resumedSelection: resumedSelection,
             onSelectDeparture: chooseDeparture,
             onSelectStop: selectStop,
             refreshPlatforms: journey != nil,
@@ -1518,8 +1549,7 @@ private struct ShellTripDetailContent: View {
         )
     }
 
-    /// Placeholder for `itinerarySection`: one block per leg (departure picker plus ride row)
-    /// and the destination card, close to their final heights.
+    /// Placeholder for the departure picker and ride card on each leg.
     private var itinerarySkeleton: some View {
         let legCount = busJourneyLegs?.count ?? 1
         let hasPicker = trip.status != .cancelled
@@ -1527,15 +1557,13 @@ private struct ShellTripDetailContent: View {
             ForEach(0..<legCount, id: \.self) { _ in
                 VStack(spacing: 10) {
                     if hasPicker {
-                        RoundedRectangle(cornerRadius: 18)
-                            .frame(height: 142)
+                        RoundedRectangle(cornerRadius: ShellJourneyDeparturePicker.cornerRadius)
+                            .frame(height: ShellJourneyDeparturePicker.minimumTileHeight)
                     }
                     RoundedRectangle(cornerRadius: 18)
                         .frame(height: 96)
                 }
             }
-            RoundedRectangle(cornerRadius: 18)
-                .frame(height: 76)
         }
         .foregroundStyle(ShellTheme.secondaryText.opacity(0.12))
         .shimmering()
@@ -1854,16 +1882,13 @@ private struct ShellTripDetailContent: View {
             .contentShape(Rectangle())
     }
 
-    private var isLiveActivityOn: Bool {
-        tracker.hasLiveActivity(trip: trip, from: from, to: to)
-    }
+    private var isLiveActivityOn: Bool { trackingState.hasLiveActivity }
 
-    private var isTrackedOnMyTrains: Bool {
-        tracker.isSaved(trip: trip, from: from, to: to)
-    }
+    private var isTrackedOnMyTrains: Bool { trackingState.isSaved }
 
     private var activeReminder: PendingTripReminder? {
-        reminderManager.activeReminder(forTripID: trip.id, now: now)
+        guard trackingState.reminderFireDate != nil else { return nil }
+        return reminderManager.activeReminder(forTripID: trip.id, now: now)
     }
 
     private func reminderCountdownCluster(_ fireDate: Date) -> some View {

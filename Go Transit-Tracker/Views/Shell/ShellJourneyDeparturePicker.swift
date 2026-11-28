@@ -1,25 +1,49 @@
 import SwiftUI
 
+struct JourneyDepartureSelection {
+    let index: Int
+    let trip: GoViewModel.GoTrip
+    let options: [JourneyDepartureOptions.Option]
+    let horizontalOffset: CGFloat
+}
+
 struct ShellJourneyDeparturePicker: View {
+    static let cornerRadius: CGFloat = 26
+    static let minimumTileHeight: CGFloat = 152
     let legs: [GoViewModel.JourneyLeg]
     let index: Int
-    let onSelect: (GoViewModel.GoTrip) -> Void
+    let currentTrip: GoViewModel.GoTrip
+    let resumedSelection: JourneyDepartureSelection?
+    let onSelect: (JourneyDepartureSelection) -> Void
     @EnvironmentObject private var settings: AppSettings
     @State private var options: [JourneyDepartureOptions.Option] = []
     @State private var isLoading = true
     @State private var failed = false
     @State private var retry = 0
+    @State private var scrollPosition = ScrollPosition()
+    @State private var horizontalOffset: CGFloat = 0
 
     private var selected: GoViewModel.JourneyLeg { legs[index] }
     @ScaledMetric(relativeTo: .body) private var tileWidth = 124.0
     @ScaledMetric(relativeTo: .title) private var numeralSize = 40.0
+
+    init(legs: [GoViewModel.JourneyLeg], index: Int, currentTrip: GoViewModel.GoTrip,
+         resumedSelection: JourneyDepartureSelection?, onSelect: @escaping (JourneyDepartureSelection) -> Void) {
+        self.legs = legs
+        self.index = index
+        self.currentTrip = currentTrip
+        self.resumedSelection = resumedSelection
+        self.onSelect = onSelect
+        _options = State(initialValue: resumedSelection?.options ?? [])
+        _isLoading = State(initialValue: resumedSelection == nil)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             TimelineView(.periodic(from: .now, by: 15)) { clock in
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
+                        DepartureTileRow(spacing: 10) {
                             ForEach(displayOptions) { option in
                                 departure(option.leg, trip: option.trip, now: clock.date,
                                           isSelected: option.leg.id == selected.id && option.leg.departDate == selected.departDate)
@@ -27,9 +51,9 @@ struct ShellJourneyDeparturePicker: View {
                             }
                             if isLoading && options.isEmpty {
                                 ForEach(0..<2, id: \.self) { _ in
-                                    RoundedRectangle(cornerRadius: 18)
+                                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                                         .fill(ShellTheme.secondaryText.opacity(0.12))
-                                        .frame(width: tileWidth + 24, height: 142)
+                                        .frame(width: tileWidth + 24, height: Self.minimumTileHeight)
                                         .shimmering()
                                         .accessibilityHidden(true)
                                 }
@@ -38,7 +62,19 @@ struct ShellJourneyDeparturePicker: View {
                         .scrollTargetLayout()
                     }
                     .scrollTargetBehavior(.viewAligned)
+                    .scrollPosition($scrollPosition)
+                    .onScrollGeometryChange(for: CGFloat.self) {
+                        max(0, $0.contentOffset.x + $0.contentInsets.leading)
+                    } action: { _, offset in
+                        horizontalOffset = offset
+                    }
+                    .task {
+                        if let resumedSelection {
+                            scrollPosition.scrollTo(x: resumedSelection.horizontalOffset)
+                        }
+                    }
                     .onChange(of: options.count) {
+                        guard resumedSelection == nil else { return }
                         let current = JourneyDepartureOptions.Option(leg: selected, trip: nil)
                         proxy.scrollTo(current.id, anchor: .leading)
                     }
@@ -52,6 +88,7 @@ struct ShellJourneyDeparturePicker: View {
             }
         }
         .task(id: retry) {
+            guard resumedSelection == nil else { return }
             if retry == 0, let cached = DepartureOptionsCache.options[cacheKey] {
                 options = cached
                 isLoading = false
@@ -81,15 +118,15 @@ struct ShellJourneyDeparturePicker: View {
 
     private var displayOptions: [JourneyDepartureOptions.Option] {
         let other = options.filter { $0.leg.id != selected.id }
-        return (other + [.init(leg: selected, trip: nil)]).sorted {
-            ($0.leg.departDate ?? .distantPast) < ($1.leg.departDate ?? .distantPast)
+        return (other + [.init(leg: selected, trip: currentTrip)]).sorted {
+            ($0.leg.departDate ?? .distantPast, $0.id) < ($1.leg.departDate ?? .distantPast, $1.id)
         }
     }
 
     @ViewBuilder
     private func departure(_ leg: GoViewModel.JourneyLeg, trip: GoViewModel.GoTrip?, now: Date, isSelected: Bool) -> some View {
         let color = journeyPanelColor(for: leg)
-        let shape = RoundedRectangle(cornerRadius: 18)
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let hasDeparted = leg.departDate.map { $0 <= now } ?? false
         let tile = VStack(alignment: .leading, spacing: 7) {
             if leg.mode == .bus {
@@ -123,18 +160,19 @@ struct ShellJourneyDeparturePicker: View {
                     Text(journeyDay(date)).font(.caption)
                 }
             }
-            Text("Scheduled")
+            if !isSelected && trip == nil && !hasDeparted {
+                Text("No connection to transfer").font(.caption.weight(.medium))
+            }
+            Spacer(minLength: 0)
+            Text(hasDeparted ? "Departed" : "Scheduled")
                 .font(.caption2.weight(.bold))
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .background(isSelected ? Color.white.opacity(0.17) : ShellTheme.fieldBackground, in: Capsule())
-            if !isSelected && trip == nil {
-                Text("No connection").font(.caption.weight(.medium))
-            }
         }
         .foregroundStyle(isSelected ? Color.white : ShellTheme.primaryText)
         .frame(width: tileWidth, alignment: .leading)
         .padding(12)
-        .frame(minHeight: 142, alignment: .topLeading)
+        .frame(minHeight: Self.minimumTileHeight, alignment: .topLeading)
         .background(isSelected ? color : ShellTheme.cardBackground, in: shape)
         .overlay(shape.strokeBorder(isSelected ? Color.clear : ShellTheme.cardBorder))
         .opacity(hasDeparted ? 0.5 : 1)
@@ -144,13 +182,34 @@ struct ShellJourneyDeparturePicker: View {
         if !hasDeparted, !isSelected, let trip {
             Button {
                 ShellHaptics.selection()
-                onSelect(trip)
+                onSelect(.init(index: index, trip: trip, options: displayOptions, horizontalOffset: horizontalOffset))
             } label: {
                 tile
             }
             .buttonStyle(.plain)
         } else {
             tile
+        }
+    }
+}
+
+/// Equalizes card heights while letting the longest translated label wrap.
+private struct DepartureTileRow: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: sizes.reduce(0) { $0 + $1.width } + CGFloat(max(0, sizes.count - 1)) * spacing,
+                      height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for subview in subviews {
+            let width = subview.sizeThatFits(.unspecified).width
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
         }
     }
 }
@@ -203,12 +262,6 @@ private var journeyCalendar: Calendar {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
     return calendar
-}
-
-func journeyTime(_ date: Date, comparedTo reference: Date?, format: AppSettings.TimeFormat) -> String {
-    let time = date.formattedTransitTime(using: format)
-    guard let reference, !journeyCalendar.isDate(date, inSameDayAs: reference) else { return time }
-    return journeyDay(date) + " · " + time
 }
 
 private func journeyDay(_ date: Date) -> String {
