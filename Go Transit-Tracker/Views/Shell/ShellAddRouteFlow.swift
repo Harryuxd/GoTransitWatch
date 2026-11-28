@@ -2579,11 +2579,11 @@ struct ShellAddRouteFlow: View {
     /// Where to get on and off when an end of the trip is a place.
     @ViewBuilder
     private var placeWalkRows: some View {
-        if let from = model.fromEndpoint { accessRow(from, isFrom: true) }
-        if let to = model.toEndpoint { accessRow(to, isFrom: false) }
+        if let from = model.fromEndpoint { accessRow(from, isFrom: true, isFirst: true) }
+        if let to = model.toEndpoint { accessRow(to, isFrom: false, isFirst: model.fromEndpoint == nil) }
     }
 
-    private func accessRow(_ endpoint: SearchPlaceEndpoint, isFrom: Bool) -> some View {
+    private func accessRow(_ endpoint: SearchPlaceEndpoint, isFrom: Bool, isFirst: Bool) -> some View {
         let walks = endpoint.access.mode == .walk
         return HStack(spacing: 12) {
             HStack(spacing: 12) {
@@ -2632,6 +2632,7 @@ struct ShellAddRouteFlow: View {
         .padding(.leading, ShellTheme.horizontalPadding)
         .padding(.trailing, 8)
         .padding(.vertical, 6)
+        .padding(.top, isFirst && usesPlacesDesign && showsPlacesHeader ? ShellPlacesStyle.resultUnderlap : 0)
         .shellScheduleListRowChrome()
         .listRowSeparator(.hidden)
     }
@@ -3101,6 +3102,8 @@ struct ShellAddRouteFlow: View {
                                     fareDual: routeViewModel.routeFareDual,
                                     now: now,
                                     unlocksPlatform: trip.id == nextFreeID,
+                                    limitsTerminusToDirectTrips: true,
+                                    showsAccessibilityBadge: false,
                                     onTap: { handleTripRowTap(trip, from: from, to: to) }
                                 )
                             }
@@ -3112,7 +3115,7 @@ struct ShellAddRouteFlow: View {
                         }
                         .shellScheduleListRowChrome()
                         .overlay(alignment: .topLeading) {
-                            if index > 0, usesPlacesDesign, tripRowStyle == .routeTile {
+                            if index > 0, usesPlacesDesign, tripRowStyle.showsRouteTile {
                                 Rectangle()
                                     .fill(ShellTheme.cardBorder)
                                     .frame(height: 1 / 3)
@@ -3122,7 +3125,7 @@ struct ShellAddRouteFlow: View {
                             }
                         }
                         // Draw the route-tile divider inside the row so the colored tiles meet.
-                        .listRowSeparator(usesPlacesDesign && tripRowStyle == .routeTile
+                        .listRowSeparator(usesPlacesDesign && tripRowStyle.showsRouteTile
                             ? .hidden : (index == 0 ? .hidden : .automatic))
 
                         if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {

@@ -36,6 +36,7 @@ enum ShellPlacesStyle {
     })
     static let rowTextLeading: CGFloat = 76
     static let headerInset: CGFloat = 16
+    static let resultUnderlap: CGFloat = 16
     static let endpointMarkerWidth: CGFloat = 26
     static var endpointMarkerCenter: CGFloat { headerInset + endpointMarkerWidth / 2 }
 }
@@ -59,6 +60,8 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
     @ViewBuilder let routeChip: RouteChip
 
     static var dateCapsuleHeight: CGFloat { 44 }
+    private var showsResults: Bool { model.step == .result }
+
 
     private var isRoute: Bool { model.selectedRoute != nil }
 
@@ -87,10 +90,12 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
                 if model.step != .entry {
                     floatingButton("xmark", label: "Clear search", action: onClose)
                 }
+                if showsResults { Spacer(minLength: 4) }
                 dateCapsule
+                    .lineLimit(1)
                     .padding(.horizontal, 18)
                     .modifier(floating(Capsule()))
-                if model.step == .result {
+                if showsResults {
                     floatingButton("line.3.horizontal.decrease", label: "Filters", action: onFilter)
                         .overlay(alignment: .topTrailing) {
                             if filtersAreOn {
@@ -105,6 +110,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
             }
             .padding(.horizontal, ShellPlacesStyle.headerInset)
         }
+        .padding(.bottom, showsResults ? -ShellPlacesStyle.resultUnderlap : 0)
     }
 
     private func floating<S: Shape>(_ shape: S) -> ShellFloatingHeaderChrome<S> {

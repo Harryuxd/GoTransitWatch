@@ -144,6 +144,27 @@ struct GOLineBadge: View {
 /// `GOLineBadge` (mark beside code), but the mark sits on a solid GO-assigned
 /// fill (`GOBusRouteColor`) with white icon and text. Metrics scale from
 /// `numberSize` (design reference: 22pt number).
+/// The GO logo, route code and vehicle mark used on route-colored tiles.
+struct ShellRouteTileMark: View {
+    let code: String
+    let isBus: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            JourneyGOLogo(height: 12)
+            Text(verbatim: code)
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            if isBus {
+                Image(systemName: "bus.fill")
+                    .font(.system(size: 19, weight: .semibold))
+            }
+        }
+        .foregroundStyle(.white)
+    }
+}
+
 struct ShellBusRouteBadge: View {
     let number: String
     var numberSize: CGFloat = 22
@@ -179,7 +200,7 @@ enum ShellPlatformChipStyle {
     case filled
     /// Square outline: dark stroke + text in light mode, white in dark mode.
     case outlined
-    /// Opaque chip for colored ride cards. The icon still indicates certainty.
+    /// Platform chip for colored ride cards. The icon still indicates certainty.
     case onRoute
 }
 
@@ -339,7 +360,8 @@ struct ShellPlatformChip: View {
         certainty: PlatformCertainty = .confirmed,
         isLocked: Bool = false
     ) -> some View {
-        HStack(spacing: 4) {
+        let isConfirmed = isKnown && certainty == .confirmed
+        return HStack(spacing: 4) {
             if certainty != .confirmed {
                 Image(systemName: certainty.symbolName)
                     .font(.system(size: iconSize, weight: iconWeight))
@@ -367,7 +389,7 @@ struct ShellPlatformChip: View {
             }
         }
         .foregroundStyle(
-            style == .onRoute ? AnyShapeStyle(Color.black) :
+            style == .onRoute ? AnyShapeStyle(isConfirmed ? Color.black : Color.white) :
             certainty == .scheduled ? AnyShapeStyle(Color.primary) :
             certainty == .likely ? AnyShapeStyle(ShellTheme.primaryText) :
             (isKnown ? AnyShapeStyle(Color.black) : AnyShapeStyle(ShellTheme.secondaryText))
@@ -376,12 +398,17 @@ struct ShellPlatformChip: View {
         .padding(.vertical, vPadding)
         .background {
             if style == .onRoute {
-                Capsule().fill(isKnown && certainty == .confirmed ? Self.fill : Color.white)
-                    .overlay {
-                        if certainty == .likely {
-                            Capsule().strokeBorder(.black.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
+                if isConfirmed {
+                    Capsule().fill(Self.fill)
+                } else {
+                    Capsule().fill(Color.black.opacity(0.20))
+                        .overlay {
+                            Capsule().strokeBorder(
+                                Color.white.opacity(0.10),
+                                style: StrokeStyle(lineWidth: 2, dash: certainty == .likely ? [3, 2.5] : [])
+                            )
                         }
-                    }
+                }
             } else if certainty == .likely {
                 Self.likelyOutline
             } else if certainty == .confirmed {

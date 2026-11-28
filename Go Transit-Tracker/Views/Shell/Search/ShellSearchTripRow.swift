@@ -9,16 +9,18 @@
 import SwiftUI
 
 enum SearchTripRowStyle: String, CaseIterable, Identifiable {
-    case blend, routeTile, current
+    case blend, routeTile, transfers, current
 
     static let storageKey = "debug.searchTripRowStyle.v2"
     var id: String { rawValue }
+    var showsRouteTile: Bool { self == .routeTile || self == .transfers }
 
     /// For the debug switcher only.
     var name: String {
         switch self {
         case .blend: "Blend"
         case .routeTile: "Route tile"
+        case .transfers: "Transfers"
         case .current: "Current"
         }
     }
@@ -54,27 +56,28 @@ struct ShellSearchTripRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 0) {
-                // The route's colour, as on every other trip row.
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(accentBar)
-                    .frame(width: ShellTripListLayout.accentBarWidth)
-                    .padding(.vertical, 2)
-                    .padding(.trailing, accentTrailingSpacing)
+                if style != .routeTile {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(accentBar)
+                        .frame(width: ShellTripListLayout.accentBarWidth)
+                        .padding(.vertical, 2)
+                        .padding(.trailing, accentTrailingSpacing)
+                }
                 ShellTripListCountdownColumn(departure: trip.departDate, now: now)
                     .frame(width: ShellTripListLayout.countdownWidth)
                     .padding(.trailing, ShellTripListLayout.columnSpacing)
                 details
             }
-            .padding(.leading, accentLeadingInset)
-            .padding(.trailing, style == .routeTile ? 12 : ShellTheme.horizontalPadding)
+            .padding(.leading, style == .routeTile ? ShellTheme.horizontalPadding : accentLeadingInset)
+            .padding(.trailing, style.showsRouteTile ? 12 : ShellTheme.horizontalPadding)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, style == .routeTile ? Self.tileWidth : 0)
+            .padding(.trailing, style.showsRouteTile ? Self.tileWidth : 0)
             .fixedSize(horizontal: false, vertical: true)
             // The inset reserves the tile column before measuring the row. The
             // overlay then fills that column without affecting the row's size.
             .overlay(alignment: .trailing) {
-                if style == .routeTile { routeTile }
+                if style.showsRouteTile { routeTile }
             }
             .contentShape(Rectangle())
         }
@@ -88,42 +91,56 @@ struct ShellSearchTripRow: View {
     /// Vehicles, then where to and from, then the clock times.
     private var details: some View {
         VStack(alignment: .leading, spacing: 5) {
-            badges
+            if !usesTransferChips { badges }
             let status = helper.delayStatusPresentation.primary
-            if !status.isEmpty, style != .routeTile || !isOnTime {
+            if !status.isEmpty, !style.showsRouteTile || !isOnTime {
                 Text(verbatim: status)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(helper.statusColor)
                     .lineLimit(1)
             }
-            Text("To \(to.routeHeadlineName)")
-                .font(.body.weight(.bold))
-                .foregroundStyle(ShellTheme.primaryText)
-                .lineLimit(2)
-            Text("From \(from.routeHeadlineName)")
-                .font(.footnote)
-                .foregroundStyle(ShellTheme.secondaryText)
-                .lineLimit(1)
-            HStack(spacing: 5) {
-                Image(systemName: "clock.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .accessibilityHidden(true)
-                Text(verbatim: "\(clock(trip.departDate)) – \(clock(trip.arrivalDate))")
-                    .font(.system(size: 13, weight: .semibold))
+            if style != .transfers {
+                Text("To \(to.routeHeadlineName)")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(2)
+                Text("From \(from.routeHeadlineName)")
+                    .font(.footnote)
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .lineLimit(1)
             }
-            .foregroundStyle(helper.timeColor)
-            .lineLimit(1)
-            if let ends = TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to) {
+            if usesTransferChips {
+                ShellTripTransferChips(legs: legs, isCompleted: trip.arrivalDate <= now, showsCount: true)
+            }
+            if style.showsRouteTile {
+                ShellTripEndpointTimesRow(
+                    fromCode: from.stopCode,
+                    fromTime: trip.departDate,
+                    toCode: to.stopCode,
+                    toTime: trip.arrivalDate,
+                    timeColor: helper.timeColor,
+                    showsPlatform: false,
+                    usesEndpointArrows: true
+                )
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(verbatim: "\(clock(trip.departDate)) – \(clock(trip.arrivalDate))")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(helper.timeColor)
+                .lineLimit(1)
+            }
+            if trip.transferCount == 0, let ends = TripCorridorTerminus.endsAtLabel(trip: trip, from: from, to: to) {
                 Label(ends, systemImage: "flag.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ShellTheme.late)
             }
-            if !isBus || trip.isAccessible {
-                HStack(spacing: 8) {
-                    if !isBus { ShellPlatformChip(platformText: platform, isBus: false, style: .filled, listRow: true) }
-                    if trip.isAccessible { ShellAccessibleBadge() }
-                }
-                .padding(.top, 2)
+            if !isBus {
+                ShellPlatformChip(platformText: platform, isBus: false, style: .filled, listRow: true)
+                    .padding(.top, 2)
             }
         }
         .multilineTextAlignment(.leading)
@@ -134,25 +151,7 @@ struct ShellSearchTripRow: View {
     private var routeTile: some View {
         let code = legs.first?.lineCode ?? trip.lineCode
         let fill = isBus ? BusRouteTint.tile(code ?? "") : ShellTripLineColor.fill(for: code ?? "")
-        return VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                if isBus {
-                    Image(systemName: "bus.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                Image("GO_Transit_white")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 12)
-            }
-            .fixedSize()
-            Text(verbatim: code ?? "GO")
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-        }
-        .foregroundStyle(.white)
+        return ShellRouteTileMark(code: code ?? "GO", isBus: isBus)
         .padding(.horizontal, 8)
         .frame(width: Self.tileWidth)
         .frame(maxHeight: .infinity)
@@ -192,6 +191,7 @@ struct ShellSearchTripRow: View {
 
 
     private var legs: [GoViewModel.JourneyLeg] { trip.journeyLegs ?? [] }
+    private var usesTransferChips: Bool { style == .routeTile && legs.count > 1 }
     private var colors: [Color] {
         legs.isEmpty ? [ShellTripLineColor.fill(for: trip.lineCode ?? "")] : legs.map { ShellTripLineColor.fill(for: $0) }
     }
@@ -209,7 +209,15 @@ struct ShellSearchTripRow: View {
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(ShellTheme.tertiaryText)
                     }
-                    GOLineBadge(lineCode: code)
+                    if style == .routeTile && isBus {
+                        JourneyBusRouteBadge(number: code, size: 34)
+                    } else {
+                        GOLineBadge(
+                            lineCode: code,
+                            logoHeight: style == .transfers ? 18 : 13,
+                            fontSize: style == .transfers ? 20 : 13
+                        )
+                    }
                 }
             }
             .fixedSize()
@@ -256,6 +264,9 @@ struct ShellSearchTripRow: View {
         let route = routeCodes.joined(separator: ", ")
         let base = String(localized: "Route \(route) to \(to.displayName), departs \(clock(trip.departDate)) from \(from.displayName)", comment: "VoiceOver label for a bus. Do not translate the route code or stop names.")
         var parts = [base, clock(trip.arrivalDate), summary, helper.delayStatusPresentation.primary]
+        if usesTransferChips {
+            parts += legs.dropFirst().compactMap { $0.boardStopName ?? $0.alightStopName }
+        }
         if trip.isAccessible { parts.append(String(localized: "Accessible Trip")) }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
