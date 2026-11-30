@@ -161,6 +161,46 @@ private func islandLink<Content: View>(_ url: URL?, @ViewBuilder content: () -> 
 
 // MARK: - Lock Screen
 
+private func liveActivityLuminance(_ fill: Color) -> CGFloat {
+    var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+    UIColor(fill).getRed(&red, green: &green, blue: &blue, alpha: nil)
+    func linear(_ channel: CGFloat) -> CGFloat {
+        channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+}
+
+/// The circular route mark used in Trip Details, sized for each Live Activity slot.
+private struct LiveActivityBusRouteBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let route: String
+    let tint: Color
+    let size: CGFloat
+
+    private var fill: Color { tint.mix(with: .black, by: 0.25) }
+
+    var body: some View {
+        let fill = fill
+        let ink: Color = 1.05 / (liveActivityLuminance(fill) + 0.05) >= 4.5 ? .white : .black
+        let rimOpacity = contrast == .increased ? 0.85 : (colorScheme == .dark ? 0.68 : 0.35)
+        VStack(spacing: size < 30 ? 1 : 2) {
+            liveActivityGOLogoImage(height: size * 0.19, tint: ink)
+            Text(verbatim: route)
+                .font(.system(size: size * 0.37, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, size < 30 ? 2 : 4)
+        }
+        .foregroundStyle(ink)
+        .frame(width: size, height: size)
+        .background(fill, in: Circle())
+        .overlay { Circle().strokeBorder(.white.opacity(rimOpacity)) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Bus \(route)", comment: "Accessibility label for a bus leg. Do not translate the route code."))
+    }
+}
+
 /// Bus and multi-leg journeys (Union transfers, train + bus), in the style of
 /// Transit's lock-screen card: the card takes the color of the leg you're on
 /// or about to board, a headline says what to do next, and a bar shows each
@@ -221,28 +261,25 @@ private struct LiveActivityBusJourneyCard: View {
         }
     }
 
-    /// GO logo (or bus glyph) beside the route, on a translucent square like Transit's.
+    @ViewBuilder
     private func routeBadge(_ leg: TripLiveActivityJourneyLeg) -> some View {
-        HStack(spacing: 5) {
-            if leg.mode == "bus" {
-                Image(systemName: "bus.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .accessibilityHidden(true)
-            } else {
+        if leg.mode == "bus" {
+            LiveActivityBusRouteBadge(route: leg.route, tint: Color(hex: leg.colorHex),
+                                     size: expandedIsland ? 36 : 42)
+        } else {
+            HStack(spacing: 5) {
                 liveActivityGOLogoImage(height: 14)
+                Text(leg.route)
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
             }
-            Text(leg.route)
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
-                .lineLimit(1)
+            .foregroundStyle(LiveActivityTheme.paper)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 8)
+            .background(expandedIsland ? Color(hex: leg.colorHex) : .white.opacity(0.22),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityLabel(String(localized: "Train \(leg.route)", comment: "Accessibility label for a train leg. Do not translate the route code."))
         }
-        .foregroundStyle(LiveActivityTheme.paper)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(expandedIsland ? Color(hex: leg.colorHex) : .white.opacity(0.22),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityLabel(leg.mode == "bus"
-            ? String(localized: "Bus \(leg.route)", comment: "Accessibility label for a bus leg. Do not translate the route code.")
-            : String(localized: "Train \(leg.route)", comment: "Accessibility label for a train leg. Do not translate the route code."))
     }
 
     private var isCancelled: Bool { state.statusLabel.localizedCaseInsensitiveContains("cancel") }
@@ -338,17 +375,81 @@ private struct LiveActivityBusJourneyCard: View {
 /// at either end, with a white location marker at the scheduled position. The
 /// current leg is drawn translucent white on its own color; others keep theirs.
 private struct LiveActivityJourneyLegBar: View {
-    let legs: [TripLiveActivityJourneyLeg]
-    let guidance: TripLiveActivityJourneyProgress.Guidance
-    let now: Date
-    /// True when the card behind is the current leg's color (Lock Screen).
-    var onLegColor = true
-
-    private let barHeight: CGFloat = 14
+    private let colors: [Color]
+    private let durations: [TimeInterval]
+    private let activeIndex: Int
+    private let phase: TripLiveActivityJourneyProgress.Phase
+    private let progress: CGFloat
+    private let cardTint: Color?
+    private let barHeight: CGFloat
+    private let markerSize = LiveActivityProgressArrow.size
     private let capWidth: CGFloat = 8
     private let dotSize: CGFloat = 8
     private let gap: CGFloat = 5
-    private let markerSize: CGFloat = 26
+    private let destinationHeight: CGFloat = 18
+    private var destinationWidth: CGFloat { destinationHeight * 0.8 }
+    private var destinationGap: CGFloat { markerSize / 2 + 3 }
+
+    init(legs: [TripLiveActivityJourneyLeg], guidance: TripLiveActivityJourneyProgress.Guidance,
+         now: Date, onLegColor: Bool) {
+        colors = legs.map { Color(hex: $0.colorHex) }
+        durations = legs.map { leg in
+            guard let departure = leg.departure, let arrival = leg.arrival else { return 1 }
+            return max(60, arrival.timeIntervalSince(departure))
+        }
+        activeIndex = guidance.legIndex
+        phase = guidance.phase
+        let leg = legs[guidance.legIndex]
+        if let departure = leg.departure, let arrival = leg.arrival, arrival > departure {
+            progress = CGFloat(min(1, max(0, now.timeIntervalSince(departure) / arrival.timeIntervalSince(departure))))
+        } else {
+            progress = 0
+        }
+        cardTint = onLegColor ? Color(hex: leg.colorHex) : nil
+        barHeight = 14
+    }
+
+    private func contrastingFill(_ color: Color) -> Color {
+        // Check both ends of the card gradient so the fill stays visible as its
+        // position moves. The expanded Island uses a solid dark surface.
+        let backgrounds = cardTint.map {
+            [liveActivityLuminance($0.mix(with: .white, by: 0.10)),
+             liveActivityLuminance($0.mix(with: .black, by: 0.22))]
+        } ?? [liveActivityLuminance(LiveActivityTheme.ink)]
+
+        func contrast(_ candidate: Color) -> CGFloat {
+            let foreground = liveActivityLuminance(candidate)
+            return backgrounds.map {
+                (max(foreground, $0) + 0.05) / (min(foreground, $0) + 0.05)
+            }.min() ?? 1
+        }
+
+        guard contrast(color) < 3 else { return color }
+        let lighten = contrast(.white) >= contrast(.black)
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil) else {
+            return color
+        }
+
+        func adjustedFill(by amount: CGFloat) -> Color {
+            let adjustedBrightness = lighten ? brightness + (1 - brightness) * amount : brightness * (1 - amount)
+            // Limit desaturation so the route color stays recognizable.
+            let adjustedSaturation = lighten ? saturation * (1 - 0.28 * amount) : saturation
+            return Color(uiColor: UIColor(hue: hue, saturation: adjustedSaturation, brightness: adjustedBrightness, alpha: 1))
+        }
+
+        var lower: CGFloat = 0
+        var upper: CGFloat = 1
+        for _ in 0..<8 {
+            let midpoint = (lower + upper) / 2
+            if contrast(adjustedFill(by: midpoint)) >= 3 {
+                upper = midpoint
+            } else {
+                lower = midpoint
+            }
+        }
+        return adjustedFill(by: upper)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -358,20 +459,21 @@ private struct LiveActivityJourneyLegBar: View {
                 Capsule().fill(.white.opacity(0.3))
                     .frame(width: capWidth, height: barHeight)
                     .position(x: capWidth / 2, y: midY)
-                ForEach(legs.indices, id: \.self) { index in
+                ForEach(colors.indices, id: \.self) { index in
                     let segment = layout[index]
                     legCapsule(index, width: segment.width)
                         .position(x: segment.x + segment.width / 2, y: midY)
-                    if index + 1 < legs.count {
+                    if index + 1 < colors.count {
                         Circle().fill(.white.opacity(0.3))
                             .frame(width: dotSize, height: dotSize)
                             .position(x: segment.x + segment.width + gap + dotSize / 2, y: midY)
                     }
                 }
-                Capsule().fill(.white.opacity(0.3))
-                    .frame(width: capWidth, height: barHeight)
-                    .position(x: geometry.size.width - capWidth / 2, y: midY)
-                marker
+                TransitDestinationPin()
+                    .fill(.white.opacity(0.9), style: FillStyle(eoFill: true))
+                    .frame(width: destinationWidth, height: destinationHeight)
+                    .position(x: geometry.size.width - destinationWidth / 2, y: midY)
+                LiveActivityProgressArrow(tint: colors[activeIndex])
                     .position(x: markerX(layout: layout, width: geometry.size.width), y: midY)
             }
         }
@@ -380,59 +482,33 @@ private struct LiveActivityJourneyLegBar: View {
     }
 
     private func legCapsule(_ index: Int, width: CGFloat) -> some View {
-        let leg = legs[index]
-        let own = Color(hex: leg.colorHex)
-        let current = index == guidance.legIndex && guidance.phase != .arrived
-        let sameAsCard = onLegColor && leg.colorHex == legs[guidance.legIndex].colorHex
-        let track: Color = current || sameAsCard ? .white.opacity(onLegColor ? 0.35 : 0.3) : own
-        let fill: Color = onLegColor ? .white.opacity(0.85) : own
+        let own = colors[index]
+        let current = index == activeIndex
+        let sameAsCard = cardTint == own
+        let track: Color = current || sameAsCard
+            ? .white.opacity(cardTint == nil ? 0.34 : 0.42)
+            : contrastingFill(own)
         return ZStack(alignment: .leading) {
             Capsule().fill(track)
-            if current {
+            if current && progress > 0 {
+                let fill: Color = cardTint == nil ? contrastingFill(own) : .white.opacity(0.85)
                 Capsule().fill(fill)
-                    .frame(width: max(0, width * fraction(of: leg)))
+                    .frame(width: max(0, width * progress))
             }
         }
-        .frame(width: max(barHeight, width), height: barHeight)
-        .overlay {
-            if !onLegColor && !current { Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 0.5) }
-        }
-    }
-
-    private var marker: some View {
-        let color = Color(hex: legs[guidance.legIndex].colorHex)
-        return ZStack {
-            Circle().fill(LiveActivityTheme.paper)
-            Circle().fill(color.opacity(0.18)).padding(3)
-            Image(systemName: "location.north.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(color)
-                .rotationEffect(.degrees(90))
-        }
-        .frame(width: markerSize, height: markerSize)
-        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-        .accessibilityHidden(true)
-    }
-
-    /// Share of the leg's ride time already elapsed.
-    private func fraction(of leg: TripLiveActivityJourneyLeg) -> CGFloat {
-        guard let departure = leg.departure, let arrival = leg.arrival, arrival > departure else { return 0 }
-        return CGFloat(min(1, max(0, now.timeIntervalSince(departure) / arrival.timeIntervalSince(departure))))
+        .frame(width: width, height: barHeight)
     }
 
     /// Leg capsules share the width left after caps, dots and gaps, by ride time.
     private func segments(width: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
-        let pieces = legs.count * 2 + 1 // caps + legs + dots, minus one gap
-        let fixed = capWidth * 2 + dotSize * CGFloat(legs.count - 1) + gap * CGFloat(pieces)
-        let available = max(CGFloat(legs.count) * barHeight, width - fixed)
-        let durations = legs.map { leg -> Double in
-            guard let departure = leg.departure, let arrival = leg.arrival else { return 1 }
-            return max(60, arrival.timeIntervalSince(departure))
-        }
+        let transfers = CGFloat(colors.count - 1)
+        let fixed = capWidth + gap + transfers * (dotSize + 2 * gap)
+            + destinationGap + destinationWidth
+        let available = max(0, width - fixed - CGFloat(colors.count) * barHeight)
         let total = durations.reduce(0, +)
         var x = capWidth + gap
         return durations.map { duration in
-            let segmentWidth = available * CGFloat(duration / total)
+            let segmentWidth = barHeight + available * CGFloat(duration / total)
             defer { x += segmentWidth + gap + dotSize + gap }
             return (x, segmentWidth)
         }
@@ -440,16 +516,34 @@ private struct LiveActivityJourneyLegBar: View {
 
     private func markerX(layout: [(x: CGFloat, width: CGFloat)], width: CGFloat) -> CGFloat {
         let half = markerSize / 2
-        let index = guidance.legIndex
-        let segment = layout[index]
+        let segment = layout[activeIndex]
         let x: CGFloat
-        switch guidance.phase {
+        switch phase {
         case .boarding: x = segment.x
         case .transfer: x = segment.x - gap - dotSize / 2 // the change dot before this leg
-        case .riding: x = segment.x + segment.width * fraction(of: legs[index])
-        case .arrived: x = width - capWidth / 2
+        case .riding: x = segment.x + segment.width * progress
+        case .arrived: x = width - destinationWidth - destinationGap
         }
-        return min(width - half, max(half, x))
+        return min(width - destinationWidth - destinationGap, max(half, x))
+    }
+}
+
+private struct LiveActivityProgressArrow: View {
+    static let size: CGFloat = 26
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle().fill(LiveActivityTheme.paper)
+            Circle().fill(tint.opacity(0.18)).padding(3)
+            Image(systemName: "location.north.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(tint)
+                .rotationEffect(.degrees(90))
+        }
+        .frame(width: Self.size, height: Self.size)
+        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+        .accessibilityHidden(true)
     }
 }
 
@@ -468,7 +562,7 @@ private struct TripLiveActivityFullView: View {
     }
 
     private var lineAccent: Color {
-        Color(hex: journeyLegs?.first?.colorHex ?? GOLine.find(code: state.lineCode)?.color ?? "#00853F")
+        Color(hex: journeyLegs?.first?.colorHex ?? GOLine.find(code: state.lineCode ?? attributes.lineCode)?.color ?? "#00853F")
     }
 
     private var isDelayed: Bool {
@@ -496,18 +590,6 @@ private struct TripLiveActivityFullView: View {
                     .frame(maxHeight: expandedIsland ? nil : .infinity)
 
                     if !expandedIsland {
-                        if liveActivityShouldShowTrainApproachProgressLine(
-                            state: state,
-                            fromCode: attributes.fromCode,
-                            toCode: attributes.toCode
-                        ) {
-                            LiveActivityTrainApproachProgressLine(
-                                state: state,
-                                fromCode: attributes.fromCode,
-                                toCode: attributes.toCode,
-                                fromName: attributes.fromName
-                            )
-                        }
                         LiveActivityStatusStrip(
                             state: state,
                             isStale: isStale,
@@ -517,6 +599,13 @@ private struct TripLiveActivityFullView: View {
                             toName: attributes.toName,
                             expandedIsland: false
                         )
+                        .overlay(alignment: .top) {
+                            LiveActivityTrainJourneyBar(attributes: attributes, state: state, lineAccent: lineAccent)
+                                .offset(y: -LiveActivityProgressArrow.size / 2)
+                        }
+                    } else {
+                        LiveActivityTrainJourneyBar(attributes: attributes, state: state, lineAccent: lineAccent)
+                            .padding(.horizontal, 6)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: expandedIsland ? nil : .infinity)
@@ -692,22 +781,22 @@ private func liveActivityIsUPExpress(lineCode: String?, lineName: String? = nil)
     return false
 }
 
-/// Loads the white GO mark from the widget asset catalog with an explicit original
-/// rendering mode. Falls back to a short “GO” label if the image is missing at runtime
-/// (CarPlay otherwise shows SwiftUI’s gray placeholder rectangle).
+/// Loads the widget’s GO mark, with optional template ink for route badges.
+/// Falls back to “GO” if the image is missing at runtime.
 @ViewBuilder
-private func liveActivityGOLogoImage(height: CGFloat) -> some View {
+private func liveActivityGOLogoImage(height: CGFloat, tint: Color? = nil) -> some View {
     if let uiImage = UIImage(named: "WidgetGOTransitWhite") {
         Image(uiImage: uiImage)
-            .renderingMode(.original)
+            .renderingMode(tint == nil ? .original : .template)
             .resizable()
             .scaledToFit()
             .frame(height: height)
+            .foregroundStyle(tint ?? LiveActivityTheme.paper)
             .accessibilityHidden(true)
     } else {
         Text("GO")
             .font(.system(size: height * 0.85, weight: .black, design: .rounded))
-            .foregroundStyle(LiveActivityTheme.paper)
+            .foregroundStyle(tint ?? LiveActivityTheme.paper)
             .accessibilityHidden(true)
     }
 }
@@ -1868,7 +1957,7 @@ private struct LiveActivityTripCardView: View {
             }
             .padding(.horizontal, expandedIsland ? 6 : 12)
             .padding(.top, expandedIsland ? 0 : 12)
-            .padding(.bottom, expandedIsland ? 4 : 14)
+            .padding(.bottom, expandedIsland ? 4 : 17)
         }
     }
 
@@ -2181,6 +2270,7 @@ private struct LiveActivityStatusStrip: View {
                             ? LiveActivityTheme.muted
                             : (isDelayedBar ? LiveActivityTheme.paper.opacity(0.88) : LiveActivityTheme.ink.opacity(0.92)))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2816,43 +2906,68 @@ private struct LiveActivityFooterRow: View {
 
 // MARK: - Progress
 
-/// Thin bar between the trip card and status strip — train → boarding station (GPS or glance only).
-private struct LiveActivityTrainApproachProgressLine: View {
+/// Draws the thin train progress line at the edge of the status strip.
+private struct LiveActivityTrainJourneyBar: View {
+    let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
-    let fromCode: String
-    let toCode: String
-    /// Boarding station display name for VoiceOver (“8.5 km to Brampton”).
-    let fromName: String
+    let lineAccent: Color
 
-    private var isDelayed: Bool {
-        liveActivityIsDelayed(state, fromCode: fromCode, toCode: toCode)
-    }
+    private var fromCode: String { attributes.fromCode }
+    private var toCode: String { attributes.toCode }
+    private var fromName: String { attributes.fromName }
 
     var body: some View {
-        let fill = state.trainApproachProgressLineFill(fromCode: fromCode, toCode: toCode)
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(LiveActivityTheme.paper.opacity(0.14))
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: isDelayed ? [
-                                LiveActivityTheme.delayed.opacity(0.55),
-                                LiveActivityTheme.delayed
-                            ] : [
-                                LiveActivityTheme.lime.opacity(0.55),
-                                LiveActivityTheme.lime
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: max(4, proxy.size.width * fill))
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            let now = timeline.date
+            let hasLeft = liveActivityHasLeftOrigin(state: state, fromCode: fromCode, toCode: toCode, now: now)
+            let isApproaching = state.shouldShowTrainApproachProgressLine(
+                fromCode: fromCode, toCode: toCode, hasLeftOrigin: hasLeft
+            )
+            let arrived = liveActivityIsStoppedAtDestination(state: state, toCode: toCode)
+                || state.statusLabel.localizedCaseInsensitiveContains("arrived")
+            let isLate = liveActivityIsDelayed(state, fromCode: fromCode, toCode: toCode, now: now)
+                || (hasLeft && liveActivityIsDestinationDelayed(state: state, attributes: attributes))
+            let accent = isLate ? LiveActivityTheme.delayed : lineAccent
+            let progress: CGFloat = if arrived {
+                1
+            } else if isApproaching {
+                state.trainApproachProgressLineFill(fromCode: fromCode, toCode: toCode)
+            } else if hasLeft {
+                liveActivityCompactJourneyProgress(attributes: attributes, state: state, now: now)
+            } else {
+                0
             }
+
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let markerRadius = LiveActivityProgressArrow.size / 2
+                let inset = min(markerRadius + 5, width / 2)
+                let markerX = min(max(inset, width * progress), width - inset)
+                ZStack {
+                    ZStack(alignment: .leading) {
+                        Rectangle()
+                            .fill(LiveActivityTheme.paper.opacity(0.14))
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [accent.opacity(0.55), accent],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: min(width, max(4, width * progress)))
+                    }
+                    .frame(height: 3)
+                    LiveActivityProgressArrow(tint: accent)
+                        .position(x: markerX, y: proxy.size.height / 2)
+                }
+            }
+            .frame(height: LiveActivityProgressArrow.size)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isApproaching
+                ? liveActivityTrainApproachProgressAccessibilityLabel(fill: progress)
+                : liveActivityCompactLeadingAccessibility(attributes: attributes, state: state, now: now, progress: progress))
         }
-        .frame(height: 3)
-        .accessibilityLabel(liveActivityTrainApproachProgressAccessibilityLabel(fill: fill))
     }
 
     private func liveActivityTrainApproachProgressAccessibilityLabel(fill: CGFloat) -> String {
@@ -2873,23 +2988,6 @@ private struct LiveActivityTrainApproachProgressLine: View {
         }
         return String(localized: "Approaching \(boarding), \(percent) percent of approach", comment: "Accessibility label describing approach toward the boarding station. Do not translate the station name.")
     }
-}
-
-private func liveActivityShouldShowTrainApproachProgressLine(
-    state: TripReminderActivityAttributes.ContentState,
-    fromCode: String,
-    toCode: String
-) -> Bool {
-    let hasLeft = liveActivityHasLeftOrigin(
-        state: state,
-        fromCode: fromCode,
-        toCode: toCode
-    )
-    return state.shouldShowTrainApproachProgressLine(
-        fromCode: fromCode,
-        toCode: toCode,
-        hasLeftOrigin: hasLeft
-    )
 }
 
 private struct LiveActivityTripProgress: View {
@@ -2992,14 +3090,8 @@ private struct LiveActivityCompactTrailing: View {
                 if boardsBus, !liveActivityHasKnownPlatform(display.text) {
                     if attributes.journeyLegs == nil {
                         // The leading side already counts down for these.
-                        HStack(spacing: 3) {
-                            Image(systemName: "bus.fill")
-                            Text(state.lineCode ?? attributes.lineCode ?? "GO")
-                        }
-                        .font(.system(size: isLimitedInWidth ? 11 : 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(LiveActivityTheme.paper)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        LiveActivityBusRouteBadge(route: state.lineCode ?? attributes.lineCode ?? "GO",
+                                                  tint: Color(hex: "00853F"), size: 22)
                     } else {
                         // Few GO buses publish a gate, so show the time left over an empty "G–".
                         LiveActivityIslandCountdown(target: state.departureDate, now: now,
@@ -3081,13 +3173,17 @@ private struct LiveActivityCompactLeading: View {
             } else if let legs = attributes.journeyLegs,
                let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now) {
                 let leg = legs[guidance.legIndex]
-                HStack(spacing: 4) {
-                    Image(systemName: leg.mode == "bus" ? "bus.fill" : "tram.fill")
-                    Text(leg.route)
+                if leg.mode == "bus" {
+                    LiveActivityBusRouteBadge(route: leg.route, tint: Color(hex: leg.colorHex), size: 22)
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "tram.fill")
+                        Text(leg.route)
+                    }
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(hex: leg.colorHex))
+                    .accessibilityLabel("\(leg.mode) \(leg.route), scheduled journey")
                 }
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(Color(hex: leg.colorHex))
-                .accessibilityLabel("\(leg.mode) \(leg.route), scheduled journey")
             } else {
             ZStack {
                 Circle()
@@ -4031,7 +4127,10 @@ private func liveActivityArrivalPlatformSecondary(
        liveActivityCompactPlatformLabel(heading) == destLabel {
         return nil
     }
-    return String(localized: "Arrive · \(destLabel)", comment: "Live Activity secondary hint showing the arrival platform, e.g. 'Arrive · P5'. Do not translate the platform value.")
+    let platform = destLabel.components(separatedBy: " | ")
+        .map { $0.hasPrefix("P") ? String($0.dropFirst()) : $0 }
+        .joined(separator: " | ")
+    return String(localized: "Arriving in platform \(platform)", comment: "Live Activity status strip showing the train’s destination platform, e.g. 'Arriving in platform 2'. Do not translate the platform value.")
 }
 
 /// Strip secondary: destination platform hint when known, else stops remaining.

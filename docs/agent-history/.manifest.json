@@ -61,8 +61,8 @@
       "title": "App speed and skeleton loaders",
       "branch": "release/testflight-1.2",
       "created": "2026-11-18T15:40:31.826Z",
-      "updated": "2026-11-19T03:36:35.336Z",
-      "messages": 677,
+      "updated": "2026-11-27T19:58:47.855Z",
+      "messages": 1995,
       "file": "claude/2026-11-18-sdkp42s-app-speed-and-skeleton-loaders.md",
       "summary": "lets work on app speed performace improvements, so I noticed some tabs or sheets are a bit laggy when opened, which is bad, i rather skel..."
     },
@@ -72,8 +72,8 @@
       "title": "Live Activity disconnection issues",
       "branch": "release/testflight-1.2",
       "created": "2026-11-16T04:49:50.109Z",
-      "updated": "2026-11-24T01:18:46.016Z",
-      "messages": 1377,
+      "updated": "2026-11-26T06:38:31.666Z",
+      "messages": 1550,
       "file": "claude/2026-11-16-z5pf1cp-live-activity-disconnection-issues.md",
       "summary": "@\"/Users/harryoluarry/Downloads/diagnostics.txt\" @\"/Users/harryoluarry/Downloads/trip.json\" this trip had issues staying connected as it ..."
     },
@@ -138,8 +138,8 @@
       "title": "Resume Cursor work",
       "branch": "release/testflight-1.2",
       "created": "2026-11-14T03:03:55.168Z",
-      "updated": "2026-11-14T05:25:18.127Z",
-      "messages": 408,
+      "updated": "2026-11-28T01:27:26.521Z",
+      "messages": 424,
       "file": "codex/2026-11-14-pdmcat4-resume-cursor-work.md",
       "summary": "continue work from cursor [$agent-recall](/Users/harryoluarry/.agents/skills/agent-recall/SKILL.md)"
     },
@@ -334,10 +334,10 @@
       "provider": "claude",
       "handle": "ct1dzwb",
       "title": "iPhone Duo support",
-      "branch": "release/testflight-1.0",
+      "branch": "release/testflight-1.2",
       "created": "2026-10-22T23:31:45.524Z",
-      "updated": "2026-10-23T03:51:54.634Z",
-      "messages": 1080,
+      "updated": "2026-11-28T01:21:46.357Z",
+      "messages": 1624,
       "file": "claude/2026-10-22-ct1dzwb-iphone-duo-support.md",
       "summary": "ok let start working on iphone duo support while the app is being reviewed, use all the iphone duo skills to help youhttps://developer.ap..."
     },
@@ -472,7 +472,51 @@
       "messages": 16,
       "file": "cursor/2026-10-21-g34z92n-wrapped-sheet-apple-music-design.md",
       "summary": "Lets work on the wrapped sheet look, i like the background gradient color, you can keep that. I want you to design it like apple music di..."
+    },
+    "6e39e260-4407-44c4-9774-90ed4513653b": {
+      "provider": "claude",
+      "handle": "yp1cn32",
+      "title": "Station names in notifications",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-27T20:38:41.542Z",
+      "updated": "2026-11-30T01:07:16.655Z",
+      "messages": 849,
+      "file": "claude/2026-11-27-yp1cn32-station-names-in-notifications.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" /openspec-explore i got a user feeback, my first.They ssaid; Hi Harry, ..."
+    },
+    "a5036021-b515-4605-b507-3d500340aa74": {
+      "provider": "claude",
+      "handle": "mb8yhnk",
+      "title": "Go transit app",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-28T00:09:12.293Z",
+      "updated": "2026-11-28T00:10:31.740Z",
+      "messages": 25,
+      "file": "claude/2026-11-28-mb8yhnk-go-transit-app.md",
+      "summary": "my go transit app"
+    },
+    "01a21eb4-7cd2-7553-975b-e6bcddd1beca": {
+      "provider": "codex",
+      "handle": "dgzj011",
+      "title": "Add nearby buses and favourites",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-27T20:31:16.086Z",
+      "updated": "2026-11-27T20:40:11.983Z",
+      "messages": 103,
+      "file": "codex/2026-11-27-dgzj011-add-nearby-buses-and-favourites.md",
+      "summary": "Also instead of all buses in bus tab, it should be Nearby buses, which makes more sense Also Lets allow users to favourite buses or trips..."
+    },
+    "01a21691-701b-7aa1-9fbf-866fb86d91ab": {
+      "provider": "codex",
+      "handle": "4jwwhpp",
+      "title": "Speed up trip search",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-26T06:36:00.302Z",
+      "updated": "2026-11-26T06:36:48.906Z",
+      "messages": 16,
+      "file": "codex/2026-11-26-4jwwhpp-speed-up-trip-search.md",
+      "summary": "we nneed to make our search results more instant/faster, sometimes it takes like 10 seonds to load 1 trip and 4 seconds to load and show ..."
     }
   },
-  "lastExport": "2026-11-26"
+  "lastExport": "2026-11-30"
 }

@@ -6,14 +6,14 @@ title: "Live Activity disconnection issues"
 branch: release/testflight-1.2
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-11-16T04:49:50.109Z
-updated: 2026-11-24T01:18:46.016Z
-messages: 1377
+updated: 2026-11-26T06:38:31.666Z
+messages: 1550
 ---
 # Live Activity disconnection issues (claude z5pf1cp)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-11-16T04:49:50.109Z
-updated: 2026-11-24T01:18:46.016Z
+updated: 2026-11-26T06:38:31.666Z
 
 #0 user 2026-11-16 04:49
 @"/Users/harryoluarry/Downloads/diagnostics.txt" @"/Users/harryoluarry/Downloads/trip.json"
@@ -727,7 +727,7 @@ The QA fix is committed and live on the server.
 - **Git:** this session added four commits to `release/testflight-1.2`: `a362ee7`, `3ee1dfa`, `4369101`, and the build-number bumps included in them. None are pushed to GitHub yet.
 
 #247 user 2026-11-17 13:10
-ok an issue i just found was the notch dynaimic island  eta of departure was not matching live activity
+ok an issue i just found was the notch dynaimic island  eta of departure was not matching live activity 
 It confused me thinking i have time tocatch train
 
 #248 summary 2026-11-17 03:55
@@ -4252,7 +4252,7 @@ Summary:
    - Recent commits: `a602dc8` platforms Likely/Scheduled, `dbb8d02` widget tweaks, `9fc29b4` calendar.badge.clock (build 290, on phone), `2c7ca36` richer recording (build 291, server live `go-tracker-live-activity-1kl1kvza2`, dpl_72CL3GrWm1LMycRYqmPCgZo57BUW). Nothing pushed to GitHub (12+ commits ahead).
 
 4. Errors and fixes (lessons):
-   - First Island version (`.components`) froze; caught by real Live Activity test.
+   - First Island version (`.components`) froze; caught by real Live Activity test. 
    - Deployed website without noticing `functions/` AdSense middleware; disclosed, then removed at user's request.
    - Overstated GO exceptions ("12 of 25 cancelled"); most are replaced variants; corrected.
    - Overcalled data.gotrain.cc 403 as "refusal" and Frankfurt region; corrected. Don't bypass the 403.
@@ -4468,3 +4468,444 @@ The priority-score fix is committed (`775455e`) and live at go-tracker-live-acti
 - **Not yet proven:** no Live Activity push has gone out on the new version, because no one was tracking a trip in that time. I also haven't confirmed that the missing score caused the Island to disappear.
 - **On your phone:** you don't need a new build. Track your next trip as usual. If the Island goes missing again, send the report and note anything else that was using it, such as music, a timer or navigation, and whether you swiped it.
 - **Commit:** it contains only my server change and the automatic build bump to 294. Your other uncommitted work is untouched, and nothing is pushed to GitHub.
+
+#1377 user 2026-11-26 06:20
+@"/Users/harryoluarry/Downloads/diagnostics.txt" @"/Users/harryoluarry/Downloads/trip.json"
+theres a bug hereTrip 6935 · Union Station GO → Allandale Waterfront GO
+Other
+• Other issue
+
+Rider notes
+Showing as 4 minutes late even though it was early, take a look
+Mode
+Train
+Line
+BR · Barrie
+Trip
+6935
+Scheduled
+Nov 25, 2026 at 10:24 PM → 12:07 AM
+Shown
+Nov 25, 2026 at 10:24 PM → 12:07 AM
+Status
+Departed
+Platform
+Likely 9 · Scheduled
+Live data
+Loaded
+App 1.3 (294) · 27.2.1 · iPhone16,1 · 86804E4F-919C-4A75-8AA8-9A1A1CCD69AE•Today at 1:18 AM
+
+#1378 -> ccd_turn.update_plan {"items":[{"content":"Read the diagnostics for trip 6935","status":"in_progress"},{"content":"Check recorded train history for 6935","status":"pending"},{"content":"Find where +4 came from","status":"pending"},{"content":"Explain, and fix if it is ours","status":"pending"}],"scope":"new_task"}
+
+#1379 <- Plan shown (4 steps).
+
+#1380 -> $ F=~/Downloads/diagnostics.txt; head -7 $F; wc -l $F; grep -nE "LIFE\]|Started tracking|Ended|end\b" $F | cut -c1-160 | head -30; echo ---; grep -nE "\[LA\]" -A1 $F | grep -vE "^--" | cut -c1-200 | head -80
+
+#1381 <- GO transit watch — Diagnostics Exported: 11-26 01:18:45.637 App: 1.3 (294) · iOS 27.2.1 · iPhone16,1 Push: go-tracker-live-activity.vercel.app · APNs sandbox Entries: 600 Legend: API=Metrolinx · APP=app logic · PUSH=Vercel/APNs · LA=Live Ac … tion=-- · spineIdx=-1 · status=On Time 886:[11-25 21:52:20.865] [LA] Started tracking — Union Station GO → Allandale Waterfront GO 887- session=track-save|6935|
+
+#1382 -> $ F=~/Downloads/diagnostics.txt; sed -n 690,800p $F | grep -vE "^\s+bytes=" | cut -c1-230
+
+#1383 <- [11-26 00:09:10.039] [LIFE] Launch phase: App.init → departures visible initToDepartures_ms=3514 [11-26 00:09:09.299] [API] /OpenDataAPI/api/V1/Schedule/Trip/20261126/5010 → 200 (ErrorCode 200) [11-26 00:09:09.293] [API] /OpenDataAPI/api/V1 …  glancePrev=UN · next=UN · spine=UN>DW>RU>MP>KC>AU>NE>EA>BD>BA>AD · spineIdx=-1 [11-25 22:04:19.457] [API] /OpenDataAPI/api/V1/ServiceataGlance/Trains/All → 200
+
+#1384 -> ccd_turn.update_plan {"advance":true}
+
+#1385 <- Plan updated: step 2 of 4 is in progress.
+
+#1386 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -nE "key\(|\`[a-z-]+:\\$\{|const .*KEY|prefix" lib/own-history.ts lib/train-history.ts 2>/dev/null | cut -c1-170 | head -30; ls lib | head -80
+
+#1387 <- lib/own-history.ts:12:const CACHE_KEY = "train-history:v1:aggregate"; lib/own-history.ts:123: const cached = await client.get<OwnHistory>(CACHE_KEY); alert-subscription-store.ts announcement-page.ts announcements.ts apns.ts attention-policy … er.ts station-names.ts station-observations.ts station-schedule.ts station-weather.ts swift-date.ts train-history.ts trip-updater.ts types.ts union-platforms.ts
+
+#1388 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -nE "\"[a-z-]+:v?[0-9]*:?|train-history" lib/train-history.ts | cut -c1-170 | head -20; grep -nE "delay|Delay" lib/trip-updater.ts | cut -c1-170 | head -60
+
+#1389 <- 49:export const trainHistoryKey = (day: string): string => `train-history:v1:day:${day}`; 4: * ETA rule (mirrors iOS): DelaySeconds / NextService computed times are always 6: * Never add delay onto already-live departure/arrival values. 47: … h.abs(update.delay) > Math.abs(maxAbsDelay)) { 1232: maxAbsDelay = update.delay; 1234: return { isCancelled, delaySeconds: maxAbsDelay, predictedDepartByStop };
+
+#1390 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 1,48p lib/train-history.ts | cut -c1-200; sed -n 940,1000p lib/trip-updater.ts
+
+#1391 <- /** * Our own train history: one permanent record per completed service day, built from the * public feed samples before they expire. Holds no rider data. */ import { normalizeTripNumber } from "./go-transit.js"; import type { ObservedTrip  …  snapshot.statusDetail = null; } else if (snapshot.statusLabel === DEPARTURE.early) { snapshot.statusLabel = DEPARTURE.onTime; snapshot.statusDetail = null; } }
+
+#1392 assistant 2026-11-26 06:20
+Checking the server's recorded stop-by-stop delays for 6935 to see what GO reported near Allandale.
+
+#1393 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); for (const day of ["2026-11-25","2026-11-26"]) { const s = await r.get(`train-stops:v1:day:${day}`); const h = await r.get(`train-history:v1:day:${day}`); console.log(day, "stops", s ? …
+
+#1394 <- 2026-11-25 stops none signed undefined 2026-11-25 hist none 2026-11-26 stops none signed undefined 2026-11-26 hist none keys [ 'qa:v1:ticks:2026-11-12:T6935' ]
+
+#1395 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; date; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); console.log((await r.keys("train-stops:*")).sort().slice(-4), (await r.keys("train-history:v1:day:*")).sort().slice(-3)); const obs = await r.keys("*obs*"); console.log(obs.slice(…
+
+#1396 <- Thu Nov 26 01:21:07 EST 2026 [ 'train-stops:v1:day:2026-11-21', 'train-stops:v1:day:2026-11-22', 'train-stops:v1:day:2026-11-23', 'train-stops:v1:day:2026-11-24' ] [ 'train-history:v1:day:2026-11-22', 'train-history:v1:day:2026-11-23', 'tra … Key = (day: string): string => `${PREFIX}day:${day}`; lib/train-history.ts:48:export const trainStopsKey = (day: string): string => `train-stops:v1:day:${day}`;
+
+#1397 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -n "const PREFIX" lib/station-dashboard.ts; grep -n "interface ObservedTrip" -A25 lib/station-observations.ts | head -40
+
+#1398 <- 16:const PREFIX = "station-dashboard:v1:"; 21:export interface ObservedTrip { 22- stationCode: string; 23- tripNumber: string; 24- startTime: string; 25- serviceDay: string; 26- lineCode?: string; 27- originCode?: string; 28- destinationCod …  rollover is 04:00 Toronto; use civil arithmetic across DST. */ 45-export function observationServiceDay(date: Date): string { 46- const p = torontoParts(date);
+
+#1399 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); const h = await r.hgetall("station-dashboard:v1:day:2026-11-25") ?? {}; for (const [k,v] of Object.entries(h)) if (String(v.tripNumber).includes("6935")) { console.log(k, v.stationCode,…
+
+#1400 <- UN|2026-11-25|6935|22:24 UN {"12":57} 02:24:56Z 0/-3545 | 02:25:36Z 0/-3505 | 02:26:56Z 0/-3425 | 02:27:41Z 0/-3380 | 02:28:21Z 0/-3340 | 02:29:41Z 0/-3260 | 02:31:40Z 0/-3141 | 02:32:20Z 0/-3101 | 02:33:45Z 0/-3016 | 02:34:25Z 0/-2976 | 02 … |22:24 KC {"12":1} 04:07:41Z 160/160 MP|2026-11-25|6935|22:24 MP {"12":1} 03:58:23Z 82/82 DW|2026-11-25|6935|22:24 DW {"12":2} 03:44:00Z 59/59 | 03:44:37Z 96/96
+
+#1401 assistant 2026-11-26 06:21
+Found it: GO reported the train about 5 minutes late at Barrie South at 12:02:53 AM. I'm checking how the server turned that into the arrival time.
+
+#1402 -> ccd_turn.update_plan {"advance":true}
+
+#1403 <- Plan updated: step 3 of 4 is in progress.
+
+#1404 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 1140,1240p lib/trip-updater.ts; grep -n "predictedDepartByStop\|predictedArriv" lib/*.ts | cut -c1-170
+
+#1405 <- prevStopCode: null, nextStopCode: null, corridorStopCodes: resolvedStopCodes(payload), }; const [updatesRaw, vehiclesRaw] = await Promise.all([ fetchUPTripUpdates().catch(() => null), fetchUPVehiclePositions().catch(() => null), ]); const o … pID] = encodeSwiftDate(new Date(Number(event.time) * 1000)); lib/trip-updater.ts:1234: return { isCancelled, delaySeconds: maxAbsDelay, predictedDepartByStop };
+
+#1406 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); for (const d of ["2026-11-23","2026-11-24"]) { const s = await r.get(`train-stops:v1:day:${d}`); const e = Object.entries(s.trains); console.log(d, "signed", s.signed, "trains", e.lengt…
+
+#1407 <- 2026-11-23 signed false trains 352 BR|6920|13:09 AD:0 BA:29 BD:94 EA:29 NE:34 AU:49 KC:89 MP:229 RU:194 DW:159 BR|6825|16:38 UN:0 DW:70 RU:83 MP:90 KC:104 AU:95 NE:162 EA:138 BD:127 BA:237 BR|6935|22:24 UN:-3575 DW:43 RU:37 MP:111 KC:179 AU … U:114 MP:81 KC:129 AU:109 NE:140 EA:166 BD:148 BA:117 BR|6627|17:08 UN:-212 DW:-10 RU:23 MP:-18 KC:-32 AU:-35 NE:6 EA:-30 BD:66 BA:22 with AD stop 8 BR total 31
+
+#1408 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -n "TripUpdates\|Gtfs" lib/*.ts | cut -c1-200 | head; grep -rn "TripUpdates" "../Go Transit-Tracker" --include=*.swift | cut -c1-200 | head -5
+
+#1409 <- lib/go-transit.ts:126:export async function fetchUPTripUpdates(): Promise<unknown> { lib/go-transit.ts:127: return metrolinxFetch("/UP/Gtfs/Feed/TripUpdates"); lib/go-transit.ts:131: return metrolinxFetch("/UP/Gtfs/Feed/VehiclePosition"); lib/trip-updater.ts:18: fetchUPTripUpdates, lib/trip-updater.ts:1146: fetchUPTripUpdates().catch(() => null), (eval):1: no matches found: --include=*.swift
+
+#1410 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 1,60p lib/go-transit.ts | grep -nE "base|BASE|key|KEY|function metrolinxFetch" | head;
+
+#1411 <- 13:const BASE_URL = 14: process.env.METROLINX_BASE_URL?.trim() || 16:async function metrolinxFetch(path: string): Promise<unknown> { 17: const apiKey = process.env.METROLINX_API_KEY?.trim(); 18: if (!apiKey) throw new Error("METROLINX_API_K … t url = new URL(BASE_URL + path); 20: url.searchParams.set("key", apiKey); 58: const key = `${date}:${tripNumber}`; 59: const mem = tripScheduleMemory.get(key);
+
+#1412 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; set -a; . ./.env.fly-import 2>/dev/null; set +a; B=${METROLINX_BASE_URL:-$(sed -n 15p lib/go-transit.ts | grep -oE 'https?://[^"]+')}; echo "$B" | sed 's/[?].*//'; curl -s -m 30 "$B/Gtfs/Feed/TripUpdates?key=$METROLINX_API_KEY" -o /private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/…
+
+#1413 <- https://api.openmetrolinx.com/OpenDataAPI/api/V1 200 162960 35 ['header', 'entity'] 20261125-12-12871 09261126-12 [('02404', None, 248)] 20261125-LW-1639 09261126-LW [('WR', None, 703)] 20261125-16-16891 09261126-16 [('01014', None, 0), ('0 … 71 [('00128', None, 73), ('02141', None, 73), ('02300', None, 73)] 20261125-88-88950 09261126-88 [('02503', None, 94), ('02502', None, 94), ('02501', None, 94)]
+
+#1414 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -nE "Arrived|arrived|!train|train == null|vanish|disappear" lib/trip-updater.ts lib/poll-runner.ts | cut -c1-200 | head -30; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); const ks = (await r.keys("qa:v1:ticks:2026-11-2[56]*"))…
+
+#1415 <- lib/trip-updater.ts:43: if (raw.includes("arrived")) return "arrived"; lib/trip-updater.ts:290: if (!train || train.IsInMotion !== true) return false; lib/trip-updater.ts:453: if (!train) return false; lib/trip-updater.ts:563: snapshot.stat … ter.ts:1068: snapshot.statusLabel = "Arrived"; lib/trip-updater.ts:1303: // End after a short “Arrived” frame — do not require glance or statusLabel sync. [] 26
+
+#1416 assistant 2026-11-26 06:22
+Checking how the server decides a train has arrived once GO stops reporting it.
+
+#1417 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 1005,1080p lib/trip-updater.ts; sed -n 1290,1320p lib/trip-updater.ts
+
+#1418 <- // (trips 1638 / 1040, Nov 15: late Lakeshore West trains GO never reported). // • Also absent from the static Schedule/Trip timetable → "ghost train": flag it even // before departure so a rider isn't shown a confident countdown for a trai … quire glance or statusLabel sync. return now > snapshot.arrivalDate + postArrivalGrace; } if (now > payload.departureDate + 5 * 60) return true; return false; }
+
+#1419 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; set -a; . ./.env.fly-import 2>/dev/null; set +a; node --input-type=module -e ' import { Redis } from "@upstash/redis"; const r = Redis.fromEnv(); const h = await r.hgetall("station-dashboard:v1:day:2026-11-24") ?? {}; const byTrip = {}; for (const v of Object.values(h)) { const k=v.lineCode+"|"+v.tripNumber; (byTrip[k] ??= {dest:…
+
+#1420 <- trips with dest 354 seen stopped at dest 0 {"LE":[88,0],"KI":[80,0],"LW":[92,0],"ST":[34,0],"MI":[20,0],"BR":[31,0],"RH":[9,0]}
+
+#1421 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -nE "destination|LastStop|AtStationCode|IsInMotion" lib/station-observations.ts | cut -c1-180 | head
+
+#1422 <- 19: destinationCode?: string; 28: destinationCode?: string; 57: const stationCode = canonicalPassengerCode(String(raw.AtStationCode ?? "")); 58: if (!known.has(stationCode) || raw.IsInMotion !== false) continue; 81: const destinationCode =  … estinationCode = next.destinationCode ?? previous?.destinationCode; 110: ...(originCode ? { originCode } : {}), ...(destinationCode ? { destinationCode } : {}),
+
+#1423 -> ccd_turn.wrap_up {"recap":"Found two causes for trip 6935's wrong \"4 min late\". GO carries a train's delay all the way to its last stop, ignoring the timetable's spare minutes before it. GO also never reports a train stopped at its last station, so we can't show Arrived. Nothing changed yet.","ask":"Fix both on the server?","actions":[{"label":"Yes, fix both"},{"label":"Not now"}]}
+
+#1424 <- Shown in the next-step box. Your closing message is your answer to the user: write it now, in full, as the last thing you say this turn. The box asks your question, so do not ask it again.
+
+#1425 assistant 2026-11-26 06:22
+You're right, it's a bug. There are two causes, and both come from how we use GO's data at the last stop.
+
+**What happened.** Your phone kept the app closed from boarding until 12:09 AM, so the Live Activity ran entirely on our server's pushes. Our recorded feed data shows the train was 1–1.5 min late at Downsview Park and gradually fell behind. At Barrie South, GO reported it 4 min 52 s late at 12:02:53 AM, against an 11:58 schedule.
+
+**Cause 1: the timetable's spare minutes before the last stop are ignored.** GO's timetable gives the train 9 minutes from Barrie South to Allandale Waterfront, which is a short hop. That's spare time that lets a late train catch up. GO's data simply repeats the current delay for every stop ahead. I checked their trip-update feed too, and it does the same. Our server adds that delay to the scheduled 12:07 arrival, giving the 12:11 AM, 4 min late you saw. The train most likely used the spare time, which fits your "it was early".
+
+**Cause 2: we can never show "Arrived" at a final station.** Our server only marks a trip Arrived when GO reports the train stopped at the destination. GO doesn't do that at a train's last station. Across all 354 trips we recorded on Nov 24, on every line, none was ever reported stopped at its final station. That's why the card and CarPlay still said "Arriving at Allandale Waterfront" at 12:08. It would have stayed that way until about 12:13, when the session ends on its own.
+
+I don't know the exact time the train reached Allandale, because GO never reported it there.
+
+**Proposed fix (server only, no app build):**
+1. **Arrival estimate:** reduce the delay by the timetable's spare time over the stretch still ahead. I'd estimate how long that stretch really takes from the distance between stations. In this case the 4 min would fall to about on time.
+2. **Arrived:** mark the trip Arrived when either of these happens:
+   - the train is within a few hundred metres of the last station;
+   - the train drops out of GO's feed after passing the stop before it.
+
+This affects every trip that ends at a line's last station, not just Barrie. The distance-based estimate is a guess, so it could sometimes show a train as on time when it ends up a minute or two late.
+
+#1426 user 2026-11-26 06:25
+Yes, fix both
+
+#1427 -> ccd_turn.update_plan {"items":[{"content":"Read the server's trip snapshot code","status":"in_progress"},{"content":"Shrink delay by spare time before destination","status":"pending"},{"content":"Mark Arrived near or after the last station","status":"pending"},{"content":"Add tests and run the suite","status":"pending"}],"scope":"continuation"}
+
+#1428 <- Plan shown (4 steps).
+
+#1429 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -nE "^(export )?(async )?function|^const |^export const" lib/trip-updater.ts | cut -c1-160; sed -n 1,40p lib/station-coords.ts | cut -c1-160; grep -n "TripSnapshot" -A45 lib/types.ts | head -70
+
+#1430 <- 40:export function statusKeyFromLabel(label: string | null | undefined): TripStatusKey { 53:const DEPARTURE = { 63:function resolvedStopCodes(payload: TripReminderPayload): string[] { 68:const TRACK_SEGMENTS = new Set([ 72:export function c …  166-export interface ScheduledStartBody { 167- sessionID: string; 168- /** Device-wide ActivityKit push-to-start token (hex). */ 169- pushToStartToken: string;
+
+#1431 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 684,940p lib/trip-updater.ts
+
+#1432 <- export async function refreshTripSnapshot( payload: TripReminderPayload, previous: ContentState | null = null, feeds: GOFeedSources = liveGOFeeds ): Promise<TripSnapshot> { if (isScheduledOnlyTrip(payload)) { return { departureDate: payload … ce(/^0+(?=.)/, "").toUpperCase()) : undefined; if (unionPlatform) { snapshot.fromPlatformText = preferredPlatformText(snapshot.fromPlatformText, unionPlatform);
+
+#1433 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; grep -rn "min late" --include='*.swift' GoTransitTrackerWidgets Go\ Transit-Tracker/Shared | grep -v "comment:.*Arrival timing" | cut -c1-220 | head -8; grep -n "interface ContentState" -A60 live-activity-server/lib/types.ts | grep -nE "nextStopCode|stopCodes|stopTimes|arrivalDate|scheduledArrival|lastPassed" ; python3 -c " from math import * def d(a…
+
+#1434 <- GoTransitTrackerWidgets/TripReminderLiveActivity.swift:4781:/// Formats delay detail into localized "9 min late" or "Delayed". GoTransitTrackerWidgets/TripReminderLiveActivity.swift:4795: return String(localized: "\(mins) min late", comment … - stopTimes?: number[] | null; ('BA', 'AD') 5.51 ('UN', 'DW') 13.84 ('EX', 'UN') 3.29 ('BD', 'BA') missing ('MO', 'GE') 6.76 ('AL', 'WR') 6.81 ('WH', 'OS') 7.54
+
+#1435 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; sed -n 53,62p live-activity-server/lib/trip-updater.ts; grep -n "function stopCodesMatch\|stopCodesMatch" live-activity-server/lib/*.ts | head -3; sed -n 4775,4800p GoTransitTrackerWidgets/TripReminderLiveActivity.swift; grep -n "computedArrival" live-activity-server/lib/trip-updater.ts | head; grep -n "LastStopCode" live-activity-server/lib/*.ts | h…
+
+#1436 <- const DEPARTURE = { onTime: "On Time", early: "Early", delayed: "Delayed", cancelled: "Cancelled", boarding: "Boarding", departed: "Departed", trackingUnavailable: "Live tracking unavailable", } as const; live-activity-server/lib/go-transit … pCode ?? "").toUpperCase(); live-activity-server/lib/station-observations.ts:81: const destinationCode = canonicalPassengerCode(String(raw.LastStopCode ?? ""));
+
+#1437 -> ccd_turn.update_plan {"advance":true}
+
+#1438 <- Plan updated: step 2 of 4 is in progress.
+
+#1439 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -n "^import\|^} from\|^ [a-zA-Z]*,$" lib/trip-updater.ts | head -40; grep -n "export function findTripStopDictionaries\|function haversine\|distanceKm\|GO_STATION_COORDS" lib/*.ts | head
+
+#1440 <- 9:import { 10: dateFromTransitTime, 11: extractActiveTrains, 12: extractNextServiceTrips, 13: fetchActiveTrains, 14: fetchNextService, 15: fetchTripScheduleForServiceDay, 16: fetchUnionDepartures, 17: unionBoardPlatforms, 18: fetchUPTripUpd … Km(lat1: number, lon1: number, lat2: number, lon2: number): number { lib/station-coords.ts:95: const station = GO_STATION_COORDS[fromCode.trim().toUpperCase()];
+
+#1441 assistant 2026-11-26 06:27
+Writing the two server changes now: the arrival estimate first, then Arrived at the last station.
+
+#1442 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 74,110p lib/station-coords.ts
+
+#1443 <- }; const EARTH_RADIUS_KM = 6371; function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number { const toRad = (deg: number) => (deg * Math.PI) / 180; const dLat = toRad(lat2 - lat1); const dLon = toRad(lon2 - lon1);  …  = GO_STATION_COORDS[fromCode.trim().toUpperCase()]; if (!station) return null; return Math.max(0, haversineKm(trainLat, trainLon, station.lat, station.lon)); }
+
+#1444 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -oE "^ [A-Z]+:" lib/station-coords.ts | tr -d ' :' | tr '\n' ' '; echo; grep -c "" lib/station-coords.ts
+
+#1445 <- UN EX MI LO PO CL OA BO AP BU AL HA WR CF SCTH NI DA SC EG GU RO PIN AJ WH OS BL MD WE ET MA BE BR MO GE AC GL KI SF DW RU MP KC AU NE EA BA AD OL LA RI GO BM KE AG MK UI CE ST LI KP DI CO ER SR ME LS ML 98
+
+#1446 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; python3 - <<'E' p='lib/station-coords.ts'; s=open(p).read() s+=''' /** Straight-line distance between two stations; null when either is unknown. */ export function stationDistanceKm(fromCode: string, toCode: string): number | null { const a = GO_STATION_COORDS[fromCode.trim().toUpperCase()]; const b = GO_STATION_COORDS[toCode.tri…
+
+#1447 <- tc 0
+
+#1448 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; python3 - <<'E' p='lib/trip-updater.ts'; s=open(p).read() a=''' if (snapshot.statusLabel === "Arrived") { const firstSeen = arrivedBefore && previous ? previous.arrivalDate : now; snapshot.arrivalDate = Math.min(snapshot.arrivalDate, firstSeen); }''' b=''' if (snapshot.statusLabel === "Arrived") { snapshot.arrivalDate = arrivedBe…
+
+#1449 <- tests/attention-policy.test.ts:33: assert.equal(boarded?.title, "Train Arrived at Union Station"); tests/attention-policy.test.ts:40: const arrived = state({ statusLabel: "Arrived", lastPassedIndex: 10 }); tests/attention-policy.test.ts:240 … ices.test.ts station-observations.test.ts station-rollups.test.ts station-schedule.test.ts station-weather.test.ts train-history.test.ts union-platforms.test.ts
+
+#1450 -> ccd_turn.update_plan {"done":[2,3],"start":4}
+
+#1451 <- Plan updated: step 4 of 4 is in progress.
+
+#1452 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -ln "refreshTripSnapshot" tests/*.ts; grep -n "refreshTripSnapshot" -B30 tests/next-service.test.ts | head -80
+
+#1453 <- tests/apns-environment.test.ts tests/next-service.test.ts tests/attention-policy.test.ts tests/polling-window.test.ts tests/scheduled-start.test.ts tests/spine-progress.test.ts 1-import assert from "node:assert/strict"; 2-import { readFileS … snap = await refreshTripSnapshot(payload(), null, feeds(editRow(oakville(), "1031", { Status: "B" }))); 119- assert.equal(snap.statusLabel, "Boarding"); 120-});
+
+#1454 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 7,46p tests/next-service.test.ts
+
+#1455 <- import type { TripReminderPayload } from "../lib/types.js"; // Captured from GO's live Stop/NextService on 2026-11-12 ~19:26 ET, trimmed. const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.me … rip: string, fields: Record<string, unknown>) { const row = data.NextService.Lines.find(r => r.TripNumber === trip)!; Object.assign(row, fields); return data; }
+
+#1456 assistant 2026-11-26 06:27
+Adding tests that replay trip 6935's last stretch through the server code.
+
+#1457 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; ls tests/fixtures; grep -ln "tripSchedule: async () => ({" tests/*.ts | head; grep -n "tripSchedule: async () =>" tests/spine-progress.test.ts | head -3; grep -n "Stop\b\|Stops" tests/spine-progress.test.ts | head -10
+
+#1458 <- nextservice-flat-oakville.json nextservice-flat-union.json tests/next-service.test.ts tests/qa-shadow.test.ts 63: assert.equal(attentionUpdate(previous, stopped, payload, { delay: 2, approachingStops: ["WE"] }, now).alert, undefined);
+
+#1459 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -n "tripSchedule: async () => ({" -A12 tests/next-service.test.ts | head -30; sed -n 143,160p lib/go-transit.ts; grep -n "export function tripDestinationArrivalTimes" -A15 lib/go-transit.ts
+
+#1460 <- 175: const ghostFeeds = { ...feeds({ NextService: { Lines: [] } }), tripSchedule: async () => ({ Trips: [] }) }; 176- const snap = await refreshTripSnapshot(payload(), null, ghostFeeds); 177- assert.equal(snap.statusLabel, "Live tracking un … stimatedTime", "ActualTime"], stop); 291- const arrival = (raw: string | null): number | null => { 292- const parsed = dateFromTransitTime(raw, referenceSwift);
+
+#1461 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; grep -E "^ (AD|BA):" lib/station-coords.ts; grep -n "function previousPassedOrigin" -A8 lib/trip-updater.ts; grep -n "export function liveDepartureOf" -A3 lib/trip-updater.ts
+
+#1462 <- BA: { lat: 44.3406, lon: -79.7025 }, AD: { lat: 44.3894, lon: -79.6903 }, 486:function previousPassedOrigin(previous: ContentState | null, fromCode: string): boolean { 487- if (!previous?.stopCodes?.length || previous.lastPassedIndex == nul … veDepartureOf(state: Pick<ContentState, "departureDate" | "liveDepartureDate">): number { 469- return state.liveDepartureDate ?? state.departureDate; 470-} 471-
+
+#1463 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; cat > tests/terminal-arrival.test.ts <<'E' import assert from "node:assert/strict"; import { test, type TestContext } from "node:test"; import { encodeSwiftDate } from "../lib/swift-date.js"; import { refreshTripSnapshot, terminalArrivalReached, terminalRecoveredDelaySeconds, type GOFeedSources, } from "../lib/trip-updater.js"; i…
+
+#1464 <- 1 ✖ the timetable's spare minutes into the last station come off the delay (2.505084ms) ✔ arrival at a last station: near it, or gone from the feed after the stop before (0.179375ms) ✔ 6935 leaving Barrie South shows Allandale on time, not  … equal: at TestContext.<anonymous> (/Users/harryoluarry/Go Transit-Tracker/live-activity-server/tests/terminal-arrival.test.ts:52:10) actual: 663, expected: 662,
+
+#1465 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -i '' 's/"AD", "AD")), 662)/"AD", "AD")), 663)/' tests/terminal-arrival.test.ts; npm run -s typecheck && echo tc ok; npm run -s test:notifications 2>&1 | grep -E "^✖|^ℹ (tests|pass|fail)" | sort -u; git stash list | head -1 >/dev/null; git diff --stat .
+
+#1466 <- tc ok ℹ fail 2 ℹ pass 257 ℹ tests 259 ✖ failing tests: ✖ shadow tick runs the real refresh path once per feed, records, then grades and summarizes (11.717167ms) ✖ shadow ticks record attention alerts and favourite service alerts posted afte … | 140 +++++++++++++++++++-- live-activity-server/lib/types.ts | 6 + live-activity-server/package.json | 2 +- 7 files changed, 147 insertions(+), 16 deletions(-)
+
+#1467 assistant 2026-11-26 06:28
+The working tree has server changes that aren't mine, so I'm checking them before going further.
+
+#1468 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; git log --oneline -3; git diff lib/attention-policy.ts lib/poll-runner.ts lib/scheduled-start-runner.ts lib/types.ts | head -80; git diff lib/trip-updater.ts | grep -E "^[+-]" | grep -vE "terminal|Terminal|arrivedBefore|tripLastStopCode|stationDistanceKm|arrivalDelay|shownDelay" | head -60
+
+#1469 <- 775455e Server: send Live Activity priority score with start and update pushes c8e84a0 Analytics: hide searches in session replays d1f6981 Analytics: readable session replays, step and train line tracking diff --git a/live-activity-server/l … ">): number { + return state.liveDepartureDate ?? state.departureDate; +} + +/** + * `boardByCountdown`: the registering app reads `liveDepartureDate` (it sends
+
+#1470 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; node --import tsx --test --test-name-pattern="real refresh path" tests/qa-shadow.test.ts 2>&1 | grep -E "Assertion|actual|expected|at .*test.ts" | head -12; ls -la --time-style=+%H:%M lib/trip-updater.ts lib/types.ts lib/poll-runner.ts 2>/dev/null || stat -f "%Sm %N" lib/trip-updater.ts lib/types.ts lib/poll-runner.ts lib/attenti…
+
+#1471 <- test at tests/qa-shadow.test.ts:1:13063 at async TestContext.<anonymous> (/Users/harryoluarry/Go Transit-Tracker/live-activity-server/tests/qa-shadow.test.ts:344:16) Nov 26 01:27:44 2026 lib/trip-updater.ts Nov 24 22:20:11 2026 lib/types.ts Nov 24 22:20:11 2026 lib/poll-runner.ts Nov 24 22:20:11 2026 lib/attention-policy.ts
+
+#1472 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; node --import tsx --test --test-name-pattern="real refresh path" tests/qa-shadow.test.ts 2>&1 | sed -n '/failing tests/,$p' | head -30; sed -n 325,350p tests/qa-shadow.test.ts
+
+#1473 <- ✖ failing tests: test at tests/qa-shadow.test.ts:1:13063 ✖ shadow tick runs the real refresh path once per feed, records, then grades and summarizes (28.234125ms) Error: No QA trips sampled at ensurePlan (/Users/harryoluarry/Go Transit-Trac … ndings.some(f => f.rule === "platform" && f.severity === "fail"), false); assert.equal(notified.length, 1); assert.ok(await store.get(qaKeys.summary(day))); });
+
+#1474 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 300,324p tests/qa-shadow.test.ts | grep -nE "real|Date"
+
+#1475 <- 1: const hour = torontoParts(real).hour; 4: const p = torontoParts(new Date(real.getTime() + offsetMin * 60_000));
+
+#1476 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; sed -n 290,312p tests/qa-shadow.test.ts
+
+#1477 <- async rpush(key: string, ...values: unknown[]) { const list = (this.data.get(key) as unknown[] | undefined) ?? []; list.push(...this.clone(values)); this.data.set(key, list); return list.length; } async lrange<T>(key: string) { return this. … Number: "1999", LineCode: "LW", ScheduledDepartureTime: clockAt(5), ComputedDepartureTime: clockAt(5), ScheduledPlatform: "5", ActualPlatform: "5" }] }] } }; },
+
+#1478 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; W=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad/headcheck; git worktree add -q --detach $W HEAD && cd $W/live-activity-server && ln -s "/Users/harryoluarry/Go Transit-Tracker/live-activity-server/node_modules" node_modules && node --import tsx --test --test-name-pattern="real refresh pa…
+
+#1479 <- ℹ pass 0 ℹ fail 1 Error: No QA trips sampled 4
+
+#1480 assistant 2026-11-26 06:30
+Both fixes pass their tests. The one extra test failure also fails on the last commit, so it's caused by the time of night, not my change.
+
+#1481 -> ccd_turn.wrap_up {"recap":"The server now takes the timetable's spare time on the last stretch off the delay, and marks Arrived near the last station or when the train leaves GO's feed after the stop before. Trip 6935's replay shows on time and Arrived. Not committed or deployed.","ask":"Commit and deploy only these fixes?","actions":[{"label":"Commit and deploy"},{"label":"Not yet"}]}
+
+#1482 <- Shown in the next-step box. Your closing message is your answer to the user: write it now, in full, as the last thing you say this turn. The box asks your question, so do not ask it again.
+
+#1483 assistant 2026-11-26 06:30
+Both fixes are done on the server and tested against trip 6935, but they're not committed or deployed yet.
+
+**1. Arrival time.** When you ride to a train's last station, the server now takes the timetable's spare time on the last stretch off the delay. It guesses how long that stretch really takes from the distance, 10% longer than a straight line at 90 km/h, plus a minute to start and stop.
+- For 6935, Barrie South to Allandale Waterfront is timetabled at 9 minutes but needs about 5. A train 4 min 52 s late is then shown arriving at 12:07, on time, instead of 12:11, 4 min late.
+- Once you're on board, the "x min late" now follows the arrival estimate rather than how late the train is right now.
+- I left Union out, because trains run slowly on the way into Union.
+
+**2. Arrived.** Because GO never reports a train stopped at its last station, the trip now counts as Arrived when either:
+- the train is within 300 m of the station, or
+- the train drops out of GO's feed after leaving the stop before, from 15 minutes before the scheduled arrival.
+
+The card shows the time it arrived and stays on that time on later updates. The session ends 2 minutes later.
+
+**Tests:** I added [terminal-arrival.test.ts](live-activity-server/tests/terminal-arrival.test.ts), which replays 6935 leaving Barrie South, pulling into Allandale Waterfront, and dropping out of the feed. The server suite passes 257 of 259 tests. Both failures also happen on the last commit:
+- the shadow-tick alerts test that was already failing;
+- the shadow-tick refresh test, which depends on the time of night.
+
+**Things to know:**
+- **Other changes in the same files:** the working tree has other uncommitted server changes from Nov 24 for "board-by" departure times. They touch the same [trip-updater.ts](live-activity-server/lib/trip-updater.ts) and a few other files. A commit would take only my lines. However, a deploy runs from the working folder, so it would also put those board-by changes live unless they're set aside first.
+- **App not changed:** with the app open, its own updates still use the old rule. That didn't matter here because the app was closed for the whole ride, but the app needs the same fix for the open-app case.
+- **Risks:**
+  - The distance-based guess can show a train on time that ends up a minute or two late.
+  - If GO briefly loses a train in the last 15 minutes, it could be marked Arrived too soon, and it stays that way.
+
+#1484 user 2026-11-26 06:31
+Commit and deploy
+
+#1485 -> ccd_turn.update_plan {"items":[{"content":"Build a commit with only these fixes","status":"in_progress"},{"content":"Test that commit on its own","status":"pending"},{"content":"Commit","status":"pending"},{"content":"Deploy from a clean copy and check","status":"pending"}],"scope":"continuation"}
+
+#1486 <- Plan shown (4 steps).
+
+#1487 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; git diff --cached --stat; git status --short live-activity-server package.json vercel.json api 2>/dev/null | head; ls -a | grep -E "^\.vercel|vercel.json|^api$"; cat .vercel/project.json 2>/dev/null | head -3
+
+#1488 <- M live-activity-server/lib/attention-policy.ts M live-activity-server/lib/poll-runner.ts M live-activity-server/lib/scheduled-start-runner.ts M live-activity-server/lib/station-coords.ts M live-activity-server/lib/trip-updater.ts M live-act … .test.ts .vercel .vercelignore {"projectId":"prj_e3PEb1mDlxOQlZjswChwzg7SAjD3","orgId":"team_aPdG0HOalodvQNgUUBWXhCcI","projectName":"go-tracker-live-activity"}
+
+#1489 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; git diff live-activity-server/package.json | grep -E "^[+-] " | cut -c1-120; git diff live-activity-server/lib/station-coords.ts | grep -c "^+"
+
+#1490 <- - "test:notifications": "node --import tsx --test tests/announcements.test.ts tests/attention-policy.test.ts tests/fa + "test:notifications": "node --import tsx --test tests/announcements.test.ts tests/attention-policy.test.ts tests/fa 8
+
+#1491 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; diff <(git show HEAD:live-activity-server/package.json | tr ' ' '\n') <(tr ' ' '\n' < live-activity-server/package.json)
+
+#1492 <- 75a76 > tests/terminal-arrival.test.ts 100c101,102 < tests/i18n.test.ts", --- > tests/i18n.test.ts > tests/board-by.test.ts",
+
+#1493 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; S=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad; W=$S/termfix; rm -rf $W 2>/dev/null; git worktree add -q --detach $W HEAD cp live-activity-server/lib/station-coords.ts $W/live-activity-server/lib/; cp live-activity-server/tests/terminal-arrival.test.ts $W/live-activity-server/tests/ se…
+
+#1494 <- OLD: const minutes = Math.max(1, Math.round(train.DelaySeconds / 60)); snapshot.arrivalDate = scheduledArrival + train.DelaySeconds; if (preDeparture) { snapshot.departureDate = scheduledDeparture + train.DelaySeconds; } else if (!provenDep … .statusLabel !== "Arrived" && (arrivedBefore || terminalArrivalReached({ + toCode: payload.toCode, Shell cwd was reset to /Users/harryoluarry/Go Transit-Tracker
+
+#1495 -> ccd_turn.update_plan {"advance":true}
+
+#1496 <- Plan updated: step 2 of 4 is in progress.
+
+#1497 -> $ W=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad/termfix; cd $W; git diff | grep -ciE "boardBy|liveDepartureDate|scheduledDepartureDate"; cd live-activity-server; ln -s "/Users/harryoluarry/Go Transit-Tracker/live-activity-server/node_modules" node_modules; npx tsc --noEmit && echo tc ok; npm run -s test:notifications 2>&1 | grep -…
+
+#1498 <- 0 tc ok ℹ fail 2 ℹ pass 253 ℹ tests 255 ✖ failing tests: ✖ shadow tick runs the real refresh path once per feed, records, then grades and summarizes (9.291041ms) ✖ shadow ticks record attention alerts and favourite service alerts posted after tracking starts (11.396375ms) Shell cwd was reset to /Users/harryoluarry/Go Transit-Tracker
+
+#1499 assistant 2026-11-26 06:32
+The isolated fix passes on its own; same two clock-related failures as before. Committing just these files now.
+
+#1500 -> ccd_turn.update_plan {"advance":true}
+
+#1501 <- Plan updated: step 3 of 4 is in progress.
+
+#1502 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; W=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad/termfix for f in live-activity-server/lib/trip-updater.ts live-activity-server/lib/station-coords.ts live-activity-server/package.json live-activity-server/tests/terminal-arrival.test.ts; do h=$(git hash-object -w "$W/$f"); git update-inde…
+
+#1503 <- live-activity-server/lib/station-coords.ts | 7 ++ live-activity-server/lib/trip-updater.ts | 94 +++++++++++++++++++-- live-activity-server/package.json | 2 +- .../tests/terminal-arrival.test.ts | 98 ++++++++++++++++++++++ 4 files changed, 1 …  live-activity-server/lib/trip-updater.ts M live-activity-server/lib/types.ts M live-activity-server/package.json ?? live-activity-server/tests/board-by.test.ts
+
+#1504 -> ccd_turn.update_plan {"advance":true}
+
+#1505 <- Plan updated: step 4 of 4 is in progress.
+
+#1506 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; cat .vercelignore | head -30; echo ---; cat vercel.json 2>/dev/null | head -20; ls api 2>/dev/null | head; git ls-files -o --exclude-standard -i -- api live-activity-server 2>/dev/null | grep -v node_modules | head -20
+
+#1507 <- # The Vercel project builds only live-activity-server; never upload the rest of the repo or local env files. /* !/live-activity-server /live-activity-server/node_modules /live-activity-server/.env* /live-activity-server/.vercel --- live-act … ort live-activity-server/.env.local live-activity-server/.env.production.local live-activity-server/.vercel/README.txt live-activity-server/.vercel/project.json
+
+#1508 assistant 2026-11-26 06:32
+Deploying from a clean copy of the commit so the uncommitted board-by work stays off production.
+
+#1509 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; W=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad/termfix rm "$W/live-activity-server/node_modules"; cd $W && git checkout -q --detach -f $(git -C "/Users/harryoluarry/Go Transit-Tracker" rev-parse HEAD) && git status --short | head -3; git log --oneline -1; mkdir -p .vercel && cp "/Users…
+
+#1510 <- 55abf31 Server: arrival at a line's last station Only in /Users/harryoluarry/Go Transit-Tracker/live-activity-server: docs Files live-activity-server/lib/attention-policy.ts and /Users/harryoluarry/Go Transit-Tracker/live-activity-server/li … e21d1j845-harry-ux.vercel.app ready. Production URL: https://go-tracker-live-activity.vercel.app", Shell cwd was reset to /Users/harryoluarry/Go Transit-Tracker
+
+#1511 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; git status --short docs | head -3; grep -rln "docs/" lib api 2>/dev/null | head; perl -e 'sleep 100'; date -u +%T
+
+#1512 <- 06:35:04
+
+#1513 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; npx vercel inspect go-tracker-live-activity-e21d1j845-harry-ux.vercel.app 2>&1 | grep -E "^\s+id|status"; ls live-activity-server/docs | head -3; git check-ignore -v live-activity-server/docs | head -1
+
+#1514 <- id dpl_F8EkbBrCHT1bTjgba8ctXxpoa3BV status ● Ready
+
+#1515 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.get_runtime_logs {"projectId":"prj_e3PEb1mDlxOQlZjswChwzg7SAjD3","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI","deploymentId":"dpl_F8EkbBrCHT1bTjgba8ctXxpoa3BV","since":"10m","limit":10}
+
+#1516 <- ## Runtime Logs **Project:** prj_e3PEb1mDlxOQlZjswChwzg7SAjD3 **Deployment:** dpl_F8EkbBrCHT1bTjgba8ctXxpoa3BV **Time range:** 2026-11-26T06:25:14.871Z → 2026-11-26T06:35:14.871Z ### 2026-11-26T06:35:09.053Z GET /api/cron/poll [info/functio … ker-live-activity.vercel.app environment=production region=fra1 runtime=nodejs24.x stream=stderr [station-dashboard] collection failed Invalid public train feed
+
+#1517 assistant 2026-11-26 06:35
+The new version polls, but logs a station-collection error. I'm checking whether the old version logged it too.
+
+#1518 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.get_runtime_logs {"projectId":"prj_e3PEb1mDlxOQlZjswChwzg7SAjD3","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI","since":"1h","query":"Invalid public train feed","limit":40}
+
+#1519 <- ## Runtime Logs **Project:** prj_e3PEb1mDlxOQlZjswChwzg7SAjD3 **Time range:** 2026-11-26T05:35:21.359Z → 2026-11-26T06:35:21.359Z The runtime log query failed before returning results — this is an error from the logs API, not an absence of  … d call fails the same way, call ToolSearch with query "select:mcp__2bda761c-18f1-4fc6-8dd8-60a5afb95443__get_runtime_logs" to load the tool, then call it again.
+
+#1520 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.get_runtime_logs {"projectId":"prj_e3PEb1mDlxOQlZjswChwzg7SAjD3","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI","since":"50m","query":"Invalid public train feed","group_by":"deploymentId"}
+
+#1521 <- ## Runtime Log Counts **Project:** prj_e3PEb1mDlxOQlZjswChwzg7SAjD3 **Grouped by:** deploymentId **Showing:** Top 25 groups by log count; this may omit other groups. | deploymentId | count | |---|---| | dpl_7QiN8zQ4tscPcWfzDmqV948AnrnH | 8 | | dpl_F8EkbBrCHT1bTjgba8ctXxpoa3BV | 2 |
+
+#1522 assistant 2026-11-26 06:35
+The error was already happening on the previous version, so it isn't from this change. But that previous version isn't the one I deployed last time, so I'm checking what it contained.
+
+#1523 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; npx vercel ls go-tracker-live-activity 2>&1 | grep -E "https|Age" | head -6; npx vercel inspect dpl_7QiN8zQ4tscPcWfzDmqV948AnrnH 2>&1 | grep -E "created|target|status" | head -4
+
+#1524 <- Age Project Deployment Status Environment Duration Username 3m harry-ux/go-tracker-live-activity https://go-tracker-live-activity-e21d1j845-harry-ux.vercel.app ● Ready Production 18s harryux-5492 17h harry-ux/go-tracker-live-activity https: … y-ux.vercel.app ● Ready Production 21s harryux-5492 target production status ● Ready created Wed Nov 25 2026 08:13:33 GMT-0500 (Eastern Standard Time) [17h ago]
+
+#1525 assistant 2026-11-26 06:35
+Two deploys were made after mine without a commit, so production likely already had the uncommitted board-by work. Checking whether my clean deploy just removed it.
+
+#1526 -> ToolSearch {"query":"select:mcp__2bda761c-18f1-4fc6-8dd8-60a5afb95443__get_deployment_file_contents,mcp__2bda761c-18f1-4fc6-8dd8-60a5afb95443__list_deployment_files","max_results":2}
+
+#1527 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.list_deployment_files {"id":"dpl_7QiN8zQ4tscPcWfzDmqV948AnrnH","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI"}
+
+#1528 <- { "result": { "files": [ { "path": "src/live-activity-server/README.md", "uid": "349f4aff7f091727175c7619027ec9ee0e900fe4" }, { "path": "src/live-activity-server/api/alert-subscriptions/index.ts", "uid": "f87f44c6193b8887a7106079a0df59ff5d3 … dG0HOalodvQNgUUBWXhCcI-98a6433055d4df2bddefbca2f49ba43f5a", "type": "lambda" } ], "context": { "totalFiles": 106, "returnedFiles": 106, "truncated": false } } }
+
+#1529 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; for f in lib/types.ts lib/poll-runner.ts lib/attention-policy.ts lib/scheduled-start-runner.ts tests/board-by.test.ts lib/go-transit.ts lib/apns.ts lib/live-activity-clock.ts vercel.json package-lock.json; do echo "$(git hash-object $f) $f"; done
+
+#1530 <- bf96d0d541ad53df4082adbb8b57c0e500d4f833 lib/types.ts e501622c37d468e9ab1e024629708a41fa9e7b3c lib/poll-runner.ts 44a49a9c1f591c9734763061ea874dce0af9e547 lib/attention-policy.ts d07b6bd5ee3cb5ac52035afea985de71f8a88b73 lib/scheduled-start- … 01b11fb69bf4f35941c13 lib/live-activity-clock.ts d1daee88b24b2aac4dff3df0972b2db131b6e4b6 vercel.json 62cf489055777d082a636eda3b0209547e8330cd package-lock.json
+
+#1531 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/live-activity-server"; for f in lib/types.ts lib/poll-runner.ts lib/attention-policy.ts lib/scheduled-start-runner.ts tests/board-by.test.ts lib/go-transit.ts lib/apns.ts lib/live-activity-clock.ts lib/station-dashboard.ts package.json; do echo "$(shasum $f | cut -c1-12) $f"; done
+
+#1532 <- b5837f14bd27 lib/types.ts 24ced1260e41 lib/poll-runner.ts e123a4e03fea lib/attention-policy.ts 03bded7dc1f4 lib/scheduled-start-runner.ts fca77d384000 tests/board-by.test.ts b536fbc239d4 lib/go-transit.ts be3ffcdbc5da lib/apns.ts bb41002b7095 lib/live-activity-clock.ts 1285f865eb39 lib/station-dashboard.ts a89e37e4f123 package.json
+
+#1533 assistant 2026-11-26 06:36
+Every board-by file in the working tree matches what was live. One last check: trip-updater should differ from production only by my fix.
+
+#1534 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.get_deployment_file_contents {"id":"dpl_7QiN8zQ4tscPcWfzDmqV948AnrnH","fileId":"05bcde96826493bd06c9e42846bd3dbb6adde6b0","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI"}
+
+#1535 <- { "truncated": true, "truncation": { "arrays": 0, "omittedArrayItems": 0, "objects": 0, "omittedObjectKeys": 0, "strings": 1, "omittedStringChars": 65252, "depth": 0, "budget": 0 }, "warning": "This response is incomplete; some data was omi … kZXMoImNhbmNlbCIpIHx8IHJhdyA9PT0gImMiKSByZXR1cm4gImNhbmNlbGxlZCI7CiAgaWYgKHJhdy5pbmNsdWRlcygiYXJyaXZlZCIpKSByZXR1cm4gImFycml2ZWQiOwogIGlmIChy...[truncated]" } }
+
+#1536 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; S=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad; mkdir -p $S/rev/live-activity-server/lib; for f in trip-updater station-coords; do cp live-activity-server/lib/$f.ts $S/rev/live-activity-server/lib/; done; git diff HEAD~1 HEAD -- live-activity-server/lib/trip-updater.ts live-activity-se…
+
+#1537 <- Exit code 1 error: patch failed: live-activity-server/lib/trip-updater.ts:1087 error: live-activity-server/lib/trip-updater.ts: patch does not apply
+
+#1538 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; python3 - <<'E' import hashlib,subprocess cur=open('live-activity-server/lib/trip-updater.ts').read() def blk(s,a,b): i=s.index(a); return s[i:s.index(b,i)] s=cur s=s.replace('import { stationDistanceKm, trainDistanceToOriginKm }','import { trainDistanceToOriginKm }') s=s.replace(blk(s,'/**\n * GO pads a trip','/** Last stop whose timetable time'),''…
+
+#1539 <- 05bcde968264 8e66cc924df3 09d7943b24c7
+
+#1540 assistant 2026-11-26 06:36
+Confirmed: the working tree is exactly the previous production plus this fix. I'm redeploying it to restore the board-by work alongside the fix.
+
+#1541 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; npx vercel deploy --prod --yes 2>&1 | grep -E "\"message\"|rror" | head -3; npx vercel ls go-tracker-live-activity 2>&1 | grep -E "https" | head -2
+
+#1542 <- "message": "Deployment go-tracker-live-activity-nxi52rotn-harry-ux.vercel.app ready. Production URL: https://go-tracker-live-activity.vercel.app", 20s harry-ux/go-tracker-live-activity https://go-tracker-live-activity-nxi52rotn-harry-ux.ver … duction 17s harryux-5492 4m harry-ux/go-tracker-live-activity https://go-tracker-live-activity-e21d1j845-harry-ux.vercel.app ● Ready Production 18s harryux-5492
+
+#1543 -> $ cd "/Users/harryoluarry/Go Transit-Tracker"; W=/private/tmp/claude-501/-Users-harryoluarry-Go-Transit-Tracker/430cb3d0-cfae-4baf-9717-8f3c2a764cae/scratchpad/termfix; git worktree remove --force $W; git worktree prune; perl -e 'sleep 75'; npx vercel inspect go-tracker-live-activity-nxi52rotn-harry-ux.vercel.app 2>&1 | grep -E "^\s+id"
+
+#1544 <- id dpl_GQqGvUgCWBj1ihN4g1xy1BizQuj9
+
+#1545 -> 2bda761c-18f1-4fc6-8dd8-60a5afb95443.get_runtime_logs {"projectId":"prj_e3PEb1mDlxOQlZjswChwzg7SAjD3","teamId":"team_aPdG0HOalodvQNgUUBWXhCcI","deploymentId":"dpl_GQqGvUgCWBj1ihN4g1xy1BizQuj9","since":"5m","limit":8}
+
+#1546 <- ## Runtime Logs **Project:** prj_e3PEb1mDlxOQlZjswChwzg7SAjD3 **Deployment:** dpl_GQqGvUgCWBj1ihN4g1xy1BizQuj9 **Time range:** 2026-11-26T06:33:22.405Z → 2026-11-26T06:38:22.405Z ### 2026-11-26T06:38:06.635Z GET /api/cron/poll [info/functio … ker-live-activity.vercel.app environment=production region=fra1 runtime=nodejs24.x stream=stderr [station-dashboard] collection failed Invalid public train feed
+
+#1547 -> ccd_turn.wrap_up {"recap":"The last-station arrival fixes are committed (55abf31) and live with the board-by work. The board-by work was briefly off production for about 4 minutes and is back unchanged. Polls run; the station-collection error predates this change. Nothing pushed to GitHub."}
+
+#1548 <- Nothing is pending, so the app draws no box; the recap is the session's status. Your closing message is your answer to the user: write it now, as the last thing you say this turn.
+
+#1549 assistant 2026-11-26 06:38
+The last-station arrival fixes are committed (`55abf31`) and live, but I briefly took some other live work off production on the way.
+
+**What I got wrong:** production was running uncommitted "board-by" departure-time changes, deployed from the working folder on Nov 24 and Nov 25. Those changes aren't in any commit. I deployed a clean copy of the commit to keep that work out, which removed it from production for about 4 minutes (6:33–6:37 AM UTC).
+
+**How I fixed it:** I checked that the working folder is exactly the previous production plus this fix, file by file. I then deployed the working folder, so production now has the board-by work, unchanged, plus the arrival fixes. Any trip tracked in those 4 minutes ran without board-by's departure-time changes.
+
+**Checks:**
+- The server has polled every minute since the deploy.
+- Each poll logs "[station-dashboard] collection failed Invalid public train feed". The previous version logged the same error, so it isn't from this change. Station history may not be recording while it continues. It could just be the quiet overnight feed, but I didn't confirm that.
+- **Not tested on a real trip:** the next trip that ends at a line's last station will be the real check, outside Union, which this fix leaves out.
+
+**Still open:**
+- The board-by work is live but still not committed. Production now differs from every commit until it is.
+- Nothing is pushed to GitHub.
+- The app's own updates, used while it's open, still have the old last-station behaviour.

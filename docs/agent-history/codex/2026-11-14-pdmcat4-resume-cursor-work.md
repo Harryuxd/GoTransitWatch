@@ -6,14 +6,14 @@ title: "Resume Cursor work"
 branch: release/testflight-1.2
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-11-14T03:03:55.168Z
-updated: 2026-11-14T05:25:18.127Z
-messages: 408
+updated: 2026-11-28T01:27:26.521Z
+messages: 424
 ---
 # Resume Cursor work (codex pdmcat4)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-11-14T03:03:55.168Z
-updated: 2026-11-14T05:25:18.127Z
+updated: 2026-11-28T01:27:26.521Z
 
 #0 <- {"page_id":null}
 
@@ -1057,3 +1057,41 @@ Other options:
 - Track GO. Travel smarter.
 - GO departures at a glance
 - Less guessing. More GO.
+
+#408 <- {"page_id":null}
+
+#409 <- Companion Page snapshot part 1 of 1: {"page_id":null,"document_view":null}
+
+#410 user 2026-11-28 01:25
+can you delete codex temp files
+
+#411 assistant 2026-11-28 01:26
+I’ll identify temporary files created by our Codex work and remove those, leaving your project files and chat history intact.
+
+#412 -> $ head -35 memory.md; git status --short; python3 - <<'PY' from pathlib import Path import os roots=[Path('/tmp'),Path('/Users/harryoluarry/.codex/tmp')] for root in roots: print('\nROOT',root) if not root.exists(): continue for p in sorted(root.iterdir()): if p.name.startswith(('go-transit-','codex-','codex_')) or root.name=='tmp' and str(root).startswith('/Users/'): st=p.lstat() print(('DIR ' i…
+
+#413 <- Script completed Wall time 0.3 seconds Output: {"chunk_id":"1710b4","wall_time_seconds":0.04890225,"exit_code":0,"original_token_count":1273,"output":"# Go Transit-Tracker — Project Memory\n\n> Agents: read this file at the start of every p … uarry/.codex/tmp\nDIR 64 /Users/harryoluarry/.codex/tmp/arg0\nDIR 128 /Users/harryoluarry/.codex/tmp/arg0-macos\nDIR 160 /Users/harryoluarry/.codex/tmp/path\n"}
+
+#414 -> $ python3 - <<'PY' from pathlib import Path import os,tempfile,time roots=[Path(tempfile.gettempdir()),Path.home()/'.codex/tmp',Path.home()/'Library/Caches'] print('TEMP',tempfile.gettempdir()) for root in roots: print('\nROOT',root) if not root.exists():continue for p in sorted(root.iterdir()): if root.name=='Caches' and not any(v in p.name.lower() for v in ['codex','openai']):continue if root==…
+
+#415 <- Script completed Wall time 1.3 seconds Output: {"chunk_id":"2a3fa5","wall_time_seconds":0.712120958,"exit_code":0,"original_token_count":20429,"output":"Warning: truncated output (original token count: 20429)\nTotal output lines: 648\n\nTEM … 6-11-05 17:14 224 /Users/harryoluarry/Library/Caches/com.openai.codex\nDIR 2026-11-09 17:50 192 /Users/harryoluarry/Library/Caches/com.openai.sky.CUAService\n"}
+
+#416 -> $ python3 - <<'PY' from pathlib import Path import tempfile,os,time,collections root=Path(tempfile.gettempdir());groups=collections.defaultdict(list) for p in root.iterdir(): n=p.name group=('Codex app temp' if n.startswith(('.com.openai.codex.','com.openai.codex.')) else 'Clipboard images' if n.startswith('codex-clipboard-') else 'Other Codex temp' if 'codex' in n.lower() else 'Project temp' if …
+
+#417 <- Script completed Wall time 3.0 seconds Output: {"chunk_id":"4967f1","wall_time_seconds":2.5208945,"exit_code":0,"original_token_count":286,"output":"Codex app temp entries 470 files 468 MiB 47.28\n examples: ['.com.openai.codex.mIi5iR', '.c … he.db-shm files 1 MiB 0.03 latest 2026-11-26 20:04\nCache.db-wal files 1 MiB 0.42 latest 2026-11-27 20:05\nCache.db files 1 MiB 0.05 latest 2026-11-05 17:14\n"}
+
+#418 assistant 2026-11-28 01:26
+I found about 47 MB of old Codex temporary files. I’ll remove the unused ones, while keeping clipboard images, chat attachments, and the running app’s browser data.
+
+#419 -> $ python3 - <<'PY' from pathlib import Path import tempfile,time,subprocess,os,json root=Path(tempfile.gettempdir()) result=subprocess.run(['/usr/sbin/lsof','-nP','-F','n'],capture_output=True,text=True) if result.returncode not in (0,1): raise RuntimeError('Could not check open files') opened=set() for line in result.stdout.splitlines(): if line.startswith('n/'): opened.add(os.path.realpath(line…
+
+#420 <- Script completed Wall time 6.0 seconds Output: {"chunk_id":"3c0407","wall_time_seconds":5.4398665,"exit_code":0,"original_token_count":35,"output":"{\"candidates\": 468, \"bytes\": 49573885, \"skipped_active_recent_or_directories\": 2, \"manifest\": \"/tmp/codex-cleanup-manifest-20261127.json\"}\n"}
+
+#421 -> $ python3 - <<'PY' from pathlib import Path import json,os,tempfile,time manifest=Path('/tmp/codex-cleanup-manifest-20261127.json') items=json.loads(manifest.read_text());root=Path(tempfile.gettempdir()).resolve() removed=0;size=0;skipped=0 for item in items: p=Path(item['path']) if p.parent.resolve()!=root or not p.name.startswith(('.com.openai.codex.','com.openai.codex.')) or p.is_symlink(): sk…
+
+#422 <- Script completed Wall time 0.5 seconds Output: {"chunk_id":"225d5e","wall_time_seconds":0.333497084,"exit_code":0,"original_token_count":29,"output":"{\"deleted_files\": 468, \"deleted_bytes\": 49573885, \"deleted_MiB\": 47.28, \"skipped\": 0, \"remaining_candidates\": 0}\n"}
+
+#423 assistant 2026-11-28 01:27
+Deleted **468 unused Codex temporary files**, freeing about **47 MB**.
+
+Your project files, chat history, attachments, and clipboard images were preserved.

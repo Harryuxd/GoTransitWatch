@@ -1535,47 +1535,6 @@
         }
       }
     },
-    "Arrive · %@" : {
-      "comment" : "Live Activity secondary hint showing the arrival platform, e.g. 'Arrive · P5'. Do not translate the platform value.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Llegada · %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Arrivée · %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "आगमन · %@"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਪਹੁੰਚ · %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "到达 · %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "抵達 · %@"
-          }
-        }
-      }
-    },
     "Arrive at %@" : {
       "comment" : "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'",
       "localizations" : {
@@ -1900,6 +1859,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "距離到達 "
+          }
+        }
+      }
+    },
+    "Arriving in platform %@" : {
+      "comment" : "Live Activity status strip showing the train’s destination platform, e.g. 'Arriving in platform 2'. Do not translate the platform value.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Llegando al andén %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrivée au quai %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "प्लेटफ़ॉर्म %@ पर आगमन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਪਲੇਟਫਾਰਮ %@ ’ਤੇ ਪਹੁੰਚ ਰਹੀ ਹੈ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即将抵达 %@ 号站台"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即將抵達 %@ 號月台"
           }
         }
       }
