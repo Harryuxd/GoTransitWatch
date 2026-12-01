@@ -91,7 +91,7 @@ final class NearbyBusTests: XCTestCase {
         XCTAssertEqual(rows.first?.departures.map(\.tripNumber), ["0", "1", "2", "3"])
     }
 
-    func testAtMostSixStopsAndThreeDepartures() {
+    func testAtMostSixStopsAndFourDepartures() {
         let stops = (1...9).map { stop(String(format: "%05d", $0), Double($0) * 100) }
         var trips: [BusRouteTrip] = []
         for index in 1...9 {
@@ -102,7 +102,32 @@ final class NearbyBusTests: XCTestCase {
         }
         let rows = buses(stops, trips)
         XCTAssertEqual(Set(rows.map(\.stop.code)).count, 6)
-        XCTAssertTrue(rows.allSatisfy { $0.departures.count == 3 })
+        XCTAssertTrue(rows.allSatisfy { $0.departures.count == 4 })
+    }
+
+    func testLaterDeparturesExtendBeyondTheFirstDepartureWindow() {
+        let dates = ["2026-11-24 08:15:00", "2026-11-24 12:00:00", "2026-11-24 19:00:00", "2026-11-25 07:00:00"]
+        let trips = dates.enumerated().map { index, date in
+            trip(String(index), "21", "21 - Union", [("00001", date), ("00009", date)])
+        }
+        let rows = NearbyBusPlanner.buses(
+            stops: [stop("00001", 100)], trips: trips, live: [:], now: now,
+            horizon: 48 * 3600, firstDepartureHorizon: 3 * 3600
+        ) { $0 }
+        XCTAssertEqual(rows.first?.departures.map(\.date), dates.map(Self.date))
+    }
+
+    func testLiveTripOnlyReplacesItsOwnServiceDay() {
+        let dates = ["2026-11-24 08:10:00", "2026-11-25 08:10:00"]
+        let trips = dates.map { date in
+            trip("01234", "21", "21 - Union", [("00001", date), ("00009", date)])
+        }
+        let liveDate = Self.date("2026-11-24 08:14:00")
+        let live = ["00001": [NearbyLiveBus(route: "21", destination: "Union", date: liveDate, gate: nil, tripNumber: "1234")]]
+        let rows = NearbyBusPlanner.buses(stops: [stop("00001", 100)], trips: trips, live: live,
+                                         now: now, horizon: 48 * 3600) { $0 }
+        XCTAssertEqual(rows.first?.departures.map(\.date), [liveDate, Self.date(dates[1])])
+        XCTAssertEqual(rows.first?.departures.map(\.isLive), [true, false])
     }
 
     func testLiveVariantLetterJoinsTheRoute() {

@@ -294,11 +294,7 @@ private struct OnboardingBusRouteCircle: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if selected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 22, weight: .bold))
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(Color.white, Color("TransitGreen"))
-                                .background(Circle().fill(Color(uiColor: .systemBackground)).padding(1))
+                            BusRouteSelectionCheckmark()
                                 .offset(x: 2, y: -2)
                                 .transition(.scale.combined(with: .opacity))
                         }

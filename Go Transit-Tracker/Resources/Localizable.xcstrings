@@ -17746,47 +17746,6 @@
         }
       }
     },
-    "Next departures" : {
-      "comment" : "Label above the next bus departure times in a bus row.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Próximas salidas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Prochains départs"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "अगली रवानगियाँ"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਅਗਲੀਆਂ ਰਵਾਨਗੀਆਂ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "即将发车"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "即將發車"
-          }
-        }
-      }
-    },
     "Next GO Trains" : {
       "localizations" : {
         "es-MX" : {
@@ -18933,6 +18892,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "沒有過往行程"
+          }
+        }
+      }
+    },
+    "No later departures" : {
+      "comment" : "Expanded stop row when no buses are scheduled after the first departure shown on the left.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No hay salidas posteriores"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aucun départ plus tard"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "इसके बाद कोई प्रस्थान नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਇਸ ਤੋਂ ਬਾਅਦ ਕੋਈ ਰਵਾਨਗੀ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有后续班次"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有後續班次"
           }
         }
       }

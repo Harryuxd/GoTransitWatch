@@ -13,10 +13,18 @@ struct NearbyBusRow: View {
     let now: Date
     let timeFormat: AppSettings.TimeFormat
     var showsCountdown = true
+    var showsLaterDeparturePlaceholders = false
     let onTap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
 
-    private var visibleDepartures: ArraySlice<NearbyBusDeparture> { departures.prefix(2) }
+    private var primaryDeparture: NearbyBusDeparture? { showsCountdown ? departures.first : nil }
+    private var laterDepartures: ArraySlice<NearbyBusDeparture> {
+        departures.dropFirst(primaryDeparture == nil ? 0 : 1).prefix(NearbyBusPlanner.laterDeparturesPerBus)
+    }
+    private var laterPlaceholderCount: Int {
+        showsLaterDeparturePlaceholders ? NearbyBusPlanner.laterDeparturesPerBus - laterDepartures.count : 0
+    }
 
     var body: some View {
         Button(action: onTap) {
@@ -32,7 +40,7 @@ struct NearbyBusRow: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: ShellTripListLayout.columnSpacing))
                 layout {
-                    if showsCountdown, let departure = visibleDepartures.first {
+                    if let departure = primaryDeparture {
                         ShellBusTimeColumn(departure: departure.date, now: now, timeFormat: timeFormat)
                     } else if !typeSize.isAccessibilitySize {
                         Color.clear
@@ -62,15 +70,13 @@ struct NearbyBusRow: View {
                 .font(.subheadline)
                 .foregroundStyle(ShellTheme.secondaryText)
 
-            if !visibleDepartures.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Next departures", comment: "Label above the next bus departure times in a bus row.")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ShellTheme.secondaryText)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { departureTimes }
-                        VStack(alignment: .leading, spacing: 4) { departureTimes }
+            if !laterDepartures.isEmpty || laterPlaceholderCount > 0 {
+                ViewThatFits(in: .horizontal) {
+                    departureTimes
+                    ScrollView(.horizontal) {
+                        departureTimes
                     }
+                    .scrollIndicators(.hidden)
                 }
             }
         }
@@ -79,27 +85,102 @@ struct NearbyBusRow: View {
     }
 
     private var departureTimes: some View {
-        ForEach(visibleDepartures) { departure in
-            HStack(spacing: 4) {
-                if !departure.isLive {
-                    Image(systemName: "clock")
-                }
-                Text(verbatim: departure.date.formattedTransitTime(using: timeFormat))
-                    .monospacedDigit()
+        HStack(spacing: 10) {
+            ForEach(laterDepartures) { departure in
+                ShellBusDepartureTime(departure: departure.date, now: now, timeFormat: timeFormat,
+                                      route: bus.route, allowsRelativeTime: showsCountdown)
             }
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(ShellTheme.onTime)
-            .fixedSize()
+            ForEach(0..<laterPlaceholderCount, id: \.self) { _ in
+                ShellSkeleton.block(width: 44, height: 14)
+                    .shimmering()
+                    .accessibilityHidden(true)
+            }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var spoken: String {
-        let time = visibleDepartures.map { $0.date.formattedTransitTime(using: timeFormat) }.joined(separator: ", ")
+        let visibleCount = laterDepartures.count + (primaryDeparture == nil ? 0 : 1)
+        let calendar = NearbyBusProvider.serviceCalendar
+        let time = departures.prefix(visibleCount).map { departure in
+            let clock = departure.date.formattedTransitTime(using: timeFormat)
+            guard !calendar.isDate(departure.date, inSameDayAs: now) else { return clock }
+            let weekday = departure.date.formatted(.dateTime.weekday(.wide).locale(locale))
+            return "\(weekday) \(clock)"
+        }.joined(separator: ", ")
         return String(localized: "Route \(bus.route) to \(bus.destination), departs \(time) from \(bus.stop.name)", comment: "VoiceOver label for a bus. Do not translate the route code or stop names.")
     }
 }
 
+/// The compact version of the list countdown used in bus departure rows.
+struct ShellBusDepartureTime: View {
+    @Environment(\.locale) private var locale
+
+    let departure: Date
+    let now: Date
+    let timeFormat: AppSettings.TimeFormat
+    let route: String
+    var allowsRelativeTime = true
+
+    private var label: AttributedString {
+        guard allowsRelativeTime, ShellBusBoard.showsRelativeTime(until: departure, now: now) else {
+            return AttributedString(departure.formattedTransitTime(using: timeFormat))
+        }
+        let minutes = max(1, Int(ceil(departure.timeIntervalSince(now) / 60)))
+        let formatted = Duration.seconds(minutes * 60).formatted(
+            .units(allowed: [.hours, .minutes], width: .narrow).locale(locale).attributed
+        )
+        var result = AttributedString()
+        for run in formatted.runs {
+            let value = String(formatted[run.range].characters)
+            var part = AttributedString(value)
+            if run.measurement == .unit {
+                let abbreviation = locale.language.languageCode?.identifier == "en"
+                    ? (run.durationField == .hours ? " HR" : " MIN")
+                    : value.uppercased(with: locale)
+                part = AttributedString(abbreviation)
+            }
+            if run.measurement == .unit || (minutes >= 60 && run.durationField == .minutes) {
+                part.font = .caption2.weight(.semibold)
+                part.foregroundColor = ShellTheme.secondaryText
+            }
+            result += part
+        }
+        return result
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            let calendar = NearbyBusProvider.serviceCalendar
+            if !calendar.isDate(departure, inSameDayAs: now) {
+                let weekday = departure.formatted(.dateTime.weekday(.abbreviated).locale(locale))
+                Text(verbatim: weekday.uppercased(with: locale))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(BusRouteTint.whiteTextFill(route), in: RoundedRectangle(cornerRadius: 3))
+            }
+            Text(label)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .monospacedDigit()
+        }
+        .padding(.leading, ShellTripListLayout.accentBarWidth + 6)
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(GOBusRouteColor.fill(for: route))
+                .frame(width: ShellTripListLayout.accentBarWidth)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+        .fixedSize()
+    }
+}
+
 struct ShellBusTimeColumn: View {
+    @Environment(\.locale) private var locale
+
     let departure: Date
     let now: Date
     let timeFormat: AppSettings.TimeFormat
@@ -116,9 +197,13 @@ struct ShellBusTimeColumn: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !NearbyBusProvider.serviceCalendar.isDate(departure, inSameDayAs: now) {
-                    Text(departure, format: .dateTime.weekday(.abbreviated))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ShellTheme.secondaryText)
+                    let weekday = departure.formatted(.dateTime.weekday(.wide).locale(locale))
+                    Text(verbatim: weekday.uppercased(with: locale))
+                        .font(.system(size: 14, weight: .semibold))
+                        .tracking(ShellTheme.sectionLabelTracking)
+                        .foregroundStyle(ShellTheme.tertiaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                 }
             }
             .frame(width: ShellTripListLayout.countdownWidth)

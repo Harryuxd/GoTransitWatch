@@ -15,6 +15,8 @@ struct ShellMainTabChrome: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
     @ObservedObject private var iconManager = AppIconManager.shared
+    @StateObject private var busLocation = LocationManager()
+    @StateObject private var nearbyBuses = NearbyBusProvider()
 
     private var selection: AppSection {
         get { appShellNavigation.resolvedSelectedSection }
@@ -27,6 +29,7 @@ struct ShellMainTabChrome: View {
 
     @State private var tripDetailDetent: PresentationDetent = tripDetailMediumDetent
     @State private var pendingGatedTab: ShellTab?
+    @State private var didPrefetchNearbyBuses = false
 
     var body: some View {
         Group {
@@ -37,6 +40,14 @@ struct ShellMainTabChrome: View {
             }
         }
         .accessibilityIdentifier("uitest.mainTabView")
+        .task(id: busLocation.userLocation) {
+            guard !didPrefetchNearbyBuses, let point = busLocation.userLocation,
+                  busLocation.authorizationStatus == .authorizedWhenInUse
+                    || busLocation.authorizationStatus == .authorizedAlways else { return }
+            didPrefetchNearbyBuses = true
+            await nearbyBuses.load(near: point, reuseFreshResult: true)
+            if !appShellNavigation.isPresentingBusesTab { busLocation.stopUpdating() }
+        }
         .modifier(ShellRiderMapReplayMask())
         .environment(\.shellSelectedTripID, openTripDetailID)
         .tint(ShellTheme.accent)
@@ -341,7 +352,7 @@ struct ShellMainTabChrome: View {
 
     private var busesTabRoot: some View {
         NavigationStack {
-            ShellBusesView()
+            ShellBusesView(location: busLocation, nearby: nearbyBuses)
                 .shellPanelNavigationContent()
         }
     }

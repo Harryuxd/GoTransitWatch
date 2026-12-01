@@ -256,14 +256,8 @@ struct BusRouteCircleStrip: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
-                        Circle()
-                            .fill(ShellTheme.primaryText)
-                            .frame(width: 8, height: 8)
-                            .padding(2)
-                            .background(ShellTheme.sheetBackground, in: Circle())
-                            .padding(3)
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
+                        BusRouteSelectionCheckmark()
+                            .offset(x: 2, y: -2)
                     }
                 }
                 .contentShape(Circle())
@@ -278,6 +272,18 @@ struct BusRouteCircleStrip: View {
                 Label(favoriteTitle, systemImage: isFavorite ? "star.slash" : "star")
             }
         }
+    }
+}
+
+struct BusRouteSelectionCheckmark: View {
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: 22, weight: .bold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Color.white, Color("TransitGreen"))
+            .background(Circle().fill(Color(uiColor: .systemBackground)).padding(1))
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 }
 
@@ -371,8 +377,13 @@ enum BusRouteTint {
 
     /// Search uses the deeper circle tint for the orange routes to support white labels.
     static func searchFill(_ route: String) -> Color {
+        GOBusRouteColor.usesOrangeFill(for: route) ? whiteTextFill(route) : GOBusRouteColor.fill(for: route)
+    }
+
+    /// Keep the route hue while ensuring white text is readable.
+    static func whiteTextFill(_ route: String) -> Color {
         let fill = GOBusRouteColor.fill(for: route)
-        guard GOBusRouteColor.usesOrangeFill(for: route) else { return fill }
+        if contrast(UIColor(fill), .white) >= 4.5 { return fill }
         for amount in stride(from: 0.25, through: 0.95, by: 0.05) {
             let darker = fill.mix(with: .black, by: amount)
             if contrast(UIColor(darker), .white) >= 4.5 { return darker }

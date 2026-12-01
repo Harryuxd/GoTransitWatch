@@ -479,8 +479,8 @@
       "title": "Station names in notifications",
       "branch": "release/testflight-1.2",
       "created": "2026-11-27T20:38:41.542Z",
-      "updated": "2026-11-30T01:07:16.655Z",
-      "messages": 849,
+      "updated": "2026-12-01T01:29:58.028Z",
+      "messages": 1262,
       "file": "claude/2026-11-27-yp1cn32-station-names-in-notifications.md",
       "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" /openspec-explore i got a user feeback, my first.They ssaid; Hi Harry, ..."
     },
@@ -516,7 +516,62 @@
       "messages": 16,
       "file": "codex/2026-11-26-4jwwhpp-speed-up-trip-search.md",
       "summary": "we nneed to make our search results more instant/faster, sometimes it takes like 10 seonds to load 1 trip and 4 seconds to load and show ..."
+    },
+    "900129ea-4dbd-4f29-ae64-23bd4f7ea909": {
+      "provider": "cursor",
+      "handle": "74cbjc8",
+      "title": "AI use cases in app",
+      "branch": "",
+      "created": "2026-12-01T03:06:00.000Z",
+      "updated": "2026-12-01T03:07:32.459Z",
+      "messages": 12,
+      "file": "cursor/2026-12-01-74cbjc8-ai-use-cases-in-app.md",
+      "summary": "any use case for ai in our app? /openspec-explore"
+    },
+    "9dd84d3f-b208-4e23-a82b-ddbbbccaae96": {
+      "provider": "cursor",
+      "handle": "2xbekwq",
+      "title": "AI use cases in app",
+      "branch": "",
+      "created": "2026-12-01T03:06:16.023Z",
+      "updated": "2026-12-01T03:06:16.023Z",
+      "messages": 0,
+      "file": "cursor/2026-12-01-2xbekwq-ai-use-cases-in-app.md",
+      "summary": ""
+    },
+    "58c51b99-8d2b-4144-8ecb-cb73fc48d4fe": {
+      "provider": "cursor",
+      "handle": "sznzwen",
+      "title": "React Native port feasibility",
+      "branch": "",
+      "created": "2026-12-01T00:52:00.000Z",
+      "updated": "2026-12-01T00:53:28.499Z",
+      "messages": 14,
+      "file": "cursor/2026-12-01-sznzwen-react-native-port-feasibility.md",
+      "summary": "how easy is it to port to react native, i already did a port to android using skip but not sure if i should do react native but the live ..."
+    },
+    "52bcc927-30d2-478a-8900-ef8cc7d1453a": {
+      "provider": "cursor",
+      "handle": "dxb7sqg",
+      "title": "Vercel Pro upgrade",
+      "branch": "",
+      "created": "2026-11-30T23:36:00.000Z",
+      "updated": "2026-12-01T00:21:47.958Z",
+      "messages": 137,
+      "file": "cursor/2026-11-30-dxb7sqg-vercel-pro-upgrade.md",
+      "summary": "whats up with my vercel, i hit 100% usage and just had to pay for pro /vercel-agent"
+    },
+    "e7b5bb75-5e53-481b-b733-32bbceb64393": {
+      "provider": "claude",
+      "handle": "f4q29ry",
+      "title": "btw: can we see stats of users usung live acitivy?",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-27T20:38:41.542Z",
+      "updated": "2026-11-30T01:43:33.538Z",
+      "messages": 1023,
+      "file": "claude/2026-11-27-f4q29ry-btw-can-we-see-stats-of-users-usung-live-acitivy.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" /openspec-explore i got a user feeback, my first.They ssaid; Hi Harry, ..."
     }
   },
-  "lastExport": "2026-11-30"
+  "lastExport": "2026-12-01"
 }
