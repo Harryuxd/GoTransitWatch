@@ -140,11 +140,19 @@ export async function collectStationObservations(now = new Date()): Promise<void
     // A successful HTTP request is not proof that the source data is current.
     const fresh = sourceAt != null && now.getTime() - Date.parse(sourceAt) <= 180_000 && Date.parse(sourceAt) - now.getTime() <= 60_000;
     if (!fresh) throw new Error("Public train feed is stale");
-    for (const next of observations) {
-      const key = `${PREFIX}day:${next.serviceDay}`;
-      const field = observationKey(next);
-      const prior = await client.hget<ObservedTrip>(key, field);
-      await client.hset(key, { [field]: mergeObservation(prior, next) });
+    // One read, one write and one expiry per service day instead of three calls per sighting.
+    const byDay = new Map<string, typeof observations>();
+    for (const next of observations) byDay.set(next.serviceDay, [...byDay.get(next.serviceDay) ?? [], next]);
+    for (const [serviceDay, dayObservations] of byDay) {
+      const key = `${PREFIX}day:${serviceDay}`;
+      const fields = dayObservations.map(observationKey);
+      const priors = await client.hmget<Record<string, ObservedTrip | null>>(key, ...fields) ?? {};
+      const merged: Record<string, ObservedTrip> = {};
+      dayObservations.forEach((next, i) => {
+        // A trip seen twice in one feed merges into the same field, like the sequential loop did.
+        merged[fields[i]] = mergeObservation(merged[fields[i]] ?? priors[fields[i]] ?? null, next);
+      });
+      await client.hset(key, merged);
       await client.expire(key, RETENTION_SECONDS);
     }
     await client.set(`${PREFIX}started-at`, now.toISOString(), { nx: true });

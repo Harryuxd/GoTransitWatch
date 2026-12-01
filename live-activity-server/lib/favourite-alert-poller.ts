@@ -4,7 +4,7 @@ import { APNsAlertError, sendFavouriteAlertPush } from "./apns.js";
 import { fetchFavouriteAlertFeeds } from "./go-transit.js";
 import { labelledAlertTitle, sharedBatchLabel } from "./alert-scope-label.js";
 import { matchingNewAlerts, parseFavouriteAlerts, type AlertSubscription, type FavouriteAlert } from "./favourite-alerts.js";
-import { alertRedis, listAlertSubscriptions, getAlertSubscription, deleteAlertSubscription, deliveredAlerts, recordDeliveredAlerts } from "./alert-subscription-store.js";
+import { alertRedis, listAlertSubscriptions, rejectAlertSubscriptionToken, deliveredAlerts, recordDeliveredAlerts } from "./alert-subscription-store.js";
 
 /** Alerts from GO's service + information feeds, one per fingerprint. */
 export function currentFavouriteAlerts(feeds: unknown[]): FavouriteAlert[] {
@@ -61,6 +61,21 @@ export function groupAlertSubscriptions(subscriptions: AlertSubscription[]): Ale
     (b.updatedAt ?? b.revision) - (a.updatedAt ?? a.revision)));
 }
 
+const SIGNATURE_KEY = "favourite-alerts:last-signature";
+/** Re-run a full pass at least this often even when nothing looks changed. */
+const SIGNATURE_TTL_SECONDS = 6 * 3600;
+
+/** Changes whenever an alert appears, changes or ends, or any subscription is saved. */
+export function pollSignature(alerts: FavouriteAlert[], subscriptions: AlertSubscription[]): string {
+  const hash = createHash("sha256");
+  for (const fingerprint of alerts.map(a => a.fingerprint).sort()) hash.update(fingerprint).update("\n");
+  hash.update("|");
+  for (const s of [...subscriptions].sort((a, b) => a.installationID.localeCompare(b.installationID))) {
+    hash.update(`${s.installationID}:${s.revision}:${s.updatedAt ?? 0}:${s.enabled ? 1 : 0}:${s.pushToken}\n`);
+  }
+  return hash.digest("hex");
+}
+
 /** Run by the external cron; polls even with zero tracked trains. */
 export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; pushed: number; errors: number }> {
   const redis = alertRedis();
@@ -76,14 +91,21 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
     }
     const feeds = await fetchFavouriteAlertFeeds();
     const alerts = currentFavouriteAlerts(feeds);
+    // Most minutes GO's alerts and every subscription are unchanged, so there is nothing new
+    // to send. Skipping saves ~130 Redis calls a minute (the bulk of the cron's Active CPU).
+    const signature = pollSignature(alerts, subscriptions);
+    if (await redis.get<string>(SIGNATURE_KEY) === signature) {
+      console.log(`[favourite-alerts] subscriptions=${subscriptions.length} pushed=0 errors=0 unchanged=1`);
+      return { subscriptions: subscriptions.length, pushed: 0, errors: 0 };
+    }
     let pushed = 0;
     let errors = 0;
-    const current = (await Promise.all(subscriptions.map(s => getAlertSubscription(s.installationID))))
-      .filter((s): s is AlertSubscription => s != null);
-    const devices = groupAlertSubscriptions(current);
+    const devices = groupAlertSubscriptions(subscriptions);
     for (let offset = 0; offset < devices.length; offset += 8) {
       await Promise.all(devices.slice(offset, offset + 8).map(async group => {
         const subscription = group[0];
+        // Delivery history only removes candidates, so skip reading it when nothing could match.
+        if (!matchingNewAlerts(subscription, alerts, []).length) return;
         try {
           const count = await deliverSubscriptionAlerts(subscription, alerts, {
             delivered: async () => (await Promise.all(group.map(s => deliveredAlerts(s.installationID)))).flat(),
@@ -97,7 +119,7 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
           if (error instanceof APNsAlertError && error.invalidDeviceToken) {
             errors += 1;
             console.error(`[favourite-alerts] invalid device token environment=${subscription.environment} status=${error.status} reason=${error.reason}`);
-            await Promise.all(group.map(s => deleteAlertSubscription(s.installationID, s.revision)));
+            await Promise.all(group.map(s => rejectAlertSubscriptionToken(s.installationID, s.revision, s.pushToken)));
           } else {
             errors += 1;
             console.error("[favourite-alerts] delivery failed", error instanceof Error ? error.message : "Unknown error");
@@ -105,6 +127,8 @@ export async function runFavouriteAlertPoll(): Promise<{ subscriptions: number; 
         }
       }));
     }
+    // Only a clean pass may be skipped next time; failed sends must be retried.
+    if (errors === 0) await redis.set(SIGNATURE_KEY, signature, { ex: SIGNATURE_TTL_SECONDS });
     console.log(`[favourite-alerts] subscriptions=${subscriptions.length} pushed=${pushed} errors=${errors}`);
     return { subscriptions: subscriptions.length, pushed, errors };
   } finally {

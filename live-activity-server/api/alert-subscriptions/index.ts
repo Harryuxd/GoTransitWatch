@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { assertAuthorized, handleError, readJsonBody, sendJson } from "../../lib/auth.js";
 import { validateSubscription } from "../../lib/favourite-alerts.js";
-import { saveAlertSubscription, listAlertSubscriptions } from "../../lib/alert-subscription-store.js";
+import { saveAlertSubscription, listAlertSubscriptions, isRejectedPushToken } from "../../lib/alert-subscription-store.js";
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     if (req.method !== "POST" && req.method !== "GET") { sendJson(res, 405, { error: "Method not allowed" }); return; }
@@ -19,8 +19,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return;
     }
     const body = validateSubscription(await readJsonBody<unknown>(req));
+    if ((body.enabled || body.announcementsEnabled) && await isRejectedPushToken(body.installationID, body.pushToken)) {
+      // APNs already rejected this token: don't poll it again. The app asks iOS for a new one.
+      console.log(`[favourite-alerts] registration refused: rejected token environment=${body.environment}`);
+      sendJson(res, 200, { ok: true, enabled: false, tokenRejected: true });
+      return;
+    }
     await saveAlertSubscription(body);
-    console.log(`[favourite-alerts] registration enabled=${body.enabled} lines=${body.lineCodes.length} stations=${body.stationCodes.length} environment=${body.environment}`);
+    console.log(`[favourite-alerts] registration enabled=${body.enabled} lines=${body.lineCodes.length} stations=${body.stationCodes.length} buses=${body.busRouteCodes?.length ?? 0} environment=${body.environment}`);
     sendJson(res, 200, { ok: true, enabled: body.enabled });
   } catch (error) { handleError(res, error); }
 }

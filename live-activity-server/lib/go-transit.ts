@@ -556,10 +556,21 @@ export function resolvedPlatformFromTrip(trip: Record<string, unknown>): string 
   return normalizedPlatform(platform);
 }
 
+/** The alert poller, station collector and QA tick all read these feeds in the same minute. */
+const ALERT_FEEDS_SHARE_MS = 30_000;
+let sharedAlertFeeds: { at: number; task: Promise<unknown[]> } | null = null;
+
 export async function fetchFavouriteAlertFeeds(): Promise<unknown[]> {
+  const now = Date.now();
+  if (sharedAlertFeeds && now - sharedAlertFeeds.at < ALERT_FEEDS_SHARE_MS) return sharedAlertFeeds.task;
   // Both feeds must succeed before making delivery decisions.
-  return Promise.all([
+  const task = Promise.all([
     metrolinxFetch("/ServiceUpdate/ServiceAlert/All"),
     metrolinxFetch("/ServiceUpdate/InformationAlert/All"),
   ]);
+  const entry = { at: now, task };
+  sharedAlertFeeds = entry;
+  // A failed fetch is not shared, so the next caller retries.
+  task.catch(() => { if (sharedAlertFeeds === entry) sharedAlertFeeds = null; });
+  return task;
 }

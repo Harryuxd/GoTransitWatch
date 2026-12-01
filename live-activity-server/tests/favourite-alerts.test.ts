@@ -111,3 +111,28 @@ test("reinstalled apps sharing an APNs token use only the latest subscription pr
   assert.deepEqual(groups[0][0].lineCodes, ["LW"]);
   assert.equal(groupAlertSubscriptions([subscription, { ...newer, environment: "production" }]).length, 2);
 });
+
+// buses-in-onboarding: followed GO bus routes get alerts like lines and stations (2026-11-29 feed shapes).
+const busFeed = { Messages: { Message: [
+  { Code: "BUS19", SubjectEnglish: "Bus delay – Route 19", BodyEnglish: "Buses are delayed 25 minutes.", Lines: [{ Code: "19" }] },
+  { Code: "BUS40", SubjectEnglish: "Bus delay – Route 40", BodyEnglish: "Buses are delayed.", Lines: [{ Code: "040" }] },
+] } };
+const busAlerts = parseFavouriteAlerts(busFeed);
+const busRider: AlertSubscription = { ...subscription, lineCodes: [], stationCodes: [], busRouteCodes: ["19"] };
+test("a followed bus route gets its alert once; other routes don't", () => {
+  assert.deepEqual(matchingNewAlerts(busRider, busAlerts, []).map(a => a.id), ["BUS19"]);
+  assert.equal(matchingNewAlerts(busRider, busAlerts, [busAlerts[0].fingerprint]).length, 0, "already delivered");
+});
+test("route numbers match without leading zeros or case differences", () => {
+  assert.deepEqual(matchingNewAlerts({ ...busRider, busRouteCodes: ["40"] }, busAlerts, []).map(a => a.id), ["BUS40"]);
+  const lettered = parseFavouriteAlerts({ Messages: { Message: [{ Code: "B16", SubjectEnglish: "Detour", Lines: [{ Code: "16a" }] }] } });
+  assert.equal(matchingNewAlerts({ ...busRider, busRouteCodes: ["016A"] }, lettered, []).length, 1);
+});
+test("subscriptions accept bus routes and older apps without the field", () => {
+  const base = { installationID: subscription.installationID, pushToken: "a".repeat(64), environment: "production", enabled: true,
+    lineCodes: [], stationCodes: [], deliveredFingerprints: [], revision: 2 };
+  assert.deepEqual(validateSubscription({ ...base, busRouteCodes: ["019", "40", "40"] }).busRouteCodes, ["19", "40"]);
+  assert.equal(validateSubscription(base).busRouteCodes, undefined, "older apps omit it");
+  assert.throws(() => validateSubscription({ ...base, busRouteCodes: [7] }), /busRouteCodes/);
+  assert.equal(matchingNewAlerts({ ...validateSubscription(base), lineCodes: ["KI"] }, alerts, []).length, 1, "lines still work");
+});

@@ -7,6 +7,8 @@ export interface AlertSubscription {
   environment: "sandbox" | "production";
   lineCodes: string[];
   stationCodes: string[];
+  /** Followed GO bus route numbers (normalized, see `normalizeBusRoute`). Absent from older apps. */
+  busRouteCodes?: string[];
   enabled: boolean;
   announcementsEnabled?: boolean;
   deliveredFingerprints: string[];
@@ -36,6 +38,12 @@ const lines: Record<string, string> = {
 const list = (value: unknown): unknown[] => value == null ? [] : Array.isArray(value) ? value : [value];
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" ? value as Record<string, unknown> : {};
 const text = (value: unknown): string | undefined => typeof value === "string" ? value : undefined;
+/** "019" → "19", "16a" → "16A": GO tags routes inconsistently, riders type them however. */
+export const normalizeBusRoute = (code: string): string => {
+  const raw = code.trim().toUpperCase();
+  const match = /^0*(\d+)([A-Z]?)$/.exec(raw);
+  return match ? `${match[1] === "" ? "0" : match[1]}${match[2]}` : raw;
+};
 const normalizeLine = (code: string): string => code.trim().toUpperCase() === "GT" ? "KI" : code.trim().toUpperCase();
 
 /** Matches Swift's decoded ServiceAlert fingerprint, including decoder fallbacks. */
@@ -68,7 +76,7 @@ export function parseFavouriteAlerts(feed: unknown): FavouriteAlert[] {
       body: Array.from(body).length > 180 ? Array.from(body).slice(0, 177).join("") + "…" : body,
       lineCodes: [...lineCodes],
       taggedLineCodes: [...new Set(taggedCodes.filter(code => code in lines))],
-      routeCodes: [...new Set(taggedCodes.filter(code => !(code in lines) && /^\d+[A-Z]?$/.test(code)))],
+      routeCodes: [...new Set(taggedCodes.filter(code => !(code in lines) && /^\d+[A-Z]?$/.test(code)).map(normalizeBusRoute))],
       stationCodes: list(a.Stops).map(v => (text(object(v).Code) ?? "").trim().toUpperCase()).filter(Boolean),
     };
   });
@@ -79,8 +87,10 @@ export function matchingNewAlerts(subscription: AlertSubscription, alerts: Favou
   const seen = new Set([...delivered, ...subscription.deliveredFingerprints]);
   const lineCodes = new Set(subscription.lineCodes.map(normalizeLine));
   const stations = new Set(subscription.stationCodes.map(c => c.trim().toUpperCase()));
+  const routes = new Set((subscription.busRouteCodes ?? []).map(normalizeBusRoute));
   return alerts.filter(a => !seen.has(a.fingerprint) && !(a.legacyFingerprint && seen.has(a.legacyFingerprint)) &&
-    (a.lineCodes.some(c => lineCodes.has(c)) || a.stationCodes.some(c => stations.has(c))));
+    (a.lineCodes.some(c => lineCodes.has(c)) || a.stationCodes.some(c => stations.has(c)) ||
+      (a.routeCodes ?? []).some(c => routes.has(normalizeBusRoute(c)))));
 }
 
 export function validateSubscription(raw: unknown): AlertSubscription {
@@ -90,6 +100,8 @@ export function validateSubscription(raw: unknown): AlertSubscription {
   if (typeof b.enabled !== "boolean" || !["sandbox", "production"].includes(String(b.environment))) throw Object.assign(new Error("Invalid subscription settings"), { statusCode: 400 });
   if (b.announcementsEnabled !== undefined && typeof b.announcementsEnabled !== "boolean") throw Object.assign(new Error("Invalid announcements setting"), { statusCode: 400 });
   if ((b.enabled || b.announcementsEnabled) && (typeof b.pushToken !== "string" || !/^[a-f0-9]{32,512}$/i.test(b.pushToken))) throw Object.assign(new Error("Invalid APNs device token"), { statusCode: 400 });
+  if (b.busRouteCodes !== undefined && (!Array.isArray(b.busRouteCodes) || b.busRouteCodes.length > 100 ||
+    !b.busRouteCodes.every(v => typeof v === "string" && v.length <= 16))) throw Object.assign(new Error("Invalid busRouteCodes"), { statusCode: 400 });
   for (const key of ["lineCodes", "stationCodes", "deliveredFingerprints"]) {
     if (!Array.isArray(b[key]) || (b[key] as unknown[]).length > (key === "deliveredFingerprints" ? 500 : 100) || !(b[key] as unknown[]).every(v => typeof v === "string" && v.length <= 128)) throw Object.assign(new Error(`Invalid ${key}`), { statusCode: 400 });
   }
@@ -99,6 +111,7 @@ export function validateSubscription(raw: unknown): AlertSubscription {
     ...(b.announcementsEnabled !== undefined ? { announcementsEnabled: b.announcementsEnabled as boolean } : {}),
     lineCodes: [...new Set((b.lineCodes as string[]).map(normalizeLine))],
     stationCodes: [...new Set((b.stationCodes as string[]).map(c => c.trim().toUpperCase()))],
+    ...(b.busRouteCodes !== undefined ? { busRouteCodes: [...new Set((b.busRouteCodes as string[]).map(normalizeBusRoute).filter(Boolean))] } : {}),
     deliveredFingerprints: b.deliveredFingerprints as string[], revision: Number(b.revision),
     ...(b.locale !== undefined ? { locale: normalizeLocale(b.locale) } : {}),
   };
