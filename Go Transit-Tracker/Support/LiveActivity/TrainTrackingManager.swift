@@ -970,6 +970,7 @@ final class TrainTrackingManager: ObservableObject {
         }
 
         await dismissDuplicateTrackingActivities(for: sessionID)
+        await LiveActivityTripUpdater.hydrateBusLegsIfNeeded(payload: payload)
 
         let attributes = Self.trackingAttributes(for: payload, sessionID: sessionID, fireDate: Date())
 
@@ -1157,7 +1158,7 @@ final class TrainTrackingManager: ObservableObject {
             for trip in savedTrips {
                 guard let number = trip.tripNumber, !number.isEmpty,
                       trip.departureDate > now,
-                      !LiveActivityContentStateBuilder.isMultiLegJourney(payload: trip),
+                      LiveActivityContentStateBuilder.registersPushUpdates(payload: trip),
                       !pausedLiveActivityIDs.contains(Self.savedTripIdentity(for: trip)),
                       !hasLiveActivity(forTripID: trip.id) else { continue }
                 let sessionID = trackingSessionID(for: trip.id)
@@ -1217,8 +1218,10 @@ final class TrainTrackingManager: ObservableObject {
         if let existing = pushTokenTasksBySession[sessionID], !existing.isCancelled {
             return
         }
-        // The push server would refresh it with the first train's live data.
-        guard !LiveActivityContentStateBuilder.isMultiLegJourney(payload: payload) else { return }
+        // A rail-only transfer stays on the phone. The server would refresh the first
+        // train and could end the card at the transfer. Buses and mixed trips whose
+        // stops are numeric stay on the timetable there, same as a single bus.
+        guard LiveActivityContentStateBuilder.registersPushUpdates(payload: payload) else { return }
         pushTokenTasksBySession[sessionID]?.cancel()
         pushTokenTasksBySession[sessionID] = Task { [weak self] in
             for await tokenData in activity.pushTokenUpdates {

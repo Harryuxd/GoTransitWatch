@@ -58,25 +58,114 @@ enum LiveActivityTripUpdater {
 
     /// No bus GPS feed is available here. Keep the whole saved journey and make
     /// schedule-only status explicit rather than matching a bus number to a train.
-    static func scheduledJourneySnapshot(payload: TripReminderPayload) -> Snapshot {
+    /// The timetable is the observation: a nil `lastLiveUpdateAt` marks a card stale
+    /// inside 25 minutes of departure, and a stale card stays off the Island until a
+    /// later push. Buses and mixed trips have no glance feed to supply that date.
+    static func scheduledJourneySnapshot(payload: TripReminderPayload, now: Date = Date()) -> Snapshot {
         let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
         let served = TripPayloadFactory.servedStopCodes(legs: legs)
         let codes = served.count >= 2 ? served : payload.resolvedStopCodes
-        return Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
+        let times: [Date] = legs.count == 1
+            ? ([legs[0].departDate] + legs[0].intermediateStops.map(\.time) + [legs[0].arriveDate]).compactMap { $0 }
+            : []
+        let alignedTimes = times.count == codes.count ? times : []
+        return Snapshot(departureDate: legs.first?.departDate ?? payload.departureDate,
+            arrivalDate: legs.last?.arriveDate ?? payload.arrivalDate,
             statusLabel: DepartureStatus.trackingUnavailable.label, statusDetail: "Scheduled times",
             fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
             isInMotion: nil, atStationCode: nil, atStationName: nil,
-            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: codes)
+            prevStopCode: nil, nextStopCode: nil, corridorStopCodes: codes,
+            corridorStopTimes: alignedTimes,
+            lastLiveUpdateAt: now)
+    }
+
+    /// Backfills intermediate stops from the GTFS timetable when a bus trip was saved
+    /// before its full stop spine was available in `BusJourneyLegStore`.
+    static func hydrateBusLegsIfNeeded(payload: TripReminderPayload) async {
+        guard payload.mode == "bus" else { return }
+        let existing = await MainActor.run { BusJourneyLegStore.shared.legs(forID: payload.id) }
+        if let existing, !existing.isEmpty,
+           let first = existing.first,
+           !first.intermediateStops.isEmpty,
+           first.intermediateStops.contains(where: { $0.time != nil }) {
+            return
+        }
+        let rawNumber = payload.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        async let catalog: Void = GOStopSearchCatalog.shared.refreshIfNeeded()
+        let trips = (try? await GOBusGTFSSchedule.shared.trips(on: payload.departureDate)) ?? []
+        await catalog
+        let normFrom = NearbyBusPlanner.normalizedCode(payload.fromCode)
+        let normTo = NearbyBusPlanner.normalizedCode(payload.toCode)
+        let matchedTrip = trips.first(where: { candidate in
+            let number = candidate.number.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rawNumber.isEmpty, (number == rawNumber || number.hasSuffix("-\(rawNumber)")) else { return false }
+            guard let line = payload.lineCode?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { return true }
+            return BusRouteFilterMenu.matches(candidate.lineCode, filter: line)
+                || candidate.lineCode.caseInsensitiveCompare(line) == .orderedSame
+        }) ?? trips.first(where: { candidate in
+            guard let line = payload.lineCode?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty,
+                  (BusRouteFilterMenu.matches(candidate.lineCode, filter: line)
+                   || candidate.lineCode.caseInsensitiveCompare(line) == .orderedSame) else { return false }
+            guard let fromIdx = candidate.stops.firstIndex(where: { NearbyBusPlanner.normalizedCode($0.code) == normFrom }),
+                  let depart = NearbyBusPlanner.date(of: candidate.stops[fromIdx]) else { return false }
+            return abs(depart.timeIntervalSince(payload.departureDate)) <= 90
+        })
+        guard let trip = matchedTrip else { return }
+        let fromIndex = trip.stops.firstIndex { NearbyBusPlanner.normalizedCode($0.code) == normFrom } ?? 0
+        let toIndex: Int = {
+            if !payload.toCode.uppercased().hasPrefix("BUS"),
+               let idx = trip.stops.indices.last(where: { $0 > fromIndex && NearbyBusPlanner.normalizedCode(trip.stops[$0].code) == normTo }) {
+                return idx
+            }
+            return trip.stops.count - 1
+        }()
+        guard fromIndex < toIndex else { return }
+        let slice = Array(trip.stops[fromIndex...toIndex])
+        let dated = slice.compactMap { stop -> (code: String, name: String, time: Date)? in
+            guard let time = NearbyBusPlanner.date(of: stop) else { return nil }
+            let resolved = RouteStopsProvider.name(forStopCode: stop.code)
+            return (stop.code, resolved, time)
+        }
+        guard dated.count >= 2 else { return }
+        let first = dated[0]
+        let last = dated[dated.count - 1]
+        let leg = GoViewModel.JourneyLeg(
+            mode: .bus,
+            lineCode: payload.lineCode ?? trip.lineCode,
+            lineName: payload.lineName,
+            tripNumber: payload.tripNumber ?? trip.number,
+            boardStopCode: first.code,
+            boardStopName: first.name != first.code ? first.name : payload.fromName,
+            alightStopCode: last.code,
+            alightStopName: last.name != last.code ? last.name : payload.toName,
+            departDate: first.time,
+            arriveDate: last.time,
+            intermediateStops: dated.dropFirst().dropLast().map {
+                .init(code: $0.code, name: $0.name, time: $0.time, isMajor: false)
+            }
+        )
+        await MainActor.run {
+            BusJourneyLegStore.shared.store([leg], forID: payload.id)
+        }
     }
 
     /// A network-free first frame lets Activity.request run during the Add action.
     static func initialSnapshot(payload: TripReminderPayload) -> Snapshot {
         if let cached = cachedSnapshot(for: payload.id) { return cached }
+        if usesScheduledJourney(payload) {
+            return scheduledJourneySnapshot(payload: payload)
+        }
         return Snapshot(departureDate: payload.departureDate, arrivalDate: payload.arrivalDate,
             statusLabel: payload.statusLabel, statusDetail: payload.statusDetail,
             fromPlatformText: payload.platformText, toPlatformText: nil, stopPlatforms: [:],
             isInMotion: nil, atStationCode: nil, atStationName: nil,
             prevStopCode: nil, nextStopCode: nil, corridorStopCodes: payload.resolvedStopCodes)
+    }
+
+    /// Buses and any saved connection follow the timetable. A single train uses the live feeds.
+    static func usesScheduledJourney(_ payload: TripReminderPayload) -> Bool {
+        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
+        return payload.mode == "bus" || legs.count > 1
     }
 
     // MARK: - Session cache
@@ -148,9 +237,9 @@ enum LiveActivityTripUpdater {
     /// Fetches NextService + trip tracks + ActiveTrains and merges onto the scheduled payload.
     /// UP Express uses GTFS-RT TripUpdates + VehiclePosition instead of GO APIs.
     static func refresh(payload: TripReminderPayload) async -> Snapshot {
-        let legs = BusJourneyLegStore.shared.legs(forID: payload.id) ?? []
         // Multi-leg journeys (bus, mixed, or a Union train transfer) follow scheduled times.
-        if payload.mode == "bus" || legs.count > 1 {
+        if usesScheduledJourney(payload) {
+            await hydrateBusLegsIfNeeded(payload: payload)
             return scheduledJourneySnapshot(payload: payload)
         }
         if (payload.lineCode ?? "").uppercased() == UPExpressBrand.routeID {

@@ -1,6 +1,170 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@, no more buses today" : {
+      "comment" : "VoiceOver label for a bus route stop with no later departures. Do not translate the stop name.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, no hay más autobuses hoy"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, plus d'autobus aujourd'hui"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, आज और बसें नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਅੱਜ ਹੋਰ ਬੱਸਾਂ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，今天没有更多巴士"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，今天沒有更多巴士"
+          }
+        }
+      }
+    },
+    "%@, next buses %@" : {
+      "comment" : "VoiceOver label for a bus route stop and its next departure times. Do not translate the stop name.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, próximos autobuses %2$@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, prochains autobus %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, अगली बसें %2$@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@, ਅਗਲੀਆਂ ਬੱਸਾਂ %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@，下一班巴士 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@，下一班巴士 %2$@"
+          }
+        }
+      }
+    },
+    "Zone --" : {
+      "comment" : "Grey chip on a Union bus whose boarding zone is not posted yet",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zona --"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zone --"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ज़ोन --"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਜ਼ੋਨ --"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "区域 --"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "區域 --"
+          }
+        }
+      }
+    },
+    "Zone not available yet" : {
+      "comment" : "VoiceOver label for a Union bus whose boarding zone is not posted yet",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zona aún no disponible"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zone pas encore disponible"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ज़ोन अभी उपलब्ध नहीं है"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਜ਼ੋਨ ਅਜੇ ਉਪਲਬਧ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "区域尚未公布"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "區域尚未公布"
+          }
+        }
+      }
+    },
     "" : {
       "shouldTranslate" : false
     },
@@ -5707,6 +5871,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "所有线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有路線"
+          }
+        }
+      }
+    },
+    "All routes" : {
+      "comment" : "Union bus board filter: every route on the terminal board.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Todas las rutas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tous les circuits"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "सभी मार्ग"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਾਰੇ ਰੂਟ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "所有路线"
           }
         },
         "zh-Hant" : {
@@ -13615,6 +13820,94 @@
             "value" : "閘口與狀態"
           }
         }
+      }
+    },
+    "Bus route" : {
+      "comment" : "Accessibility label for the Union bus route filter.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "Ruta de autobús" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Circuit d'autobus" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "बस मार्ग" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਬੱਸ ਰੂਟ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "巴士路线" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "巴士路線" } }
+      }
+    },
+    "Check back closer to departure." : {
+      "comment" : "Union bus board hint when no buses are upcoming.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "Vuelve a consultar más cerca de la salida." } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Revenez plus près du départ." } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "प्रस्थान के करीब फिर देखें।" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਰਵਾਨਗੀ ਦੇ ਨੇੜੇ ਮੁੜ ਵੇਖੋ।" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "临近发车时再查看。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "臨近開出時再查看。" } }
+      }
+    },
+    "Couldn't load Union buses. Pull to try again." : {
+      "comment" : "Union bus board load failure. Pull means pull-to-refresh.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "No se pudieron cargar los autobuses de Union. Desliza para intentar de nuevo." } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Impossible de charger les autobus de Union. Tirez pour réessayer." } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "Union की बसें लोड नहीं हो सकीं। फिर कोशिश के लिए खींचें।" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "Union ਦੀਆਂ ਬੱਸਾਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ। ਮੁੜ ਕੋਸ਼ਿਸ਼ ਲਈ ਖਿੱਚੋ।" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "无法加载 Union 巴士。下拉重试。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "無法載入 Union 巴士。下拉重試。" } }
+      }
+    },
+    "No route %@ buses to show" : {
+      "comment" : "Union bus board empty state when a route filter matches nothing. The value is a route number.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "No hay autobuses de la ruta %@ para mostrar" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucun autobus du circuit %@ à afficher" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "मार्ग %@ की कोई बस नहीं" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਰੂਟ %@ ਦੀਆਂ ਕੋਈ ਬੱਸਾਂ ਨਹੀਂ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "没有路线 %@ 的巴士" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "沒有路線 %@ 的巴士" } }
+      }
+    },
+    "No upcoming buses" : {
+      "comment" : "Union bus board empty state when the terminal has no upcoming departures.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "No hay autobuses próximos" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Aucun autobus à venir" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "कोई आगामी बस नहीं" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਕੋਈ ਆਉਣ ਵਾਲੀ ਬੱਸ ਨਹੀਂ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "暂无即将出发的巴士" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "暫無即將開出的巴士" } }
+      }
+    },
+    "Trains or buses" : {
+      "comment" : "Accessibility label for the Union tab switch between train and bus departures.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "Trenes o autobuses" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Trains ou autobus" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "ट्रेनें या बसें" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਟ੍ਰੇਨਾਂ ਜਾਂ ਬੱਸਾਂ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "列车或巴士" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "列車或巴士" } }
+      }
+    },
+    "Try another route or show all routes." : {
+      "comment" : "Union bus board hint when a route filter matches nothing.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "Prueba otra ruta o muestra todas las rutas." } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Essayez un autre circuit ou affichez tous les circuits." } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "कोई और मार्ग आज़माएँ या सभी मार्ग दिखाएँ।" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਕੋਈ ਹੋਰ ਰੂਟ ਅਜ਼ਮਾਓ ਜਾਂ ਸਾਰੇ ਰੂਟ ਵਿਖਾਓ।" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "试试其他路线，或显示所有路线。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "試試其他路線，或顯示所有路線。" } }
+      }
+    },
+    "Zone %@" : {
+      "comment" : "Union bus boarding zone, e.g. Zone A. The letter is posted on the terminal board.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "Zona %@" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "Zone %@" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "ज़ोन %@" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਜ਼ੋਨ %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "区 %@" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "區 %@" } }
       }
     },
     "Gate %@" : {
@@ -27606,6 +27899,28 @@
             "value" : "逐站播報"
           }
         }
+      }
+    },
+    "STOP" : {
+      "comment" : "Trip detail stat label when the ride calls at one stop after boarding.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "PARADA" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "ARRÊT" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "स्टॉप" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਸਟਾਪ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "站点" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "站點" } }
+      }
+    },
+    "ZONE" : {
+      "comment" : "Trip detail stat label when GO has posted a bus zone and no gate.",
+      "localizations" : {
+        "es-MX" : { "stringUnit" : { "state" : "needs_review", "value" : "ZONA" } },
+        "fr-CA" : { "stringUnit" : { "state" : "needs_review", "value" : "ZONE" } },
+        "hi" : { "stringUnit" : { "state" : "needs_review", "value" : "ज़ोन" } },
+        "pa" : { "stringUnit" : { "state" : "needs_review", "value" : "ਜ਼ੋਨ" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "needs_review", "value" : "区域" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "needs_review", "value" : "區域" } }
       }
     },
     "STOPS" : {

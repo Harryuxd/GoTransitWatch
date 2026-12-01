@@ -2,6 +2,7 @@
  * Shared Live Activity poll cycle — used by the Vercel cron handlers.
  */
 
+import { recordPollUsage } from "./live-activity-stats.js";
 import { runFavouriteAlertPoll } from "./favourite-alert-poller.js";
 import { runScheduledStarts, type ScheduledStartResult } from "./scheduled-start-runner.js";
 import { attentionUpdate } from "./attention-policy.js";
@@ -262,6 +263,7 @@ export async function runPollCycle(
     }
   }
 
+  await recordPollUsage({ pushed, ended });
   return {
     sessions: sessions.length,
     deferred: registered.length - sessions.length,

@@ -344,6 +344,10 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
         var liveDepartureDate: Date?
         /// Timetable departure from the boarding stop; the stale-feed countdown falls back to it.
         var scheduledDepartureDate: Date?
+        /// Opt-in: render a bus / multi-leg trip in the train split layout (dark trip board +
+        /// lime "Next stop / N stops left" bar) instead of the green journey card. Optional so
+        /// decoding stays backward compatible; nil/false keeps the normal bus card.
+        var preferSplitBanner: Bool?
 
         /// When the train is actually expected to leave — for "has it gone?" checks.
         var expectedDepartureDate: Date { liveDepartureDate ?? departureDate }
@@ -354,6 +358,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             case isInMotion, atStationCode, atStationName, prevStopCode, nextStopCode, stopCodes, lastPassedIndex
             case trainLatitude, trainLongitude, trainDistanceToOriginKm, observedAt
             case fromPlatformConfirmed, stopTimes, liveDepartureDate, scheduledDepartureDate
+            case preferSplitBanner
         }
 
         init(
@@ -437,6 +442,7 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
             stopTimes = times.flatMap { $0.count == stopCodes.count ? $0 : nil }
             liveDepartureDate = try container.decodeIfPresent(Date.self, forKey: .liveDepartureDate)
             scheduledDepartureDate = try container.decodeIfPresent(Date.self, forKey: .scheduledDepartureDate)
+            preferSplitBanner = try container.decodeIfPresent(Bool.self, forKey: .preferSplitBanner)
         }
 
         static func reminder(

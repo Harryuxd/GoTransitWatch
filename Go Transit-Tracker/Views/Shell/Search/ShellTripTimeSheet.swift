@@ -78,7 +78,7 @@ struct ShellTripTimeSheet: View {
     private func segment(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             ShellHaptics.selection()
-            withAnimation(.easeOut(duration: 0.2)) { action() }
+            withAnimation(ShellAddRouteModel.chainAnimation) { action() }
         } label: {
             Text(title)
                 .font(.body.weight(.bold))

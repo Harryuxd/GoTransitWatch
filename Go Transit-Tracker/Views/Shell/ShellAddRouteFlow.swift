@@ -16,6 +16,7 @@
 
 import PostHog
 import SwiftUI
+import UIKit
 import Combine
 
 /// Wraps chips onto new rows. Keeps every serving route visible at busy terminals
@@ -370,9 +371,13 @@ final class ShellAddRouteModel: ObservableObject {
         }
     }
 
-    /// Shared spring used whenever a field commits into a chip and the next
-    /// field slides in beside it — keeps every step transition consistent.
-    static let chainAnimation: Animation = .spring(response: 0.38, dampingFraction: 0.82)
+    /// Ease in and out for every Search step: chips, the places header, and the
+    /// list that replaces it. Reduce Motion keeps the change immediate.
+    static var chainAnimation: Animation {
+        UIAccessibility.isReduceMotionEnabled
+            ? .easeInOut(duration: 0.01)
+            : .easeInOut(duration: 0.32)
+    }
 
     private let catalog = ShellRouteCatalog.shared
     private let stopCatalog = GOStopSearchCatalog.shared
@@ -578,7 +583,7 @@ final class ShellAddRouteModel: ObservableObject {
     func selectDirection(_ direction: ShellRouteDirection) {
         ShellHaptics.selection()
         selectedDirection = direction
-        step = .routeBoarding
+        withAnimation(Self.chainAnimation) { step = .routeBoarding }
         Task { await loadBusStops(direction: direction) }
     }
 
@@ -1576,9 +1581,18 @@ struct ShellAddRouteFlow: View {
                     now = Date()
                     Task { await model.prepare() }
                     if model.step == .result {
-                        // Live times refresh; the day's timetable stays cached.
-                        // Forcing here wiped every corridor cache on each reopen.
-                        routeViewModel.restartLoadTrips()
+                        // The board is already loaded from last time. Switching back
+                        // should not pay for a full reload (live fetch + schedule
+                        // merge + next-day probe) — that was the tab-switch lag.
+                        // Resume the live-refresh timer instead, and only reload
+                        // when there is nothing to show or the service day rolled over.
+                        let hasFreshBoard = !routeViewModel.trips.isEmpty
+                            && !routeViewModel.needsServiceDayRollover(now: Date())
+                        if hasFreshBoard {
+                            routeViewModel.startAutoRefresh()
+                        } else {
+                            routeViewModel.restartLoadTrips()
+                        }
                     }
                 } else {
                     routeViewModel.stopAutoRefresh()
@@ -1882,9 +1896,6 @@ struct ShellAddRouteFlow: View {
     @State private var isFiltering = false
     @State private var rankedStops: [Bool: [PlaceTripPlanner.Ranked]] = [:]
     @State private var accessPaths: [Bool: [CLLocationCoordinate2D]] = [:]
-    @AppStorage(SearchTripRowStyle.storageKey) private var storedTripRowStyle = SearchTripRowStyle.blend.rawValue
-    private var tripRowStyle: SearchTripRowStyle { SearchTripRowStyle(rawValue: storedTripRowStyle) ?? .blend }
-
     private func syncResultsSchedule() {
         // The stops may be about to change.
         guard let result = model.result, !model.isChoosingStops else { return }
@@ -2333,24 +2344,27 @@ struct ShellAddRouteFlow: View {
 
     @ViewBuilder
     private var content: some View {
-        switch model.step {
-        case .entry where usesPlacesDesign, .corridorFrom where usesPlacesDesign, .corridorTo where usesPlacesDesign:
-            placesList
-        case .place:
-            placePage
-        case .entry, .routeSearch:
-            unifiedSearch
-        case .routeDirection:
-            directionList
-        case .routeBoarding, .routeDestination:
-            routeStopList
-        case .corridorFrom, .corridorTo, .stopPick:
-            innerStopList
-        case .stopDestination:
-            destinationList
-        case .result:
-            resultView
+        Group {
+            switch model.step {
+            case .entry where usesPlacesDesign, .corridorFrom where usesPlacesDesign, .corridorTo where usesPlacesDesign:
+                placesList.transition(.opacity)
+            case .place:
+                placePage.transition(.opacity)
+            case .entry, .routeSearch:
+                unifiedSearch.transition(.opacity)
+            case .routeDirection:
+                directionList.transition(.opacity)
+            case .routeBoarding, .routeDestination:
+                routeStopList.transition(.opacity)
+            case .corridorFrom, .corridorTo, .stopPick:
+                innerStopList.transition(.opacity)
+            case .stopDestination:
+                destinationList.transition(.opacity)
+            case .result:
+                resultView.transition(.opacity)
+            }
         }
+        .animation(ShellAddRouteModel.chainAnimation, value: model.step)
     }
 
     // MARK: Places
@@ -2727,7 +2741,7 @@ struct ShellAddRouteFlow: View {
                                 .listRowSeparator(.hidden)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
-                                        withAnimation(.easeOut(duration: 0.2)) {
+                                        withAnimation(ShellAddRouteModel.chainAnimation) {
                                             settings.removeShellRecentSearch(recent)
                                         }
                                     } label: {
@@ -2737,7 +2751,7 @@ struct ShellAddRouteFlow: View {
                                 .postHogMask()
                             }
                             .onDelete { indexSet in
-                                withAnimation(.easeOut(duration: 0.2)) {
+                                withAnimation(ShellAddRouteModel.chainAnimation) {
                                     let visible = recentSearches
                                     for index in indexSet where visible.indices.contains(index) {
                                         settings.removeShellRecentSearch(visible[index])
@@ -2749,7 +2763,7 @@ struct ShellAddRouteFlow: View {
                                 sectionHeader("Recently searched")
                                 Spacer()
                                 Button {
-                                    withAnimation(.easeOut(duration: 0.2)) {
+                                    withAnimation(ShellAddRouteModel.chainAnimation) {
                                         settings.clearShellRecentSearches()
                                     }
                                 } label: {
@@ -3087,48 +3101,25 @@ struct ShellAddRouteFlow: View {
                                 .shellScheduleListRowChrome()
                                 .listRowSeparator(.hidden)
                         }
-                        Group {
-                            if usesPlacesDesign, tripRowStyle != .current {
-                                ShellSearchTripRow(
-                                    trip: trip, from: from, to: to, now: now,
-                                    unlocksPlatform: trip.id == nextFreeID,
-                                    style: tripRowStyle,
-                                    showsTopDivider: index > 0,
-                                    onTap: { handleTripRowTap(trip, from: from, to: to) }
-                                )
-                            } else {
-                                ShellTripScheduleRow(
-                                    trip: trip,
-                                    from: from,
-                                    to: to,
-                                    fareDual: routeViewModel.routeFareDual,
-                                    now: now,
-                                    unlocksPlatform: trip.id == nextFreeID,
-                                    limitsTerminusToDirectTrips: true,
-                                    showsAccessibilityBadge: false,
-                                    onTap: { handleTripRowTap(trip, from: from, to: to) }
-                                )
-                            }
-                        }
+                        ShellTripScheduleRow(
+                            trip: trip,
+                            from: from,
+                            to: to,
+                            fareDual: routeViewModel.routeFareDual,
+                            now: now,
+                            unlocksPlatform: trip.id == nextFreeID,
+                            limitsTerminusToDirectTrips: true,
+                            showsAccessibilityBadge: false,
+                            showsTransferCount: true,
+                            onTap: { handleTripRowTap(trip, from: from, to: to) }
+                        )
                         .accessibilityIdentifier("uitest.searchTripRow")
                         .onAppear { handleResultRowAppear(for: trip) }
                         .shellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: tracker.isSaved(trip: trip, from: from, to: to)) {
                             addTrain(trip, from: from, to: to)
                         }
                         .shellScheduleListRowChrome()
-                        .overlay(alignment: .topLeading) {
-                            if index > 0, usesPlacesDesign, tripRowStyle.showsRouteTile {
-                                Rectangle()
-                                    .fill(ShellTheme.cardBorder)
-                                    .frame(height: 1 / 3)
-                                    .padding(.leading, ShellTheme.horizontalPadding)
-                                    .padding(.trailing, ShellSearchTripRow.tileWidth)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        // Draw the route-tile divider inside the row so the colored tiles meet.
-                        .listRowSeparator(usesPlacesDesign && tripRowStyle.showsRouteTile
-                            ? .hidden : (index == 0 ? .hidden : .automatic))
+                        .listRowSeparator(index == 0 ? .hidden : .automatic)
 
                         if let adSlot = ads.departureAdSlot(afterRowAt: index, rowCount: rows.count) {
                             ShellDepartureAdRow(slot: adSlot)
@@ -3152,15 +3143,8 @@ struct ShellAddRouteFlow: View {
         .id(model.serviceMode)
         .listStyle(.plain)
         .listRowSpacing(0)
-        #if DEBUG
-        .overlay(alignment: .bottom) {
-            if usesPlacesDesign, !displayedTrips.isEmpty {
-                SearchTripRowSwitcher(style: Binding(get: { tripRowStyle }, set: { storedTripRowStyle = $0.rawValue }))
-                    .padding(.bottom, 14)
-            }
-        }
-        #endif
         .scrollContentBackground(.hidden)
+        .animation(ShellAddRouteModel.chainAnimation, value: resultsMotionID)
         // Scroll room to clear the tab bar. A bottom safe-area inset would take fixed
         // height instead, and at the medium detent push the pinned header off the top.
         .contentMargins(.bottom, ShellTheme.chromeInset, for: .scrollContent)
@@ -3293,6 +3277,14 @@ struct ShellAddRouteFlow: View {
         Calendar.current.isDateInToday(model.selectedDate)
     }
 
+    /// Skeleton, empty, and filled boards are different screens. The count eases
+    /// extra rows in as they arrive without replaying the list on a live refresh.
+    private var resultsMotionID: String {
+        let waiting = displayedTrips.isEmpty && (model.isChoosingStops || !hasRequestedResults
+            || routeViewModel.isLoading || routeViewModel.isSearchingTrips)
+        return "\(waiting)-\(displayedTrips.count)"
+    }
+
     private var displayedTrips: [GoViewModel.GoTrip] {
         trips(directOnly: settings.searchDirectOnly)
     }
@@ -3315,7 +3307,8 @@ struct ShellAddRouteFlow: View {
                               arrive: trip.arrivalDate.addingTimeInterval(accessSeconds(model.toEndpoint))) else { return false }
             if viewingToday {
                 guard GoTripList.isActiveTrip(trip, now: now) else { return false }
-                return trip.departDate > now.addingTimeInterval(accessSeconds(model.fromEndpoint)) && Calendar.current.isDateInToday(trip.departDate)
+                // Depart now includes the next morning when nothing is left today.
+                return trip.departDate > now.addingTimeInterval(accessSeconds(model.fromEndpoint))
             }
             return Calendar.current.isDate(trip.departDate, inSameDayAs: model.selectedDate)
         }
@@ -3333,7 +3326,7 @@ struct ShellAddRouteFlow: View {
 
         if displayedTripCount < displayedTrips.count {
             let nextCount = min(displayedTrips.count, displayedTripCount + Self.pageStepSize)
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(ShellAddRouteModel.chainAnimation) {
                 displayedTripCount = nextCount
             }
         } else if routeViewModel.hasMoreScheduledTrips {

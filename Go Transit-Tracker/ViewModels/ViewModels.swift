@@ -119,22 +119,40 @@ private enum StopNameDirectory {
         let updatedAt: Date
     }
 
-    private static var lookup: [String: String] = [:]
-    private static var hasLoaded = false
+    private struct State {
+        var lookup: [String: String] = [:]
+        var hasLoaded = false
+        var isLoading = false
+    }
+
+    // `loadIfNeeded` writes `lookup` after an off-main `await`, while the trips
+    // builder reads `snapshot` / `name(for:)` on the main actor (and other
+    // GoViewModel instances can read concurrently). Guard every access behind a
+    // lock so the dictionary and its Strings can never be read mid-mutation —
+    // that unsynchronized race corrupted a String's refcount and crashed
+    // `swift_retain` on the main thread in optimized (Release/TestFlight) builds.
+    private static let state = OSAllocatedUnfairLock(initialState: State())
     private static let cacheTTL: TimeInterval = 24 * 60 * 60
 
     static func loadIfNeeded(service: GOTransitService) async {
-        guard !hasLoaded else { return }
-        hasLoaded = true
+        // Only the first caller loads; concurrent callers return immediately.
+        let shouldLoad = state.withLock { s -> Bool in
+            guard !s.hasLoaded, !s.isLoading else { return false }
+            s.isLoading = true
+            return true
+        }
+        guard shouldLoad else { return }
 
         if let cached = cachedLookup() {
-            lookup = cached
+            // Publish the fully-built table in one atomic assignment, and only
+            // then mark it loaded, so a reader never sees a half-filled map.
+            state.withLock { $0.lookup = cached; $0.hasLoaded = true; $0.isLoading = false }
             return
         }
 
         do {
             let response = try await service.getAllStops()
-            lookup = (response.stops ?? []).reduce(into: [:]) { partial, stop in
+            let built: [String: String] = (response.stops ?? []).reduce(into: [:]) { partial, stop in
                 let name = stop.displayName
                 [stop.stopCode, stop.locationCode, stop.publicStopId].forEach { code in
                     guard let code, !code.isEmpty else { return }
@@ -142,18 +160,20 @@ private enum StopNameDirectory {
                     partial[code.trimmingLeadingZeros()] = name
                 }
             }
-            persist(lookup)
+            state.withLock { $0.lookup = built; $0.hasLoaded = true; $0.isLoading = false }
+            persist(built)
         } catch {
-            lookup = [:]
+            // Leave `hasLoaded` false so a later search can retry the directory.
+            state.withLock { $0.isLoading = false }
         }
     }
 
     /// Code → name, for builders that run off the main actor.
-    static var snapshot: [String: String] { lookup }
+    static var snapshot: [String: String] { state.withLock { $0.lookup } }
 
     static func name(for code: String?) -> String? {
         guard let code, !code.isEmpty else { return nil }
-        return lookup[code] ?? lookup[code.trimmingLeadingZeros()]
+        return state.withLock { $0.lookup[code] ?? $0.lookup[code.trimmingLeadingZeros()] }
     }
 
     private static func cachedLookup() -> [String: String]? {
@@ -515,6 +535,9 @@ class GoViewModel: ObservableObject {
     @Published var routeFare: FareQuote?
     @Published var routeFareDual: RouteFareDual?
     @Published var nextAvailableTrip: GoTrip?
+    /// Next-day rows shown while today's full lookup is still running. Later
+    /// partials must not replace them with an empty today.
+    private var pinnedNextServiceTrips: [GoTrip] = []
     @Published var selectedServiceDate: Date = Date() {
         didSet { serviceDateFollowsToday = Calendar.current.isDateInToday(selectedServiceDate) }
     }
@@ -1546,6 +1569,7 @@ class GoViewModel: ObservableObject {
     private func runLoadTrips(forceScheduleRefresh: Bool) async {
         let requestID = UUID()
         loadTripsRequestID = requestID
+        pinnedNextServiceTrips = []
         let completeInterval = ShellOpenSignpost.begin("search.complete")
         defer { ShellOpenSignpost.end(completeInterval) }
         AppAnalytics.beginReplayQuietPeriod()
@@ -1666,6 +1690,27 @@ class GoViewModel: ObservableObject {
             } ?? nil
         }
         defer { fareLoad.cancel() }
+        // Search asks for "depart now". When the next bus is tomorrow, find it from
+        // that route's schedule while today's full lookup is still running.
+        var probedNextTrips: [GoTrip] = []
+        let looksAhead = offersNextServiceDay && showsUpcomingDepartures && isSelectedDateToday
+        let nextServiceProbe: Task<[GoTrip], Never>? = looksAhead
+            ? Task { @MainActor [weak self] in
+                guard let self else { return [] }
+                let day = Calendar.current.startOfDay(for: self.selectedServiceDate)
+                return await self.fastUpcomingTrips(from: day, now: Date())
+            }
+            : nil
+        defer { nextServiceProbe?.cancel() }
+        let earlyPaint = Task { @MainActor [weak self] in
+            guard let nextServiceProbe else { return }
+            let found = (try? await nextServiceProbe.value) ?? []
+            guard let self, self.isCurrentLoad(requestID), !found.isEmpty else { return }
+            guard !self.hasUpcomingTrip(on: self.selectedServiceDate, in: self.trips) else { return }
+            self.applyNextServiceTrips(found)
+            self.isLoading = false
+        }
+        defer { earlyPaint.cancel() }
         do {
 
             if isSelectedDateToday {
@@ -1731,14 +1776,22 @@ class GoViewModel: ObservableObject {
                     scheduledTrips = Self.applyStationPlatforms(stationPlatforms, to: scheduledTrips)
                 }
 
-                if parsedLiveTrips.isEmpty {
-                    trips = annotateLastTrain(on: selectedServiceDate, scheduledTrips)
+                let todayHasService = hasUpcomingTrip(on: selectedServiceDate, in: scheduledTrips)
+                    || hasUpcomingTrip(on: selectedServiceDate, in: parsedLiveTrips)
+                if todayHasService {
+                    nextServiceProbe?.cancel()
+                    pinnedNextServiceTrips = []
+                    trips = mergedTodayBoard(scheduled: scheduledTrips, live: parsedLiveTrips)
+                } else if let nextServiceProbe {
+                    let found = (try? await nextServiceProbe.value) ?? []
+                    probedNextTrips = found
+                    if !found.isEmpty {
+                        applyNextServiceTrips(found)
+                    } else {
+                        trips = mergedTodayBoard(scheduled: scheduledTrips, live: parsedLiveTrips)
+                    }
                 } else {
-                    // Always merge Journey schedule — Union live boards alone miss evening runs.
-                    trips = annotateLastTrain(
-                        on: selectedServiceDate,
-                        mergeLiveTrips(parsedLiveTrips, withScheduled: scheduledTrips)
-                    )
+                    trips = mergedTodayBoard(scheduled: scheduledTrips, live: parsedLiveTrips)
                 }
                 // Keep the loading state until schedule recovery and next-service lookup finish.
                 lastUpdated = offlineScheduleUpdatedAt ?? Date()
@@ -1786,7 +1839,9 @@ class GoViewModel: ObservableObject {
 
         await handleEndOfDayServiceIfNeeded(
             requestID: requestID,
-            parsedLiveTrips: parsedLiveTrips
+            parsedLiveTrips: parsedLiveTrips,
+            knownUpcoming: probedNextTrips,
+            skipFastProbe: nextServiceProbe != nil
         )
 
         guard isCurrentLoad(requestID) else { return }
@@ -1904,14 +1959,18 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips() }
     }
 
-    /// When today's board is empty, try schedule recovery; stay on today instead of auto-advancing.
+    /// When today's board is empty, find the next day that runs; stay on today instead of auto-advancing.
     private func handleEndOfDayServiceIfNeeded(
         requestID: UUID,
-        parsedLiveTrips: [GoTrip]
+        parsedLiveTrips: [GoTrip],
+        knownUpcoming: [GoTrip] = [],
+        skipFastProbe: Bool = false
     ) async {
         if showsUpcomingDepartures, !offersNextServiceDay, isSelectedDateToday {
-            if !trips.contains(where: { $0.departDate > Date() && $0.status != .cancelled }) {
-                let upcoming = await loadNextAvailableTrips(from: selectedServiceDate)
+            if !hasUpcomingTrip(on: selectedServiceDate, in: trips) {
+                let upcoming = knownUpcoming.isEmpty
+                    ? await loadNextAvailableTrips(from: selectedServiceDate, skipFastProbe: skipFastProbe)
+                    : knownUpcoming
                 guard loadTripsRequestID == requestID else { return }
                 trips = upcoming
             }
@@ -1928,27 +1987,9 @@ class GoViewModel: ObservableObject {
             return
         }
 
-        if isSelectedDateToday {
-            let scheduledTrips = await loadScheduledTrips(for: selectedServiceDate, forceRefresh: false)
-            guard loadTripsRequestID == requestID else { return }
-            if !scheduledTrips.isEmpty {
-                if parsedLiveTrips.isEmpty {
-                    trips = annotateLastTrain(on: selectedServiceDate, scheduledTrips)
-                } else {
-                    trips = annotateLastTrain(
-                        on: selectedServiceDate,
-                        mergeLiveTrips(parsedLiveTrips, withScheduled: scheduledTrips)
-                    )
-                }
-                if !shouldAdvanceToNextAvailableTrain(trips) {
-                    nextAvailableTrip = nil
-                    serviceDateNotice = nil
-                    return
-                }
-            }
-        }
-
-        let upcomingTrips = await loadNextAvailableTrips(from: selectedServiceDate)
+        let upcomingTrips = knownUpcoming.isEmpty
+            ? await loadNextAvailableTrips(from: selectedServiceDate, skipFastProbe: skipFastProbe)
+            : knownUpcoming
         guard loadTripsRequestID == requestID else { return }
 
         guard let firstTrip = upcomingTrips.first else {
@@ -1963,8 +2004,14 @@ class GoViewModel: ObservableObject {
 
         let calendar = Calendar.current
         if calendar.isDateInToday(selectedServiceDate) {
-            nextAvailableTrip = firstTrip
-            serviceDateNotice = endOfTodayServiceNotice(nextTrip: firstTrip)
+            if showsUpcomingDepartures && offersNextServiceDay {
+                // Depart now shows the next trips, including tomorrow morning,
+                // instead of holding the skeletons until a later day is opened.
+                applyNextServiceTrips(Array(upcomingTrips.prefix(20)))
+            } else {
+                nextAvailableTrip = firstTrip
+                serviceDateNotice = endOfTodayServiceNotice(nextTrip: firstTrip)
+            }
             return
         }
 
@@ -2035,7 +2082,11 @@ class GoViewModel: ObservableObject {
         partialTrips[source] = newTrips
         pendingSources.remove(source)
         isLoadingMore = !pendingSources.isEmpty
-        trips = annotateLastTrain(on: selectedServiceDate, mergedPartialTrips())
+        var merged = mergedPartialTrips()
+        if !hasUpcomingTrip(on: selectedServiceDate, in: merged), !pinnedNextServiceTrips.isEmpty {
+            merged = pinnedNextServiceTrips
+        }
+        trips = annotateLastTrain(on: selectedServiceDate, merged)
     }
 
     /// Runs one search source within the time budget. A timeout is recorded in
@@ -2732,6 +2783,14 @@ class GoViewModel: ObservableObject {
     /// with the Journey sweep: buses allowed, a bus-only stop, or stations with no
     /// shared line (including Union transfers). A trains-only search on one line
     /// returns false and falls back to `plansConnections(around:)`.
+    /// True when both stops are on the same GO train line, so the line timetable
+    /// can answer the corridor. Bus terminals have no train lines.
+    static func sharesRailLine(from: GOStation, to: GOStation) -> Bool {
+        let fromLines = Set(from.lines.filter { GOLine.find(code: $0) != nil })
+        let toLines = Set(to.lines.filter { GOLine.find(code: $0) != nil })
+        return !fromLines.isDisjoint(with: toLines)
+    }
+
     static func plansConnectionsBeforeJourney(from: GOStation, to: GOStation, mode: RouteServiceMode) -> Bool {
         mode.includesBuses
             || from.isBusOnlyStop || to.isBusOnlyStop
@@ -2806,7 +2865,10 @@ class GoViewModel: ObservableObject {
         let loadID = loadTripsRequestID
         let budget = sourceTimeout
         let scheduleService = service
-        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer
+        // A bus terminal and a station on another line share no timetable. The rail
+        // fallback then parses the whole GTFS zip and blocks the local planner.
+        let sharesRailLine = Self.sharesRailLine(from: fromStation, to: toStation)
+        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer && sharesRailLine
             ? (await withinBudget(.journeyDay, requestID: loadID) {
                 try? await scheduleService.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
             } ?? nil)
@@ -2849,22 +2911,49 @@ class GoViewModel: ObservableObject {
         let busFromCode = fromStation.stopCode
         let busToCode = toStation.stopCode
         let busLines = serviceMode.includesBuses ? busLinesToCheck : []
-        async let busTripsByLine: [[GoTrip]] = withTaskGroup(of: (Int, [GoTrip]).self) { group in
-            for (index, busLine) in busLines.enumerated() {
-                group.addTask { @MainActor in
-                    (index, await self.withinBudget(.journeyDay, requestID: loadID) { @MainActor in
-                        await self.loadDirectBusTrips(
-                            for: serviceDate,
-                            fromCode: busFromCode,
-                            toCode: busToCode,
-                            lineCode: busLine
-                        )
-                    } ?? [])
+        // Early rows go to the board only for a first paint, and never for the free
+        // preview (its rows are trimmed to the limit at the end).
+        let publishesEarly = partialRequestID != nil && freePreviewLimit == nil
+        // Gather direct-bus schedules on an unstructured, explicitly main-actor
+        // task rather than an `async let`. An `async let`'s child task is
+        // nonisolated, so its `withTaskGroup` coordination (and the `[[GoTrip]]`
+        // it returns) ran on a background executor and was then handed to the
+        // main-actor builder below. In Release/TestFlight that cross-executor
+        // handoff of a COW array tore: the builder read a wild inner-array
+        // pointer and hit SIGSEGV inside `ScheduledTripBuilder.build` (invisible
+        // to TSan — a lifetime/ARC bug, not a data race; ASan caught the wild
+        // read). Keeping the whole gather on the main actor means the array never
+        // crosses an executor boundary. Concurrency with the Journey sweep is
+        // preserved: the task starts now and both sides yield the main actor at
+        // their network `await`s, so bus loads still overlap the sweep.
+        let busTripsTask: Task<[[GoTrip]], Never> = Task { @MainActor [self] in
+            await withTaskGroup(of: (Int, [GoTrip]).self) { group in
+                for (index, busLine) in busLines.enumerated() {
+                    group.addTask { @MainActor in
+                        (index, await self.withinBudget(.journeyDay, requestID: loadID) { @MainActor in
+                            await self.loadDirectBusTrips(
+                                for: serviceDate,
+                                fromCode: busFromCode,
+                                toCode: busToCode,
+                                lineCode: busLine
+                            )
+                        } ?? [])
+                    }
                 }
+                var ordered = Array(repeating: [GoTrip](), count: busLines.count)
+                var published: [GoTrip] = []
+                for await (index, trips) in group {
+                    ordered[index] = trips
+                    // A numbered bus route is one schedule call. Show those rows before
+                    // the rest of the day's Journey windows finish.
+                    guard publishesEarly, let partialRequestID else { continue }
+                    let upcoming = trips.filter { $0.status != .cancelled && $0.departDate > Date() }
+                    guard !upcoming.isEmpty else { continue }
+                    published.append(contentsOf: upcoming)
+                    await self.publishPartial(published, source: .journeyDay, requestID: partialRequestID)
+                }
+                return ordered
             }
-            var ordered = Array(repeating: [GoTrip](), count: busLines.count)
-            for await (index, trips) in group { ordered[index] = trips }
-            return ordered
         }
 
         // 2. Fetch day windows concurrently for Journey API (trains, transfers, general itineraries).
@@ -2891,10 +2980,6 @@ class GoViewModel: ObservableObject {
                 windowStarts = allWindows
             }
         }
-        // Early rows go to the board only for a first paint, and never for the free
-        // preview (its rows are trimmed to the limit at the end).
-        let publishesEarly = partialRequestID != nil && freePreviewLimit == nil
-
         // RAPTOR starts with the Journey sweep when the stop types alone say it's
         // needed; a trains-only search on one line still waits for Journey's result.
         let raptorAllowed = plansWithLocalNetwork && AppSettings.plansWithRaptor
@@ -2971,15 +3056,17 @@ class GoViewModel: ObservableObject {
                 guard let data else { continue }
                 payloads.append(data)
                 if index == nowWindowIndex, let partialRequestID {
-                    nowWindowPublish = Task { [weak self] in
+                    nowWindowPublish = Task { @MainActor [weak self] in
                         // Direct trips only: one window can't tell whether a transfer just
                         // waits for a through train it doesn't include (Union → Niagara
                         // Falls lists trains to Oakville that wait hours for the 16:59).
                         // Transfers arrive with the full day, where those are dropped.
-                        let built = await Task.detached(priority: .userInitiated) { () -> [GoTrip] in
-                            guard let response = try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data) else { return [] }
-                            return ScheduledTripBuilder.build(nowWindowInput(response)).trips.filter { $0.transferCount == 0 }
-                        }.value
+                        // Decode off-main (pure, on the Sendable `Data`); run the builder
+                        // on the main actor — see the note in `loadScheduledTrips`.
+                        guard let response = await Task.detached(priority: .userInitiated, operation: {
+                            try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
+                        }).value else { return }
+                        let built = ScheduledTripBuilder.build(nowWindowInput(response)).trips.filter { $0.transferCount == 0 }
                         guard !built.isEmpty else { return }
                         self?.publishPartial(built, source: .journeyNow, requestID: partialRequestID)
                     }
@@ -2997,8 +3084,6 @@ class GoViewModel: ObservableObject {
         guard !Task.isCancelled else { return [] }
         // From here to the end of the build: the awaits plus the detached builder.
         let buildInterval = ShellOpenSignpost.begin("search.buildMain")
-        let directBusTrips = await busTripsByLine
-
         _ = await stopNamesReady
         var decodedResponses: [ScheduleJourneyResponse] = await Task.detached(priority: .utility) {
             windowPayloads.compactMap { data in
@@ -3007,6 +3092,9 @@ class GoViewModel: ObservableObject {
         }.value
 
         let journeySweepComplete = decodedResponses.count == windowStarts.count
+        // Rail is required only when these stops actually share a train line, or the
+        // trip is a Union transfer. A bus-only pair must not wait on the rail zip.
+        let railTimetableRequired = serviceMode.includesTrains && (plansUnionTransfer || sharesRailLine)
         // Journey returns only five itineraries per window and can return no
         // services for an otherwise operating corridor/date. The official full
         // timetable fills those gaps; API candidates win matching trip keys.
@@ -3016,9 +3104,13 @@ class GoViewModel: ObservableObject {
             decodedResponses.append(timetable)
         }
 
-        // Candidate building, dedupe, transfer pruning and platform prediction run
-        // off the main actor on a snapshot. Journey already includes supported
-        // transfers, so no bus route or hub is scanned when it returns no service.
+        // Candidate building, dedupe, transfer pruning and platform prediction,
+        // run synchronously on the main actor (the expensive concurrent network
+        // sweep and JSON decode above already ran off-main).
+        // The direct-bus task (started above, main-actor isolated) is awaited
+        // HERE, right before the build. Its `[[GoTrip]]` is produced and consumed
+        // entirely on the main actor, so it is not handed across an executor.
+        let directBusTrips = await busTripsTask.value
         let builderInput = ScheduledTripBuilder.Input(
             fromCode: fromCode,
             toCode: toCode,
@@ -3034,9 +3126,7 @@ class GoViewModel: ObservableObject {
             platformPatterns: platformPatterns,
             stopNames: StopNameDirectory.snapshot
         )
-        let built = await Task.detached(priority: .userInitiated) {
-            ScheduledTripBuilder.build(builderInput)
-        }.value
+        let built = ScheduledTripBuilder.build(builderInput)
         let fastestTrainMinutes = built.fastestTrainMinutes
         // Also when RAPTOR doesn't run: drop transfers that leave earlier only to
         // wait for the same arrival as a simpler trip.
@@ -3113,7 +3203,7 @@ class GoViewModel: ObservableObject {
 
         // A partial/failed Journey sweep must not replace a complete saved day
         // or advance its timestamp. Keep the last successful download instead.
-        let completeSchedule = journeySweepComplete && (!serviceMode.includesTrains || railTimetableLoaded) && !Task.isCancelled
+        let completeSchedule = journeySweepComplete && (!railTimetableRequired || railTimetableLoaded) && !Task.isCancelled
         if !completeSchedule, let savedSchedule {
             offlineScheduleUpdatedAt = savedSchedule.savedAt
             lastUpdated = savedSchedule.savedAt
@@ -3290,15 +3380,27 @@ class GoViewModel: ObservableObject {
         var candidates: [GoTrip] = []
         var seenTripNumbers = Set<String>()
 
-        for dir in directionsToCheck {
-            guard let response = try? await busService.getScheduleByLine(
-                date: dateString,
-                lineCode: lineCode,
-                direction: dir
-            ) else {
-                continue
+        // Directions used to load one after another, so a slow eastbound call held
+        // the westbound trips that actually answer the search.
+        let responses: [ScheduleLineResponse] = await withTaskGroup(of: (Int, ScheduleLineResponse?).self) { group in
+            for (index, dir) in directionsToCheck.enumerated() {
+                group.addTask { @MainActor in
+                    let response = try? await busService.getScheduleByLine(
+                        date: dateString,
+                        lineCode: lineCode,
+                        direction: dir
+                    )
+                    return (index, response)
+                }
             }
+            var ordered = Array<ScheduleLineResponse?>(repeating: nil, count: directionsToCheck.count)
+            for await (index, response) in group {
+                ordered[index] = response
+            }
+            return ordered.compactMap { $0 }
+        }
 
+        for response in responses {
             let trips = response.busTrips
             for trip in trips {
                 guard let fromIndex = trip.stops.firstIndex(where: { stopsMatch($0.code, fromCode) }),
@@ -3696,7 +3798,160 @@ class GoViewModel: ObservableObject {
         return results
     }
 
-    private func loadNextAvailableTrips(from referenceDate: Date, limit: Int = 20, maxHoursAhead: Int = 36) async -> [GoTrip] {
+    private func mergedTodayBoard(scheduled: [GoTrip], live: [GoTrip]) -> [GoTrip] {
+        if live.isEmpty {
+            return annotateLastTrain(on: selectedServiceDate, scheduled)
+        }
+        return annotateLastTrain(on: selectedServiceDate, mergeLiveTrips(live, withScheduled: scheduled))
+    }
+
+    private func hasUpcomingTrip(on day: Date, in trips: [GoTrip], now: Date = Date()) -> Bool {
+        let calendar = Calendar.current
+        return trips.contains {
+            $0.status != .cancelled && $0.departDate > now && calendar.isDate($0.departDate, inSameDayAs: day)
+        }
+    }
+
+    /// Rows for a search whose next departure is later than the selected day.
+    /// Pins them so a following empty partial can't put the skeletons back.
+    private func applyNextServiceTrips(_ found: [GoTrip]) {
+        trips = annotateLastTrain(on: selectedServiceDate, found)
+        guard let first = found.first else { return }
+        if Calendar.current.isDate(first.departDate, inSameDayAs: selectedServiceDate) {
+            pinnedNextServiceTrips = []
+            nextAvailableTrip = nil
+            if isSelectedDateToday { serviceDateNotice = nil }
+            return
+        }
+        pinnedNextServiceTrips = found
+        nextAvailableTrip = first
+        serviceDateNotice = endOfTodayServiceNotice(nextTrip: first)
+    }
+
+    private func upcomingHorizon(from now: Date, maxHoursAhead: Int) -> Date {
+        showsUpcomingDepartures && !offersNextServiceDay
+            ? now.addingTimeInterval(Double(maxHoursAhead) * 3600)
+            : .distantFuture
+    }
+
+    /// The bus route the rider picked, when this search is for that route.
+    private var preferredBusLineCode: String? {
+        guard serviceMode.includesBuses,
+              let preferred = preferredLineCode, !preferred.isEmpty,
+              GOLine.find(code: preferred) == nil else { return nil }
+        return preferred
+    }
+
+    /// The next departures from one route's schedule, or from a single Journey
+    /// window when no route was picked. Stops at the first day that has one.
+    /// Today's check and tomorrow's check run together, so a finished service
+    /// day doesn't add another round trip before the morning trips show.
+    private func fastUpcomingTrips(from serviceDay: Date, now: Date, limit: Int = 20) async -> [GoTrip] {
+        let calendar = Calendar.current
+        let horizon = upcomingHorizon(from: now, maxHoursAhead: 36)
+        let cap = tripLimit(accountLimit: accountTripLimit) ?? limit
+        var days: [Date] = []
+        for offset in 0...7 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: serviceDay), day <= horizon else { break }
+            days.append(day)
+        }
+        guard let first = days.first else { return [] }
+        let nextDay = Task { @MainActor [weak self] () -> [GoTrip] in
+            guard let self, days.count > 1 else { return [] }
+            return await self.fastTrips(on: days[1], now: now, horizon: horizon)
+        }
+        let firstTrips = await fastTrips(on: first, now: now, horizon: horizon)
+        if !firstTrips.isEmpty {
+            nextDay.cancel()
+            return Array(firstTrips.prefix(cap))
+        }
+        if Task.isCancelled {
+            nextDay.cancel()
+            return []
+        }
+        let secondTrips = (try? await nextDay.value) ?? []
+        if !secondTrips.isEmpty { return Array(secondTrips.prefix(cap)) }
+        for day in days.dropFirst(2) {
+            if Task.isCancelled { return [] }
+            let trips = await fastTrips(on: day, now: now, horizon: horizon)
+            if !trips.isEmpty { return Array(trips.prefix(cap)) }
+        }
+        return []
+    }
+
+    /// One day's next trips, without the full Journey sweep or the rail zip.
+    private func fastTrips(on day: Date, now: Date, horizon: Date) async -> [GoTrip] {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: day)
+        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: start) ?? day
+        let earliest = max(now, start)
+        guard earliest < end, earliest <= horizon else { return [] }
+        let budget: Duration = .seconds(6)
+        let fromCode = fromStation.stopCode
+        let toCode = toStation.stopCode
+        let trips: [GoTrip]
+        if let line = preferredBusLineCode {
+            trips = await SourceTimeout.run(budget) { @MainActor in
+                await self.loadDirectBusTrips(for: day, fromCode: fromCode, toCode: toCode, lineCode: line)
+            } ?? []
+        } else {
+            trips = await SourceTimeout.run(budget) { @MainActor in
+                await self.singleJourneyWindowTrips(on: start, startingAt: earliest)
+            } ?? []
+        }
+        return trips
+            .filter { $0.status != .cancelled && $0.departDate > now && $0.departDate <= horizon }
+            .sorted { $0.departDate < $1.departDate }
+    }
+
+    /// The next few itineraries from one Journey call, starting at `earliest`.
+    private func singleJourneyWindowTrips(on serviceDay: Date, startingAt earliest: Date) async -> [GoTrip] {
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        dateFormatter.dateFormat = "yyyyMMdd"
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale(identifier: "en_CA_POSIX")
+        timeFormatter.dateFormat = "HHmm"
+        let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
+        let toCode = normalizedScheduleStopCode(toStation.stopCode)
+        guard let data = try? await service.getJourney(
+            date: dateFormatter.string(from: earliest),
+            fromStop: fromCode,
+            toStop: toCode,
+            startTime: timeFormatter.string(from: earliest),
+            maxJourney: 5
+        ), !Task.isCancelled else { return [] }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: serviceDay)
+        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: start) ?? serviceDay
+        let input = ScheduledTripBuilder.Input(
+            fromCode: fromCode,
+            toCode: toCode,
+            platformFromStop: fromStation.stopCode,
+            platformToStop: toStation.stopCode,
+            includesTrains: serviceMode.includesTrains,
+            includesBuses: serviceMode.includesBuses,
+            serviceDay: start,
+            endOfDay: end,
+            now: Date(),
+            busTripsByLine: [],
+            responses: [],
+            platformPatterns: platformPatterns,
+            stopNames: StopNameDirectory.snapshot
+        )
+        // Decode off-main (it operates purely on the Sendable `Data`); run the
+        // builder on the main actor — see the note in `loadScheduledTrips` for
+        // why the builder must not read the main-actor input graph off-main.
+        guard let response = await Task.detached(priority: .userInitiated, operation: {
+            try? JSONDecoder().decode(ScheduleJourneyResponse.self, from: data)
+        }).value else { return [] }
+        var built = input
+        built.responses = [response]
+        return ScheduledTripBuilder.build(built).trips
+    }
+
+    private func loadNextAvailableTrips(from referenceDate: Date, limit: Int = 20, maxHoursAhead: Int = 36,
+                                        skipFastProbe: Bool = false) async -> [GoTrip] {
         await StopNameDirectory.loadIfNeeded(service: service)
 
         let fromCode = normalizedScheduleStopCode(fromStation.stopCode)
@@ -3715,9 +3970,22 @@ class GoViewModel: ObservableObject {
         }
 
         let now = max(Date(), referenceDate)
-        let horizon = showsUpcomingDepartures && !offersNextServiceDay
-            ? now.addingTimeInterval(Double(maxHoursAhead) * 3600)
-            : Date.distantFuture
+        let horizon = upcomingHorizon(from: now, maxHoursAhead: maxHoursAhead)
+
+        if !skipFastProbe {
+            let fast = await fastUpcomingTrips(from: serviceDay, now: now, limit: limit)
+            if !fast.isEmpty {
+                NextAvailableTripsCache.store(
+                    fromCode: fromCode,
+                    toCode: toCode,
+                    serviceDay: serviceDay,
+                    mode: serviceMode,
+                    upcoming: showsUpcomingDepartures,
+                    trips: fast
+                )
+                return fast
+            }
+        }
 
         // 1. Check if there are any remaining scheduled departures today
         let todayTrips = await loadScheduledTrips(for: serviceDay, forceRefresh: false)
@@ -5008,7 +5276,24 @@ final class UnionViewModel: ObservableObject {
         }
     }
 
+    /// What the Union tab is showing. Trains is the rail departure board.
+    /// Buses is the Union Station Bus Terminal board.
+    enum BoardMode: String, CaseIterable, Identifiable {
+        case trains
+        case buses
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .trains: return String(localized: "Trains")
+            case .buses: return String(localized: "Buses")
+            }
+        }
+    }
+
     /// Union board can show trains leaving Union (departures) or arriving into Union (arrivals).
+    /// The tab no longer offers this switch. The arrivals sweep stays available and unused.
     enum BoardDirection: String, CaseIterable, Identifiable {
         case departures
         case arrivals
@@ -5037,7 +5322,20 @@ final class UnionViewModel: ObservableObject {
     /// Service day the board is showing (start of day). Defaults to today.
     @Published var selectedServiceDate: Date = Calendar.current.startOfDay(for: Date())
     /// Departures (leaving Union) vs arrivals (into Union).
+    /// The Union tab stays on departures. Arrivals loading is not started from the tab.
     @Published var boardDirection: BoardDirection = .departures
+    /// Trains (rail departures) or Buses (Union Station Bus Terminal). Opens on trains.
+    @Published var boardMode: BoardMode = .trains
+    /// Live upcoming buses for stop 02300. Kept separate so a bus failure cannot clear the train board.
+    @Published var busDepartures: [UnionBusDeparture] = []
+    /// Replaced in tests so the bus board never hits the network.
+    var loadUnionBuses: @MainActor () async throws -> [UnionBusDeparture] = {
+        try await UnionBusDeparturesClient().load()
+    }
+    /// Adds the GTFS stop spine. Tests replace this so the board never downloads the timetable.
+    var attachBusTimetable: @MainActor ([UnionBusDeparture]) async -> [UnionBusDeparture] = { rows in
+        await UnionBusDeparture.attachingTimetable(to: rows)
+    }
     /// Short rider-facing message explaining a preview / non-today / arrivals board.
     @Published var boardNotice: UnionBoardBanner?
     /// True when today's live board is exhausted and we're previewing the next service day.
@@ -5441,6 +5739,11 @@ final class UnionViewModel: ObservableObject {
         boardRequestID = UUID()
         selectedServiceDate = ScheduleResumePolicy.serviceDate(selected: selectedServiceDate,
             previouslyActiveAt: previouslyActiveAt, now: now)
+        if boardMode == .buses {
+            await loadBusBoard(forceRefresh: true)
+            if settings.autoRefreshDepartures { scheduleBusRefresh() }
+            return
+        }
         resetBoardState()
         await loadBoard(forceRefresh: true)
         if settings.autoRefreshDepartures { startLiveRefresh() }
@@ -5454,7 +5757,71 @@ final class UnionViewModel: ObservableObject {
         Task { await reloadBoardForContextChange() }
     }
 
+    /// Switch the Union tab between train departures and the bus terminal board.
+    /// Does not change the selected train service day, and does not start an arrivals load.
+    func updateBoardMode(_ mode: BoardMode) async {
+        guard mode != boardMode else { return }
+        boardMode = mode
+        error = nil
+        boardNotice = nil
+        stopLiveRefresh()
+        if mode == .buses {
+            if busDepartures.isEmpty { isLoading = true }
+            await loadBusBoard(forceRefresh: false)
+            if settings.autoRefreshDepartures { scheduleBusRefresh() }
+        } else {
+            if trips.isEmpty { isLoading = true }
+            await loadBoard(forceRefresh: false)
+            if settings.autoRefreshDepartures { startLiveRefresh() }
+        }
+    }
+
+    /// Upcoming Union Station Bus Terminal departures. A failed refresh keeps the last rows.
+    func loadBusBoard(forceRefresh: Bool = false) async {
+        _ = forceRefresh
+        let requestID = UUID()
+        boardRequestID = requestID
+        let hadRows = !busDepartures.isEmpty
+        if !hadRows {
+            isLoading = true
+            error = nil
+        }
+        do {
+            let rows = try await loadUnionBuses()
+            let patterned = await attachBusTimetable(rows)
+            guard boardRequestID == requestID, boardMode == .buses else { return }
+            busDepartures = patterned
+            error = nil
+            isLoading = false
+            lastUpdated = Date()
+        } catch {
+            guard boardRequestID == requestID, boardMode == .buses else { return }
+            isLoading = false
+            if busDepartures.isEmpty {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    func startBusRefresh() {
+        scheduleBusRefresh()
+    }
+
+    /// Distinct route numbers on the loaded bus board, for the all-routes menu.
+    /// `21A` is offered as `21`, matching `BusRouteFilterMenu.matches`.
+    static func busRouteChoices(from rows: [UnionBusDeparture]) -> [String] {
+        var seen = Set<String>()
+        var codes: [String] = []
+        for row in rows {
+            let digits = String(row.lineCode.prefix { $0.isNumber })
+            let code = digits.isEmpty ? row.lineCode : digits
+            if seen.insert(code).inserted { codes.append(code) }
+        }
+        return codes.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     /// Switch between departures (leaving Union) and arrivals (into Union).
+    /// The Union tab does not call this. The arrivals sweep remains for a future use.
     func updateDirection(_ direction: BoardDirection) {
         guard direction != boardDirection else { return }
         boardDirection = direction
@@ -6075,9 +6442,23 @@ final class UnionViewModel: ObservableObject {
         refreshTimer = nil
     }
 
+    private func scheduleBusRefresh() {
+        refreshTimer?.invalidate()
+        guard settings.autoRefreshDepartures, boardMode == .buses else { return }
+
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: TransitDataCache.liveRefreshInterval, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in
+                await self.loadBusBoard(forceRefresh: true)
+                guard self.settings.autoRefreshDepartures, self.boardMode == .buses else { return }
+                self.scheduleBusRefresh()
+            }
+        }
+    }
+
     private func scheduleNextRefresh() {
         refreshTimer?.invalidate()
-        guard settings.autoRefreshDepartures, isLiveDeparturesPath else { return }
+        guard settings.autoRefreshDepartures, isLiveDeparturesPath, boardMode == .trains else { return }
 
         refreshTimer = Timer.scheduledTimer(withTimeInterval: TransitDataCache.liveRefreshInterval, repeats: false) { [weak self] _ in
             guard let self else { return }

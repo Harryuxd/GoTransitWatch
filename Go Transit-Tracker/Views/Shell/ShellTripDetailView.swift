@@ -114,9 +114,9 @@ private struct ShellTripDetailContent: View {
             && !(busJourneyLegs?.contains { !($0.tripNumber?.isEmpty ?? true) } ?? false)
     }
 
-    /// Resolved once per trip in `init`. It used to be a computed property read about 15 times
-    /// per body pass, each one hitting `BusJourneyLegStore` and rebuilding the legs.
-    private let busJourneyLegs: [GoViewModel.JourneyLeg]?
+    /// Resolved in `init`, then replaced when a bus timetable is longer than the saved ends.
+    /// It used to be a computed property read about 15 times per body pass.
+    @State private var busJourneyLegs: [GoViewModel.JourneyLeg]?
 
     private var firstServiceMode: GoViewModel.ServiceMode { busJourneyLegs?.first?.mode ?? trip.mode }
     private var showsTrainPosition: Bool { TripDetailJourney.showsTrainPosition(firstLegMode: firstServiceMode, legCount: busJourneyLegs?.count ?? 1) }
@@ -149,7 +149,7 @@ private struct ShellTripDetailContent: View {
         self.to = to
         _trackingState = State(initialValue: .current(trip: trip, from: from, to: to))
         let legs = TripDetailJourney.legs(trip: trip, from: from, to: to)
-        self.busJourneyLegs = legs
+        _busJourneyLegs = State(initialValue: legs)
         let firstLeg = legs?.first
         let trainFirst = (firstLeg?.mode ?? trip.mode) == .train
         _viewModel = StateObject(
@@ -500,7 +500,11 @@ private struct ShellTripDetailContent: View {
     }
 
     private func loadInitialStops() async {
-        if firstServiceMode == .train { await viewModel.loadTripStops() }
+        if firstServiceMode == .train {
+            await viewModel.loadTripStops()
+        } else {
+            await fillBusStoppingPatternIfNeeded()
+        }
         if let number = busJourneyLegs?.first?.tripNumber ?? trip.tripNumber, !isHistoryTrip {
             boardingPlatform = await TripSchedulePlatformLookup.originPlatformToken(
                 tripNumber: number, departDate: trip.departDate,
@@ -1068,8 +1072,49 @@ private struct ShellTripDetailContent: View {
     }
 
     private var passengerStopCount: Int {
-        if let legs = busJourneyLegs { return legs.reduce(0) { $0 + $1.passengerStopCount } }
-        return PassengerStopCount.total(in: derivedStops, excluding: { $0.isNotStopping })
+        // A direct bus counts every stop from boarding through the last stop.
+        // Trains keep the rider count, which leaves out the station where you board.
+        if firstServiceMode == .bus, (busJourneyLegs?.count ?? 1) <= 1 {
+            let fromLeg = (busJourneyLegs?.first?.intermediateStops.count ?? 0) + 2
+            return max(fromLeg, derivedStops.count)
+        }
+        let fromLegs = busJourneyLegs?.reduce(0) { $0 + $1.passengerStopCount }
+        let fromSpine = derivedStops.count >= 2
+            ? PassengerStopCount.total(in: derivedStops, excluding: { $0.isNotStopping })
+            : nil
+        return max(fromLegs ?? 0, fromSpine ?? 0)
+    }
+
+    /// The saved bus can be only Union and the last stop. The timetable has the stops between them.
+    private func fillBusStoppingPatternIfNeeded() async {
+        let known = busJourneyLegs?.first?.intermediateStops.count ?? 0
+        guard firstServiceMode == .bus, known == 0, (busJourneyLegs?.count ?? 1) == 1,
+              let number = trip.tripNumber, !number.isEmpty else { return }
+        let pattern = await BusTripPattern.timeline(
+            tripNumber: number, lineCode: trip.lineCode, boardingCode: from.stopCode, on: trip.departDate)
+        guard pattern.count >= 3, var legs = busJourneyLegs, legs.count == 1, legs[0].mode == .bus else { return }
+        let middle = pattern.dropFirst().dropLast().map {
+            GoViewModel.JourneyLeg.LegStop(code: $0.code, name: $0.name, time: $0.time, isMajor: $0.isMajor)
+        }
+        guard middle.count > legs[0].intermediateStops.count else { return }
+        let leg = legs[0]
+        let last = pattern.last
+        legs[0] = GoViewModel.JourneyLeg(
+            mode: .bus,
+            lineCode: leg.lineCode ?? trip.lineCode,
+            lineName: leg.lineName ?? trip.lineName,
+            tripNumber: leg.tripNumber ?? number,
+            boardStopCode: pattern.first?.code ?? leg.boardStopCode,
+            boardStopName: pattern.first?.name ?? leg.boardStopName,
+            alightStopCode: last?.code ?? leg.alightStopCode,
+            alightStopName: last?.name ?? leg.alightStopName,
+            departDate: pattern.first?.time ?? leg.departDate,
+            arriveDate: last?.time ?? leg.arriveDate,
+            intermediateStops: middle
+        )
+        busJourneyLegs = legs
+        viewModel.stops = pattern
+        recomputeDerivedStops()
     }
 
     private var corridorMetaText: String {
@@ -1083,9 +1128,17 @@ private struct ShellTripDetailContent: View {
     private var statsRow: some View {
         HStack(spacing: 12) {
             statCard(title: String(localized: "DURATION"), value: displayedDuration)
-            statCard(title: String(localized: "STOPS"), value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)")
+            statCard(
+                title: passengerStopCount == 1
+                    ? String(localized: "STOP", comment: "Trip detail stat label when the ride calls at one stop after boarding.")
+                    : String(localized: "STOPS"),
+                value: passengerStopCount == 0 ? "--" : "\(passengerStopCount)"
+            )
                 .redacted(reason: !hasLoadedStops && derivedStops.isEmpty ? .placeholder : [])
                 .shimmering(active: !hasLoadedStops && derivedStops.isEmpty)
+            if let place = busBoardingPlace {
+                busBoardingCard(place)
+            } else {
             statCard(
                 title: firstServiceMode == .bus ? String(localized: "GATE") : String(localized: "PLATFORM"),
                 value: ProFeatureGate.platformStatValue(
@@ -1106,10 +1159,36 @@ private struct ShellTripDetailContent: View {
                                  lineCode: trip.lineCode, destination: to.stopCode)
                 )
             )
+            }
         }
     }
 
-    private func statCard(title: String, value: String, platform: String? = nil) -> some View {
+    private var busBoardingPlace: BusBoardingPlace? {
+        guard firstServiceMode == .bus else { return nil }
+        return BusBoardingPlace.parse(trip.platform) ?? BusBoardingPlace.parse(resolvedPlatform)
+    }
+
+    /// Zone above the gate when both are posted. A zone alone is not labeled as a gate.
+    private func busBoardingCard(_ place: BusBoardingPlace) -> some View {
+        if let zone = place.zone, let gate = place.gate {
+            return statCard(
+                title: "",
+                value: String(localized: "Gate \(gate)", comment: "Trip detail gate, e.g. 'Gate 13'. Do not translate the gate number."),
+                platform: trip.platform,
+                captionAbove: String(localized: "Zone \(zone)", comment: "Bus zone shown above the gate on trip detail, e.g. 'Zone D'. Do not translate the zone letter.")
+            )
+        }
+        if let gate = place.gate {
+            return statCard(title: String(localized: "GATE"), value: gate, platform: trip.platform)
+        }
+        return statCard(
+            title: String(localized: "ZONE", comment: "Trip detail stat label when GO has posted a bus zone and no gate."),
+            value: String(localized: "Zone \(place.zone ?? "")", comment: "Bus zone on trip detail, e.g. 'Zone D'. Do not translate the zone letter."),
+            platform: trip.platform
+        )
+    }
+
+    private func statCard(title: String, value: String, platform: String? = nil, captionAbove: String? = nil) -> some View {
         let knownPlatform = platform != nil && value != "--" && value != ProFeatureGate.lockedPlatformBadge
             && platform != ProFeatureGate.noPlatformInfoBadge
         let certainty = PlatformCertainty(token: platform)
@@ -1118,6 +1197,14 @@ private struct ShellTripDetailContent: View {
         let yellow = knownPlatform && certainty == .confirmed
         let locked = platform != nil && value == ProFeatureGate.lockedPlatformBadge
         return VStack(alignment: .leading, spacing: 6) {
+            if let captionAbove {
+                Text(captionAbove)
+                    .font(.system(size: 13, weight: .semibold))
+                    .tracking(ShellTheme.sectionLabelTracking)
+                    .foregroundStyle(yellow ? Color.black.opacity(0.7) : ShellTheme.tertiaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
             Group {
                 if locked {
                     // Free riders: a lock instead of the word "Pro".
@@ -1132,10 +1219,12 @@ private struct ShellTripDetailContent: View {
                 }
             }
             .foregroundStyle(yellow ? Color.black : ShellTheme.primaryText)
+            if captionAbove == nil {
             Text(likely ? String(localized: "LIKELY", comment: "Trip detail stat box title when the platform is the app's guess") : title)
                 .font(.system(size: 13, weight: .semibold))
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(yellow ? Color.black.opacity(0.7) : ShellTheme.tertiaryText)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
@@ -1161,7 +1250,7 @@ private struct ShellTripDetailContent: View {
         .accessibilityLabel(locked ? "\(title.capitalized), locked"
             : likely ? String(localized: "\(title.capitalized) \(value), likely, not confirmed", comment: "VoiceOver label for the platform box when the app guesses it. Values: 'Platform' and the number.")
             : scheduled ? String(localized: "\(title.capitalized) \(value), scheduled, not confirmed", comment: "VoiceOver label for the platform box from GO's timetable. Values: 'Platform' and the number.")
-            : "\(title.capitalized), \(value)")
+            : captionAbove.map { "\($0), \(value)" } ?? "\(title.capitalized), \(value)")
         .accessibilityHint(locked ? "Platform numbers for later trains need GO transit watch Pro" : "")
         .accessibilityAddTraits(locked ? .isButton : [])
     }
@@ -2584,7 +2673,7 @@ private struct ShellTripDetailContent: View {
     }
 
     private var reminderPayload: TripReminderPayload {
-        if busJourneyLegs != nil {
+        if busJourneyLegs != nil || trip.mode == .bus {
             return TripPayloadFactory.makePayload(trip: trip, from: from, to: to,
                 hasPlatformAccess: ProFeatureGate.hasPlatformAccess(entitlementManager, tripID: trip.id))
         }

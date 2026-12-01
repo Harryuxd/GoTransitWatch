@@ -9,6 +9,7 @@ import Combine
 import CoreLocation
 import PostHog
 import SwiftUI
+import UIKit
 
 enum ShellBusBoard {
     static func showsRelativeTime(until date: Date, now: Date) -> Bool {
@@ -43,6 +44,52 @@ enum ShellBusBoard {
 }
 
 struct ShellBusesView: View {
+    /// Lives on the tab chrome, so leaving Buses does not throw away the board.
+    final class Store: ObservableObject {
+        let viewModel = GoViewModel(
+            persistsRouteSelection: false,
+            showsUpcomingDepartures: true,
+            offersNextServiceDay: true,
+            ignoresFreeTripLimit: true
+        )
+        let stopSchedule = NearbyBusProvider()
+        @Published var loggedNearby = false
+        @Published var isEditingFavorites = false
+        @Published var fromIsClosest = false
+        @Published var selectedBus: String?
+        @Published var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)?
+        @Published var routeOptions: [BusRouteFilterMenu.Option] = []
+        @Published var from: GOStation?
+        @Published var to: GOStation?
+        @Published var didRestore = false
+        @Published var picking: Endpoint?
+        @Published var isSearchingStops = false
+        @Published var stopQuery = ""
+        @Published var loadedStopScope: (date: Date, connections: BusStopConnections)?
+        @Published var failedStopScope: Date?
+        @Published var routePatterns: (request: RoutePatternRequest, patterns: [RouteStopsProvider.BusPattern])?
+        @Published var failedRoutePatterns: RoutePatternRequest?
+        @Published var expandedRoutePatterns = Set<String>()
+        @Published var expandedRouteStop: ExpandedRouteStop?
+        @Published var stopScopeRetry = 0
+        @Published var now = Date()
+        @Published var displayedTripCount = 6
+        @Published var busMapPaths: [String: [CLLocationCoordinate2D]] = [:]
+        /// The route circles have already rolled in during this launch.
+        @Published var didRollStrip = false
+
+        private var cancellables = Set<AnyCancellable>()
+
+        init() {
+            viewModel.objectWillChange.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }.store(in: &cancellables)
+            stopSchedule.objectWillChange.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }.store(in: &cancellables)
+        }
+    }
+
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
     @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
@@ -50,27 +97,113 @@ struct ShellBusesView: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var ads = AdsManager.shared
-    @StateObject private var viewModel = GoViewModel(
-        persistsRouteSelection: false,
-        showsUpcomingDepartures: true,
-        offersNextServiceDay: true,
-        ignoresFreeTripLimit: true
-    )
+    @ObservedObject var store: Store
+
+    private var viewModel: GoViewModel { store.viewModel }
+    private var stopSchedule: NearbyBusProvider { store.stopSchedule }
+    private var loggedNearby: Bool {
+        get { store.loggedNearby }
+        nonmutating set { store.loggedNearby = newValue }
+    }
+    private var isEditingFavorites: Bool {
+        get { store.isEditingFavorites }
+        nonmutating set { store.isEditingFavorites = newValue }
+    }
+    private var fromIsClosest: Bool {
+        get { store.fromIsClosest }
+        nonmutating set { store.fromIsClosest = newValue }
+    }
+    private var selectedBus: String? {
+        get { store.selectedBus }
+        nonmutating set { store.selectedBus = newValue }
+    }
+    private var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)? {
+        get { store.mapLinesBeforeBusSelection }
+        nonmutating set { store.mapLinesBeforeBusSelection = newValue }
+    }
+    private var routeOptions: [BusRouteFilterMenu.Option] {
+        get { store.routeOptions }
+        nonmutating set { store.routeOptions = newValue }
+    }
+    private var from: GOStation? {
+        get { store.from }
+        nonmutating set { store.from = newValue }
+    }
+    private var to: GOStation? {
+        get { store.to }
+        nonmutating set { store.to = newValue }
+    }
+    private var didRestore: Bool {
+        get { store.didRestore }
+        nonmutating set { store.didRestore = newValue }
+    }
+    private var picking: Endpoint? {
+        get { store.picking }
+        nonmutating set { store.picking = newValue }
+    }
+    private var isSearchingStops: Bool {
+        get { store.isSearchingStops }
+        nonmutating set { store.isSearchingStops = newValue }
+    }
+    private var stopQuery: String {
+        get { store.stopQuery }
+        nonmutating set { store.stopQuery = newValue }
+    }
+    private var loadedStopScope: (date: Date, connections: BusStopConnections)? {
+        get { store.loadedStopScope }
+        nonmutating set { store.loadedStopScope = newValue }
+    }
+    private var failedStopScope: Date? {
+        get { store.failedStopScope }
+        nonmutating set { store.failedStopScope = newValue }
+    }
+    private var routePatterns: (request: RoutePatternRequest, patterns: [RouteStopsProvider.BusPattern])? {
+        get { store.routePatterns }
+        nonmutating set { store.routePatterns = newValue }
+    }
+    private var failedRoutePatterns: RoutePatternRequest? {
+        get { store.failedRoutePatterns }
+        nonmutating set { store.failedRoutePatterns = newValue }
+    }
+    private var expandedRoutePatterns: Set<String> {
+        get { store.expandedRoutePatterns }
+        nonmutating set { store.expandedRoutePatterns = newValue }
+    }
+    private var expandedRouteStop: ExpandedRouteStop? {
+        get { store.expandedRouteStop }
+        nonmutating set { store.expandedRouteStop = newValue }
+    }
+    private var stopScopeRetry: Int {
+        get { store.stopScopeRetry }
+        nonmutating set { store.stopScopeRetry = newValue }
+    }
+    private var now: Date {
+        get { store.now }
+        nonmutating set { store.now = newValue }
+    }
+    private var displayedTripCount: Int {
+        get { store.displayedTripCount }
+        nonmutating set { store.displayedTripCount = newValue }
+    }
+    private var busMapPaths: [String: [CLLocationCoordinate2D]] {
+        get { store.busMapPaths }
+        nonmutating set { store.busMapPaths = newValue }
+    }
 
     enum BusBoard: String { case nearby, favourites }
     private var board: BusBoard { BusBoard(rawValue: boardRaw) ?? .nearby }
 
-    private enum Endpoint: String, Identifiable {
+    enum Endpoint: String, Identifiable {
         case from, to
         var id: String { rawValue }
     }
 
-    private struct RoutePatternRequest: Hashable {
+    struct RoutePatternRequest: Hashable {
         let route: String
         let date: Date
     }
 
-    private struct ExpandedRouteStop: Equatable {
+    struct ExpandedRouteStop: Equatable {
         let patternID: String
         let stop: RouteStop
         let destination: NearbyBusProvider.StopScheduleRequest.Destination
@@ -87,35 +220,17 @@ struct ShellBusesView: View {
 
     @ObservedObject var location: LocationManager
     @ObservedObject var nearby: NearbyBusProvider
-    @StateObject private var stopSchedule = NearbyBusProvider()
-    @State private var loggedNearby = false
-    @State private var isEditingFavorites = false
-    /// From follows the rider's closest stop until they choose one themselves.
-    @State private var fromIsClosest = false
-
-    @State private var selectedBus: String?
-    @State private var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)?
-    @State private var routeOptions: [BusRouteFilterMenu.Option] = []
-    @State private var from: GOStation?
-    @State private var to: GOStation?
-    @State private var didRestore = false
-    @State private var picking: Endpoint?
-    /// The board is showing the inline stop search (favourites, recents, matches).
-    @State private var isSearchingStops = false
-    @State private var stopQuery = ""
     @FocusState private var stopFieldFocused: Bool
     /// Nearby Routes or Favourite Buses, chosen from the title menu.
     @AppStorage("buses.board", store: SharedDefaults.userDefaults()) private var boardRaw = BusBoard.nearby.rawValue
-    @State private var loadedStopScope: (date: Date, connections: BusStopConnections)?
-    @State private var failedStopScope: Date?
-    @State private var routePatterns: (request: RoutePatternRequest, patterns: [RouteStopsProvider.BusPattern])?
-    @State private var failedRoutePatterns: RoutePatternRequest?
-    @State private var expandedRoutePatterns = Set<String>()
-    @State private var expandedRouteStop: ExpandedRouteStop?
-    @State private var stopScopeRetry = 0
-    @State private var now = Date()
-    @State private var displayedTripCount = 6
-    @State private var busMapPaths: [String: [CLLocationCoordinate2D]] = [:]
+    @AppStorage(BusRouteStopsStyle.storageKey) private var storedRouteStopsStyle = BusRouteStopsStyle.releaseDefault.rawValue
+    private var routeStopsStyle: BusRouteStopsStyle {
+        #if DEBUG
+        BusRouteStopsStyle(rawValue: storedRouteStopsStyle) ?? .releaseDefault
+        #else
+        .releaseDefault
+        #endif
+    }
 
     private var isActive: Bool { navigation.isPresentingBusesTab }
 
@@ -207,6 +322,15 @@ struct ShellBusesView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear.frame(height: ShellTheme.chromeInset)
             }
+            #if DEBUG
+            .overlay(alignment: .bottom) {
+                if routePatternRequest != nil, routePatterns?.patterns.isEmpty == false {
+                    BusRouteStopsStyleSwitcher(style: Binding(get: { routeStopsStyle },
+                                                              set: { storedRouteStopsStyle = $0.rawValue }))
+                        .padding(.bottom, ShellTheme.chromeInset + 14)
+                }
+            }
+            #endif
             .refreshable {
                 if let departureStop, let request = stopScheduleRequest {
                     ShellHaptics.lightImpact()
@@ -319,7 +443,7 @@ struct ShellBusesView: View {
         }
         .task(id: mapTaskID) { await loadMap() }
         .onChange(of: routePatternRequest) { _, _ in
-            expandedRoutePatterns.removeAll()
+            expandedRoutePatterns = []
             expandedRouteStop = nil
         }
         .task(id: isActive ? routePatternRequest : nil) {
@@ -329,12 +453,12 @@ struct ShellBusesView: View {
               ? StopScopeTask(date: serviceDay, retry: stopScopeRetry) : nil) {
             if isActive, selectedBus == nil, from != nil { await loadStopScope() }
         }
-        .sheet(isPresented: $isEditingFavorites) {
+        .sheet(isPresented: Binding(get: { isEditingFavorites }, set: { isEditingFavorites = $0 })) {
             ShellFavoriteRoutesEditor(editsBuses: true)
                 .environmentObject(settings)
                 .presentationDetents([.medium, .large])
         }
-        .sheet(item: $picking) { endpoint in
+        .sheet(item: Binding(get: { picking }, set: { picking = $0 })) { endpoint in
             ShellStopSearchSheet(
                 title: endpoint == .from ? String(localized: "From") : String(localized: "To"),
                 mode: .buses,
@@ -381,12 +505,16 @@ struct ShellBusesView: View {
                 .padding(.bottom, 8)
 
             if !isSearchingStops {
-            BusRouteCircleStrip(
-                routes: stripRoutes, selected: selectedBus, favoriteNumbers: settings.favoriteBusNumbers,
-                onSelect: { selectRoute(selectedBus == $0 ? nil : $0) },
-                onToggleFavoriteNumber: toggleFavoriteNumber
-            )
-            .padding(.bottom, 4)
+                BusRouteCircleStrip(
+                    routes: stripRoutes, selected: selectedBus, favoriteNumbers: settings.favoriteBusNumbers,
+                    onSelect: { selectRoute(selectedBus == $0 ? nil : $0) },
+                    onToggleFavoriteNumber: toggleFavoriteNumber
+                )
+                .offset(x: store.didRollStrip ? 0 : UIScreen.main.bounds.width)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 4)
+                .onAppear { rollRouteStripIn() }
+                .onChange(of: stripRoutes.count) { _, _ in rollRouteStripIn() }
             }
 
             if isSearchingStops {
@@ -400,6 +528,16 @@ struct ShellBusesView: View {
         .background {
             ShellTheme.sheetBackground
                 .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    /// The route circles slide in from the right the first time Buses opens.
+    private func rollRouteStripIn() {
+        guard !stripRoutes.isEmpty, !store.didRollStrip else { return }
+        if UIAccessibility.isReduceMotionEnabled {
+            store.didRollStrip = true
+        } else {
+            withAnimation(.easeOut(duration: 0.45)) { store.didRollStrip = true }
         }
     }
 
@@ -417,7 +555,7 @@ struct ShellBusesView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.secondaryText)
                 if isSearchingStops {
-                    TextField(String(localized: "Search stops and bus routes", comment: "Buses tab search field for stop names and bus route numbers."), text: $stopQuery)
+                    TextField(String(localized: "Search stops and bus routes", comment: "Buses tab search field for stop names and bus route numbers."), text: Binding(get: { stopQuery }, set: { stopQuery = $0 }))
                         .postHogMask()
                         .font(.system(size: 16))
                         .foregroundStyle(ShellTheme.primaryText)
@@ -477,13 +615,13 @@ struct ShellBusesView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.25), value: isSearchingStops)
+        .animation(ShellAddRouteModel.chainAnimation, value: isSearchingStops)
     }
 
     private func startStopSearch() {
         ShellHaptics.selection()
         stopQuery = ""
-        withAnimation(.snappy(duration: 0.25)) { isSearchingStops = true }
+        withAnimation(ShellAddRouteModel.chainAnimation) { isSearchingStops = true }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
             stopFieldFocused = true
@@ -493,7 +631,7 @@ struct ShellBusesView: View {
     private func endStopSearch() {
         stopFieldFocused = false
         stopQuery = ""
-        withAnimation(.snappy(duration: 0.25)) { isSearchingStops = false }
+        withAnimation(ShellAddRouteModel.chainAnimation) { isSearchingStops = false }
     }
 
     /// A stop picked in search or from Favourite Buses: list its departures.
@@ -695,6 +833,55 @@ struct ShellBusesView: View {
         .shellScheduleListRowChrome()
         .listRowSeparator(.hidden)
 
+        if routeStopsStyle == .spine {
+            ForEach(Array(visibleStops.enumerated()), id: \.element.id) { index, stop in
+                let times = Array(Set(pattern.arrivalTimes[index].drop { $0 < max(now, request.date) })).sorted()
+                routeStopActions(
+                    BusRouteSpineStopRow(
+                        stopName: stop.name, route: request.route, times: times,
+                        isFirst: index == 0, isLast: index == pattern.stops.count - 1,
+                        now: now, timeFormat: settings.timeFormat
+                    ),
+                    route: request.route, stopCode: stop.code
+                )
+            }
+        } else {
+            routeStopRows(pattern, visibleStops: Array(visibleStops), toward: terminal, request: request)
+        }
+
+        if pattern.stops.count > Self.routeStopPreviewCount {
+            Button {
+                ShellHaptics.selection()
+                if expanded {
+                    expandedRoutePatterns = expandedRoutePatterns.subtracting([pattern.id])
+                    if let stop = expandedRouteStop, stop.patternID == pattern.id,
+                       stop.stop.order >= Self.routeStopPreviewCount {
+                        expandedRouteStop = nil
+                    }
+                } else {
+                    expandedRoutePatterns = expandedRoutePatterns.union([pattern.id])
+                }
+            } label: {
+                if expanded {
+                    Label("Show less", systemImage: "chevron.up")
+                } else {
+                    Label("Show more", systemImage: "chevron.down")
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ShellTheme.accent)
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+            .padding(.vertical, 16)
+            .shellScheduleListRowChrome()
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    /// Expandable stop rows: the next bus, then later times or every route at the stop on tap.
+    @ViewBuilder
+    private func routeStopRows(_ pattern: RouteStopsProvider.BusPattern, visibleStops: [RouteStop],
+                               toward terminal: RouteStop, request: RoutePatternRequest) -> some View {
         ForEach(Array(visibleStops.enumerated()), id: \.element.id) { index, stop in
             let selection = ExpandedRouteStop(
                 patternID: pattern.id, stop: stop,
@@ -723,41 +910,52 @@ struct ShellBusesView: View {
                 }
             }
         }
+    }
 
-        if pattern.stops.count > Self.routeStopPreviewCount {
-            Button {
-                ShellHaptics.selection()
-                if expanded {
-                    expandedRoutePatterns.remove(pattern.id)
-                    if let stop = expandedRouteStop, stop.patternID == pattern.id,
-                       stop.stop.order >= Self.routeStopPreviewCount {
-                        expandedRouteStop = nil
+    /// Favourite the route or stop, or search the route, from either stop design.
+    private func routeStopActions(_ row: some View, route: String, stopCode: String) -> some View {
+        let routeIsFavourite = settings.isFavoriteBusNumber(route)
+        let stopIsFavourite = settings.isFavoriteBusStop(stopCode)
+        return row
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button {
+                    toggleFavoriteNumber(route)
+                } label: {
+                    if routeIsFavourite {
+                        Label("Remove from favourite routes", systemImage: "star.slash")
+                    } else {
+                        Label("Add to favourite routes", systemImage: "star")
                     }
-                } else {
-                    expandedRoutePatterns.insert(pattern.id)
                 }
-            } label: {
-                if expanded {
-                    Label("Show less", systemImage: "chevron.up")
-                } else {
-                    Label("Show more", systemImage: "chevron.down")
+                .tint(ShellTheme.accent)
+
+                Button {
+                    openRouteInSearch(route)
+                } label: {
+                    Label("Search", systemImage: "magnifyingglass")
                 }
+                .tint(.blue)
             }
-            .buttonStyle(.plain)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(ShellTheme.accent)
-            .padding(.horizontal, ShellTheme.horizontalPadding)
-            .padding(.vertical, 16)
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                Button {
+                    ShellHaptics.selection()
+                    settings.toggleFavoriteBusStop(stopCode)
+                } label: {
+                    if stopIsFavourite {
+                        Label("Remove from favourites", systemImage: "star.slash")
+                    } else {
+                        Label("Add to favourites", systemImage: "star")
+                    }
+                }
+                .tint(ShellTheme.accent)
+            }
             .shellScheduleListRowChrome()
             .listRowSeparator(.hidden)
-        }
     }
 
     private func routeStopRow(_ selection: ExpandedRouteStop, nextArrival: Date?, route: String) -> some View {
         let expanded = expandedRouteStop == selection
-        let routeIsFavourite = settings.isFavoriteBusNumber(route)
-        let stopIsFavourite = settings.isFavoriteBusStop(selection.stop.code)
-        return Button {
+        let button = Button {
             ShellHaptics.selection()
             expandedRouteStop = expanded ? nil : selection
         } label: {
@@ -795,41 +993,8 @@ struct ShellBusesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button {
-                toggleFavoriteNumber(route)
-            } label: {
-                if routeIsFavourite {
-                    Label("Remove from favourite routes", systemImage: "star.slash")
-                } else {
-                    Label("Add to favourite routes", systemImage: "star")
-                }
-            }
-            .tint(ShellTheme.accent)
-
-            Button {
-                openRouteInSearch(route)
-            } label: {
-                Label("Search", systemImage: "magnifyingglass")
-            }
-            .tint(.blue)
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button {
-                ShellHaptics.selection()
-                settings.toggleFavoriteBusStop(selection.stop.code)
-            } label: {
-                if stopIsFavourite {
-                    Label("Remove from favourites", systemImage: "star.slash")
-                } else {
-                    Label("Add to favourites", systemImage: "star")
-                }
-            }
-            .tint(ShellTheme.accent)
-        }
         .accessibilityHint(expanded ? Text("Show less") : Text("Show more"))
-        .shellScheduleListRowChrome()
-        .listRowSeparator(.hidden)
+        return routeStopActions(button, route: route, stopCode: selection.stop.code)
     }
 
     private func inlineTimeRow(at date: Date, route: String) -> some View {
@@ -1519,17 +1684,28 @@ struct ShellBusesView: View {
 
     private func loadMap() async {
         guard isActive else { return }
-        busMapPaths = [:]
-        updateMap()
         let requests = mapLegs.compactMap { leg -> GOBusMapGeometry.Request? in
             guard leg.mode == .bus, let number = leg.tripNumber, let line = leg.lineCode,
                   let date = leg.departDate, let board = leg.boardStopCode, let alight = leg.alightStopCode else { return nil }
             return .init(id: leg.id, number: number, line: line, date: date, from: board, to: alight)
         }
-        guard !requests.isEmpty,
-              let paths = try? await GOBusGTFSSchedule.shared.mapPaths(for: requests),
+        guard !requests.isEmpty else {
+            if !busMapPaths.isEmpty { busMapPaths = [:] }
+            updateMap()
+            return
+        }
+        // Geometry is cached on the Store and survives tab switches, so keep the
+        // existing paths drawn while we confirm them. Wiping to `[:]` here forced
+        // the map to redraw empty and refill on every return to Buses — the
+        // tab-switch flicker/lag. The schedule caches `mapPaths`, so this is cheap.
+        updateMap()
+        guard let paths = try? await GOBusGTFSSchedule.shared.mapPaths(for: requests),
               !Task.isCancelled else { return }
-        busMapPaths = paths
+        // Only republish when the geometry actually changed (keyed by trip identity),
+        // otherwise we trigger a redundant redraw on each switch.
+        if Set(paths.keys) != Set(busMapPaths.keys) {
+            busMapPaths = paths
+        }
         updateMap()
     }
 

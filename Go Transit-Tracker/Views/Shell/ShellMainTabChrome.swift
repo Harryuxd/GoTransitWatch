@@ -17,6 +17,10 @@ struct ShellMainTabChrome: View {
     @ObservedObject private var iconManager = AppIconManager.shared
     @StateObject private var busLocation = LocationManager()
     @StateObject private var nearbyBuses = NearbyBusProvider()
+    /// Survives leaving the Buses tab, so the board is still there on the way back.
+    @StateObject private var busesStore = ShellBusesView.Store()
+    /// Tabs opened during this launch. A recreated tab skips its first-visit animation.
+    @State private var visitedTabs: Set<ShellTab> = []
 
     private var selection: AppSection {
         get { appShellNavigation.resolvedSelectedSection }
@@ -324,7 +328,12 @@ struct ShellMainTabChrome: View {
             }
 
             Tab("Buses", image: "BusTab", value: ShellTab.buses) {
-                ShellDeferredTabContent(tab: ShellTab.buses, selection: tabSelection) {
+                ShellDeferredTabContent(
+                    tab: ShellTab.buses,
+                    selection: tabSelection,
+                    startsMounted: visitedTabs.contains(.buses),
+                    onMounted: { visitedTabs.insert(.buses) }
+                ) {
                     busesTabRoot
                 } placeholder: {
                     ShellBoardTabSkeleton()
@@ -336,7 +345,13 @@ struct ShellMainTabChrome: View {
             // Rightmost search tab (`role: .search` pins it to the
             // trailing slot). Hosts the chained "Add Route" flow + a settings gear.
             Tab("Search", systemImage: "magnifyingglass", value: ShellTab.find, role: .search) {
-                ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {
+                ShellDeferredTabContent(
+                    tab: ShellTab.find,
+                    selection: tabSelection,
+                    startsMounted: visitedTabs.contains(.find),
+                    appearance: .ease,
+                    onMounted: { visitedTabs.insert(.find) }
+                ) {
                     NavigationStack {
                         ShellAddRouteFlow()
                             .shellPanelNavigationContent()
@@ -352,7 +367,7 @@ struct ShellMainTabChrome: View {
 
     private var busesTabRoot: some View {
         NavigationStack {
-            ShellBusesView(location: busLocation, nearby: nearbyBuses)
+            ShellBusesView(store: busesStore, location: busLocation, nearby: nearbyBuses)
                 .shellPanelNavigationContent()
         }
     }
@@ -382,7 +397,12 @@ struct ShellMainTabChrome: View {
                     .tag(ShellTab.section(section))
             }
 
-            ShellDeferredTabContent(tab: ShellTab.buses, selection: tabSelection) {
+            ShellDeferredTabContent(
+                tab: ShellTab.buses,
+                selection: tabSelection,
+                startsMounted: visitedTabs.contains(.buses),
+                onMounted: { visitedTabs.insert(.buses) }
+            ) {
                 busesTabRoot
             } placeholder: {
                 ShellBoardTabSkeleton()
@@ -406,7 +426,13 @@ struct ShellMainTabChrome: View {
                     .tag(ShellTab.section(section))
             }
 
-            ShellDeferredTabContent(tab: ShellTab.find, selection: tabSelection) {
+            ShellDeferredTabContent(
+                tab: ShellTab.find,
+                selection: tabSelection,
+                startsMounted: visitedTabs.contains(.find),
+                appearance: .ease,
+                onMounted: { visitedTabs.insert(.find) }
+            ) {
                 NavigationStack {
                     ShellAddRouteFlow()
                 }

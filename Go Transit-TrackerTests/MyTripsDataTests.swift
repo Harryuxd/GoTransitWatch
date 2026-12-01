@@ -58,6 +58,74 @@ final class MyTripsDataTests: XCTestCase {
         XCTAssertNil(snapshot.isInMotion)
         XCTAssertNil(snapshot.atStationCode)
         XCTAssertFalse(snapshot.isUnverifiedGhost)
+        XCTAssertNotNil(snapshot.lastLiveUpdateAt, "The timetable is the observation, so the card is not born stale")
+    }
+
+    func testUnionBusSaveKeepsItsStopsAndStartsFresh() {
+        let now = Date()
+        let depart = now.addingTimeInterval(10 * 60)
+        let mid = depart.addingTimeInterval(20 * 60)
+        let arrive = depart.addingTimeInterval(50 * 60)
+        let stops = [
+            GoViewModel.TimelineStop(code: "02300", name: "Union Station Bus Terminal", time: depart, isMajor: true, isPassed: false),
+            GoViewModel.TimelineStop(code: "00123", name: "Square One", time: mid, isMajor: true, isPassed: false),
+            GoViewModel.TimelineStop(code: "00221", name: "Brampton Bus Terminal", time: arrive, isMajor: true, isPassed: false),
+        ]
+        let trip = GoViewModel.GoTrip(tripNumber: "union-bus-spine", lineCode: "21", lineName: "Milton",
+            departDate: depart, arrivalDate: arrive, duration: "50 min",
+            platform: "14", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .onTime, statusDetail: nil, mode: .bus, timelineStops: stops)
+        let from = GOStation.transient(code: "02300", name: "Union Station Bus Terminal", locationType: "Bus Terminal")
+        let to = GOStation.transient(code: "00221", name: "Brampton Bus Terminal", locationType: "Bus Terminal")
+        let payload = TripPayloadFactory.makePayload(trip: trip, from: from, to: to, hasPlatformAccess: true)
+        let stored = BusJourneyLegStore.shared.legs(forID: payload.id)
+        XCTAssertEqual(stored?.first?.intermediateStops.map(\.name), ["Square One"])
+        LiveActivityTripUpdater.clearSessionCache(tripID: payload.id)
+        let snapshot = LiveActivityTripUpdater.initialSnapshot(payload: payload)
+        XCTAssertEqual(snapshot.statusDetail, "Scheduled times")
+        let observed = snapshot.lastLiveUpdateAt
+        XCTAssertNotNil(observed)
+        let stale = LiveActivityClockPolicy.staleDate(
+            departure: snapshot.departureDate, arrival: snapshot.arrivalDate, observedAt: observed, now: now)
+        XCTAssertGreaterThan(stale, now)
+        XCTAssertEqual(
+            LiveActivityContentStateBuilder.journeyLegs(payload: payload)?.first?.stopNames,
+            ["Union Station Bus Terminal", "Square One", "Brampton Bus Terminal"]
+        )
+    }
+
+    func testPushUpdatesFollowTheTimetableRuleForBusesAndMixedTrips() {
+        func payload(id: String, mode: String, codes: [String]) -> TripReminderPayload {
+            TripReminderPayload(id: id, routeLabel: "Trip", fromCode: codes[0], toCode: codes[1],
+                fromName: "From", toName: "To", departureDate: Date(), arrivalDate: Date().addingTimeInterval(3600),
+                lineName: "Line", lineCode: "31", tripNumber: id, platformText: nil,
+                statusLabel: "On Time", statusDetail: nil, mode: mode, stopCodes: codes)
+        }
+        func leg(mode: GoViewModel.ServiceMode, route: String, from: String, to: String) -> GoViewModel.JourneyLeg {
+            GoViewModel.JourneyLeg(mode: mode, lineCode: route, lineName: route, tripNumber: route,
+                boardStopCode: from, boardStopName: from, alightStopCode: to, alightStopName: to,
+                departDate: Date(), arriveDate: Date().addingTimeInterval(1800))
+        }
+        let rail = payload(id: "push-rail-transfer", mode: "train", codes: ["UN", "BR"])
+        BusJourneyLegStore.shared.store([
+            leg(mode: .train, route: "KI", from: "UN", to: "BE"),
+            leg(mode: .train, route: "LW", from: "BE", to: "BR"),
+        ], forID: rail.id)
+        XCTAssertFalse(LiveActivityContentStateBuilder.registersPushUpdates(payload: rail))
+
+        let buses = payload(id: "push-two-buses", mode: "bus", codes: ["02300", "00221"])
+        BusJourneyLegStore.shared.store([
+            leg(mode: .bus, route: "21", from: "02300", to: "00123"),
+            leg(mode: .bus, route: "31", from: "00123", to: "00221"),
+        ], forID: buses.id)
+        XCTAssertTrue(LiveActivityContentStateBuilder.registersPushUpdates(payload: buses))
+
+        let mixed = payload(id: "push-train-then-bus", mode: "train", codes: ["UN", "00221"])
+        BusJourneyLegStore.shared.store([
+            leg(mode: .train, route: "KI", from: "UN", to: "00221"),
+            leg(mode: .bus, route: "31", from: "00221", to: "02519"),
+        ], forID: mixed.id)
+        XCTAssertTrue(LiveActivityContentStateBuilder.registersPushUpdates(payload: mixed))
     }
 
     func testBusGateSurvivesSavingAndReopening() {
@@ -218,6 +286,28 @@ final class MyTripsDataTests: XCTestCase {
 
     func testMyTripsNavigationTitle() {
         XCTAssertEqual(AppSection.myTrains.title, "My Trips")
+    }
+
+    func testSavedBusEndpointsGiveWayToTheTripTimetable() {
+        let depart = Date(timeIntervalSince1970: 1_900_000_000)
+        let stops = ["02300", "00111", "00112", "ML"].enumerated().map { index, code in
+            GoViewModel.TimelineStop(code: code, name: code == "ML" ? "Milton GO" : code,
+                time: depart.addingTimeInterval(Double(index) * 600), isMajor: false, isPassed: false)
+        }
+        let from = GOStation.transient(code: "02300", name: "Union Station Bus Terminal", locationType: "Bus Terminal")
+        let to = GOStation.transient(code: "BUS21", name: "Milton", locationType: "bus")
+        let trip = GoViewModel.GoTrip(tripNumber: "detail-spine-\(UUID().uuidString)", lineCode: "21", lineName: "Milton",
+            departDate: depart, arrivalDate: depart.addingTimeInterval(1800), duration: "30 min",
+            platform: "Zone D · Gate 13", likelyPlatform: nil, likelyPlatformConfidence: nil, likelyPlatformSampleSize: nil,
+            status: .onTime, statusDetail: nil, mode: .bus, timelineStops: stops)
+        let thin = GoViewModel.JourneyLeg(mode: .bus, lineCode: "21", lineName: "Milton", tripNumber: trip.tripNumber,
+            boardStopCode: "02300", boardStopName: "Union Station Bus Terminal",
+            alightStopCode: "BUS21", alightStopName: "Milton",
+            departDate: depart, arriveDate: depart.addingTimeInterval(1800))
+        BusJourneyLegStore.shared.store([thin], forID: TripPayloadFactory.stableSaveID(trip: trip, from: from, to: to))
+        let legs = TripDetailJourney.legs(trip: trip, from: from, to: to)
+        XCTAssertEqual(legs?.first?.intermediateStops.map(\.code), ["00111", "00112"])
+        XCTAssertEqual((legs?.first?.intermediateStops.count ?? 0) + 2, stops.count)
     }
 }
 

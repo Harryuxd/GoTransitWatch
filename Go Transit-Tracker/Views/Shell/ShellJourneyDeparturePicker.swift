@@ -229,20 +229,32 @@ struct JourneyGOLogo: View {
 struct JourneyBusRouteBadge: View {
     let number: String
     let size: CGFloat
+    /// Closed filters sit beside 15pt text. The menu keeps the stacked GO logo.
+    var showsLogo: Bool = true
 
     var body: some View {
-        VStack(spacing: 2) {
-            JourneyGOLogo(height: size * 0.19)
-            Text(number)
-                .font(.system(size: size * 0.37, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-                .padding(.horizontal, 4)
+        Group {
+            if showsLogo {
+                VStack(spacing: 2) {
+                    JourneyGOLogo(height: size * 0.19)
+                    numberLabel
+                }
+            } else {
+                numberLabel
+            }
         }
         .frame(width: size, height: size)
         .busRouteCircle(number)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("GO bus route \(number)")
+    }
+
+    private var numberLabel: some View {
+        Text(number)
+            .font(.system(size: showsLogo ? size * 0.37 : size * 0.46, weight: .bold, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, showsLogo ? 4 : 2)
     }
 }
 

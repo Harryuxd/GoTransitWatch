@@ -23,6 +23,8 @@ struct ShellTripEndpointTimesRow: View {
     var platformText: String? = nil
     var isAccessible: Bool = false
     var showsPlatform: Bool = true
+    /// Union's bus board assigns a zone to every bus, so show grey "Zone --" until it does.
+    var showsPendingBusZone: Bool = false
     /// Dims station codes + platform chip for completed ("arrived") rows.
     var isMuted: Bool = false
     /// Show departure and arrival separately even on bus and mixed trips.
@@ -58,6 +60,15 @@ struct ShellTripEndpointTimesRow: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+            }
+
+            if isBus, showsPlatform, ShellPlatformChip.displayLabel(platformText, isBus: true) != nil {
+                ShellPlatformChip(platformText: platformText, isBus: true, style: .filled, listRow: true)
+                    .saturation(isMuted ? 0 : 1)
+                    .opacity(isMuted ? 0.6 : 1)
+            } else if isBus, showsPlatform, showsPendingBusZone {
+                ShellPlatformChip(platformText: ShellPlatformChip.pendingZone, isBus: true, style: .filled, listRow: true)
+                    .opacity(isMuted ? 0.6 : 1)
             }
 
             if !isBus && !isNumericStopCode && (showsPlatform || isAccessible) {

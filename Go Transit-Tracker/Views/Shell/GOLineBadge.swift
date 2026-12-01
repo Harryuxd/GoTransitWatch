@@ -144,27 +144,6 @@ struct GOLineBadge: View {
 /// `GOLineBadge` (mark beside code), but the mark sits on a solid GO-assigned
 /// fill (`GOBusRouteColor`) with contrasting icon and text. Metrics scale from
 /// `numberSize` (design reference: 22pt number).
-/// The GO logo, route code and vehicle mark used on route-colored tiles.
-struct ShellRouteTileMark: View {
-    let code: String
-    let isBus: Bool
-
-    var body: some View {
-        VStack(spacing: 4) {
-            JourneyGOLogo(height: 12)
-            Text(verbatim: code)
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            if isBus {
-                Image(systemName: "bus.fill")
-                    .font(.system(size: 19, weight: .semibold))
-            }
-        }
-        .foregroundStyle(isBus ? BusRouteTint.searchInk(code) : .white)
-    }
-}
-
 struct ShellBusRouteBadge: View {
     @Environment(\.usesSearchBusBadgeColors) private var usesSearchBusBadgeColors
 
@@ -220,6 +199,7 @@ struct ShellPlatformChip: View {
     /// Dense history rows: `P4 | P5` instead of `Platform 4 | 5`.
     var compactPlatformLabel: Bool = false
 
+    static let pendingZone = "Zone --"
     private static let fill = Color("BadgeYellow")
     private static let pendingFill = ShellTheme.fieldBackground
 
@@ -301,6 +281,9 @@ struct ShellPlatformChip: View {
         if label == "Gate --" {
             return String(localized: "Gate --")
         }
+        if label == pendingZone {
+            return String(localized: "Zone --", comment: "Grey chip on a Union bus whose boarding zone is not posted yet")
+        }
         if label.hasPrefix("Platform ") {
             let tail = String(label.dropFirst("Platform ".count))
             return String(localized: "Platform \(tail)")
@@ -308,6 +291,10 @@ struct ShellPlatformChip: View {
         if label.hasPrefix("Gate ") {
             let tail = String(label.dropFirst("Gate ".count))
             return String(localized: "Gate \(tail)")
+        }
+        if label.hasPrefix("Zone ") {
+            let tail = String(label.dropFirst("Zone ".count))
+            return String(localized: "Zone \(tail)", comment: "Union bus boarding zone, e.g. Zone A. The letter is posted on the terminal board.")
         }
         return label
     }
@@ -366,9 +353,6 @@ struct ShellPlatformChip: View {
         return HStack(spacing: 4) {
             if certainty != .confirmed {
                 Image(systemName: certainty.symbolName)
-                    .font(.system(size: iconSize, weight: iconWeight))
-            } else if isBus {
-                Image(systemName: "bus.fill")
                     .font(.system(size: iconSize, weight: iconWeight))
             } else {
                 Image(systemName: "figure.walk")
@@ -462,6 +446,13 @@ struct ShellPlatformChip: View {
         }
 
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed == pendingZone {
+            return PlatformChipPresentation(
+                label: pendingZone,
+                isKnown: false,
+                accessibilityLabel: String(localized: "Zone not available yet", comment: "VoiceOver label for a Union bus whose boarding zone is not posted yet")
+            )
+        }
         if trimmed.caseInsensitiveCompare(ProFeatureGate.lockedPlatformBadge) == .orderedSame {
             return PlatformChipPresentation(
                 label: ProFeatureGate.lockedPlatformBadge,

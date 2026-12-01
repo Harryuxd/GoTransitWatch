@@ -1,0 +1,45 @@
+{
+  "stationCode": "02300",
+  "busDepartures": {
+    "items": [
+      {
+        "lineCode": "16",
+        "service": "Hamilton/Toronto",
+        "tripNumber": "16301",
+        "scheduledTime": "10:30",
+        "zone": "A",
+        "gate": null,
+        "scheduledPlatform": "14",
+        "platform": null,
+        "info": "Wait / Attendez - Bus"
+      },
+      {
+        "lineCode": "21",
+        "service": "Toronto/Oakville",
+        "tripNumber": "21271",
+        "scheduledTime": "09:55",
+        "zone": "D",
+        "gate": "13"
+      },
+      {
+        "lineCode": "21A",
+        "service": "Toronto/Oakville",
+        "tripNumber": "21280",
+        "scheduledTime": "11:10",
+        "zone": "A",
+        "gate": null
+      },
+      {
+        "lineCode": "18",
+        "service": "Hamilton",
+        "tripNumber": "18001",
+        "scheduledTime": "12:00",
+        "zone": "",
+        "gate": "  "
+      }
+    ],
+    "page": 1,
+    "pageSize": 50,
+    "totalItemCount": 4
+  }
+}

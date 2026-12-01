@@ -11,16 +11,61 @@
 
 import SwiftUI
 
+enum ShellTabAppearAnimation {
+    /// Already on screen, or a tab that should not move.
+    case none
+    /// First visit after launch: the real screen eases in over its placeholder.
+    case ease
+
+    var animation: Animation? {
+        switch self {
+        case .none: return nil
+        case .ease: return ShellAddRouteModel.chainAnimation
+        }
+    }
+
+    var transition: AnyTransition {
+        switch self {
+        case .none: return .identity
+        case .ease: return .opacity
+        }
+    }
+}
+
 struct ShellDeferredTabContent<Tab: Hashable, Content: View, Placeholder: View>: View {
     @Environment(\.shellUsesWideLayout) private var usesWideLayout
 
     let tab: Tab
     @Binding var selection: Tab
+    /// True when this tab was already opened during this launch, so a recreated
+    /// tab shows its last screen instead of the placeholder.
+    let startsMounted: Bool
+    let appearance: ShellTabAppearAnimation
+    let onMounted: () -> Void
     @ViewBuilder var content: () -> Content
     @ViewBuilder var placeholder: () -> Placeholder
 
-    @State private var didMount = false
+    @State private var didMount: Bool
     @State private var mountTask: Task<Void, Never>?
+
+    init(
+        tab: Tab,
+        selection: Binding<Tab>,
+        startsMounted: Bool = false,
+        appearance: ShellTabAppearAnimation = .none,
+        onMounted: @escaping () -> Void = {},
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder placeholder: @escaping () -> Placeholder
+    ) {
+        self.tab = tab
+        self._selection = selection
+        self.startsMounted = startsMounted
+        self.appearance = appearance
+        self.onMounted = onMounted
+        self.content = content
+        self.placeholder = placeholder
+        self._didMount = State(initialValue: startsMounted)
+    }
 
     private var isSelected: Bool { selection == tab }
 
@@ -28,13 +73,16 @@ struct ShellDeferredTabContent<Tab: Hashable, Content: View, Placeholder: View>:
         Group {
             if didMount {
                 content()
+                    .transition(appearance.transition)
             } else {
                 placeholder()
+                    .transition(appearance.transition)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(ShellTheme.sheetBackground)
                     .allowsHitTesting(false)
             }
         }
+        .animation(appearance.animation, value: didMount)
         // Match the immediate Routes tab: the deferred host must not restore
         // the system's top inset inside an already positioned phone panel.
         .ignoresSafeArea(.container, edges: usesWideLayout && UIDevice.current.userInterfaceIdiom == .phone ? .top : [])
@@ -54,14 +102,29 @@ struct ShellDeferredTabContent<Tab: Hashable, Content: View, Placeholder: View>:
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(16))
             didMount = true
+            onMounted()
             mountTask = nil
         }
     }
 }
 
 extension ShellDeferredTabContent where Placeholder == Color {
-    init(tab: Tab, selection: Binding<Tab>, @ViewBuilder content: @escaping () -> Content) {
-        self.init(tab: tab, selection: selection, content: content) {
+    init(
+        tab: Tab,
+        selection: Binding<Tab>,
+        startsMounted: Bool = false,
+        appearance: ShellTabAppearAnimation = .none,
+        onMounted: @escaping () -> Void = {},
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            tab: tab,
+            selection: selection,
+            startsMounted: startsMounted,
+            appearance: appearance,
+            onMounted: onMounted,
+            content: content
+        ) {
             ShellTheme.sheetBackground
         }
     }

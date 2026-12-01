@@ -135,7 +135,7 @@ struct ShellFromToSelectorRow: View {
                 onPick: onPickFrom,
                 isShrunk: activeField == .to,
                 onActiveChange: { presenting in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    withAnimation(ShellAddRouteModel.chainAnimation) {
                         activeField = presenting ? .from : nil
                     }
                 }
@@ -160,7 +160,7 @@ struct ShellFromToSelectorRow: View {
                 onPick: onPickTo,
                 isShrunk: activeField == .from,
                 onActiveChange: { presenting in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    withAnimation(ShellAddRouteModel.chainAnimation) {
                         activeField = presenting ? .to : nil
                     }
                 }

@@ -149,8 +149,8 @@
       "title": "Bus live activity issue",
       "branch": "",
       "created": "2026-11-10T17:01:00.000Z",
-      "updated": "2026-11-14T03:03:19.065Z",
-      "messages": 1941,
+      "updated": "2026-12-01T19:02:09.941Z",
+      "messages": 2019,
       "file": "cursor/2026-11-10-cktd71r-bus-live-activity-issue.md",
       "summary": "theres issue live live actit=vity tracking for buses, the app just got launched so please check server logic becasue this is a big issue,..."
     },
@@ -571,6 +571,50 @@
       "messages": 1023,
       "file": "claude/2026-11-27-f4q29ry-btw-can-we-see-stats-of-users-usung-live-acitivy.md",
       "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" /openspec-explore i got a user feeback, my first.They ssaid; Hi Harry, ..."
+    },
+    "df61a769-5280-4f95-a837-591ad0c84b35": {
+      "provider": "cursor",
+      "handle": "43nsgtn",
+      "title": "Trip search loading performance",
+      "branch": "",
+      "created": "2026-12-01T03:35:00.000Z",
+      "updated": "2026-12-01T22:05:19.749Z",
+      "messages": 709,
+      "file": "cursor/2026-12-01-43nsgtn-trip-search-loading-performance.md",
+      "summary": "we need to improve loading of trips that are not till next day as it takes up to 30 seconds in search most times while the transit app lo..."
+    },
+    "dacb86e7-a804-4b50-92f8-720207e09f16": {
+      "provider": "cursor",
+      "handle": "xwv30yk",
+      "title": "Location permission auto select",
+      "branch": "",
+      "created": "2026-12-01T20:12:00.000Z",
+      "updated": "2026-12-01T20:13:15.243Z",
+      "messages": 14,
+      "file": "cursor/2026-12-01-xwv30yk-location-permission-auto-select.md",
+      "summary": "do we have auto select on by default for users who give location acess?"
+    },
+    "45c0f7ba-1abc-46f6-a4cb-89fcc79c27d0": {
+      "provider": "cursor",
+      "handle": "yef5nzt",
+      "title": "Bus boarding zone data",
+      "branch": "",
+      "created": "2026-12-01T04:48:00.000Z",
+      "updated": "2026-12-01T18:43:47.680Z",
+      "messages": 1006,
+      "file": "cursor/2026-12-01-yef5nzt-bus-boarding-zone-data.md",
+      "summary": "do w have zone data, when i look at bus board in union , it shows zones the gates when bus is ready to board"
+    },
+    "01a21564-b1c0-7170-9b10-f5353b99e3f5": {
+      "provider": "codex",
+      "handle": "7vy1q5s",
+      "title": "Add swipable transit time selection",
+      "branch": "release/testflight-1.2",
+      "created": "2026-11-26T01:07:31.778Z",
+      "updated": "2026-12-01T03:55:27.329Z",
+      "messages": 2142,
+      "file": "codex/2026-11-26-7vy1q5s-add-swipable-transit-time-selection.md",
+      "summary": "Image 1: 1. (x: 67%, y: 90.6%) Users can swipe between bus or train times here and select the new one which affects the rest of the trip ..."
     }
   },
   "lastExport": "2026-12-01"

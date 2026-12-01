@@ -922,7 +922,7 @@ private struct ShellHomeUpcomingTrainsSection: View {
 
         if displayedTripCount < displayedTrips.count {
             let nextCount = min(displayedTrips.count, displayedTripCount + Self.pageStepSize)
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(ShellAddRouteModel.chainAnimation) {
                 displayedTripCount = nextCount
             }
         } else if routeViewModel.hasMoreScheduledTrips {

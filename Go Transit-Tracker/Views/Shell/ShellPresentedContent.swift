@@ -51,7 +51,7 @@ struct ShellPresentedContent<Content: View, Placeholder: View>: View {
             await Task.yield()
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.18)) { didMount = true }
+            withAnimation(.easeInOut(duration: 0.28)) { didMount = true }
             if let interval { ShellOpenSignpost.end(interval) }
         }
     }

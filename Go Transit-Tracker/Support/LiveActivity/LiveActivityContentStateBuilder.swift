@@ -33,6 +33,18 @@ enum LiveActivityContentStateBuilder {
         return legs.count > 1
     }
 
+    /// Push updates are safe when the server will keep the saved timetable
+    /// (`isScheduledOnlyTrip`: mode bus, or any numeric bus-stop code). A rail-only
+    /// transfer stays local so a first-train refresh cannot end the card at the transfer.
+    static func registersPushUpdates(payload: TripReminderPayload) -> Bool {
+        guard isMultiLegJourney(payload: payload) else { return true }
+        if payload.mode == "bus" { return true }
+        return payload.resolvedStopCodes.contains { code in
+            let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.count >= 3 && trimmed.allSatisfy(\.isNumber)
+        }
+    }
+
     /// Copy the saved itinerary into stable ActivityAttributes; push updates cannot
     /// remove names or colors when the app is suspended.
     static func journeyLegs(payload: TripReminderPayload) -> [TripLiveActivityJourneyLeg]? {

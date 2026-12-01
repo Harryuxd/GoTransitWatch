@@ -53,7 +53,9 @@ enum TripPayloadFactory {
         )
 
         let saveID = stableSaveID(trip: trip, from: from, to: to)
-        if let legs = trip.journeyLegs {
+        let legs = trip.journeyLegs.flatMap { $0.isEmpty ? nil : $0 }
+            ?? synthesizedBusLeg(trip: trip, from: from, to: to)
+        if let legs {
             BusJourneyLegStore.shared.store(legs, forID: saveID)
         }
         return TripReminderPayload(
@@ -71,10 +73,37 @@ enum TripPayloadFactory {
             platformText: platformText,
             statusLabel: trip.status.label,
             statusDetail: trip.statusDetail,
-            mode: (trip.journeyLegs?.first?.mode ?? trip.mode) == .bus ? "bus" : "train",
+            mode: (legs?.first?.mode ?? trip.mode) == .bus ? "bus" : "train",
             stopCodes: stopCodes.count >= 2 ? stopCodes : [from.stopCode, to.stopCode],
             isExpress: trip.isExpress,
             terminusStopCode: TripCorridorTerminus.resolvedTerminusStopCode(for: trip)
         )
+    }
+
+    /// A Union-board bus has its stop spine on the trip, not as stored journey legs.
+    /// The Live Activity reads those legs at the moment the card is created.
+    private static func synthesizedBusLeg(
+        trip: GoViewModel.GoTrip,
+        from: GOStation,
+        to: GOStation
+    ) -> [GoViewModel.JourneyLeg]? {
+        guard trip.mode == .bus else { return nil }
+        let stops = (trip.timelineStops ?? []).filter { !$0.isNotStopping }
+        guard stops.count >= 2 else { return nil }
+        return [GoViewModel.JourneyLeg(
+            mode: .bus,
+            lineCode: trip.lineCode,
+            lineName: trip.lineName,
+            tripNumber: trip.tripNumber,
+            boardStopCode: from.stopCode,
+            boardStopName: from.displayName,
+            alightStopCode: to.stopCode,
+            alightStopName: to.displayName,
+            departDate: trip.departDate,
+            arriveDate: trip.arrivalDate,
+            intermediateStops: stops.dropFirst().dropLast().map {
+                .init(code: $0.code, name: $0.name, time: $0.time, isMajor: $0.isMajor)
+            }
+        )]
     }
 }

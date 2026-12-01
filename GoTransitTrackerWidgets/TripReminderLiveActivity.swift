@@ -214,7 +214,8 @@ private struct LiveActivityBusJourneyCard: View {
     var isStale = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+        let scheduleAnchor = legs.first?.departure ?? state.departureDate
+        TimelineView(LiveActivityMinuteSchedule(anchor: scheduleAnchor)) { timeline in
             if let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: timeline.date) {
                 let leg = legs[guidance.legIndex]
                 let tint = Color(hex: leg.colorHex)
@@ -229,8 +230,8 @@ private struct LiveActivityBusJourneyCard: View {
                             Text(headline(guidance))
                                 .font(.system(size: expandedIsland ? 19 : 22, weight: .heavy, design: .rounded))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                            Text(subtitle(guidance, leg: leg))
+                                .minimumScaleFactor(0.65)
+                            Text(subtitle(guidance, leg: leg, now: timeline.date))
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(LiveActivityTheme.paper.opacity(0.85))
                                 .lineLimit(1)
@@ -292,82 +293,102 @@ private struct LiveActivityBusJourneyCard: View {
         case .transfer: return String(localized: "Change at \(compactStationName(leg.boardingName))", comment: "Live Activity headline telling the rider where to transfer. Do not translate the station name.")
         case .arrived: return String(localized: "Arrived", comment: "Live Activity headline when the trip has arrived")
         case .riding:
-            guard let stops = guidance.remainingStops else { return String(localized: "Ride to \(compactStationName(leg.alightingName))", comment: "Live Activity headline while riding toward the destination. Do not translate the station name.") }
-            return String(localized: "\(stops) more stops", comment: "Live Activity headline with number of remaining stops, e.g. '3 more stops'")
+            // Riding reads like the train board: destination up top, "Arrive at …" below,
+            // and "Next stop / N stops left" in the bottom row.
+            let destination = liveActivityHeadlineStationName(leg.alightingName)
+            return String(localized: "to \(destination)", comment: "Live Activity headline while riding toward the destination, e.g. 'to Milton GO'. Do not translate the station name.")
         }
     }
 
-    private func subtitle(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg) -> String {
+    private func subtitle(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg, now: Date) -> String {
         let vehicle = leg.mode == "bus"
             ? String(localized: "Bus \(leg.route)", comment: "Live Activity vehicle label for a bus. Do not translate the route code.")
             : String(localized: "\(GOLine.find(code: leg.route)?.name ?? leg.route) train", comment: "Live Activity vehicle label for a train, e.g. 'Lakeshore West train'. Do not translate the line name.")
         switch guidance.phase {
         case .boarding:
-            let label = liveActivityCompactPlatformLabel(state.fromPlatformText)
-            let platform = leg.mode != "bus" && liveActivityHasKnownPlatform(state.fromPlatformText)
-                ? String(localized: "Platform \(label.hasPrefix("P") ? String(label.dropFirst()) : label) · ", comment: "Live Activity platform prefix for the boarding subtitle. Do not translate the platform value.") : ""
-            return String(localized: "\(platform)\(vehicle) to \(compactStationName(leg.alightingName))", comment: "Live Activity boarding subtitle: optional platform prefix, vehicle, and destination. Do not translate station, platform, or vehicle names.")
+            return String(localized: "\(vehicle) to \(compactStationName(leg.alightingName))", comment: "Live Activity boarding subtitle: vehicle and destination. Do not translate station or vehicle names.")
         case .transfer:
             let time = leg.departure.map { String(localized: " at \(liveActivityClockTimeString($0))", comment: "Time suffix appended to a vehicle label, e.g. ' at 4:57 PM'") } ?? ""
             return "\(vehicle)\(time)"
         case .riding:
-            return guidance.remainingStops == nil
-                ? String(localized: "Scheduled times", comment: "Live Activity subtitle when only scheduled (non-live) times are available")
-                : String(localized: "until \(compactStationName(leg.alightingName))", comment: "Live Activity subtitle, e.g. 'until Union Station'. Do not translate the station name.")
+            // Second line mirrors the train's riding left label: the arrive time.
+            let arrival = legs.last?.arrival ?? state.arrivalDate
+            if arrival.timeIntervalSince(now) <= 60 {
+                return String(localized: "Arriving now", comment: "Live Activity subtitle when arrival is within a minute")
+            }
+            return String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity subtitle showing scheduled arrival time while riding, e.g. 'Arrive at 4:57 PM'")
         case .arrived:
             return compactStationName(attributes.toName)
         }
     }
 
-    /// "Arrive at 4:57 PM" · countdown to the next thing that happens.
+    private func boardingPlatformText(for leg: TripLiveActivityJourneyLeg, legIndex: Int) -> String? {
+        let raw: String? = legIndex == 0
+            ? (state.fromPlatformText ?? LiveActivityStopProgress.platformText(in: state.stopPlatforms, forStopCode: leg.stopCodes.first))
+            : LiveActivityStopProgress.platformText(in: state.stopPlatforms, forStopCode: leg.stopCodes.first)
+        return liveActivityBoardingPlatformDisplayLabel(raw, isBus: leg.mode == "bus")
+    }
+
+    /// "N stops left" / "1 stop left" for the riding bottom row (mirrors the train strip helper).
+    private func stopsLeftText(_ count: Int) -> String {
+        if count == 1 {
+            return String(localized: "1 stop left", comment: "Live Activity value when one stop remains, singular of 'N stops left'")
+        }
+        return String(localized: "\(count) stops left", comment: "Live Activity secondary text with number of stops remaining, e.g. '3 stops left'")
+    }
+
+    /// Before departure: "Departs in 16 min" on the left and gate/platform/zone on the right (blank if none).
+    /// Riding (train-style): "Next stop <station>" on the left and "<N> stops left" on the right, no countdown.
+    /// Arrived: "Arrived at 4:57 PM".
     private func bottomRow(_ guidance: TripLiveActivityJourneyProgress.Guidance, leg: TripLiveActivityJourneyLeg,
                            now: Date) -> some View {
         let arrival = legs.last?.arrival ?? state.arrivalDate
-        // System timers keep ticking on the Lock Screen between pushes; a formatted
-        // string froze at whatever it said when the last push landed (trip 15570).
-        func countdown(to date: Date) -> Text {
-            Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(until: date, now: now))
-        }
-        let left: String
-        let right: Text?
-        // Long spellings ("1 hour, 58 minutes") were cut off, and the card has no
-        // height left for a second line, so departures use the Island's short units.
-        var leaves: Date?
-        switch guidance.phase {
-        case .arrived:
-            left = String(localized: "Arrived at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing arrival time, e.g. 'Arrived at 4:57 PM'")
-            right = nil
-        case .boarding, .transfer:
-            left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
-            right = leg.departure.map { date in
-                if date.timeIntervalSince(now) > OriginBoardingState.departsNowSeconds { leaves = date }
-                return Text(leaves == nil ? "Departs now" : "Leaves in ")
-            }
-        case .riding:
-            left = String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")
-            right = arrival.timeIntervalSince(now) <= 60 ? Text("Now") : countdown(to: arrival)
-        }
+        let labels = bottomRowLabels(guidance, leg: leg, now: now, arrival: arrival)
         return HStack {
-            Text(left)
-            Spacer(minLength: 8)
-            if let right, !isCancelled {
-                HStack(spacing: 0) {
-                    right
-                    if let leaves {
-                        LiveActivityIslandCountdown(target: leaves, now: now,
-                                                    nowWithin: OriginBoardingState.departsNowSeconds,
-                                                    isStale: isStale, alignment: .trailing,
-                                                    pointSize: expandedIsland ? 14 : 16, weight: .heavy)
-                    }
-                }
+            labels.left
                 .monospacedDigit()
-                .layoutPriority(1)
+            Spacer(minLength: 8)
+            if let right = labels.right, !isCancelled {
+                right
+                    .monospacedDigit()
+                    .layoutPriority(1)
             }
         }
         .font(.system(size: expandedIsland ? 14 : 16, weight: .heavy, design: .rounded))
         .foregroundStyle(LiveActivityTheme.paper)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    /// Left/right labels for the bottom row. Riding returns an emphasized "Next stop <station>"
+    /// left label and a "N stops left" right label (train style); when stop guidance is missing
+    /// (endpoints-only bus) it keeps "Arrive at <time>" on the left and no right-hand value.
+    private func bottomRowLabels(_ guidance: TripLiveActivityJourneyProgress.Guidance,
+                                 leg: TripLiveActivityJourneyLeg, now: Date, arrival: Date) -> (left: Text, right: Text?) {
+        switch guidance.phase {
+        case .arrived:
+            return (Text(String(localized: "Arrived at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing arrival time, e.g. 'Arrived at 4:57 PM'")), nil)
+        case .boarding, .transfer:
+            let departDate = leg.departure ?? state.departureDate
+            let left = Text(OriginBoardingState.departsSecondaryPhrase(until: departDate, now: now))
+            let right = boardingPlatformText(for: leg, legIndex: guidance.legIndex).map { Text($0) }
+            return (left, right)
+        case .riding:
+            if let stops = guidance.remainingStops, let next = guidance.nextStopName {
+                let compactNext = compactStationName(next)
+                if !compactNext.isEmpty, compactNext.caseInsensitiveCompare("Bus stop") != .orderedSame {
+                    let left = Text(String(localized: "Next stop ", comment: "Live Activity banner prefix before the next station name. Keep the trailing space."))
+                        .fontWeight(.semibold)
+                        + Text(compactNext).fontWeight(.heavy)
+                    return (left, Text(stopsLeftText(stops)))
+                }
+            }
+            // Endpoints-only bus: no live stop guidance — keep the arrive time, blank right side.
+            if arrival.timeIntervalSince(now) <= 60 {
+                return (Text(String(localized: "Arriving now", comment: "Live Activity bottom row when arrival is within a minute")), nil)
+            }
+            return (Text(String(localized: "Arrive at \(liveActivityClockTimeString(arrival))", comment: "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'")), nil)
+        }
     }
 }
 
@@ -554,11 +575,35 @@ private struct TripLiveActivityFullView: View {
     var expandedIsland = false
 
     private var journeyLegs: [TripLiveActivityJourneyLeg]? {
-        if let legs = attributes.journeyLegs, !legs.isEmpty { return legs }
+        if let legs = attributes.journeyLegs, !legs.isEmpty {
+            if legs.count == 1, !legs[0].hasKnownStoppingPattern,
+               state.stopCodes.count > 2, let times = state.stopTimes, times.count == state.stopCodes.count {
+                let first = legs[0]
+                let names = state.stopCodes.enumerated().map { index, code in
+                    if index == 0 { return first.boardingName }
+                    if index == state.stopCodes.count - 1 { return first.alightingName }
+                    return GOStation.station(forStopCode: code)?.displayName ?? ""
+                }
+                return [TripLiveActivityJourneyLeg(
+                    route: first.route, mode: first.mode, colorHex: first.colorHex,
+                    stopCodes: state.stopCodes, stopNames: names,
+                    stopTimes: times.map { Optional($0) }, hasKnownStoppingPattern: true
+                )]
+            }
+            return legs
+        }
         guard attributes.isBus else { return nil }
+        let hasStatePattern = state.stopCodes.count > 2 && state.stopTimes?.count == state.stopCodes.count
+        let codes = hasStatePattern ? state.stopCodes : [attributes.fromCode, attributes.toCode]
+        let times: [Date?] = hasStatePattern ? (state.stopTimes ?? []).map { Optional($0) } : [state.departureDate, state.arrivalDate]
+        let names = codes.enumerated().map { index, code in
+            if index == 0 { return attributes.fromName }
+            if index == codes.count - 1 { return attributes.toName }
+            return GOStation.station(forStopCode: code)?.displayName ?? ""
+        }
         return [TripLiveActivityJourneyLeg(route: state.lineCode ?? attributes.lineCode ?? "GO", mode: "bus", colorHex: "00853F",
-            stopCodes: [attributes.fromCode, attributes.toCode], stopNames: [attributes.fromName, attributes.toName],
-            stopTimes: [state.departureDate, state.arrivalDate], hasKnownStoppingPattern: false)]
+            stopCodes: codes, stopNames: names,
+            stopTimes: times, hasKnownStoppingPattern: hasStatePattern)]
     }
 
     private var lineAccent: Color {
@@ -572,8 +617,9 @@ private struct TripLiveActivityFullView: View {
     var body: some View {
         Group {
             if state.kind == .tracking {
-                // Journeys draw their own leg-colored card with a status row.
-                if let legs = journeyLegs {
+                // Journeys draw their own leg-colored card with a status row, unless the trip
+                // opts into the train split layout (dark board + lime bar) via preferSplitBanner.
+                if let legs = journeyLegs, state.preferSplitBanner != true {
                     LiveActivityBusJourneyCard(attributes: attributes, state: state, legs: legs, expandedIsland: expandedIsland, isStale: isStale)
                         .clipShape(RoundedRectangle(cornerRadius: expandedIsland ? 0 : 24, style: .continuous))
                 } else {
@@ -3059,8 +3105,137 @@ private struct LiveActivityInterwovenPathMark: View {
     }
 }
 
-/// Compact Island leading: trip progress ring around the tram (whole-journey arc).
-/// Keep the boarding platform before departure, then show the journey time left.
+/// Fires on the exact minute boundaries counted from `anchor` so ActivityKit's
+/// flipbook covers a full hour of minute ticks rather than exhausting its frame budget on 1s ticks.
+private struct LiveActivityMinuteSchedule: TimelineSchedule {
+    let anchor: Date
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        let offset = startDate.timeIntervalSince(anchor)
+        var nextBoundary = anchor.addingTimeInterval(((offset / 60).rounded(.down) + 1) * 60)
+        if nextBoundary <= startDate {
+            nextBoundary = startDate.addingTimeInterval(60)
+        }
+        var emittedStart = false
+        return AnyIterator {
+            if !emittedStart {
+                emittedStart = true
+                return startDate
+            }
+            defer { nextBoundary = nextBoundary.addingTimeInterval(60) }
+            return nextBoundary
+        }
+    }
+}
+
+/// Compact Island countdown with a prominent number and smaller unit ("13 min", "1h 5m", or "Now").
+private struct LiveActivityCompactCountdownLabel: View {
+    let target: Date
+    let now: Date
+    let nowWithin: TimeInterval
+    var isStale = false
+    var isLimitedInWidth = false
+    var alignment: Alignment = .trailing
+    var destinationName: String = ""
+    var isDeparture = false
+
+    private var primaryColor: Color {
+        isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper
+    }
+
+    private var unitColor: Color {
+        primaryColor.opacity(0.82)
+    }
+
+    private var numberSize: CGFloat {
+        isLimitedInWidth ? 13 : 15
+    }
+
+    private var unitSize: CGFloat {
+        isLimitedInWidth ? 8.5 : 10
+    }
+
+    var body: some View {
+        let seconds = target.timeIntervalSince(now)
+        Group {
+            if seconds <= nowWithin {
+                Text("Now")
+                    .font(.system(size: isLimitedInWidth ? 12 : 13.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(primaryColor)
+                    .lineLimit(1)
+            } else {
+                let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))
+                if totalMinutes < 60 {
+                    HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
+                        Text("\(totalMinutes)")
+                            .font(.system(size: numberSize, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(primaryColor)
+                        Text(isLimitedInWidth ? "m" : "min")
+                            .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                            .foregroundStyle(unitColor)
+                    }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    let hours = totalMinutes / 60
+                    let remainder = totalMinutes % 60
+                    if isLimitedInWidth || remainder == 0 {
+                        HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
+                            Text("\(hours)")
+                                .font(.system(size: numberSize, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(primaryColor)
+                            Text(isLimitedInWidth ? "h" : "hr")
+                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                                .foregroundStyle(unitColor)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 1.5) {
+                            Text("\(hours)")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(primaryColor)
+                            Text("h")
+                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                                .foregroundStyle(unitColor)
+                            Text("\(remainder)")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(primaryColor)
+                                .padding(.leading, 1.5)
+                            Text("m")
+                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                                .foregroundStyle(unitColor)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+            }
+        }
+        .frame(width: isLimitedInWidth ? 28 : nil, alignment: alignment)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        if isDeparture {
+            return isStale
+                ? String(localized: "Scheduled to depart at \(target.formatted(date: .omitted, time: .shortened)), live update unavailable", comment: "Accessibility label for the departure time when the live update is unavailable")
+                : String(localized: "Departs at \(target.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time")
+        }
+        let label = LiveActivityCompactTrailing.remainingLabel(until: target, now: now)
+        return isStale
+            ? String(localized: "Time remaining to \(destinationName): \(label), based on last live update", comment: "Accessibility label for the countdown, with a note that it is based on the last live update. Do not translate the station name.")
+            : String(localized: "Time remaining to \(destinationName): \(label)", comment: "Accessibility label for the countdown to the destination. Do not translate the station name.")
+    }
+}
+
+/// Compact Island trailing: keep the boarding platform/gate before departure when known,
+/// otherwise show the countdown (prominent number + smaller "min").
 private struct LiveActivityCompactTrailing: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
@@ -3068,43 +3243,81 @@ private struct LiveActivityCompactTrailing: View {
     var isLimitedInWidth = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        let scheduleAnchor = attributes.journeyLegs?.first?.departure ?? state.departureDate
+        TimelineView(LiveActivityMinuteSchedule(anchor: scheduleAnchor)) { timeline in
             let now = timeline.date
-            if liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode,
+            if let legs = attributes.journeyLegs, !legs.isEmpty {
+                let arrival = legs.last?.arrival ?? state.arrivalDate
+                if now < state.departureDate,
+                   !liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode, toCode: attributes.toCode, now: now) {
+                    if boardsBus, let label = liveActivityBusBoardingLabel(state.fromPlatformText, narrow: isLimitedInWidth) {
+                        LiveActivityBusBoardingPill(label: label, isLimitedInWidth: isLimitedInWidth)
+                    } else if !boardsBus, liveActivityHasKnownPlatform(state.fromPlatformText) {
+                        LiveActivityPlatformPill(platformText: state.fromPlatformText, role: .departure,
+                                                 isBus: false, isLimitedInWidth: isLimitedInWidth)
+                    } else {
+                        LiveActivityCompactCountdownLabel(
+                            target: legs.first?.departure ?? state.departureDate,
+                            now: now,
+                            nowWithin: OriginBoardingState.departsNowSeconds,
+                            isStale: isStale,
+                            isLimitedInWidth: isLimitedInWidth,
+                            alignment: .trailing,
+                            destinationName: attributes.toName,
+                            isDeparture: true
+                        )
+                    }
+                } else if let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now),
+                          guidance.phase == .transfer,
+                          let nextDep = legs[guidance.legIndex].departure,
+                          now < nextDep {
+                    LiveActivityCompactCountdownLabel(
+                        target: nextDep,
+                        now: now,
+                        nowWithin: OriginBoardingState.departsNowSeconds,
+                        isStale: isStale,
+                        isLimitedInWidth: isLimitedInWidth,
+                        alignment: .trailing,
+                        destinationName: legs[guidance.legIndex].alightingName,
+                        isDeparture: true
+                    )
+                } else if now < arrival {
+                    LiveActivityCompactCountdownLabel(
+                        target: arrival,
+                        now: now,
+                        nowWithin: 60,
+                        isStale: isStale,
+                        isLimitedInWidth: isLimitedInWidth,
+                        alignment: .trailing,
+                        destinationName: attributes.toName,
+                        isDeparture: false
+                    )
+                } else {
+                    LiveActivityCompactProgressRing(attributes: attributes, state: state, now: now, isStale: isStale)
+                }
+            } else if liveActivityHasLeftOrigin(state: state, fromCode: attributes.fromCode,
                                          toCode: attributes.toCode, now: now) {
-                LiveActivityIslandCountdown(target: state.arrivalDate, now: now, nowWithin: 60,
-                                            isStale: isStale, isNarrow: isLimitedInWidth, alignment: .trailing)
-                    .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .frame(width: isLimitedInWidth ? 28 : 62, alignment: .trailing)
-                    .accessibilityLabel(isStale
-                        ? String(localized: "Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now)), based on last live update", comment: "Accessibility label for the countdown, with a note that it is based on the last live update. Do not translate the station name.")
-                        : String(localized: "Time remaining to \(attributes.toName): \(Self.remainingLabel(until: state.arrivalDate, now: now))", comment: "Accessibility label for the countdown to the destination. Do not translate the station name."))
+                LiveActivityCompactCountdownLabel(
+                    target: state.arrivalDate,
+                    now: now,
+                    nowWithin: 60,
+                    isStale: isStale,
+                    isLimitedInWidth: isLimitedInWidth,
+                    alignment: .trailing,
+                    destinationName: attributes.toName,
+                    isDeparture: false
+                )
             } else {
                 let display = liveActivityDisplayedPlatform(state: state,
                                                           fromCode: attributes.fromCode,
-                                                          toCode: attributes.toCode)
-                if boardsBus, !liveActivityHasKnownPlatform(display.text) {
-                    if attributes.journeyLegs == nil {
-                        // The leading side already counts down for these.
-                        LiveActivityBusRouteBadge(route: state.lineCode ?? attributes.lineCode ?? "GO",
-                                                  tint: Color(hex: "00853F"), size: 22)
-                    } else {
-                        // Few GO buses publish a gate, so show the time left over an empty "G–".
-                        LiveActivityIslandCountdown(target: state.departureDate, now: now,
-                                                    nowWithin: OriginBoardingState.departsNowSeconds,
-                                                    isStale: isStale, isNarrow: isLimitedInWidth, alignment: .trailing)
-                            .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .frame(width: isLimitedInWidth ? 28 : 62, alignment: .trailing)
-                            .accessibilityLabel(String(localized: "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
-                    }
+                                                          toCode: attributes.toCode,
+                                                          now: now)
+                if boardsBus, let label = liveActivityBusBoardingLabel(display.text, narrow: isLimitedInWidth) {
+                    LiveActivityBusBoardingPill(label: label, isLimitedInWidth: isLimitedInWidth)
+                } else if boardsBus {
+                    // The leading side already counts down for these.
+                    LiveActivityBusRouteBadge(route: state.lineCode ?? attributes.lineCode ?? "GO",
+                                              tint: Color(hex: "00853F"), size: 22)
                 } else {
                     LiveActivityPlatformPill(platformText: display.text, role: display.role,
                                              isBus: attributes.isBus, isLimitedInWidth: isLimitedInWidth)
@@ -3136,14 +3349,8 @@ private struct LiveActivityCompactLeading: View {
     var isStale = false
     var isLimitedInWidth = false
 
-    /// Outer box for the compact leading slot — stroke sits on an inset path so
-    /// half the line width isn't clipped by the Island's tight leading bounds.
-    private let ringOuterSize: CGFloat = 20
-    private let ringLine: CGFloat = 2
-    private var ringInnerSize: CGFloat { ringOuterSize - ringLine }
-
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(LiveActivityMinuteSchedule(anchor: state.departureDate)) { timeline in
             let now = timeline.date
             let progress = liveActivityCompactJourneyProgress(
                 attributes: attributes,
@@ -3185,30 +3392,170 @@ private struct LiveActivityCompactLeading: View {
                     .accessibilityLabel("\(leg.mode) \(leg.route), scheduled journey")
                 }
             } else {
-            ZStack {
-                Circle()
-                    .stroke(LiveActivityTheme.paper.opacity(0.22), lineWidth: ringLine)
-                    .frame(width: ringInnerSize, height: ringInnerSize)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(
-                        LiveActivityTheme.lime,
-                        style: StrokeStyle(lineWidth: ringLine, lineCap: .round)
-                    )
-                    .frame(width: ringInnerSize, height: ringInnerSize)
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: attributes.vehicleSymbol)
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(LiveActivityTheme.paper)
-            }
-            .frame(width: ringOuterSize, height: ringOuterSize)
-            // Leading region clips aggressively; give the ring a hair of air on the inside edge.
-            .padding(.trailing, 2)
-            .opacity(isStale ? 0.55 : 1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isStale ? "\(a11y), live update unavailable" : a11y)
+                LiveActivityCompactProgressRing(attributes: attributes, state: state, now: now,
+                                                isStale: isStale, progress: progress, accessibility: a11y)
+                    // Leading region clips aggressively; give the ring a hair of air on the inside edge.
+                    .padding(.trailing, 2)
             }
         }
+    }
+}
+
+/// Whole-journey arc around the vehicle glyph, shared by both compact sides.
+private struct LiveActivityCompactProgressRing: View {
+    let attributes: TripReminderActivityAttributes
+    let state: TripReminderActivityAttributes.ContentState
+    let now: Date
+    var isStale = false
+    var progress: CGFloat? = nil
+    var accessibility: String? = nil
+
+    /// Stroke sits on an inset path so half the line width isn't clipped by the Island.
+    private let ringOuterSize: CGFloat = 20
+    private let ringLine: CGFloat = 2
+    private var ringInnerSize: CGFloat { ringOuterSize - ringLine }
+
+    var body: some View {
+        let value = progress ?? liveActivityCompactJourneyProgress(attributes: attributes, state: state, now: now)
+        let a11y = accessibility ?? liveActivityCompactLeadingAccessibility(
+            attributes: attributes, state: state, now: now, progress: value)
+        ZStack {
+            Circle()
+                .stroke(LiveActivityTheme.paper.opacity(0.22), lineWidth: ringLine)
+                .frame(width: ringInnerSize, height: ringInnerSize)
+            Circle()
+                .trim(from: 0, to: value)
+                .stroke(
+                    LiveActivityTheme.lime,
+                    style: StrokeStyle(lineWidth: ringLine, lineCap: .round)
+                )
+                .frame(width: ringInnerSize, height: ringInnerSize)
+                .rotationEffect(.degrees(-90))
+            Image(systemName: attributes.vehicleSymbol)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(LiveActivityTheme.paper)
+        }
+        .frame(width: ringOuterSize, height: ringOuterSize)
+        .opacity(isStale ? 0.55 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isStale ? "\(a11y), live update unavailable" : a11y)
+    }
+}
+
+/// Full boarding label for the Lock Screen bottom-right slot ("Zone D · Gate 13", "Zone D", "Gate 4", "Platform 5"), or nil when unknown.
+func liveActivityBoardingPlatformDisplayLabel(_ raw: String?, isBus: Bool) -> String? {
+    guard let raw else { return nil }
+    let trimmed = PlatformCertainty.stripMarkers(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if trimmed == "-" || trimmed == "--" || trimmed == "–" || trimmed == "—"
+        || trimmed.caseInsensitiveCompare("Platform --") == .orderedSame
+        || trimmed.caseInsensitiveCompare("Platform —") == .orderedSame
+        || trimmed.caseInsensitiveCompare("Gate --") == .orderedSame
+        || trimmed.caseInsensitiveCompare("Gate —") == .orderedSame
+        || trimmed.caseInsensitiveCompare("Zone --") == .orderedSame
+        || trimmed.caseInsensitiveCompare("No platform info") == .orderedSame
+        || trimmed.caseInsensitiveCompare("Locked") == .orderedSame {
+        return nil
+    }
+
+    if isBus {
+        var zone: String?
+        var gate: String?
+        var bay: String?
+        for part in trimmed.split(whereSeparator: { $0 == "·" || $0 == "|" || $0 == "," }) {
+            let piece = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = piece.lowercased()
+            if lower.hasPrefix("zone ") {
+                let value = String(piece.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if !value.isEmpty, value != "-", value != "--", value != "–" { zone = value }
+            } else if lower.hasPrefix("gate ") {
+                let value = String(piece.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if !value.isEmpty, value != "-", value != "--", value != "–" { gate = value }
+            } else if lower.hasPrefix("bay ") {
+                let value = String(piece.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+                if !value.isEmpty, value != "-", value != "--", value != "–" { bay = value }
+            } else if !piece.isEmpty, piece.allSatisfy(\.isNumber) {
+                gate = piece
+            }
+        }
+        var parts: [String] = []
+        if let zone {
+            parts.append(String(localized: "Zone \(zone)", comment: "Union bus boarding zone, e.g. Zone A. The letter is posted on the terminal board."))
+        }
+        if let gate {
+            parts.append(String(localized: "Gate \(gate)", comment: "Accessibility label for a bus gate in the Dynamic Island. Do not translate the gate number."))
+        } else if let bay {
+            parts.append("Bay \(bay)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    guard liveActivityHasKnownPlatform(trimmed) else { return nil }
+    let compact = liveActivityCompactPlatformLabel(trimmed)
+    let number = compact.components(separatedBy: " | ")
+        .map { $0.hasPrefix("P") ? String($0.dropFirst()) : $0 }
+        .joined(separator: " | ")
+    return String(localized: "Platform \(number)", comment: "Accessibility label for a platform. Do not translate the platform value.")
+}
+
+/// "G13" when GO posts a gate, "Zone D" (narrow "ZD") when it only posts a zone, else nil.
+/// Accepts the app's "Zone D · Gate 13", "Gate 13", "Zone D", or a bare gate number.
+func liveActivityBusBoardingLabel(_ raw: String?, narrow: Bool = false) -> String? {
+    guard let raw else { return nil }
+    var zone: String?
+    var gate: String?
+    for part in raw.split(whereSeparator: { $0 == "·" || $0 == "|" || $0 == "," }) {
+        let piece = part.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = piece.lowercased()
+        if lower.hasPrefix("zone ") {
+            zone = String(piece.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+        } else if lower.hasPrefix("gate ") {
+            gate = String(piece.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+        } else if lower.hasPrefix("bay ") {
+            gate = String(piece.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+        } else if !piece.isEmpty, piece.allSatisfy(\.isNumber) {
+            gate = piece
+        }
+    }
+    if let gate, !gate.isEmpty, gate != "-", gate != "–", gate != "--" { return "G\(gate)" }
+    if let zone, !zone.isEmpty, zone != "-", zone != "–", zone != "--" { return narrow ? "Z\(zone)" : "Zone \(zone)" }
+    return nil
+}
+
+/// Yellow boarding pill for a bus gate or zone, the same look as a train platform.
+private struct LiveActivityBusBoardingPill: View {
+    let label: String
+    var isLimitedInWidth = false
+
+    var body: some View {
+        Group {
+            if isLimitedInWidth {
+                Text(label)
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: 24, height: 22)
+                    .frame(width: 28, height: 28)
+                    .background(LiveActivityTheme.platformBadge, in: Circle())
+            } else {
+                HStack(spacing: 3) {
+                    Image(systemName: "figure.walk")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(label)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(LiveActivityTheme.platformBadge, in: Capsule())
+            }
+        }
+        .foregroundStyle(Color.black)
+        .accessibilityLabel(label.hasPrefix("G")
+            ? String(localized: "Gate \(String(label.dropFirst()))", comment: "Accessibility label for a bus gate in the Dynamic Island. Do not translate the gate number.")
+            : label)
     }
 }
 
@@ -3222,18 +3569,16 @@ private struct LiveActivityCompactDepartureCountdown: View {
     var isLimitedInWidth = false
 
     var body: some View {
-        LiveActivityIslandCountdown(target: departure, now: now, nowWithin: OriginBoardingState.departsNowSeconds,
-                                    isStale: isStale, isNarrow: isLimitedInWidth, alignment: isLimitedInWidth ? .center : .leading)
-            .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .frame(width: isLimitedInWidth ? 28 : nil, alignment: isLimitedInWidth ? .center : .leading)
-            .padding(.leading, isLimitedInWidth ? 0 : 2)
-            .accessibilityLabel(isStale
-                ? String(localized: "Scheduled to depart at \(departure.formatted(date: .omitted, time: .shortened)), live update unavailable", comment: "Accessibility label for the departure time when the live update is unavailable")
-                : String(localized: "Departs at \(departure.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
+        LiveActivityCompactCountdownLabel(
+            target: departure,
+            now: now,
+            nowWithin: OriginBoardingState.departsNowSeconds,
+            isStale: isStale,
+            isLimitedInWidth: isLimitedInWidth,
+            alignment: isLimitedInWidth ? .center : .leading,
+            isDeparture: true
+        )
+        .padding(.leading, isLimitedInWidth ? 0 : 2)
     }
 }
 
@@ -5216,6 +5561,14 @@ private func compactStationName(_ name: String) -> String {
         .replacingOccurrences(of: " Station", with: "")
         .replacingOccurrences(of: " Innovation District", with: "")
         .replacingOccurrences(of: " GO", with: "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Keeps "GO" so the headline reads "to Milton GO"; drops the long suffixes.
+private func liveActivityHeadlineStationName(_ name: String) -> String {
+    name
+        .replacingOccurrences(of: " Station", with: "")
+        .replacingOccurrences(of: " Innovation District", with: "")
         .trimmingCharacters(in: .whitespacesAndNewlines)
 }
 

@@ -68,9 +68,9 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
     var body: some View {
         Group {
             switch model.step {
-            case .entry: search
-            case .place: placeTitle
-            default: directions
+            case .entry: search.transition(.opacity)
+            case .place: placeTitle.transition(.opacity)
+            default: directions.transition(.opacity)
             }
         }
         .padding(.horizontal, ShellPlacesStyle.headerInset)
@@ -89,6 +89,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
             HStack(spacing: 8) {
                 if model.step != .entry {
                     floatingButton("xmark", label: "Clear search", action: onClose)
+                        .transition(.opacity)
                 }
                 if showsResults { Spacer(minLength: 4) }
                 dateCapsule
@@ -97,6 +98,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
                     .modifier(floating(Capsule()))
                 if showsResults {
                     floatingButton("line.3.horizontal.decrease", label: "Filters", action: onFilter)
+                        .transition(.opacity)
                         .overlay(alignment: .topTrailing) {
                             if filtersAreOn {
                                 Circle()
@@ -111,6 +113,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
             .padding(.horizontal, ShellPlacesStyle.headerInset)
         }
         .padding(.bottom, showsResults ? -ShellPlacesStyle.resultUnderlap : 0)
+        .animation(ShellAddRouteModel.chainAnimation, value: model.step)
     }
 
     private func floating<S: Shape>(_ shape: S) -> ShellFloatingHeaderChrome<S> {
@@ -235,12 +238,14 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
                     .accessibilityLabel(isFrom ? Text("From") : Text("To"))
                     .font(.body.weight(.semibold))
                     .padding(.leading, 8)
+                    .transition(.opacity)
                 if !text.wrappedValue.isEmpty { clearButton { text.wrappedValue = "" } }
             } else {
                 Button { isFrom ? model.editFrom() : model.editTo() } label: {
                     Text(verbatim: chosen ?? prompt)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(chosen == nil ? ShellPlacesStyle.headerInk.opacity(0.75) : .white)
+                        .contentTransition(.opacity)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, chosen == nil ? 8 : 14)
@@ -250,6 +255,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .transition(.opacity)
                 // A bus's later stops depend on where the rider gets on.
                 .disabled(!isFrom && isRoute && model.boardingStop == nil)
                 .accessibilityLabel(isFrom ? "From" : "To")
@@ -369,7 +375,7 @@ struct ShellRotatingSearchPrompt: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2.6))
                 guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                withAnimation(ShellAddRouteModel.chainAnimation) {
                     index = (index + 1) % parts.middles.count
                 }
             }
@@ -547,7 +553,7 @@ struct ShellPlacesSearchList: View {
             }
         }
         if !recentTrips.isEmpty || !recents.isEmpty {
-            Button("Clear History") { withAnimation(.easeOut(duration: 0.2)) { settings.clearShellRecentSearches() } }
+            Button("Clear History") { withAnimation(ShellAddRouteModel.chainAnimation) { settings.clearShellRecentSearches() } }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(ShellTheme.accent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)

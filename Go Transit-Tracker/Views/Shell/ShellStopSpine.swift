@@ -84,8 +84,9 @@ struct ShellStopSpine: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 let passed = hasPassed(stop, index: index, progressIndex: progressIndex)
+                let isCurrent = index == progressIndex && progressIndex >= 0 && progressIndex < stops.count - 1
                 HStack(alignment: .top, spacing: ShellStopRail.labelSpacing) {
-                    railPiece(index: index, stop: stop, passed: passed)
+                    railPiece(index: index, stop: stop, passed: passed, isCurrent: isCurrent)
                     VStack(alignment: .leading, spacing: 0) {
                         stopLine(stop, passed: passed)
                             .contentShape(Rectangle())
@@ -142,7 +143,7 @@ struct ShellStopSpine: View {
     }
 
     /// Rail into the dot from above, the dot on the first line, rail on down to the next row.
-    private func railPiece(index: Int, stop: ShellStopItem, passed: Bool) -> some View {
+    private func railPiece(index: Int, stop: ShellStopItem, passed: Bool, isCurrent: Bool = false) -> some View {
         let color = stop.tint ?? lineColor
         let next = index + 1 < stops.count ? (stops[index + 1].tint ?? lineColor) : color
         let isFirst = index == 0, isLast = index == stops.count - 1
@@ -157,7 +158,7 @@ struct ShellStopSpine: View {
                 UnevenRoundedRectangle(topLeadingRadius: isFirst ? radius : 0, bottomLeadingRadius: isLast ? radius : 0,
                                        bottomTrailingRadius: isLast ? radius : 0, topTrailingRadius: isFirst ? radius : 0)
                     .fill(color)
-                railDot(stop: stop, passed: passed)
+                railDot(stop: stop, passed: passed, isCurrent: isCurrent)
                     .padding(.top, topCap)
                     .padding(.bottom, bottomCap)
             }
@@ -193,7 +194,8 @@ struct ShellStopSpine: View {
         return passed ? ShellTheme.primaryText : ShellTheme.secondaryText
     }
 
-    private func railDot(stop: ShellStopItem, passed: Bool) -> some View {
+    private func railDot(stop: ShellStopItem, passed: Bool, isCurrent: Bool = false) -> some View {
+        let innerSize: CGFloat = isCurrent ? 6 : 4
         return ZStack {
             Circle()
                 .fill(stop.isNotStopping ? ShellTheme.late : .white)
@@ -202,7 +204,7 @@ struct ShellStopSpine: View {
                     if passed && !stop.isNotStopping {
                         Circle()
                             .fill(stop.tint ?? lineColor)
-                            .frame(width: 4, height: 4)
+                            .frame(width: innerSize, height: innerSize)
                     }
                 }
                 .overlay {

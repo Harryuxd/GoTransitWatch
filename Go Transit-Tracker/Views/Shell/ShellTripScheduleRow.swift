@@ -259,6 +259,10 @@ enum ShellTripListStopData {
                 item(from: stop, index: index, lastIndex: last, timeFormat: timeFormat)
             }
         }
+        if let legs = trip.journeyLegs, !legs.isEmpty, (legs.count > 1 || !legs[0].intermediateStops.isEmpty) {
+            let items = savedJourneyStopItems(legs: legs, timeFormat: timeFormat, now: now)
+            if !items.isEmpty { return items }
+        }
 
         let stations = corridorStations(lineCode: trip.lineCode ?? "", from: from, to: to)
         guard stations.count >= 2 else { return [] }
@@ -336,6 +340,8 @@ struct ShellTripListRow: View {
     var fasterAlternativeLabel: String? = nil
     var canExpandStops: Bool = false
     var isBus: Bool = false
+    var showsPendingBusZone: Bool = false
+    var showsTransferCount: Bool = false
     @Binding var isExpanded: Bool
     let stopItems: [ShellStopItem]
     var loadedStopItems: [ShellStopItem]?
@@ -345,7 +351,9 @@ struct ShellTripListRow: View {
     var now: Date = Date()
     let onTap: () -> Void
 
-    private var lineColor: Color { ShellTripLineColor.fill(for: lineCode) }
+    private var lineColor: Color {
+        isBus ? GOBusRouteColor.fill(for: lineCode) : ShellTripLineColor.fill(for: lineCode)
+    }
 
     private var legColors: [Color] {
         guard let journeyLegs, journeyLegs.count > 1 else { return [] }
@@ -406,9 +414,15 @@ struct ShellTripListRow: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
-                                GOLineBadge(lineCode: lineCode)
-                                    .saturation(isCompleted ? 0 : 1)
-                                    .opacity(isCompleted ? 0.65 : 1)
+                                Group {
+                                    if isBus {
+                                        JourneyBusRouteBadge(number: lineCode, size: 34)
+                                    } else {
+                                        GOLineBadge(lineCode: lineCode)
+                                    }
+                                }
+                                .saturation(isCompleted ? 0 : 1)
+                                .opacity(isCompleted ? 0.65 : 1)
                                 ShellTripListStopsControl(
                                     text: ShellTripListStopData.resolvedStopsSummary(loadedStops: loadedStopItems, fallback: stopsSummary),
                                     isExpress: isExpress,
@@ -465,7 +479,7 @@ struct ShellTripListRow: View {
                             }
 
                             if let legs = journeyLegs, legs.count > 1 {
-                                ShellTripTransferChips(legs: legs, isCompleted: isCompleted)
+                                ShellTripTransferChips(legs: legs, isCompleted: isCompleted, showsCount: showsTransferCount)
                             } else if let transferDetailLabel, transferDetailLabel != "Direct Trip" {
                                 HStack(spacing: 5) {
                                     Image(systemName: "arrow.triangle.swap")
@@ -502,6 +516,7 @@ struct ShellTripListRow: View {
                                 duration: durationText,
                                 platformText: platformText,
                                 isAccessible: isAccessible,
+                                showsPendingBusZone: showsPendingBusZone,
                                 isMuted: isCompleted
                             )
                         }
@@ -642,6 +657,8 @@ struct ShellTripScheduleRow: View {
     let from: GOStation
     let to: GOStation
     var titleStyle: ShellTripRowTitleStyle = .corridor
+    /// Full destination when the station short name would hide where a bus is going.
+    var titleText: String? = nil
     /// Fastest pure-train travel time on the corridor (for the "train is faster" hint).
     var fastestTrainMinutes: Int? = nil
     var fareDual: RouteFareDual? = nil
@@ -650,12 +667,16 @@ struct ShellTripScheduleRow: View {
     var unlocksPlatform: Bool = false
     var limitsTerminusToDirectTrips = false
     var showsAccessibilityBadge = true
+    var showsPendingBusZone = false
+    /// "2 transfers" instead of "Transfers:" before the transfer chips.
+    var showsTransferCount = false
     let onTap: () -> Void
 
     @State private var isExpanded = false
     @State private var loadedStopItems: [ShellStopItem]?
 
     private var rowTitle: String {
+        if let titleText, !titleText.isEmpty { return titleText }
         switch titleStyle {
         case .corridor:
             return ShellRouteSearch.corridorTitle(from: from, to: to)
@@ -751,6 +772,8 @@ struct ShellTripScheduleRow: View {
             fasterAlternativeLabel: fasterTrainLabel,
             canExpandStops: (loadedStopItems?.count ?? 0) > 2 || ShellTripListStopData.canExpandStops(trip: trip, from: from, to: to),
             isBus: isBusRow,
+            showsPendingBusZone: showsPendingBusZone,
+            showsTransferCount: showsTransferCount,
             isExpanded: $isExpanded,
             stopItems: ShellTripListStopData.placeholderStopItems(
                 trip: trip,
@@ -984,7 +1007,7 @@ struct ShellTripReminderRow: View {
             ),
             legCompositionLabel: savedJourneyLegs.count > 1 ? ShellTripFactory.goTrip(from: payload).legCompositionLabel : nil,
             transferDetailLabel: savedTransferDetail,
-            canExpandStops: payload.resolvedStopCodes.count >= 2,
+            canExpandStops: (loadedStopItems?.count ?? 0) >= 2 || payload.resolvedStopCodes.count >= 2,
             isBus: payload.mode.lowercased() == "bus",
             isExpanded: $isExpanded,
             stopItems: placeholderItems,
@@ -995,6 +1018,9 @@ struct ShellTripReminderRow: View {
             onTap: onTap
         )
         .saturation(completed ? 0 : 1)
+        .task(id: payload.id) {
+            await loadDetailedStops()
+        }
         .onChange(of: payload) { _, _ in
             guard isExpanded, isActive else { return }
             Task { await reloadDetailedStops() }
@@ -1061,6 +1087,12 @@ struct ShellTripReminderRow: View {
     }
 
     private func stopItems(from payload: TripReminderPayload, from: GOStation, to: GOStation, now: Date) -> [ShellStopItem] {
+        if let legs = BusJourneyLegStore.shared.legs(forID: payload.id),
+           !legs.isEmpty,
+           (legs.count > 1 || !legs[0].intermediateStops.isEmpty) {
+            let items = ShellTripListStopData.savedJourneyStopItems(legs: legs, timeFormat: settings.timeFormat, now: now)
+            if !items.isEmpty { return items }
+        }
         let codes = payload.isExpress ? payload.resolvedStopCodes : ShellTripListStopData.effectiveStopCodes(
             stopCodes: payload.stopCodes,
             lineCode: payload.lineCode,
@@ -1093,7 +1125,12 @@ struct ShellTripReminderRow: View {
 
     @MainActor
     private func loadDetailedStops(force: Bool = false) async {
-        if let legs = BusJourneyLegStore.shared.legs(forID: payload.id), legs.count > 1 {
+        if payload.mode.lowercased() == "bus" {
+            await LiveActivityTripUpdater.hydrateBusLegsIfNeeded(payload: payload)
+        }
+        if let legs = BusJourneyLegStore.shared.legs(forID: payload.id),
+           !legs.isEmpty,
+           (legs.count > 1 || !legs[0].intermediateStops.isEmpty) {
             let items = ShellTripListStopData.savedJourneyStopItems(legs: legs, timeFormat: settings.timeFormat, now: now)
             if !items.isEmpty { loadedStopItems = items; return }
         }

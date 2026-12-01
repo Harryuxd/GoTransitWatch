@@ -52,6 +52,7 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
     // MARK: - Bus Routes
     case busBoarding
     case busEnRoute
+    case busSplitBanner
     case busDelayed
     case busArriving
     case busArrived
@@ -78,7 +79,7 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         case .trip9130LakeshoreEast, .trip9130Delayed, .threeStopTrip, .expressTrip,
              .longCorridorKitchener, .upExpressAirport:
             return .routesAndSpines
-        case .busBoarding, .busEnRoute, .busDelayed, .busArriving, .busArrived,
+        case .busBoarding, .busEnRoute, .busSplitBanner, .busDelayed, .busArriving, .busArrived,
              .busEndpointsOnly, .trainToBusTransfer, .trainToBusSecondLeg,
              .unionTransferBoarding, .unionTransferFirstLeg, .unionTransferChange, .unionTransferSecondLeg:
             return .busRoutes
@@ -116,6 +117,7 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
         // Bus routes
         case .busBoarding: return "Bus 40 · Boarding (Gate 4)"
         case .busEnRoute: return "Bus 40 · En route"
+        case .busSplitBanner: return "Bus 40 · Split banner (train style)"
         case .busDelayed: return "Bus 40 · Delayed 9m"
         case .busArriving: return "Bus 40 · Arriving at Pearson"
         case .busArrived: return "Bus 40 · Arrived"
@@ -181,6 +183,8 @@ enum LiveActivityDebugPhase: String, CaseIterable, Identifiable {
             return "Hamilton GO Centre → Pearson · departs in 6 min · bus icon + G4 gate chip"
         case .busEnRoute:
             return "8 stops · 4 passed · Square One next · full stop names (not codes)"
+        case .busSplitBanner:
+            return "Dark board + lime Next stop / stops left bar — bus in train layout"
         case .busDelayed:
             return "Same corridor running 9 min late · delayed strip styling"
         case .busArriving:
@@ -704,6 +708,12 @@ enum LiveActivityDebugFixture {
             return route40(phase: phase, now: now, startOffset: 6, statusLabel: "On Time", statusDetail: nil)
         case .busEnRoute:
             return route40(phase: phase, now: now, startOffset: -40, statusLabel: "On Time", statusDetail: nil)
+        case .busSplitBanner:
+            // Same en-route Bus 40 data as .busEnRoute, but rendered in the train split
+            // layout (dark board + lime Next stop / N stops left bar). Platforms populated
+            // so the lime bar shows a real transitway bay chip.
+            return route40(phase: phase, now: now, startOffset: -40, statusLabel: "On Time", statusDetail: nil,
+                           stopPlatforms: route40SplitPlatforms, preferSplitBanner: true)
         case .busDelayed:
             return route40(phase: phase, now: now, startOffset: -31, statusLabel: "Delayed", statusDetail: "+9m delay")
         case .busArriving:
@@ -844,12 +854,22 @@ enum LiveActivityDebugFixture {
 
     /// Real route 40 eastbound pattern (Hamilton GO Centre → Pearson Airport), minutes
     /// relative to the first departure.
+    /// Transitway bay chips for the Bus 40 split-banner variant so the lime bar shows a
+    /// real "Next stop" platform chip (Square One is next in the en-route fixture).
+    private static let route40SplitPlatforms: [String: String] = [
+        "00132": "Bay 3",
+        "02659": "Bay 1",
+        "02661": "Bay 2"
+    ]
+
     private static func route40(
         phase: LiveActivityDebugPhase,
         now: Date,
         startOffset: Double,
         statusLabel: String,
-        statusDetail: String?
+        statusDetail: String?,
+        stopPlatforms: [String: String] = [:],
+        preferSplitBanner: Bool = false
     ) -> (attributes: TripReminderActivityAttributes, state: TripReminderActivityAttributes.ContentState) {
         let pattern: [(code: String, name: String, minutes: Double)] = [
             ("00141", "Hamilton GO Centre", 0),
@@ -866,7 +886,8 @@ enum LiveActivityDebugFixture {
         return busFixture(phase: phase, now: now, routeLabel: "Hamilton GO Centre → Pearson Airport",
                           lineName: "Hamilton / Richmond Hill", lineCode: "40", legs: [busLeg],
                           fromPlatformText: "4", toPlatformText: nil,
-                          statusLabel: statusLabel, statusDetail: statusDetail)
+                          statusLabel: statusLabel, statusDetail: statusDetail,
+                          stopPlatforms: stopPlatforms, preferSplitBanner: preferSplitBanner)
     }
 
     private static func leg(
@@ -894,7 +915,9 @@ enum LiveActivityDebugFixture {
         fromPlatformText: String?,
         toPlatformText: String?,
         statusLabel: String,
-        statusDetail: String?
+        statusDetail: String?,
+        stopPlatforms: [String: String] = [:],
+        preferSplitBanner: Bool = false
     ) -> (attributes: TripReminderActivityAttributes, state: TripReminderActivityAttributes.ContentState) {
         let first = legs[0]
         let last = legs[legs.count - 1]
@@ -921,7 +944,7 @@ enum LiveActivityDebugFixture {
             guard let time = stopTimes[index] else { return false }
             return time <= now
         } ?? -1
-        let state = TripReminderActivityAttributes.ContentState.tracking(
+        var state = TripReminderActivityAttributes.ContentState.tracking(
             routeLabel: routeLabel,
             departureDate: departure,
             arrivalDate: arrival,
@@ -936,8 +959,9 @@ enum LiveActivityDebugFixture {
             atStationName: nil,
             stopCodes: stopCodes,
             lastPassedIndex: passed,
-            stopPlatforms: [:]
+            stopPlatforms: stopPlatforms
         )
+        if preferSplitBanner { state.preferSplitBanner = true }
         return (attrs, state)
     }
 
