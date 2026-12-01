@@ -26,7 +26,7 @@ enum SearchJourneyMap {
 
     /// Until (or unless) GTFS has the bus's shape, draw it stop to stop. Needs a stop in
     /// between: one straight line across town would be misleading.
-    private static func throughStops(_ codes: [String]) -> [CLLocationCoordinate2D] {
+    static func throughStops(_ codes: [String]) -> [CLLocationCoordinate2D] {
         let points = codes.compactMap { GOStopCoordinateDirectory.coordinate(forCode: $0) }
             .map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         return points.count >= 3 ? points : []

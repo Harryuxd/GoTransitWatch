@@ -3,6 +3,13 @@ import XCTest
 
 @MainActor
 final class BusesBoardTests: XCTestCase {
+    func testBusTimesSwitchToClockAfterEightHours() {
+        let now = Date(timeIntervalSince1970: 0)
+        let eightHours: TimeInterval = 8 * 3600
+        XCTAssertTrue(ShellBusBoard.showsRelativeTime(until: now.addingTimeInterval(eightHours), now: now))
+        XCTAssertFalse(ShellBusBoard.showsRelativeTime(until: now.addingTimeInterval(eightHours + 1), now: now))
+    }
+
     private func settings(_ suite: String) -> AppSettings {
         AppSettings(defaults: UserDefaults(suiteName: suite)!)
     }
@@ -75,6 +82,94 @@ final class BusesBoardTests: XCTestCase {
         XCTAssertEqual(ShellBusBoard.savedStop("UN", resolve: { _ in .union })?.stopCode, "UN")
     }
 
+    func testBusStopConnectionsFollowEachRouteVariantFromTheChosenOrigin() {
+        func pattern(_ code: String, _ stops: [String]) -> BusRouteTrip {
+            BusRouteTrip(lineCode: code, direction: "E", type: "B", number: code, display: nil,
+                         stops: stops.enumerated().map {
+                             .init(code: $0.element, order: $0.offset, time: nil, sortingTime: nil, isMajor: false)
+                         })
+        }
+        let trips = [pattern("11", ["00101", "00102"]),
+                     pattern("11A", ["00101", "00103"]),
+                     pattern("13", ["00102", "00104"])]
+        let route11 = BusStopConnections(trips: trips.filter { BusRouteFilterMenu.matches($0.lineCode, filter: "11") })
+        XCTAssertEqual(route11.boardingCodes, ["00101"])
+        XCTAssertEqual(route11.destinations(from: "101"), ["00102", "00103"])
+        XCTAssertTrue(route11.destinations(from: "00102").isEmpty)
+
+        let allBuses = BusStopConnections(trips: trips)
+        XCTAssertEqual(allBuses.destinations(from: "00102"), ["00104"])
+        XCTAssertEqual(allBuses.destinations(from: "00101"), ["00102", "00103"])
+    }
+
+    func testBusStopConnectionsRespectPickupAndDropOffRestrictions() {
+        let trip = BusRouteTrip(lineCode: "11", direction: "E", type: "B", number: "1", display: nil, stops: [
+            .init(code: "00101", order: 0, time: nil, sortingTime: nil, isMajor: false),
+            .init(code: "00102", order: 1, time: nil, sortingTime: nil, isMajor: false, pickupAllowed: false),
+            .init(code: "00103", order: 2, time: nil, sortingTime: nil, isMajor: false, dropOffAllowed: false),
+            .init(code: "00104", order: 3, time: nil, sortingTime: nil, isMajor: false)
+        ])
+        let connections = BusStopConnections(trips: [trip])
+        XCTAssertEqual(connections.boardingCodes, ["00101", "00103"])
+        XCTAssertEqual(connections.destinations(from: "00101"), ["00102", "00104"])
+    }
+
+    func testBusStopPatternsKeepBothDirectionsAndBranchStops() {
+        let sequences = [
+            ["1", "2", "3"],
+            ["00001", "00002", "00003"],
+            ["3", "2", "1"],
+            ["1", "4", "3"],
+            ["1", "3"]
+        ]
+        let trips = sequences.enumerated().map { index, sequence in
+            BusRouteTrip(lineCode: "11", direction: "", type: "B", number: String(index), display: nil,
+                         stops: sequence.enumerated().map {
+                             .init(code: $0.element, order: $0.offset, time: nil, sortingTime: nil, isMajor: false)
+                         })
+        }
+
+        XCTAssertEqual(RouteStopsProvider.stopPatterns(in: trips), [
+            ["00001", "00002", "00003"],
+            ["00001", "00004", "00003"],
+            ["00003", "00002", "00001"]
+        ])
+    }
+
+    func testStopArrivalsUseMatchingDirectionAndActualScheduledArrival() {
+        func bus(_ number: String, direction: String, stops: [BusRouteStop]) -> BusRouteTrip {
+            BusRouteTrip(lineCode: "94", direction: direction, type: "B", number: number, display: nil, stops: stops)
+        }
+        func stop(_ code: String, _ order: Int, departure: String, arrival: String? = nil) -> BusRouteStop {
+            .init(code: code, order: order, time: "2026-11-29 \(departure)", sortingTime: nil, isMajor: false,
+                  arrivalTime: arrival.map { "2026-11-29 \($0)" })
+        }
+        let local = bus("1", direction: "0", stops: [
+            stop("1", 0, departure: "09:00:00"),
+            stop("2", 1, departure: "09:12:00", arrival: "09:10:00"),
+            stop("3", 2, departure: "09:20:00")
+        ])
+        let express = bus("2", direction: "0", stops: [
+            stop("1", 0, departure: "08:55:00"), stop("3", 1, departure: "09:14:00")
+        ])
+        let reverse = bus("3", direction: "1", stops: [
+            stop("3", 0, departure: "08:00:00"), stop("2", 1, departure: "08:10:00"),
+            stop("1", 2, departure: "08:20:00")
+        ])
+        let shortTurn = bus("4", direction: "0", stops: [
+            stop("1", 0, departure: "08:00:00"), stop("2", 1, departure: "08:10:00")
+        ])
+        let times = RouteStopsProvider.stopArrivals(
+            in: [local, express, reverse, shortTurn], matching: ["00001", "00002", "00003"], direction: "0"
+        )
+        let formatter = NearbyBusPlanner.timeFormatter()
+        XCTAssertEqual(times.map { $0.map { formatter.string(from: $0) } }, [
+            ["2026-11-29 08:55:00", "2026-11-29 09:00:00"],
+            ["2026-11-29 09:10:00"],
+            ["2026-11-29 09:14:00", "2026-11-29 09:20:00"]
+        ])
+    }
+
     func testPairEventHasNoAssociatedValues() {
         // An enum case with no payload can't carry a stop.
         XCTAssertTrue(Mirror(reflecting: AppAnalytics.Event.busPairChosen).children.isEmpty)
@@ -91,6 +186,15 @@ final class BusesBoardTests: XCTestCase {
         XCTAssertTrue(navigation.isPresentingSearchTab)
         XCTAssertFalse(navigation.isPresentingBusesTab)
         XCTAssertTrue(navigation.isShowingUPExpressInRoutes)
+    }
+
+    func testBusRouteSelectionHandsOffToSearchWithVariant() {
+        let navigation = AppShellNavigationModel()
+        navigation.presentBuses()
+        navigation.openBusRouteInSearch(code: "33E")
+        XCTAssertTrue(navigation.isPresentingFindTab)
+        XCTAssertFalse(navigation.isPresentingBusesTab)
+        XCTAssertEqual(navigation.pendingBusRouteCode, "33E")
     }
 
     func testOpeningAGORouteLeavesUPExpress() {

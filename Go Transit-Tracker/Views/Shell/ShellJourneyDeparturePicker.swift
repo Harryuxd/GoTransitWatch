@@ -239,10 +239,8 @@ struct JourneyBusRouteBadge: View {
                 .minimumScaleFactor(0.65)
                 .padding(.horizontal, 4)
         }
-        .foregroundStyle(.white)
         .frame(width: size, height: size)
-        .background(GOBusRouteColor.fill(for: number).mix(with: .black, by: 0.25), in: Circle())
-        .overlay(Circle().strokeBorder(.white.opacity(0.35)))
+        .busRouteCircle(number)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("GO bus route \(number)")
     }

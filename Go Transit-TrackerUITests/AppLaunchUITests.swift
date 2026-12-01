@@ -33,6 +33,32 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         XCTAssertTrue(app.staticTexts["Buses"].firstMatch.waitForExistence(timeout: 8))
     }
 
+    func testBusCirclesScrollHorizontallyWithoutMovingTheSheet() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        waitForMainShell()
+        dismissOverlays()
+        tapTab(named: "Buses")
+
+        let badge = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "GO bus route ")).firstMatch
+        XCTAssertTrue(badge.waitForExistence(timeout: 15))
+        let title = app.staticTexts["Buses"].firstMatch
+        let startingY = title.frame.minY
+        let badgeY = badge.frame.midY
+        let label = badge.label
+        let start = badge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 145)))
+        XCTAssertEqual(title.frame.minY, startingY, accuracy: 5)
+        XCTAssertEqual(badge.frame.midY, badgeY, accuracy: 5)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -100)))
+        XCTAssertEqual(title.frame.minY, startingY, accuracy: 5)
+        XCTAssertEqual(badge.frame.midY, badgeY, accuracy: 5)
+
+        let right = start.withOffset(CGVector(dx: app.frame.width * 0.65, dy: 0))
+        right.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 25)))
+        XCTAssertFalse(app.buttons[label].isHittable)
+        XCTAssertEqual(title.frame.minY, startingY, accuracy: 5)
+    }
+
     func testSearchGear_opensSettings() {
         waitForMainShell()
         openSettings()

@@ -33,9 +33,10 @@ enum FavouriteAlertNotifier {
         guard !FavouriteAlertPushManager.shared.usesRemoteDelivery else { return }
         let favouriteLines = Set(settings.favoriteLineCodes.map { $0.uppercased() })
         let favouriteStations = Set(settings.favoriteStationCodes.map { $0.uppercased() })
+        let favouriteBuses = Set(AppSettings.normalizedBusNumbers(settings.favoriteBusNumbers))
 
         // Nothing favourited → clear bookkeeping and bail.
-        guard !favouriteLines.isEmpty || !favouriteStations.isEmpty else {
+        guard !favouriteLines.isEmpty || !favouriteStations.isEmpty || !favouriteBuses.isEmpty else {
             settings.retainNotifiedFavouriteAlerts([])
             return
         }
@@ -51,9 +52,8 @@ enum FavouriteAlertNotifier {
         }
 
         // Find alerts touching a favourite line or station.
-        let matching = alerts.filter { alert in
-            !favouriteLines.isDisjoint(with: alert.indexedGOLineCodes())
-                || !favouriteStations.isDisjoint(with: alert.indexedStopCodes())
+        let matching = alerts.filter {
+            matchesFavourites($0, lines: favouriteLines, stations: favouriteStations, buses: favouriteBuses)
         }
 
         let legacyFingerprints = Set(matching.map { $0.pushStableKey + "\u{1e}" + $0.legacyPushContentFingerprint })
@@ -77,6 +77,13 @@ enum FavouriteAlertNotifier {
         for alert in newAlerts {
             settings.markFavouriteAlertNotified(fingerprint(for: alert))
         }
+    }
+
+    /// A followed line or station, or a GO-tagged followed bus route.
+    static func matchesFavourites(_ alert: ServiceAlert, lines: Set<String>, stations: Set<String>, buses: Set<String>) -> Bool {
+        !lines.isDisjoint(with: alert.indexedGOLineCodes())
+            || !stations.isDisjoint(with: alert.indexedStopCodes())
+            || alert.scopeRouteCodes.contains { buses.contains(AppSettings.normalizedBusNumber($0)) }
     }
 
     /// Notification title for one alert, with the scope label ("[Danforth] Elevator closures").

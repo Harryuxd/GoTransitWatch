@@ -12,10 +12,27 @@ final class FavouriteAlertPushManager {
     private var syncTask: Task<Void, Never>?
     private var registrationWatchdog: Task<Void, Never>?
     private nonisolated static let deviceTokenKey = "favouriteAlerts.deviceToken"
+    private nonisolated static let deviceTokenEnvironmentKey = "favouriteAlerts.deviceTokenEnvironment"
+    /// A token saved by a build with the other push environment (TestFlight vs Xcode) is
+    /// never valid here, so it reads as missing.
     private var deviceToken: String? {
-        get { defaults.string(forKey: Self.deviceTokenKey) }
-        set { defaults.set(newValue, forKey: Self.deviceTokenKey) }
+        get {
+            guard let token = defaults.string(forKey: Self.deviceTokenKey) else { return nil }
+            let environment = defaults.string(forKey: Self.deviceTokenEnvironmentKey)
+            return environment == nil || environment == APNsEnvironment.label ? token : nil
+        }
+        set {
+            defaults.set(newValue, forKey: Self.deviceTokenKey)
+            defaults.set(newValue == nil ? nil : APNsEnvironment.label, forKey: Self.deviceTokenEnvironmentKey)
+        }
     }
+    /// iOS returned a token during this launch. Until then the saved one may be stale: on
+    /// 2026-11-29 a phone kept re-sending a token APNs had unregistered.
+    private var hasFreshToken = false
+    /// The registration callback didn't arrive in time; fall back to the saved token.
+    private var allowsSavedToken = false
+    /// Asked iOS for a replacement after the server reported a rejected token (once per launch).
+    private var requestedReplacementToken = false
 
     /// Ordinary APNs device token from the last successful registration.
     nonisolated static var storedDeviceToken: String? {
@@ -33,6 +50,8 @@ final class FavouriteAlertPushManager {
         let environment: String
         let lineCodes: [String]
         let stationCodes: [String]
+        /// Followed GO bus route numbers (normalized). Older servers ignore it.
+        var busRouteCodes: [String] = []
         let enabled: Bool
         var announcementsEnabled: Bool = false
         let deliveredFingerprints: [String]
@@ -63,6 +82,8 @@ final class FavouriteAlertPushManager {
             started = true
             AppSettings.shared.$favoriteLineCodes.combineLatest(AppSettings.shared.$favoriteStationCodes)
                 .dropFirst().sink { [weak self] _ in self?.scheduleSync() }.store(in: &observers)
+            AppSettings.shared.$favoriteBusNumbers.removeDuplicates()
+                .dropFirst().sink { [weak self] _ in self?.scheduleSync() }.store(in: &observers)
             NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
                 .sink { [weak self] _ in self?.scheduleSync(force: true) }.store(in: &observers)
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -87,6 +108,7 @@ final class FavouriteAlertPushManager {
         registrationWatchdog?.cancel()
         registrationWatchdog = nil
         deviceToken = data.map { String(format: "%02x", $0) }.joined()
+        hasFreshToken = true
         DiagLog.push("Favourite alert APNs device registration succeeded")
         scheduleSync(force: true)
     }
@@ -115,6 +137,10 @@ final class FavouriteAlertPushManager {
             self.registrationWatchdog = nil
             DiagLog.push("Favourite alert APNs registration has not returned a callback", level: .error,
                          detail: ["cachedToken": self.deviceToken == nil ? "0" : "1"])
+            if !self.hasFreshToken, self.deviceToken != nil {
+                self.allowsSavedToken = true
+                self.scheduleSync(force: true)
+            }
         }
     }
 
@@ -147,6 +173,33 @@ final class FavouriteAlertPushManager {
         }
     }
 
+    /// Service-alert pushes are on when allowed, opted in, and the rider follows a line,
+    /// station or bus route.
+    nonisolated static func subscriptionEnabled(
+        authorized: Bool, serviceAlerts: Bool, lines: [String], stations: [String], buses: [String]
+    ) -> Bool {
+        authorized && serviceAlerts && (!lines.isEmpty || !stations.isEmpty || !buses.isEmpty)
+    }
+
+    /// The server refuses a token APNs has already rejected (`tokenRejected: true`).
+    nonisolated static func serverRejectedToken(_ data: Data) -> Bool {
+        struct Reply: Decodable { let tokenRejected: Bool? }
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.tokenRejected == true
+    }
+
+    /// Drop the dead token and ask iOS for a new one; the callback syncs again.
+    private func replaceRejectedToken() {
+        DiagLog.push("Favourite alert push token was rejected by APNs", level: .error,
+                     detail: ["retrying": requestedReplacementToken ? "0" : "1"])
+        deviceToken = nil
+        hasFreshToken = false
+        allowsSavedToken = false
+        guard !requestedReplacementToken else { return }
+        requestedReplacementToken = true
+        UIApplication.shared.unregisterForRemoteNotifications()
+        requestDeviceRegistration()
+    }
+
     /// Favourite stations plus their schedule aliases, in the rider's own order (not sorted):
     /// the server names the first followed station in alert labels.
     static func subscriptionStationCodes(_ favourites: [String]) -> [String] {
@@ -168,9 +221,13 @@ final class FavouriteAlertPushManager {
         let settings = AppSettings.shared
         let lines = Array(Set(settings.favoriteLineCodes.map { $0.uppercased() })).sorted()
         let stations = Self.subscriptionStationCodes(settings.favoriteStationCodes)
-        let enabled = Self.authorized(auth) && TripNotificationPreferences.current.serviceAlerts && (!lines.isEmpty || !stations.isEmpty)
+        let buses = AppSettings.normalizedBusNumbers(settings.favoriteBusNumbers).sorted()
+        let enabled = Self.subscriptionEnabled(
+            authorized: Self.authorized(auth), serviceAlerts: TripNotificationPreferences.current.serviceAlerts,
+            lines: lines, stations: stations, buses: buses
+        )
         let announcementsEnabled = Self.authorized(auth) && TripNotificationPreferences.current.appAnnouncements
-        if enabled || announcementsEnabled, deviceToken == nil {
+        if enabled || announcementsEnabled, deviceToken == nil || !(hasFreshToken || allowsSavedToken) {
             DiagLog.push("Favourite alert subscription waiting for APNs device token")
             requestDeviceRegistration()
             return
@@ -178,7 +235,7 @@ final class FavouriteAlertPushManager {
         let environment = APNsEnvironment.label
         var body = Subscription(
             installationID: installationID, pushToken: deviceToken ?? "", environment: environment,
-            lineCodes: lines, stationCodes: stations, enabled: enabled, announcementsEnabled: announcementsEnabled,
+            lineCodes: lines, stationCodes: stations, busRouteCodes: buses, enabled: enabled, announcementsEnabled: announcementsEnabled,
             deliveredFingerprints: Array(settings.notifiedFavouriteAlertIDs.suffix(500)).map(Self.digest)
         )
         let encoder = JSONEncoder()
@@ -195,7 +252,7 @@ final class FavouriteAlertPushManager {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
             request.httpBody = try encoder.encode(body)
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
             guard !Task.isCancelled else { return }
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -205,11 +262,15 @@ final class FavouriteAlertPushManager {
             }
             guard !Task.isCancelled else { return }
             syncFailures = 0
+            if Self.serverRejectedToken(data) {
+                replaceRejectedToken()
+                return
+            }
             acceptedSnapshot = snapshot
             if enabled { defaults.set(true, forKey: "favouriteAlerts.remoteOwned") }
             DiagLog.push("Favourite alert subscription synced", detail: [
                 "enabled": enabled ? "1" : "0", "lines": lines.joined(separator: ","),
-                "stations": stations.joined(separator: ","), "environment": environment
+                "stations": stations.joined(separator: ","), "buses": buses.joined(separator: ","), "environment": environment
             ])
         } catch {
             if !Task.isCancelled {

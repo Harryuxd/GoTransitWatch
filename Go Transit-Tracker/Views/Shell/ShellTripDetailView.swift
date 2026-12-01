@@ -575,9 +575,7 @@ private struct ShellTripDetailContent: View {
                     (Text(from.routeHeadlineName) + Text(" to ").foregroundColor(lineColor) + Text(to.routeHeadlineName))
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(usesClosedDuoTripControls || reservesPhoneStatusArea ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
-                        .truncationMode(.tail)
                         .accessibilityIdentifier("uitest.tripDetailHeader")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -724,8 +722,8 @@ private struct ShellTripDetailContent: View {
                         Text(station.routeHeadlineName)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(ShellTheme.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(ShellTheme.tertiaryText)
@@ -737,8 +735,7 @@ private struct ShellTripDetailContent: View {
                 Text(station.routeHeadlineName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if abs(time.timeIntervalSince(scheduled)) >= 45 {

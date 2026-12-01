@@ -38,12 +38,6 @@ struct BusRouteFilterMenu: View, Equatable {
             && lhs.currentFavoriteID == rhs.currentFavoriteID && lhs.favoritesLocked == rhs.favoritesLocked
     }
 
-    private var defaultName: String {
-        showsNearby
-            ? String(localized: "bus_filter.nearby", defaultValue: "Nearby buses")
-            : String(localized: "All buses")
-    }
-
     /// One option per bus number; "21A" and "21E" are both "21".
     static func options(from routes: [ShellRouteEntry]) -> [Option] {
         var names: [String: String] = [:]
@@ -65,34 +59,19 @@ struct BusRouteFilterMenu: View, Equatable {
 
     var body: some View {
         Button { isOpen = true } label: {
-            HStack(spacing: 8) {
-                if let selected {
-                    BusRouteCapsule(route: selected)
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                } else {
-                    Text(verbatim: defaultName)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
-            }
-            .frame(minHeight: 22)
-            .padding(.horizontal, 14)
-            .padding(.vertical, selected == nil ? 10 : 7)
-            .overlay { Capsule().stroke(ShellTheme.cardBorder, lineWidth: 1) }
-            .fixedSize()
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .frame(width: 44, height: 44)
+                .overlay { Circle().strokeBorder(ShellTheme.cardBorder, lineWidth: 1) }
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Bus route")
-        .accessibilityValue(selected ?? defaultName)
+        .accessibilityLabel("Bus routes and favourites")
         .popover(isPresented: $isOpen) {
             BusRoutePicker(
                 options: options, selected: selected,
-                defaultName: defaultName, showsNearby: showsNearby, favoriteNumbers: favoriteNumbers,
+                showsNearby: showsNearby, favoriteNumbers: favoriteNumbers,
                 favorites: favorites, currentFavoriteID: currentFavoriteID, favoritesLocked: favoritesLocked,
                 onSelect: { code in
                     isOpen = false
@@ -124,7 +103,6 @@ struct BusRouteFilterMenu: View, Equatable {
 private struct BusRoutePicker: View {
     let options: [BusRouteFilterMenu.Option]
     let selected: String?
-    let defaultName: String
     let showsNearby: Bool
     let favoriteNumbers: [String]
     let favorites: [ShellFavoriteRouteItem]
@@ -196,98 +174,150 @@ private struct BusRoutePicker: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !showsNearby {
-                        actionRow("location", Text(verbatim: String(localized: "bus_filter.nearby", defaultValue: "Nearby buses")),
-                                  isSelected: false, action: onShowNearby)
-                        Divider().padding(.vertical, 6)
-                    }
-                    if !favoriteNumbers.isEmpty {
-                        header("Favourite buses")
-                        ForEach(favoriteNumbers, id: \.self) { number in
-                            row(code: number, name: options.first { $0.code == number }?.name ?? number)
-                                .id(number)
-                        }
-                        Divider().padding(.vertical, 6)
-                    }
-                    if currentFavoriteID != nil || !favorites.isEmpty {
-                        favoriteRows
-                            .postHogMask()
-                        Divider().padding(.vertical, 6)
-                    }
-                    header("Bus Routes")
-                    row(code: nil, name: defaultName)
-                    ForEach(options.filter { !favoriteNumbers.contains($0.code) }) { option in
-                        row(code: option.code, name: option.name).id(option.code)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !showsNearby {
+                    actionRow("location", Text(verbatim: String(localized: "bus_filter.nearby", defaultValue: "Nearby buses")),
+                              isSelected: false, action: onShowNearby)
                 }
-                .padding(.vertical, 10)
+                if !favoriteNumbers.isEmpty {
+                    Divider().padding(.vertical, 6)
+                    header("Favourite buses")
+                    BusRouteCircleStrip(
+                        routes: favoriteNumbers.map { number in
+                            options.first { $0.code == number } ?? .init(code: number, name: number)
+                        },
+                        selected: selected,
+                        favoriteNumbers: favoriteNumbers,
+                        onSelect: { onSelect($0) },
+                        onToggleFavoriteNumber: onToggleFavoriteNumber
+                    )
+                }
+                Divider().padding(.vertical, 6)
+                favoriteRows
+                    .postHogMask()
             }
-            .onAppear {
-                if let selected { proxy.scrollTo(selected, anchor: .center) }
-            }
+            .padding(.vertical, 10)
         }
         .frame(width: 310)
         .frame(maxHeight: 520)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
+}
 
-    private func row(code: String?, name: String) -> some View {
-        HStack(spacing: 0) {
-            selectRow(code: code, name: name)
-            if let code {
-                let isFavorite = favoriteNumbers.contains(code)
-                Button {
-                    onToggleFavoriteNumber(code)
-                } label: {
-                    Image(systemName: isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(isFavorite ? Color("StatusWarningIcon") : ShellTheme.secondaryText)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+struct BusRouteCircleStrip: View {
+    private static let badgeSize: CGFloat = 64
+    private static let selectionInset: CGFloat = 3
+    private static let verticalInset: CGFloat = 3
+
+    let routes: [BusRouteFilterMenu.Option]
+    let selected: String?
+    let favoriteNumbers: [String]
+    let onSelect: (String) -> Void
+    let onToggleFavoriteNumber: (String) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 12) {
+                    ForEach(routes) { option in
+                        routeCircle(option)
+                            .id(option.code)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isFavorite ? "Remove from favourites" : "Add to favourites")
-                .accessibilityValue(Text("GO bus route \(code)"))
-                .padding(.trailing, 8)
+                .padding(.horizontal, ShellTheme.horizontalPadding)
+                .padding(.vertical, Self.verticalInset)
+                .contentShape(Rectangle())
+                .gesture(BusRouteStripPan())
+            }
+            .frame(height: Self.badgeSize + 2 * (Self.selectionInset + Self.verticalInset))
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            .onChange(of: selected, initial: true) { _, code in
+                if let code, routes.contains(where: { $0.code == code }) {
+                    withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(code, anchor: .center) }
+                }
             }
         }
     }
 
-    private func selectRow(code: String?, name: String) -> some View {
-        Button { onSelect(code) } label: {
-            HStack(spacing: 12) {
-                Group {
-                    if let code {
-                        BusRouteCapsule(route: code)
-                    } else {
-                        Image(systemName: showsNearby ? "location" : "circle.grid.2x2").font(.title3)
+    private func routeCircle(_ option: BusRouteFilterMenu.Option) -> some View {
+        let isSelected = option.code == selected
+        let isFavorite = favoriteNumbers.contains(option.code)
+        let favoriteTitle: LocalizedStringKey = isFavorite ? "Remove from favourites" : "Add to favourites"
+
+        return Button { onSelect(option.code) } label: {
+            JourneyBusRouteBadge(number: option.code, size: Self.badgeSize)
+                .padding(Self.selectionInset)
+                .overlay {
+                    if isSelected {
+                        Circle().strokeBorder(ShellTheme.primaryText, lineWidth: 2)
                     }
                 }
-                .frame(minWidth: 76, alignment: .leading)
-                Text(verbatim: name)
-                    .font(.subheadline.weight(code == selected ? .semibold : .regular))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if code == selected {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .accessibilityHidden(true)
+                .overlay(alignment: .topTrailing) {
+                    if isSelected {
+                        Circle()
+                            .fill(ShellTheme.primaryText)
+                            .frame(width: 8, height: 8)
+                            .padding(2)
+                            .background(ShellTheme.sheetBackground, in: Circle())
+                            .padding(3)
+                            .accessibilityHidden(true)
+                            .allowsHitTesting(false)
+                    }
                 }
-            }
-            .padding(.leading, 18)
-            .padding(.trailing, code == nil ? 18 : 0)
-            .padding(.vertical, 8)
-            .frame(minHeight: 46)
-            .contentShape(Rectangle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(code.map { Text("GO bus route \($0)") + Text(verbatim: ", \(name)") } ?? Text(verbatim: name))
-        .accessibilityAddTraits(code == selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel(Text("GO bus route \(option.code)") + Text(verbatim: ", \(option.name)"))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: Text(favoriteTitle)) { onToggleFavoriteNumber(option.code) }
+        .contextMenu {
+            Button { onToggleFavoriteNumber(option.code) } label: {
+                Label(favoriteTitle, systemImage: isFavorite ? "star.slash" : "star")
+            }
+        }
+    }
+}
+
+/// Keeps drags that start in the strip with its horizontal scroll view.
+private struct BusRouteStripPan: UIGestureRecognizerRepresentable {
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.cancelsTouchesInView = false
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.y) > abs(velocity.x)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard other is UIPanGestureRecognizer,
+                  let strip = gestureRecognizer.view, let container = other.view,
+                  strip.isDescendant(of: container) else { return false }
+            return other !== scrollPan(for: strip)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            guard let strip = gestureRecognizer.view else { return false }
+            return other === scrollPan(for: strip)
+        }
+
+        private func scrollPan(for view: UIView) -> UIPanGestureRecognizer? {
+            sequence(first: view, next: { $0.superview })
+                .compactMap { ($0 as? UIScrollView)?.panGestureRecognizer }
+                .first
+        }
     }
 }
 
@@ -295,6 +325,7 @@ private struct BusRoutePicker: View {
 struct BusRouteCapsule: View {
     let route: String
     @ScaledMetric(relativeTo: .body) private var logoHeight: CGFloat = 10
+    @Environment(\.usesSearchBusBadgeColors) private var usesSearchBusBadgeColors
 
     var body: some View {
         HStack(spacing: 5) {
@@ -306,32 +337,56 @@ struct BusRouteCapsule: View {
             Text(verbatim: route)
                 .font(.system(.body, weight: .heavy))
         }
-        .foregroundStyle(BusRouteTint.onFill(route))
+        .foregroundStyle(usesSearchBusBadgeColors ? BusRouteTint.searchInk(route) : BusRouteTint.onFill(route))
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(GOBusRouteColor.fill(for: route), in: Capsule())
+        .background(usesSearchBusBadgeColors ? BusRouteTint.searchFill(route) : GOBusRouteColor.fill(for: route), in: Capsule())
         .fixedSize()
         .accessibilityHidden(true)
     }
 }
 
+extension EnvironmentValues {
+    @Entry var usesSearchBusBadgeColors = false
+}
+
 enum BusRouteTint {
     /// Text on top of the route colour that stays readable.
     static func onFill(_ route: String) -> Color {
-        contrast(UIColor(hex: GOBusRouteColor.fillHex(for: route)), .white) >= 4.5 ? .white : .black
+        contrastingInk(on: UIColor(hex: GOBusRouteColor.fillHex(for: route)))
+    }
+
+    /// The deeper fill used by the original Trip Details circles.
+    static func circleFill(_ route: String) -> Color {
+        GOBusRouteColor.fill(for: route).mix(with: .black, by: 0.25)
+    }
+
+    static func circleInk(_ route: String) -> Color {
+        contrastingInk(on: UIColor(circleFill(route)))
+    }
+
+    static func searchInk(_ route: String) -> Color {
+        GOBusRouteColor.usesOrangeFill(for: route) ? .white : onFill(route)
+    }
+
+    /// Search uses the deeper circle tint for the orange routes to support white labels.
+    static func searchFill(_ route: String) -> Color {
+        let fill = GOBusRouteColor.fill(for: route)
+        guard GOBusRouteColor.usesOrangeFill(for: route) else { return fill }
+        for amount in stride(from: 0.25, through: 0.95, by: 0.05) {
+            let darker = fill.mix(with: .black, by: amount)
+            if contrast(UIColor(darker), .white) >= 4.5 { return darker }
+        }
+        return .black
+    }
+
+    private static func contrastingInk(on fill: UIColor) -> Color {
+        contrast(fill, .white) >= 4.5 ? .white : .black
     }
 
     /// The route colour, lightened on dark surfaces until a shape in it can be seen.
     static func logo(_ route: String) -> Color {
         Color(uiColor: UIColor { logoColor(route, $0) })
-    }
-
-    /// Text on top of `logo`.
-    static func logoInk(_ route: String) -> Color {
-        Color(uiColor: UIColor { traits in
-            let fill = logoColor(route, traits)
-            return contrast(fill, .white) >= contrast(fill, .black) || contrast(fill, .white) >= 4.5 ? .white : .black
-        })
     }
 
     private static func logoColor(_ route: String, _ traits: UITraitCollection) -> UIColor {
@@ -347,18 +402,6 @@ enum BusRouteTint {
             return .white
     }
 
-    /// Darken the route color for white marks or text on top.
-    static func tile(_ route: String, minimumContrast: Double = 3) -> Color {
-        let base = UIColor(hex: GOBusRouteColor.fillHex(for: route))
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
-        base.getRed(&r, green: &g, blue: &b, alpha: &alpha)
-        for step in stride(from: CGFloat(0), through: 1, by: 0.05) {
-            let mixed = UIColor(red: r * (1 - step), green: g * (1 - step), blue: b * (1 - step), alpha: 1)
-            if contrast(mixed, .white) >= minimumContrast { return Color(uiColor: mixed) }
-        }
-        return .black
-    }
-
     static func contrast(_ a: UIColor, _ b: UIColor) -> Double {
         let (x, y) = (luminance(a), luminance(b))
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
@@ -371,5 +414,27 @@ enum BusRouteTint {
             value <= 0.03928 ? Double(value) / 12.92 : pow((Double(value) + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+}
+
+extension View {
+    func busRouteCircle(_ route: String) -> some View {
+        modifier(BusRouteCircleStyle(route: route))
+    }
+}
+
+private struct BusRouteCircleStyle: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let route: String
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(BusRouteTint.circleInk(route))
+            .background(BusRouteTint.circleFill(route), in: Circle())
+            .overlay {
+                let opacity = colorScheme == .dark ? 0.68 : 0.35
+                Circle().strokeBorder(.white.opacity(contrast == .increased ? max(opacity, 0.85) : opacity))
+            }
     }
 }

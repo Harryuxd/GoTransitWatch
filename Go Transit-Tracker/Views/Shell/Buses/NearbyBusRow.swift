@@ -12,8 +12,6 @@ struct NearbyBusRow: View {
     let departures: [NearbyBusDeparture]
     let now: Date
     let timeFormat: AppSettings.TimeFormat
-    var showsTopDivider = false
-    var showsProximity = true
     var showsCountdown = true
     let onTap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,26 +20,30 @@ struct NearbyBusRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-            layout {
-                ShellRouteTileMark(code: bus.route, isBus: true)
-                    .frame(width: 62)
-                details
+            HStack(alignment: .top, spacing: 0) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(GOBusRouteColor.fill(for: bus.route))
+                    .frame(width: ShellTripListLayout.accentBarWidth)
+                    .padding(.vertical, 2)
+                    .padding(.trailing, ShellTripListLayout.accentBarSpacing)
+                    .accessibilityHidden(true)
+
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: ShellTripListLayout.columnSpacing))
+                layout {
+                    if showsCountdown, let departure = visibleDepartures.first {
+                        ShellBusTimeColumn(departure: departure.date, now: now, timeFormat: timeFormat)
+                    } else if !typeSize.isAccessibilitySize {
+                        Color.clear
+                            .frame(width: ShellTripListLayout.countdownWidth, height: 0)
+                    }
+                    stopDetails
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, ShellTheme.horizontalPadding)
             .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-            .background(BusRouteTint.tile(bus.route, minimumContrast: 4.5))
-            .overlay(alignment: .top) {
-                if showsTopDivider {
-                    LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 4)
-                        .allowsHitTesting(false)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -50,72 +52,78 @@ struct NearbyBusRow: View {
         .accessibilityLabel(spoken)
     }
 
-    private var details: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        return layout {
-            stopDetails
-            departuresColumn
-        }
-    }
-
     private var stopDetails: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: bus.destination)
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 6) {
+            BusRouteCapsule(route: bus.route)
+            Text("Towards \(bus.destination)")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
             Text(verbatim: bus.stop.name)
                 .font(.subheadline)
-            if showsProximity {
-                Text(verbatim: bus.stop.proximityText)
-                    .font(.caption)
-            }
-        }
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+                .foregroundStyle(ShellTheme.secondaryText)
 
-    private var departuresColumn: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            ForEach(visibleDepartures) { departure in
-                VStack(alignment: .trailing, spacing: 1) {
-                    if showsCountdown {
-                        HStack(spacing: 4) {
-                            Text(verbatim: countdown(departure.date))
-                                .font(.system(.headline, design: .rounded, weight: .heavy))
-                            if departure.isLive {
-                                Image(systemName: "antenna.radiowaves.left.and.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .accessibilityHidden(true)
-                            }
-                        }
+            if !visibleDepartures.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Next departures", comment: "Label above the next bus departure times in a bus row.")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { departureTimes }
+                        VStack(alignment: .leading, spacing: 4) { departureTimes }
                     }
-                    Text(verbatim: departure.date.formattedTransitTime(using: timeFormat))
-                        .font(showsCountdown ? .caption : .headline)
                 }
             }
         }
-        .monospacedDigit()
-        .fixedSize(horizontal: true, vertical: false)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func countdown(_ date: Date) -> String {
-        let minutes = max(0, Int(date.timeIntervalSince(now) / 60))
-        if minutes < 1 { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
-        return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    private var departureTimes: some View {
+        ForEach(visibleDepartures) { departure in
+            HStack(spacing: 4) {
+                if !departure.isLive {
+                    Image(systemName: "clock")
+                }
+                Text(verbatim: departure.date.formattedTransitTime(using: timeFormat))
+                    .monospacedDigit()
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ShellTheme.onTime)
+            .fixedSize()
+        }
     }
 
     private var spoken: String {
         let time = visibleDepartures.map { $0.date.formattedTransitTime(using: timeFormat) }.joined(separator: ", ")
-        let base = String(localized: "Route \(bus.route) to \(bus.destination), departs \(time) from \(bus.stop.name)", comment: "VoiceOver label for a bus. Do not translate the route code or stop names.")
-        return showsProximity ? "\(base), \(bus.stop.proximityText)" : base
+        return String(localized: "Route \(bus.route) to \(bus.destination), departs \(time) from \(bus.stop.name)", comment: "VoiceOver label for a bus. Do not translate the route code or stop names.")
     }
 }
 
-extension NearbyBusStop {
-    /// "About 4 min walk" close by, otherwise just how far it is.
-    var proximityText: String { GOStopProximity.text(forDistance: distance) }
+struct ShellBusTimeColumn: View {
+    let departure: Date
+    let now: Date
+    let timeFormat: AppSettings.TimeFormat
+
+    var body: some View {
+        if ShellBusBoard.showsRelativeTime(until: departure, now: now) {
+            ShellTripListCountdownColumn(departure: departure, now: now)
+        } else {
+            VStack(spacing: 3) {
+                Text(verbatim: departure.formattedTransitTime(using: timeFormat))
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if !NearbyBusProvider.serviceCalendar.isDate(departure, inSameDayAs: now) {
+                    Text(departure, format: .dateTime.weekday(.abbreviated))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ShellTheme.secondaryText)
+                }
+            }
+            .frame(width: ShellTripListLayout.countdownWidth)
+        }
+    }
 }
 
 extension NearbyBus {

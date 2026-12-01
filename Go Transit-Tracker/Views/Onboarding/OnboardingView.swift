@@ -30,6 +30,8 @@ struct OnboardingView: View {
     @State private var hasStarted = false
     @State private var page = Step.favourites.rawValue
     @State private var isRequestingNotifications = false
+    /// Starred bus routes when the buses step first appeared, restored by its Skip.
+    @State private var busNumbersBeforeBusStep: [String]?
     /// Full window, including safe areas, for shape decisions.
     @State private var windowSize: CGSize = .zero
     /// Side safe-area insets (iPhone Duo's status column), applied to the pages by hand
@@ -37,7 +39,7 @@ struct OnboardingView: View {
     @State private var sideInsets = EdgeInsets()
 
     private enum Step: Int, CaseIterable {
-        case welcome, favourites, notifications
+        case welcome, favourites, buses, notifications
     }
 
     private var isPad: Bool { usesWideShellLayout(horizontalSizeClass) }
@@ -51,7 +53,7 @@ struct OnboardingView: View {
     private var chromeMaxWidth: CGFloat { isPad ? 560 : .infinity }
 
     /// Pager steps after the splash.
-    private var steps: [Step] { [.favourites, .notifications] }
+    private var steps: [Step] { [.favourites, .buses, .notifications] }
     private var pageIndex: Int { steps.firstIndex(of: Step(rawValue: page) ?? .favourites) ?? 0 }
     private func nextPage() {
         let next = min(pageIndex + 1, steps.count - 1)
@@ -98,6 +100,12 @@ struct OnboardingView: View {
                             .padding(.bottom, 176)
                             .containerRelativeFrame([.horizontal, .vertical])
                             .id(Step.favourites.rawValue)
+
+                        OnboardingBusRoutesPage(sideInsets: sideInsets)
+                            .padding(.top, 80 - OnboardingBusRoutesPage.edgeFade)
+                            .padding(.bottom, 176)
+                            .containerRelativeFrame([.horizontal, .vertical])
+                            .id(Step.buses.rawValue)
 
                         OnboardingNotificationPermissionPage(isPad: usesColumnNotificationLayout)
                             // The column layout paints its own full-height background under the footer.
@@ -149,7 +157,9 @@ struct OnboardingView: View {
         }
         .onChange(of: page) { _, newPage in
             guard hasStarted else { return }
-            AppAnalytics.logEvent(.onboardingStepViewed(step: newPage == notificationsStep ? "notifications" : "favourites"))
+            let step = Step(rawValue: newPage) ?? .favourites
+            if step == .buses, busNumbersBeforeBusStep == nil { busNumbersBeforeBusStep = settings.favoriteBusNumbers }
+            AppAnalytics.logEvent(.onboardingStepViewed(step: step == .notifications ? "notifications" : step == .buses ? "buses" : "favourites"))
         }
     }
 
@@ -238,6 +248,16 @@ struct OnboardingView: View {
                 secondaryShowsBorder: false,
                 secondaryAction: { skipFavourites() }
             )
+        case .buses:
+            // Optional like favourites: Continue is always on.
+            OnboardingFooterActions(
+                primaryTitle: "Continue",
+                primaryTrailingSystemImage: "arrow.right",
+                primaryAction: { nextPage() },
+                secondaryTitle: "Skip for now",
+                secondaryShowsBorder: false,
+                secondaryAction: { skipBuses() }
+            )
         case .notifications:
             OnboardingFooterActions(
                 primaryTitle: isRequestingNotifications ? "One sec…" : "Get notified",
@@ -280,7 +300,13 @@ struct OnboardingView: View {
         WhatsNewRelease.markSeen()
     }
 
-    /// Skip for now on favourites drops any picks and moves on to notifications.
+    /// Skip for now on favourites drops any picks and moves on to the next step.
+    /// Skip leaves bus routes as they were before this step.
+    private func skipBuses() {
+        settings.replaceFavoriteBusNumbers(busNumbersBeforeBusStep ?? settings.favoriteBusNumbers)
+        nextPage()
+    }
+
     private func skipFavourites() {
         settings.favoriteStationCodes = []
         settings.favoriteLineCodes = []

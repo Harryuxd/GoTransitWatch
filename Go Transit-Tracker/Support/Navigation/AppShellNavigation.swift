@@ -101,6 +101,7 @@ enum ShellOverlay: Identifiable, Hashable {
     /// Opened from Settings; shown on top of it in the wide layout's pane.
     case legalDocument(LegalDocument)
     case linesAndStations
+    case busRoutes
 
     var id: String {
         switch self {
@@ -112,6 +113,7 @@ enum ShellOverlay: Identifiable, Hashable {
         case .stationDetail(let station): return "station-\(station.id)"
         case .legalDocument(let document): return "legal-\(document.rawValue)"
         case .linesAndStations: return "lines-and-stations"
+        case .busRoutes: return "bus-routes"
         }
     }
 }

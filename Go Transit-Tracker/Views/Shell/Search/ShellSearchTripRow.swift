@@ -103,11 +103,11 @@ struct ShellSearchTripRow: View {
                 Text("To \(to.routeHeadlineName)")
                     .font(.body.weight(.bold))
                     .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("From \(from.routeHeadlineName)")
                     .font(.footnote)
                     .foregroundStyle(ShellTheme.secondaryText)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if usesTransferChips {
                 ShellTripTransferChips(legs: legs, isCompleted: trip.arrivalDate <= now, showsCount: true)
@@ -149,9 +149,9 @@ struct ShellSearchTripRow: View {
 
     /// The first vehicle's route, filling the row's height.
     private var routeTile: some View {
-        let code = legs.first?.lineCode ?? trip.lineCode
-        let fill = isBus ? BusRouteTint.tile(code ?? "") : ShellTripLineColor.fill(for: code ?? "")
-        return ShellRouteTileMark(code: code ?? "GO", isBus: isBus)
+        let code = legs.first?.lineCode ?? trip.lineCode ?? "GO"
+        let fill = isBus ? BusRouteTint.searchFill(code) : ShellTripLineColor.fill(for: code)
+        return ShellRouteTileMark(code: code, isBus: isBus)
         .padding(.horizontal, 8)
         .frame(width: Self.tileWidth)
         .frame(maxHeight: .infinity)

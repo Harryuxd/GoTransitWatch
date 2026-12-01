@@ -112,34 +112,40 @@ struct ShellTripTimeSheet: View {
 }
 
 struct ShellTripTimeLabel: View {
+    @Environment(\.locale) private var locale
     let time: SearchTripTime
     let timeFormat: AppSettings.TimeFormat
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(verbatim: title)
+            Text(verbatim: title(compact: locale.language.languageCode?.identifier == "en"))
                 .font(.system(size: 16, weight: .semibold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Image(systemName: "chevron.down")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(ShellPlacesStyle.ink)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(ShellTheme.primaryText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: title()))
     }
 
-    private var title: String {
+    private func title(compact: Bool = false) -> String {
         switch time {
         case .now: String(localized: "Depart now")
         case .departAt(let date):
             if Calendar.current.isDateInTomorrow(date) {
-                String(localized: "Depart tomorrow, \(clock(date))", comment: "Chosen departure time, e.g. 'Depart tomorrow, 5:30 PM'.")
+                compact ? String(localized: "Depart tmr, \(clock(date))", comment: "Compact English label for departing tomorrow, followed by the full clock time.")
+                    : String(localized: "Depart tomorrow, \(clock(date))", comment: "Chosen departure time, e.g. 'Depart tomorrow, 5:30 PM'.")
             } else {
                 String(localized: "Depart \(text(date))", comment: "Chosen departure time, e.g. 'Depart 5:30 PM' or 'Depart Nov 28, 5:30 PM'.")
             }
         case .arriveBy(let date):
             if Calendar.current.isDateInTomorrow(date) {
-                String(localized: "Arrive tomorrow by \(clock(date))", comment: "Chosen arrival time, e.g. 'Arrive tomorrow by 5:30 PM'.")
+                compact ? String(localized: "Arrive tmr by \(clock(date))", comment: "Compact English label for arriving by a time tomorrow, followed by the full clock time.")
+                    : String(localized: "Arrive tomorrow by \(clock(date))", comment: "Chosen arrival time, e.g. 'Arrive tomorrow by 5:30 PM'.")
             } else {
                 String(localized: "Arrive by \(text(date))", comment: "Chosen arrival time, e.g. 'Arrive by 5:30 PM'.")
             }

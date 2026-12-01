@@ -142,7 +142,7 @@ struct GOLineBadge: View {
 /// GO bus route badge — flat corridor-colour capsule with inline `bus.fill` +
 /// route number (Main Screens Figma node 203:1003). Same information layout as
 /// `GOLineBadge` (mark beside code), but the mark sits on a solid GO-assigned
-/// fill (`GOBusRouteColor`) with white icon and text. Metrics scale from
+/// fill (`GOBusRouteColor`) with contrasting icon and text. Metrics scale from
 /// `numberSize` (design reference: 22pt number).
 /// The GO logo, route code and vehicle mark used on route-colored tiles.
 struct ShellRouteTileMark: View {
@@ -161,11 +161,13 @@ struct ShellRouteTileMark: View {
                     .font(.system(size: 19, weight: .semibold))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(isBus ? BusRouteTint.searchInk(code) : .white)
     }
 }
 
 struct ShellBusRouteBadge: View {
+    @Environment(\.usesSearchBusBadgeColors) private var usesSearchBusBadgeColors
+
     let number: String
     var numberSize: CGFloat = 22
     var vertical: Bool = false
@@ -186,10 +188,10 @@ struct ShellBusRouteBadge: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(usesSearchBusBadgeColors ? BusRouteTint.searchInk(number) : BusRouteTint.onFill(number))
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
-        .background(GOBusRouteColor.fill(for: number), in: Capsule())
+        .background(usesSearchBusBadgeColors ? BusRouteTint.searchFill(number) : GOBusRouteColor.fill(for: number), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("GO bus route \(number)")
     }

@@ -11,11 +11,32 @@ final class BusRouteFilterTests: XCTestCase {
         }
     }
 
+    @MainActor func testCircleInkAndDepartureTimeContrastInBothAppearances() {
+        let routes = ["11", "21", "29", "31E", "35", "40", "52", "61", "65", "70", "90", "999"]
+        for appearance in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: appearance)
+            for route in routes {
+                let fill = UIColor(BusRouteTint.circleFill(route)).resolvedColor(with: traits)
+                let ink = UIColor(BusRouteTint.circleInk(route)).resolvedColor(with: traits)
+                XCTAssertGreaterThanOrEqual(BusRouteTint.contrast(fill, ink), 4.5, route)
+            }
+            let sheet = UIColor(ShellTheme.sheetBackground).resolvedColor(with: traits)
+            let time = UIColor(ShellTheme.onTime).resolvedColor(with: traits)
+            XCTAssertGreaterThanOrEqual(BusRouteTint.contrast(sheet, time), 4.5)
+        }
+    }
+
     @MainActor func testRouteMenuGroupsVariantsAndSortsByNumber() {
         let routes = ["40", "21E", "21A", "21", "9"].map { ShellRouteEntry(code: $0, name: "Name \($0)", kind: .bus, directions: []) }
         XCTAssertEqual(BusRouteFilterMenu.options(from: routes).map(\.code), ["9", "21", "40"])
         XCTAssertTrue(BusRouteFilterMenu.matches("21E", filter: "21"))
         XCTAssertFalse(BusRouteFilterMenu.matches("210", filter: "21"))
         XCTAssertTrue(BusRouteFilterMenu.matches(nil, filter: nil))
+    }
+
+    @MainActor func testBusOnlySearchExcludesTrainLines() {
+        let catalog = ShellRouteCatalog.shared
+        XCTAssertEqual(catalog.search(query: "KI", limit: 1).first?.kind, .train)
+        XCTAssertTrue(catalog.search(query: "KI", limit: 10, kind: .bus).allSatisfy { $0.kind == .bus })
     }
 }

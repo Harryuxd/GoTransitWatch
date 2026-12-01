@@ -449,10 +449,7 @@ struct ShellTripListRow: View {
                             Text(title)
                                 .font(.system(size: 17, weight: .bold))
                                 .foregroundStyle(isCompleted ? ShellTheme.tertiaryText : ShellTheme.primaryText)
-                                .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .truncationMode(.tail)
-                                .minimumScaleFactor(0.85)
 
                             if let endsAtLabel {
                                 HStack(spacing: 5) {
@@ -1126,6 +1123,8 @@ struct ShellTripReminderRow: View {
 
 /// Transfer stop names and onward vehicles, shared by the schedule and Search tiles.
 struct ShellTripTransferChips: View {
+    @Environment(\.usesSearchBusBadgeColors) private var usesSearchBusBadgeColors
+
     let legs: [GoViewModel.JourneyLeg]
     var isCompleted = false
     var showsCount = false
@@ -1153,9 +1152,12 @@ struct ShellTripTransferChips: View {
                                 // renders as a perfect circle. Longer codes (e.g. "40C")
                                 // would get clipped in a fixed circle, so let the capsule
                                 // widen with padding instead of truncating.
+                                let ink: Color = leg.mode == .bus
+                                    ? (usesSearchBusBadgeColors ? BusRouteTint.searchInk(code) : BusRouteTint.onFill(code))
+                                    : .white
                                 Text(code)
                                     .font(.system(size: 11, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(ink)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.85)
                                     .frame(minWidth: 20, minHeight: 20)
@@ -1163,7 +1165,7 @@ struct ShellTripTransferChips: View {
                                     .background(
                                         leg.mode == .train
                                             ? (GOLine.find(code: code)?.displayColor ?? Color("TransitGreen"))
-                                            : GOBusRouteColor.fill(for: code),
+                                            : (usesSearchBusBadgeColors ? BusRouteTint.searchFill(code) : GOBusRouteColor.fill(for: code)),
                                         in: Capsule()
                                     )
                             }

@@ -188,6 +188,15 @@ final class ShellMapController: ObservableObject {
         ].compactMap { $0 }
     }
 
+    func showBusRoute(_ lineCode: String, segments: [SearchJourneyMap.Segment]) {
+        lineMode = .custom
+        customLineCodes = []
+        targetCoordinate = nil
+        targetCoordinateLabel = nil
+        setFocusPath(segments.flatMap(\.coordinates), lineCode: lineCode)
+        focusSegments = segments
+    }
+
     /// Where a walk or ride meets GO.
     struct Waypoint: Identifiable {
         let id: String

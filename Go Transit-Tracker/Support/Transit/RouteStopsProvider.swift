@@ -25,9 +25,152 @@ nonisolated struct RouteStop: Identifiable, Hashable, Sendable {
     var id: String { "\(code)|\(order)" }
 }
 
+/// Which stops a rider can board at and reach on a single bus.
+nonisolated struct BusStopConnections: Sendable {
+    private let destinationsByOrigin: [String: Set<String>]
+
+    init(trips: [BusRouteTrip]) {
+        var connections: [String: Set<String>] = [:]
+        for trip in trips {
+            var downstream = Set<String>()
+            for stop in trip.stops.reversed() {
+                let code = NearbyBusPlanner.normalizedCode(stop.code)
+                if stop.pickupAllowed != false {
+                    let destinations = downstream.subtracting([code])
+                    if !destinations.isEmpty {
+                        connections[code, default: []].formUnion(destinations)
+                    }
+                }
+                if stop.dropOffAllowed != false { downstream.insert(code) }
+            }
+        }
+        destinationsByOrigin = connections
+    }
+
+    var boardingCodes: Set<String> { Set(destinationsByOrigin.keys) }
+
+    func destinations(from stopCode: String) -> Set<String> {
+        destinationsByOrigin[NearbyBusPlanner.normalizedCode(stopCode)] ?? []
+    }
+}
+
 enum RouteStopsProvider {
 
     enum ProviderError: Error { case noStops, missingStopNames }
+
+    struct BusPattern: Identifiable {
+        let id: String
+        let stops: [RouteStop]
+        let shapeRequest: GOBusMapGeometry.Request?
+        let arrivalTimes: [[Date]]
+        let direction: String?
+    }
+
+    /// Uses every scheduled pattern so branches and one-way stops are scoped correctly.
+    static func busConnections(route: String?, date: Date) async throws -> BusStopConnections {
+        let (_, matching) = try await scheduledBusTrips(route: route, date: date)
+        return await Task.detached(priority: .userInitiated) {
+            BusStopConnections(trips: matching)
+        }.value
+    }
+
+    static func busStopPatterns(route: String, date: Date, now: Date) async throws -> [BusPattern] {
+        async let catalog: Void = GOStopSearchCatalog.shared.refreshIfNeeded()
+        let (serviceDate, trips) = try await scheduledBusTrips(route: route, date: date)
+        let calendar = NearbyBusProvider.serviceCalendar
+        var timetable = trips
+        if calendar.isDate(date, inSameDayAs: now) {
+            let offsets = calendar.component(.hour, from: now) < 5 ? [-1, 1] : [1]
+            for offset in offsets {
+                try Task.checkCancellation()
+                guard let day = calendar.date(byAdding: .day, value: offset, to: date),
+                      !calendar.isDate(day, inSameDayAs: serviceDate),
+                      let scheduled = try? await GOBusGTFSSchedule.shared.trips(on: day) else { continue }
+                timetable += scheduled.filter { BusRouteFilterMenu.matches($0.lineCode, filter: route) }
+            }
+        }
+        await catalog
+        return stopPatterns(in: trips).map { codes in
+            let id = codes.joined(separator: "|")
+            let stops = codes.enumerated().map { index, code in
+                RouteStop(code: code, name: name(forStopCode: code), order: index, isMajor: false)
+            }
+            let trip = trips.first { normalizedStops(in: $0) == codes }
+            let shapeRequest: GOBusMapGeometry.Request? = trip.flatMap { trip in
+                guard let first = trip.stops.first, let last = trip.stops.last else { return nil }
+                return .init(id: id, number: trip.number, line: trip.lineCode,
+                             date: serviceDate, from: first.code, to: last.code)
+            }
+            let arrivals = stopArrivals(in: timetable, matching: codes, direction: trip?.direction)
+            return BusPattern(id: id, stops: stops, shapeRequest: shapeRequest, arrivalTimes: arrivals,
+                              direction: trip?.direction)
+        }
+    }
+
+    /// Map short runs and express trips onto the stops they actually serve in this direction.
+    static func stopArrivals(in trips: [BusRouteTrip], matching pattern: [String], direction: String?) -> [[Date]] {
+        let formatter = NearbyBusPlanner.timeFormatter()
+        var result = Array(repeating: [Date](), count: pattern.count)
+        for trip in trips where trip.direction == direction {
+            let codes = normalizedStops(in: trip)
+            guard codes.last == pattern.last else { continue }
+            var remaining = pattern.indices[...]
+            var indices: [Int] = []
+            for code in codes {
+                guard let index = remaining.first(where: { pattern[$0] == code }) else { break }
+                indices.append(index)
+                remaining = remaining.drop(while: { $0 <= index })
+            }
+            guard indices.count == codes.count else { continue }
+            for (index, stop) in zip(indices, trip.stops) {
+                if let raw = stop.arrivalTime ?? stop.time ?? stop.sortingTime,
+                   let date = formatter.date(from: raw) {
+                    result[index].append(date)
+                }
+            }
+        }
+        return result.map { $0.sorted() }
+    }
+
+    /// Keep both directions and any branch with unique stops or stop ordering.
+    static func stopPatterns(in trips: [BusRouteTrip]) -> [[String]] {
+        let patterns = Set(trips.map { normalizedStops(in: $0) })
+            .filter { $0.count > 1 }
+            .sorted {
+                $0.count == $1.count ? $0.lexicographicallyPrecedes($1) : $0.count > $1.count
+            }
+        var distinct: [[String]] = []
+        for pattern in patterns {
+            let isCovered = distinct.contains { longer in
+                var next = 0
+                for code in longer where code == pattern[next] {
+                    next += 1
+                    if next == pattern.count { return true }
+                }
+                return false
+            }
+            if !isCovered { distinct.append(pattern) }
+        }
+        return distinct
+    }
+
+    private static func normalizedStops(in trip: BusRouteTrip) -> [String] {
+        trip.stops.map { NearbyBusPlanner.normalizedCode($0.code) }
+    }
+
+    private static func scheduledBusTrips(route: String?, date: Date) async throws -> (Date, [BusRouteTrip]) {
+        let calendar = NearbyBusProvider.serviceCalendar
+        for offset in 0...5 {
+            try Task.checkCancellation()
+            guard let day = calendar.date(byAdding: .day, value: offset, to: date) else { break }
+            let trips = try await GOBusGTFSSchedule.shared.trips(on: day)
+            let matching = trips.filter { BusRouteFilterMenu.matches($0.lineCode, filter: route) }
+            if !matching.isEmpty || route == nil {
+                return (day, matching)
+            }
+        }
+        return (date, [])
+    }
 
     /// All stops served by a bus route across directions/variants, ordered by corridor sequence.
     static func allBusStops(

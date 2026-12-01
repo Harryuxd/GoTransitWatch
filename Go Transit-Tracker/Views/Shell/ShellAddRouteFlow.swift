@@ -1469,6 +1469,7 @@ struct ShellAddRouteFlow: View {
             .shellPinnedHeader {
                 if usesPlacesDesign, showsPlacesHeader { placesHeader } else { header }
             }
+            .environment(\.usesSearchBusBadgeColors, true)
             .navigationBarHidden(true)
             .onAppear {
                 now = Date()
@@ -2917,7 +2918,8 @@ struct ShellAddRouteFlow: View {
                 .foregroundStyle(ShellTheme.accent)
                 .frame(width: 24)
             HighlightedText(text: stop.name, query: model.routeStopQuery)
-                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
         }
         .contentShape(Rectangle())
@@ -3423,7 +3425,8 @@ struct ShellAddRouteFlow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HighlightedText(text: entry.name, query: activeSearchQuery)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(entry.kind.label)
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.tertiaryText)
@@ -3697,7 +3700,7 @@ enum RouteMenuBadgeRenderer {
         let font = UIFont.systemFont(ofSize: 11, weight: .bold)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor(BusRouteTint.searchInk(cleanCode))
         ]
         let textSize = text.size(withAttributes: attrs)
         let width = max(30, textSize.width + 12)
@@ -3709,8 +3712,7 @@ enum RouteMenuBadgeRenderer {
             let rect = CGRect(origin: .zero, size: size)
             let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
 
-            let hex = GOBusRouteColor.fillHex(for: cleanCode)
-            let uiColor = UIColor(hex: hex)
+            let uiColor = UIColor(BusRouteTint.searchFill(cleanCode))
             uiColor.setFill()
             path.fill()
 
@@ -3803,9 +3805,8 @@ private struct RouteChainMenuChip: View, Equatable {
                 } else if route.kind == .bus {
                     Image(systemName: "bus.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
                         .frame(width: 26, height: 26)
-                        .background(GOBusRouteColor.fill(for: route.code), in: Circle())
+                        .busRouteCircle(route.code)
 
                     Text(route.code)
                         .font(.system(size: 15, weight: .bold, design: .rounded))

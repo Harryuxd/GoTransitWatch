@@ -1788,6 +1788,9 @@ struct BusRouteStop: Codable, Identifiable, Hashable {
     let time: String?
     let sortingTime: String?
     let isMajor: Bool
+    var pickupAllowed: Bool? = nil
+    var dropOffAllowed: Bool? = nil
+    var arrivalTime: String? = nil
 
     var id: String { "\(code)|\(order)|\(time ?? sortingTime ?? "")" }
 

@@ -793,6 +793,10 @@ struct ShellSecondaryPaneContent: View {
             ShellPresentedContent(signpost: "open.linesAndStations", rows: 8) {
                 LinesAndStationsSheet()
             }
+        case .busRoutes:
+            ShellPresentedContent(signpost: "open.busRoutes", rows: 8) {
+                BusRoutesSheet()
+            }
         }
     }
 }

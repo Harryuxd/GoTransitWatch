@@ -386,8 +386,8 @@ final class ShellRouteCatalog: ObservableObject, @unchecked Sendable {
 
     /// Ranked search across bus routes + train lines. Runs synchronously on the
     /// caller's queue — invoke off the main actor for large result sets.
-    nonisolated func search(query rawQuery: String, limit: Int = 40) -> [ShellRouteEntry] {
-        let all = entries
+    nonisolated func search(query rawQuery: String, limit: Int = 40, kind: ShellRouteEntry.Kind? = nil) -> [ShellRouteEntry] {
+        let all = kind.map { wanted in entries.filter { $0.kind == wanted } } ?? entries
         let query = SearchText.normalized(rawQuery)
 
         guard !query.isEmpty else {

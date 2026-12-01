@@ -134,7 +134,7 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
         Text(verbatim: model.shownPlace?.name ?? "")
             .font(.title3.weight(.semibold))
             .foregroundStyle(ShellPlacesStyle.headerInk)
-            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .shellClearsStatusColumn()
             .postHogMask()
@@ -241,7 +241,8 @@ struct ShellPlacesSearchHeader<DateCapsule: View, RouteChip: View>: View {
                     Text(verbatim: chosen ?? prompt)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(chosen == nil ? ShellPlacesStyle.headerInk.opacity(0.75) : .white)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, chosen == nil ? 8 : 14)
                         .padding(.vertical, 7)
                         .background(ShellPlacesStyle.headerChip.opacity(chosen == nil ? 0 : 1), in: Capsule())
@@ -486,8 +487,9 @@ struct ShellPlacesSearchList: View {
 
     private func routeCard(_ route: ShellRouteEntry) -> some View {
         let isBus = route.kind == .bus
-        let fill = isBus ? GOBusRouteColor.fill(for: route.code) : (GOLine.find(code: route.code)?.displayColor ?? ShellPlacesStyle.header)
-        let ink: Color = BusRouteTint.contrast(UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)), .white) >= 4.5 ? .white : .black
+        let fill = isBus ? BusRouteTint.searchFill(route.code) : (GOLine.find(code: route.code)?.displayColor ?? ShellPlacesStyle.header)
+        let ink = isBus ? BusRouteTint.searchInk(route.code)
+            : (BusRouteTint.contrast(UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)), .white) >= 4.5 ? .white : .black)
         return HStack(spacing: 16) {
             Group {
                 if isBus {
@@ -787,12 +789,11 @@ private struct ShellServingRoutes: View {
             ForEach(buses.prefix(busCount), id: \.self) { code in
                 Text(verbatim: code)
                     .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(BusRouteTint.logoInk(code))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .padding(.horizontal, 3)
                     .frame(width: size, height: size)
-                    .background(BusRouteTint.logo(code), in: Circle())
+                    .busRouteCircle(code)
             }
             if busCount < buses.count { plus }
         }

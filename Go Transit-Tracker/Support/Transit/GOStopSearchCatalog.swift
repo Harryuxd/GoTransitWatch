@@ -252,9 +252,10 @@ final class GOStopSearchCatalog: ObservableObject, @unchecked Sendable {
 
     /// Ranked, mode-filtered search. Runs synchronously on the caller's queue —
     /// invoke off the main actor (e.g. `Task.detached`) for large result sets.
-    nonisolated func search(query rawQuery: String, mode: RouteServiceMode, limit: Int = 40) -> [GOStopEntry] {
+    nonisolated func search(query rawQuery: String, mode: RouteServiceMode, limit: Int = 40,
+                            accepts: (GOStopEntry) -> Bool = { _ in true }) -> [GOStopEntry] {
         let all = entries
-        let pool = all.filter { modeAllows($0, mode: mode) }
+        let pool = all.filter { modeAllows($0, mode: mode) && accepts($0) }
         let query = SearchText.normalized(rawQuery)
 
         guard !query.isEmpty else {

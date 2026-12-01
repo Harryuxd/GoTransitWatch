@@ -234,6 +234,11 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(favoriteBusStopCodes, forKey: Keys.favoriteBusStopCodes) }
     }
 
+    /// Bus stops recently picked in the Buses tab search, newest first. Kept on this phone.
+    @Published private(set) var recentBusStopCodes: [String] {
+        didSet { defaults.set(recentBusStopCodes, forKey: Keys.recentBusStopCodes) }
+    }
+
     /// Places and stops saved in Search. Kept on this phone.
     @Published var favoritePlaces: [SearchPlace] {
         didSet { defaults.set(try? JSONEncoder().encode(favoritePlaces), forKey: Keys.favoritePlaces) }
@@ -346,6 +351,7 @@ final class AppSettings: ObservableObject {
         static let favoriteBusRouteKeys = "settings.favoriteBusRouteKeys"
         static let favoriteBusNumbers = "settings.favoriteBusNumbers"
         static let favoriteBusStopCodes = "settings.favoriteBusStopCodes"
+        static let recentBusStopCodes = "settings.recentBusStopCodes"
         static let favoritePlaces = "settings.favoritePlaces"
         static let recentPlaces = "settings.recentPlaces"
         static let debugPlacesSearchDesign = "settings.debugPlacesSearchDesign"
@@ -405,8 +411,15 @@ final class AppSettings: ObservableObject {
         lastBusToStopCode = self.defaults.string(forKey: Keys.lastBusToStopCode)
         favoriteRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteRouteKeys) ?? []
         favoriteBusRouteKeys = self.defaults.stringArray(forKey: Keys.favoriteBusRouteKeys) ?? []
-        favoriteBusNumbers = self.defaults.stringArray(forKey: Keys.favoriteBusNumbers) ?? []
+        let storedBusNumbers = self.defaults.stringArray(forKey: Keys.favoriteBusNumbers) ?? []
+        // One-time migration: stars saved before normalization ("019") read as "19".
+        let normalizedBusNumbers = Self.normalizedBusNumbers(storedBusNumbers)
+        favoriteBusNumbers = normalizedBusNumbers
+        if normalizedBusNumbers != storedBusNumbers {
+            self.defaults.set(normalizedBusNumbers, forKey: Keys.favoriteBusNumbers)
+        }
         favoriteBusStopCodes = self.defaults.stringArray(forKey: Keys.favoriteBusStopCodes) ?? []
+        recentBusStopCodes = self.defaults.stringArray(forKey: Keys.recentBusStopCodes) ?? []
         favoritePlaces = self.defaults.data(forKey: Keys.favoritePlaces)
             .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
         recentPlaces = self.defaults.data(forKey: Keys.recentPlaces)
@@ -513,11 +526,34 @@ final class AppSettings: ObservableObject {
     }
 
     func toggleFavoriteBusNumber(_ number: String) {
+        let number = Self.normalizedBusNumber(number)
+        guard !number.isEmpty else { return }
         if favoriteBusNumbers.contains(number) {
             favoriteBusNumbers.removeAll { $0 == number }
         } else {
             favoriteBusNumbers.insert(number, at: 0)
         }
+    }
+
+    func replaceFavoriteBusNumbers(_ numbers: [String]) {
+        favoriteBusNumbers = Self.normalizedBusNumbers(numbers)
+    }
+
+    func isFavoriteBusNumber(_ number: String) -> Bool {
+        favoriteBusNumbers.contains(Self.normalizedBusNumber(number))
+    }
+
+    /// GO bus route number in one form: "019" → "19", "16a" → "16A". Mirrors the push
+    /// server's `normalizeBusRoute`, so app stars and alert tags compare equal.
+    nonisolated static func normalizedBusNumber(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let match = trimmed.wholeMatch(of: /0*(\d+)([A-Z]?)/) else { return trimmed }
+        return String(match.1) + String(match.2)
+    }
+
+    nonisolated static func normalizedBusNumbers(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        return raw.map(normalizedBusNumber).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     func isFavoriteBusStop(_ code: String) -> Bool {
@@ -531,6 +567,18 @@ final class AppSettings: ObservableObject {
         } else {
             favoriteBusStopCodes.insert(normalized, at: 0)
         }
+    }
+
+    static let recentBusStopLimit = 8
+
+    func recordRecentBusStop(_ code: String) {
+        let key = Self.favoriteBusStopKey(code)
+        guard !key.isEmpty else { return }
+        recentBusStopCodes = Array(([key] + recentBusStopCodes.filter { $0 != key }).prefix(Self.recentBusStopLimit))
+    }
+
+    func clearRecentBusStops() {
+        recentBusStopCodes = []
     }
 
     private static func favoriteBusStopKey(_ code: String) -> String {

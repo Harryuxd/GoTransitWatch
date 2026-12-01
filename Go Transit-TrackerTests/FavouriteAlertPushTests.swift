@@ -23,4 +23,11 @@ final class FavouriteAlertPushTests: XCTestCase {
         XCTAssertEqual(json["revision"] as? Int, 1000)
         XCTAssertEqual(json["installationID"] as? String, subscription.installationID)
     }
+
+    /// 2026-11-29: the server refuses a token APNs already rejected so the app fetches a new one.
+    func testServerReplyFlagsRejectedToken() {
+        XCTAssertTrue(FavouriteAlertPushManager.serverRejectedToken(Data(#"{"ok":true,"enabled":false,"tokenRejected":true}"#.utf8)))
+        XCTAssertFalse(FavouriteAlertPushManager.serverRejectedToken(Data(#"{"ok":true,"enabled":true}"#.utf8)))
+        XCTAssertFalse(FavouriteAlertPushManager.serverRejectedToken(Data("not json".utf8)))
+    }
 }

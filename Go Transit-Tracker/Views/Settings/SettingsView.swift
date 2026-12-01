@@ -40,6 +40,7 @@ struct SettingsView: View {
     @AppStorage("privacy.analyticsConsent") private var analyticsConsent = true
     @State private var supportMail: SupportMail?
     @State private var showLinesAndStations = false
+    @State private var showBusRoutes = false
     #if DEBUG
     @State private var showResetForTestingConfirm = false
     #endif
@@ -70,6 +71,12 @@ struct SettingsView: View {
         .shellSheet(isPresented: $showLinesAndStations) {
             ShellPresentedContent(signpost: "open.linesAndStations", rows: 8) {
                 LinesAndStationsSheet()
+            }
+                .presentationDragIndicator(.visible)
+        }
+        .shellSheet(isPresented: $showBusRoutes) {
+            ShellPresentedContent(signpost: "open.busRoutes", rows: 8) {
+                BusRoutesSheet()
             }
                 .presentationDragIndicator(.visible)
         }
@@ -218,6 +225,10 @@ struct SettingsView: View {
                 cardDivider
                 actionRow(icon: "tram", title: "Lines & stations") {
                     if !navigation.pushOntoPane(.linesAndStations) { showLinesAndStations = true }
+                }
+                cardDivider
+                actionRow(icon: "bus", title: "Buses") {
+                    if !navigation.pushOntoPane(.busRoutes) { showBusRoutes = true }
                 }
                 cardDivider
                 SettingsObserving(AppIconManager.shared) { iconManager in

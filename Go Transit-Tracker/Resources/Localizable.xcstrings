@@ -253,6 +253,125 @@
         }
       }
     },
+    "%lld routes followed" : {
+      "comment" : "Onboarding: how many GO bus routes the rider follows, e.g. \"3 routes followed\". Plural by count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld route followed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld routes followed"
+                }
+              }
+            }
+          }
+        },
+        "es-MX" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld ruta seguida"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld rutas seguidas"
+                }
+              }
+            }
+          }
+        },
+        "fr-CA" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld circuit suivi"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld circuits suivis"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld रूट फ़ॉलो किया"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld रूट फ़ॉलो किए"
+                }
+              }
+            }
+          }
+        },
+        "pa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld ਰੂਟ ਫਾਲੋ ਕੀਤਾ"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld ਰੂਟ ਫਾਲੋ ਕੀਤੇ"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "已关注 %lld 条线路"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "已關注 %lld 條路線"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "--" : {
       "shouldTranslate" : false
     },
@@ -460,6 +579,88 @@
         }
       }
     },
+    "Bus routes couldn’t load" : {
+      "comment" : "Onboarding: bus route list failed to load (for example offline). The rider can still continue.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se pudieron cargar las rutas de autobús"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Impossible de charger les circuits d’autobus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "बस रूट लोड नहीं हो सके"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਬੱਸ ਰੂਟ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "无法加载巴士线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "無法載入巴士路線"
+          }
+        }
+      }
+    },
+    "Favourite Buses" : {
+      "comment" : "Buses tab title when showing the rider's favourite stops and routes.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autobuses favoritos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Autobus favoris"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "पसंदीदा बसें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਮਨਪਸੰਦ ਬੱਸਾਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "收藏的巴士"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "收藏的巴士"
+          }
+        }
+      }
+    },
     "Fewer trips than usual" : {
       "comment" : "Note title when a search ends with few trips because a schedule source failed or timed out.",
       "localizations" : {
@@ -501,6 +702,88 @@
         }
       }
     },
+    "Find a bus route" : {
+      "comment" : "Onboarding: search field placeholder for GO bus routes (number or name).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca una ruta de autobús"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Trouver un circuit d’autobus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "बस रूट खोजें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਬੱਸ ਰੂਟ ਲੱਭੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "查找巴士线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尋找巴士路線"
+          }
+        }
+      }
+    },
+    "Find a GO bus stop and see its departures" : {
+      "comment" : "VoiceOver hint for the Buses tab stop search. Keep \"GO\" untranslated.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca una parada de autobús GO y consulta sus salidas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Trouvez un arrêt d’autobus GO et voyez ses départs"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO बस स्टॉप खोजें और उसके प्रस्थान देखें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GO ਬੱਸ ਸਟਾਪ ਲੱਭੋ ਅਤੇ ਇਸ ਦੀਆਂ ਰਵਾਨਗੀਆਂ ਵੇਖੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "查找 GO 巴士站并查看发车时间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "尋找 GO 巴士站並查看開出時間"
+          }
+        }
+      }
+    },
     "Finding more trips…" : {
       "comment" : "Row below search results while more trips are still loading. Keep it short; it sits beside a small spinner.",
       "localizations" : {
@@ -538,6 +821,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "正在尋找更多行程…"
+          }
+        }
+      }
+    },
+    "Get notified when your GO bus routes are delayed." : {
+      "comment" : "Onboarding: subtitle under \"Your buses\"; the picks drive bus delay notifications. Keep \"GO\" untranslated.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recibe avisos cuando tus rutas de autobús GO tengan retraso."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recevez un avis quand vos circuits d’autobus GO ont du retard."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "जब आपके GO बस रूट में देरी हो, तो सूचना पाएं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਜਦੋਂ ਤੁਹਾਡੇ GO ਬੱਸ ਰੂਟ ਲੇਟ ਹੋਣ ਤਾਂ ਸੂਚਨਾ ਪ੍ਰਾਪਤ ਕਰੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的 GO 巴士线路延误时收到通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的 GO 巴士路線誤點時收到通知。"
           }
         }
       }
@@ -624,6 +948,457 @@
         }
       }
     },
+    "Loading bus routes" : {
+      "comment" : "Accessibility label while the bus route list loads.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cargando rutas de autobús"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chargement des circuits d’autobus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "बस रूट लोड हो रहे हैं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਬੱਸ ਰੂਟ ਲੋਡ ਹੋ ਰਹੇ ਹਨ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在加载巴士线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "正在載入巴士路線"
+          }
+        }
+      }
+    },
+    "Nearby Routes" : {
+      "comment" : "Buses tab title when showing GO bus routes near the rider, closest first.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rutas cercanas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Circuits à proximité"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आस-पास के रूट"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਨੇੜਲੇ ਰੂਟ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "附近的线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "附近的路線"
+          }
+        }
+      }
+    },
+    "NEARBY STOPS" : {
+      "comment" : "Buses tab: section header over departures from stops near the rider. Uppercase where the language has case.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "PARADAS CERCANAS"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ARRÊTS À PROXIMITÉ"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आस-पास के स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਨੇੜਲੇ ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "附近站点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "附近站點"
+          }
+        }
+      }
+    },
+    "No bus routes match “%@”" : {
+      "comment" : "Onboarding: shown when the bus route search finds nothing. The quoted value is what the rider typed.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ninguna ruta coincide con “%@”"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aucun circuit ne correspond à « %@ »"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” से कोई बस रूट मेल नहीं खाता"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” ਨਾਲ ਕੋਈ ਬੱਸ ਰੂਟ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有与“%@”匹配的巴士线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有符合「%@」的巴士路線"
+          }
+        }
+      }
+    },
+    "No favourite stops yet" : {
+      "comment" : "Favourite Buses board: empty state title.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aún no tienes paradas favoritas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aucun arrêt favori pour l’instant"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "अभी तक कोई पसंदीदा स्टॉप नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਹਾਲੇ ਕੋਈ ਮਨਪਸੰਦ ਸਟਾਪ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还没有收藏的站点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "還沒有收藏的站點"
+          }
+        }
+      }
+    },
+    "No more buses today" : {
+      "comment" : "Favourite Buses card: the stop has no departures left today.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No hay más autobuses hoy"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus d’autobus aujourd’hui"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आज और बसें नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਅੱਜ ਹੋਰ ਬੱਸਾਂ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今天没有更多巴士"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今天沒有更多巴士"
+          }
+        }
+      }
+    },
+    "Recent stops" : {
+      "comment" : "Buses tab search: header over stops the rider picked recently.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Paradas recientes"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrêts récents"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "हाल के स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਹਾਲੀਆ ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近的站点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "最近的站點"
+          }
+        }
+      }
+    },
+    "Route %@, %@" : {
+      "comment" : "VoiceOver label for a bus route row: number, then name. Never translate the number or name.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ruta %1$@, %2$@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Circuit %1$@, %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "रूट %1$@, %2$@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਰੂਟ %1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 路，%2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$@ 路，%2$@"
+          }
+        }
+      }
+    },
+    "Search any GO bus stop or terminal. Tap the star to keep it here." : {
+      "comment" : "Buses tab search: hint before the rider has favourite or recent stops. Keep \"GO\" untranslated.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca cualquier parada o terminal de autobús GO. Toca la estrella para guardarla aquí."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cherchez un arrêt ou un terminus d’autobus GO. Touchez l’étoile pour le garder ici."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "कोई भी GO बस स्टॉप या टर्मिनल खोजें। इसे यहाँ रखने के लिए तारे पर टैप करें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਕੋਈ ਵੀ GO ਬੱਸ ਸਟਾਪ ਜਾਂ ਟਰਮੀਨਲ ਖੋਜੋ। ਇਸਨੂੰ ਇੱਥੇ ਰੱਖਣ ਲਈ ਤਾਰੇ ’ਤੇ ਟੈਪ ਕਰੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索任意 GO 巴士站或总站。点按星标即可保留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋任何 GO 巴士站或總站。點按星號即可保留在這裡。"
+          }
+        }
+      }
+    },
+    "Search for a stop and tap its star to see its buses here." : {
+      "comment" : "Favourite Buses board: empty state detail.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca una parada y toca su estrella para ver sus autobuses aquí."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cherchez un arrêt et touchez son étoile pour voir ses autobus ici."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "कोई स्टॉप खोजें और उसकी बसें यहाँ देखने के लिए उसके तारे पर टैप करें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਕੋਈ ਸਟਾਪ ਖੋਜੋ ਅਤੇ ਇਸ ਦੀਆਂ ਬੱਸਾਂ ਇੱਥੇ ਵੇਖਣ ਲਈ ਇਸ ਦੇ ਤਾਰੇ ’ਤੇ ਟੈਪ ਕਰੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索站点并点按其星标，即可在这里查看它的巴士。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋站點並點按其星號，即可在這裡查看它的巴士。"
+          }
+        }
+      }
+    },
+    "Search stops" : {
+      "comment" : "Buses tab: search field above the bus route circles; opens a GO bus stop search.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Buscar paradas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rechercher des arrêts"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "स्टॉप खोजें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਟਾਪ ਖੋਜੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索站点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋站點"
+          }
+        }
+      }
+    },
     "Select your stations and lines" : {
       "comment" : "Onboarding: title of the step where riders pick the GO stations and lines they use.",
       "localizations" : {
@@ -661,6 +1436,129 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "選擇您的車站和路線"
+          }
+        }
+      }
+    },
+    "Switch between nearby routes and favourite buses" : {
+      "comment" : "VoiceOver hint for the Buses tab title menu.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cambia entre rutas cercanas y autobuses favoritos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Passer des circuits à proximité aux autobus favoris"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आस-पास के रूट और पसंदीदा बसों के बीच बदलें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਨੇੜਲੇ ਰੂਟਾਂ ਅਤੇ ਮਨਪਸੰਦ ਬੱਸਾਂ ਵਿਚਕਾਰ ਬਦਲੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在附近的线路和收藏的巴士之间切换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在附近的路線和收藏的巴士之間切換"
+          }
+        }
+      }
+    },
+    "You can add them later in Settings." : {
+      "comment" : "Onboarding: hint under the bus route load error.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Puedes agregarlas después en Configuración."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vous pourrez les ajouter plus tard dans Réglages."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आप इन्हें बाद में सेटिंग्स में जोड़ सकते हैं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਤੁਸੀਂ ਇਹਨਾਂ ਨੂੰ ਬਾਅਦ ਵਿੱਚ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਜੋੜ ਸਕਦੇ ਹੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以稍后在设置中添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你可以稍後在設定中加入。"
+          }
+        }
+      }
+    },
+    "Your buses" : {
+      "comment" : "Onboarding: title of the step where riders pick the GO bus routes they take.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tus autobuses"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vos autobus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आपकी बसें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਤੁਹਾਡੀਆਂ ਬੱਸਾਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的巴士"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "你的巴士"
           }
         }
       }
@@ -16848,6 +17746,47 @@
         }
       }
     },
+    "Next departures" : {
+      "comment" : "Label above the next bus departure times in a bus row.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Próximas salidas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prochains départs"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "अगली रवानगियाँ"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਅਗਲੀਆਂ ਰਵਾਨਗੀਆਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即将发车"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即將發車"
+          }
+        }
+      }
+    },
     "Next GO Trains" : {
       "localizations" : {
         "es-MX" : {
@@ -17054,6 +17993,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ 的下一站。"
+          }
+        }
+      }
+    },
+    "Next toward %@" : {
+      "comment" : "Heading for next bus arrivals in one direction. The placeholder is the destination stop name.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Próximos hacia %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prochains bus vers %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ की ओर अगली बसें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ਵੱਲ ਅਗਲੀਆਂ ਬੱਸਾਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "开往 %@ 的下一班车"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "開往 %@ 的下一班車"
           }
         }
       }
@@ -18235,6 +19215,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "沒有符合「%@」的站點"
+          }
+        }
+      }
+    },
+    "No stops or bus routes match “%@”" : {
+      "comment" : "Empty Buses tab search results. The placeholder is what the rider typed.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No hay paradas ni rutas que coincidan con “%@”"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aucun arrêt ni aucune ligne ne correspond à « %@ »"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” से मेल खाने वाला कोई स्टॉप या बस रूट नहीं है"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "“%@” ਨਾਲ ਕੋਈ ਸਟਾਪ ਜਾਂ ਬੱਸ ਰੂਟ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "没有与“%@”匹配的站点或公交线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "沒有與「%@」相符的站點或公車路線"
           }
         }
       }
@@ -24354,6 +25375,88 @@
         }
       }
     },
+    "Search stops and bus routes" : {
+      "comment" : "Buses tab search field for stop names and bus route numbers.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Buscar paradas y rutas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Chercher des arrêts et des lignes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "स्टॉप और बस रूट खोजें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਟਾਪ ਅਤੇ ਬੱਸ ਰੂਟ ਖੋਜੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜索站点和公交线路"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "搜尋站點和公車路線"
+          }
+        }
+      }
+    },
+    "Search by stop name or bus route number." : {
+      "comment" : "Buses tab search hint before the rider enters a query.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Busca por nombre de parada o número de ruta."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cherchez par nom d’arrêt ou numéro de ligne."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "स्टॉप के नाम या बस रूट नंबर से खोजें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਟਾਪ ਦੇ ਨਾਮ ਜਾਂ ਬੱਸ ਰੂਟ ਨੰਬਰ ਨਾਲ ਖੋਜੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "按站点名称或公交线路编号搜索。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "依站點名稱或公車路線編號搜尋。"
+          }
+        }
+      }
+    },
     "Search stops & stations" : {
       "comment" : "UI label or message localized for Ontario languages.",
       "localizations" : {
@@ -25489,6 +26592,47 @@
         }
       }
     },
+    "Show more" : {
+      "comment" : "Button that expands a bus direction to show all stops.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mostrar más"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Afficher plus"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "और दिखाएँ"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਹੋਰ ਦਿਖਾਓ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "展开更多"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示更多"
+          }
+        }
+      }
+    },
     "Show Service Alerts" : {
       "localizations" : {
         "es-MX" : {
@@ -26476,6 +27620,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "ARRÊTS"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "站点"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "站點"
+          }
+        }
+      }
+    },
+    "Stops" : {
+      "comment" : "Section heading for bus stop results in the Buses tab.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Paradas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrêts"
           }
         },
         "hi" : {

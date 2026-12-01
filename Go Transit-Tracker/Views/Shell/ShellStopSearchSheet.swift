@@ -14,9 +14,28 @@ import SwiftUI
 import CoreLocation
 
 struct ShellStopSearchSheet: View {
+    nonisolated enum Scope: Hashable {
+        case loading
+        case unavailable
+        case allowed(Set<String>)
+
+        func allows(_ code: String) -> Bool {
+            guard case let .allowed(codes) = self else { return false }
+            return codes.contains(NearbyBusPlanner.normalizedCode(code))
+        }
+    }
+
+    private nonisolated struct SearchRequest: Hashable {
+        let query: String
+        let scope: Scope?
+        let otherEndpointCode: String?
+    }
+
     let title: String
     let mode: RouteServiceMode
     var otherEndpointCode: String? = nil
+    var scope: Scope? = nil
+    var retryScope: () -> Void = {}
     let onSelect: (GOStation) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -24,7 +43,7 @@ struct ShellStopSearchSheet: View {
 
     @State private var query = ""
     @State private var results: [GOStopEntry] = []
-    @State private var isLoadingCatalog = false
+    @State private var completedSearch: SearchRequest?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -47,11 +66,15 @@ struct ShellStopSearchSheet: View {
         .presentationDetents([.large])
         .onAppear { AppAnalytics.logScreenView(.search) }
         .presentationDragIndicator(.visible)
-        .task { await prepare() }
-        .onChange(of: query) { _, newValue in
-            recompute(newValue)
+        .task {
+            // Autofocus after presentation so the keyboard animates in cleanly.
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled { searchFocused = true }
         }
+        .task(id: searchRequest) { await recompute(searchRequest) }
     }
+
+    private var searchRequest: SearchRequest { .init(query: query, scope: scope, otherEndpointCode: otherEndpointCode) }
 
     private var navTitle: String { "\(title) stop" }
 
@@ -100,7 +123,14 @@ struct ShellStopSearchSheet: View {
     private var content: some View {
         let showsSuggestions = query.trimmingCharacters(in: .whitespaces).isEmpty
         let favorites = showsSuggestions && mode == .buses ? favoriteStops : []
-        if isLoadingCatalog && results.isEmpty {
+        if scope == .unavailable {
+            VStack(spacing: 12) {
+                Text("Schedule unavailable").font(.headline)
+                Button("Try again", action: retryScope)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if scope == .loading || completedSearch == nil || completedSearch?.scope != scope
+                    || completedSearch?.otherEndpointCode != otherEndpointCode {
             loadingState
         } else if results.isEmpty && favorites.isEmpty {
             emptyState
@@ -136,7 +166,7 @@ struct ShellStopSearchSheet: View {
     private var favoriteStops: [GOStopEntry] {
         settings.favoriteBusStopCodes.compactMap {
             guard let stop = GOStopSearchCatalog.shared.entry(forCode: $0),
-                  stop.kind.servesBus, stop.code != otherEndpointCode else { return nil }
+                  stop.kind.servesBus, accepts(stop) else { return nil }
             return stop
         }
     }
@@ -183,7 +213,8 @@ struct ShellStopSearchSheet: View {
                     Text(entry.name)
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(entry.kind.label)
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.tertiaryText)
@@ -222,7 +253,9 @@ struct ShellStopSearchSheet: View {
             Image(systemName: "mappin.slash")
                 .font(.system(size: 26))
                 .foregroundStyle(ShellTheme.tertiaryText)
-            Text(query.isEmpty ? "Start typing to search stops" : "No stops match \u{201C}\(query)\u{201D}")
+                Text(query.isEmpty
+                     ? (scope == nil ? "Start typing to search stops" : "No stops available")
+                     : "No stops match \u{201C}\(query)\u{201D}")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(ShellTheme.primaryText)
                 .multilineTextAlignment(.center)
@@ -239,30 +272,34 @@ struct ShellStopSearchSheet: View {
 
     // MARK: - Logic
 
-    private func prepare() async {
+    private func recompute(_ request: SearchRequest) async {
+        guard request.scope != .loading, request.scope != .unavailable else { return }
         if GOStopSearchCatalog.shared.isEmpty {
-            isLoadingCatalog = true
             await GOStopSearchCatalog.shared.refreshIfNeeded()
-            isLoadingCatalog = false
         }
-        recompute(query)
-        // Autofocus after present so the keyboard animates in cleanly.
-        try? await Task.sleep(for: .milliseconds(250))
-        searchFocused = true
+        let mode = self.mode
+        let hits = await Task.detached(priority: .userInitiated) {
+            GOStopSearchCatalog.shared.search(query: request.query, mode: mode, limit: request.scope == nil ? 50 : .max) {
+                Self.accepts($0, in: request)
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        results = hits
+        completedSearch = request
     }
 
-    private func recompute(_ text: String) {
-        let mode = self.mode
-        let other = otherEndpointCode
-        Task.detached(priority: .userInitiated) {
-            let hits = GOStopSearchCatalog.shared
-                .search(query: text, mode: mode, limit: 50)
-                .filter { $0.code != other }
-            await MainActor.run { self.results = hits }
-        }
+    private func accepts(_ entry: GOStopEntry) -> Bool {
+        Self.accepts(entry, in: searchRequest)
+    }
+
+    private nonisolated static func accepts(_ entry: GOStopEntry, in request: SearchRequest) -> Bool {
+        let code = NearbyBusPlanner.normalizedCode(entry.code)
+        return code != request.otherEndpointCode.map(NearbyBusPlanner.normalizedCode)
+            && (request.scope?.allows(code) ?? true)
     }
 
     private func select(_ entry: GOStopEntry) {
+        guard accepts(entry) else { return }
         // Prefer the coord-bearing rail station when the code is a train stop.
         let station = GOStopSearchCatalog.shared.resolveStation(forCode: entry.code)
             ?? .transient(code: entry.code, name: entry.name, locationType: entry.type)

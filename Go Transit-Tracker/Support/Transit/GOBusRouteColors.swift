@@ -3,13 +3,16 @@
 //  Go Transit-Tracker
 //
 //  GO Transit's officially assigned bus route colours from the GO GTFS feed
-//  (`routes.txt` `route_color`). Buses inherit their corridor colour. Badges use
-//  a flat fill with white icon + number for contrast (Add Route / list chips).
+//  (`routes.txt` `route_color`). Badges share the corridor colour and choose
+//  their logo and number ink for contrast.
 //
 
 import SwiftUI
 
 enum GOBusRouteColor {
+    private static let orange = "F57F25"
+    private static let alternateOrange = "F78025"
+
     /// Route short name → fill hex from GO GTFS `route_color`.
     private static let palette: [String: String] = [
         // Lakeshore West garnet
@@ -19,12 +22,12 @@ enum GOBusRouteColor {
         "16": "98002E",
         "18": "98002E",
         // Milton / Hwy 407 West orange
-        "17": "F78025",
-        "19": "F57F25",
-        "21": "F57F25",
-        "22": "F78025",
-        "25": "F57F25",
-        "27": "F57F25",
+        "17": alternateOrange,
+        "19": orange,
+        "21": orange,
+        "22": alternateOrange,
+        "25": orange,
+        "27": orange,
         // Kitchener green
         "29": "00853E",
         "30": "00853E",
@@ -70,6 +73,11 @@ enum GOBusRouteColor {
         let base = key.prefix { $0.isNumber }
         if !base.isEmpty, let match = palette[String(base)] { return match }
         return fallbackFill
+    }
+
+    static func usesOrangeFill(for code: String) -> Bool {
+        let hex = fillHex(for: code)
+        return hex == orange || hex == alternateOrange
     }
 
     /// GO's assigned flat fill colour for a bus route.

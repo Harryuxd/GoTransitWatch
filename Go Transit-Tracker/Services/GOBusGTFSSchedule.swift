@@ -371,9 +371,16 @@ actor GOBusGTFSSchedule {
                   let raw = value("departure_time"), let seconds = transitSeconds(raw) else { return }
             // Pickup-only / dropoff-only stops still belong to the passenger pattern.
             // Stops explicitly forbidding both are operational timing points.
-            guard value("pickup_type") != "1" || value("drop_off_type") != "1" else { return }
+            let pickupAllowed = value("pickup_type") != "1"
+            let dropOffAllowed = value("drop_off_type") != "1"
+            guard pickupAllowed || dropOffAllowed else { return }
             let time = formatter.string(from: day.addingTimeInterval(Double(seconds)))
-            stops[id, default: []].append(.init(code: code, order: order, time: time, sortingTime: time, isMajor: false))
+            let arrivalTime: String? = value("arrival_time").flatMap(transitSeconds).flatMap { arrival in
+                arrival == seconds ? nil : formatter.string(from: day.addingTimeInterval(Double(arrival)))
+            }
+            stops[id, default: []].append(.init(code: code, order: order, time: time, sortingTime: time,
+                                                isMajor: false, pickupAllowed: pickupAllowed,
+                                                dropOffAllowed: dropOffAllowed, arrivalTime: arrivalTime))
         }
         return trips.compactMap { id, trip in
             guard let pattern = stops[id], pattern.count >= 2 else { return nil }

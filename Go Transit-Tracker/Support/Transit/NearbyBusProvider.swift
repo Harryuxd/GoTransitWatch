@@ -81,7 +81,7 @@ nonisolated enum NearbyBusPlanner {
         .sorted { $0.distance < $1.distance }
     }
 
-    private static func timeFormatter() -> DateFormatter {
+    static func timeFormatter() -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "America/Toronto")
@@ -186,7 +186,7 @@ nonisolated enum NearbyBusPlanner {
         }
     }
 
-    private static func trimmedNumber(_ raw: String) -> String {
+    static func trimmedNumber(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         return Int(trimmed).map(String.init) ?? trimmed
     }
@@ -195,9 +195,22 @@ nonisolated enum NearbyBusPlanner {
 @MainActor
 final class NearbyBusProvider: ObservableObject {
     struct StopScheduleRequest: Equatable {
+        struct Destination: Equatable {
+            let stopCode: String
+            let direction: String?
+
+            func matches(_ trip: BusRouteTrip) -> Bool {
+                guard let last = trip.stops.last else { return false }
+                return NearbyBusPlanner.normalizedCode(last.code) == NearbyBusPlanner.normalizedCode(stopCode)
+                    && (direction == nil || trip.direction == direction)
+            }
+        }
+
         let stopCode: String
         let route: String?
         let day: Date
+        var allowsOtherRoutes = true
+        var destination: Destination? = nil
     }
 
     @Published private(set) var buses: [NearbyBus] = []
@@ -263,7 +276,7 @@ final class NearbyBusProvider: ObservableObject {
         let start = isToday ? now : day.addingTimeInterval(-1)
         let nextStart = next.addingTimeInterval(-1)
         var result = stopRows(stop, trips: timetable, live: liveBuses,
-                              route: request.route, after: start, before: next)
+                              route: request.route, after: start, before: next, destination: request.destination)
         var resultDay = day
         var hasSchedule = previousTrips != nil && dayTrips != nil
         var usesOtherRoutes = false
@@ -273,9 +286,9 @@ final class NearbyBusProvider: ObservableObject {
             hasSchedule = nextTrips != nil
             let nextTimetable = (dayTrips ?? []) + (nextTrips ?? [])
             result = stopRows(stop, trips: nextTimetable, live: liveBuses, route: request.route,
-                              after: nextStart, before: nextEnd)
+                              after: nextStart, before: nextEnd, destination: request.destination)
             if !result.isEmpty { resultDay = next }
-            if result.isEmpty, request.route != nil, hasSchedule {
+            if result.isEmpty, request.route != nil, request.allowsOtherRoutes, hasSchedule {
                 result = stopRows(stop, trips: timetable, live: liveBuses, route: nil, after: start, before: next)
                 if result.isEmpty {
                     result = stopRows(stop, trips: nextTimetable, live: liveBuses, route: nil,
@@ -294,10 +307,16 @@ final class NearbyBusProvider: ObservableObject {
     }
 
     private func stopRows(_ stop: NearbyBusStop, trips: [BusRouteTrip], live: [NearbyLiveBus],
-                          route: String?, after start: Date, before end: Date) -> [NearbyBus] {
-        let matchingTrips = trips.filter { BusRouteFilterMenu.matches($0.lineCode, filter: route) }
+                          route: String?, after start: Date, before end: Date,
+                          destination: StopScheduleRequest.Destination? = nil) -> [NearbyBus] {
+        let matchingTrips = trips.filter { trip in
+            BusRouteFilterMenu.matches(trip.lineCode, filter: route) && (destination?.matches(trip) ?? true)
+        }
+        let directionTripNumbers = destination.map { _ in Set(matchingTrips.map { NearbyBusPlanner.trimmedNumber($0.number) }) }
         let matchingLive = live.filter {
-            $0.date > start && $0.date < end && BusRouteFilterMenu.matches($0.route, filter: route)
+            guard $0.date > start, $0.date < end, BusRouteFilterMenu.matches($0.route, filter: route) else { return false }
+            guard let directionTripNumbers else { return true }
+            return $0.tripNumber.map { directionTripNumbers.contains(NearbyBusPlanner.trimmedNumber($0)) } ?? false
         }
         return NearbyBusPlanner.buses(stops: [stop], trips: matchingTrips, live: [stop.code: matchingLive],
                                      now: start, horizon: end.timeIntervalSince(start),
