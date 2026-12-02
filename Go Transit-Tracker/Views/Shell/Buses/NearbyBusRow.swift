@@ -214,6 +214,17 @@ struct ShellBusTimeColumn: View {
 extension NearbyBus {
     /// The bus from this stop to its last one, ready for trip detail.
     func trip(for departure: NearbyBusDeparture) -> (trip: GoViewModel.GoTrip, from: GOStation, to: GOStation)? {
+        trip(for: departure, includingStops: true)
+    }
+
+    /// `trip(for:)` without the stops in between, for rows: enough to check saved state and share,
+    /// without parsing every stop time on each render. Build the full trip when the rider acts on it.
+    func rowTrip(for departure: NearbyBusDeparture) -> (trip: GoViewModel.GoTrip, from: GOStation, to: GOStation)? {
+        trip(for: departure, includingStops: false)
+    }
+
+    private func trip(for departure: NearbyBusDeparture,
+                      includingStops: Bool) -> (trip: GoViewModel.GoTrip, from: GOStation, to: GOStation)? {
         guard let source = departure.trip, let index = departure.boardIndex, index < source.stops.count - 1,
               let board = NearbyBusPlanner.date(of: source.stops[index]),
               let last = source.stops.last, let arrival = NearbyBusPlanner.date(of: last) else { return nil }
@@ -229,10 +240,10 @@ extension NearbyBus {
             boardStopCode: source.stops[index].code, boardStopName: name(source.stops[index].code),
             alightStopCode: last.code, alightStopName: name(last.code),
             departDate: departure.date, arriveDate: arrival.addingTimeInterval(shift),
-            intermediateStops: source.stops[(index + 1)..<(source.stops.count - 1)].map {
+            intermediateStops: includingStops ? source.stops[(index + 1)..<(source.stops.count - 1)].map {
                 .init(code: $0.code, name: name($0.code),
                       time: NearbyBusPlanner.date(of: $0)?.addingTimeInterval(shift), isMajor: $0.isMajor)
-            }
+            } : []
         )
         let minutes = max(0, Int(arrival.timeIntervalSince(board) / 60))
         let trip = GoViewModel.GoTrip(

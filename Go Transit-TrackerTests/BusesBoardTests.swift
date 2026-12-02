@@ -162,12 +162,85 @@ final class BusesBoardTests: XCTestCase {
         let times = RouteStopsProvider.stopArrivals(
             in: [local, express, reverse, shortTurn], matching: ["00001", "00002", "00003"], direction: "0"
         )
-        let formatter = NearbyBusPlanner.timeFormatter()
+        let formatter = NearbyBusPlanner.timeFormatter
         XCTAssertEqual(times.map { $0.map { formatter.string(from: $0) } }, [
             ["2026-11-29 08:55:00", "2026-11-29 09:00:00"],
             ["2026-11-29 09:10:00"],
             ["2026-11-29 09:14:00", "2026-11-29 09:20:00"]
         ])
+    }
+
+    func testStopTimeParsesAsTorontoWallClock() {
+        func date(_ time: String) -> Date? {
+            NearbyBusPlanner.date(of: BusRouteStop(code: "00001", order: 0, time: time, sortingTime: nil, isMajor: false))
+        }
+        // EST (UTC-5) and, after the March 8 2026 change, EDT (UTC-4).
+        XCTAssertEqual(date("2026-01-15 08:30:00"), Date(timeIntervalSince1970: 1_768_483_800))
+        XCTAssertEqual(date("2026-07-15 08:30:00"), Date(timeIntervalSince1970: 1_784_118_600))
+        XCTAssertNil(date("08:30"))
+        XCTAssertTrue(NearbyBusPlanner.timeFormatter === NearbyBusPlanner.timeFormatter)
+    }
+
+    func testRowTripMatchesTappedTripWithoutParsingStops() throws {
+        func stop(_ code: String, _ order: Int, _ time: String) -> BusRouteStop {
+            BusRouteStop(code: code, order: order, time: "2026-07-15 \(time)", sortingTime: nil, isMajor: false)
+        }
+        let source = BusRouteTrip(lineCode: "21", direction: "0", type: nil, number: "2101", display: nil, stops: [
+            stop("90001", 0, "08:00:00"), stop("90002", 1, "08:10:00"),
+            stop("90003", 2, "08:20:00"), stop("90004", 3, "08:30:00")
+        ])
+        let board = try XCTUnwrap(NearbyBusPlanner.date(of: source.stops[1]))
+        // Three minutes late at the boarding stop.
+        let departure = NearbyBusDeparture(id: "d", date: board.addingTimeInterval(180), isLive: true, gate: "4",
+                                           tripNumber: "2101", trip: source, boardIndex: 1)
+        let bus = NearbyBus(route: "21", destination: "Square One",
+                            stop: NearbyBusStop(code: "90002", name: "B", latitude: 0, longitude: 0, distance: 0),
+                            departures: [departure])
+
+        let full = try XCTUnwrap(bus.trip(for: departure))
+        let leg = try XCTUnwrap(full.trip.journeyLegs?.first)
+        XCTAssertEqual(full.trip.departDate, board.addingTimeInterval(180))
+        XCTAssertEqual(full.trip.arrivalDate, try XCTUnwrap(NearbyBusPlanner.date(of: source.stops[3])).addingTimeInterval(180))
+        XCTAssertEqual(full.trip.duration, "20m")
+        XCTAssertEqual(full.trip.status, .delayed)
+        XCTAssertEqual(full.trip.platform, "4")
+        XCTAssertEqual(leg.boardStopCode, "90002")
+        XCTAssertEqual(leg.alightStopCode, "90004")
+        XCTAssertEqual(leg.intermediateStops.map(\.code), ["90003"])
+        XCTAssertEqual(leg.intermediateStops.map(\.time),
+                       [try XCTUnwrap(NearbyBusPlanner.date(of: source.stops[2])).addingTimeInterval(180)])
+
+        let row = try XCTUnwrap(bus.rowTrip(for: departure))
+        XCTAssertEqual(row.trip.id, full.trip.id)
+        XCTAssertEqual(row.trip.departDate, full.trip.departDate)
+        XCTAssertEqual(row.trip.arrivalDate, full.trip.arrivalDate)
+        XCTAssertEqual(row.trip.tripNumber, full.trip.tripNumber)
+        XCTAssertEqual(row.trip.lineCode, full.trip.lineCode)
+        XCTAssertEqual(row.trip.mode, full.trip.mode)
+        XCTAssertEqual(row.from.stopCode, full.from.stopCode)
+        XCTAssertEqual(row.to.stopCode, full.to.stopCode)
+        XCTAssertEqual(row.trip.journeyLegs?.first?.intermediateStops.isEmpty, true)
+    }
+
+    func testRoutesSortNearestFirstAndKeepOrderOtherwise() {
+        func option(_ code: String) -> BusRouteFilterMenu.Option { .init(code: code, name: code) }
+        func bus(_ route: String, _ distance: Double) -> NearbyBus {
+            NearbyBus(route: route, destination: route,
+                      stop: NearbyBusStop(code: "1", name: "S", latitude: 0, longitude: 0, distance: distance),
+                      departures: [])
+        }
+        let routes = ["12", "16", "21", "31", "33", "40", "45"].map(option)
+        // "31E" counts for route 31; 21 and 45 tie at 500 m and keep catalogue order.
+        let nearby = [bus("45", 500), bus("31E", 120), bus("21", 500), bus("33", 900), bus("33A", 300)]
+        XCTAssertEqual(ShellBusesView.sortedByDistance(routes, nearby: nearby).map(\.code),
+                       ["31", "33", "21", "45", "12", "16", "40"])
+        XCTAssertEqual(ShellBusesView.sortedByDistance(routes, nearby: []).map(\.code), routes.map(\.code))
+
+        let store = ShellBusesView.Store()
+        store.routeOptions = routes
+        XCTAssertEqual(store.routesByDistance.map(\.code), routes.map(\.code))
+        store.nearbyBusesChanged(nearby)
+        XCTAssertEqual(store.routesByDistance.map(\.code), ["31", "33", "21", "45", "12", "16", "40"])
     }
 
     func testPairEventHasNoAssociatedValues() {

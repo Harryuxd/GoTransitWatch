@@ -367,7 +367,7 @@ struct ShellMainTabChrome: View {
 
     private var busesTabRoot: some View {
         NavigationStack {
-            ShellBusesView(store: busesStore, location: busLocation, nearby: nearbyBuses)
+            ShellBusesTab(store: busesStore, location: busLocation, nearby: nearbyBuses)
                 .shellPanelNavigationContent()
         }
     }

@@ -578,8 +578,8 @@
       "title": "Trip search loading performance",
       "branch": "",
       "created": "2026-12-01T03:35:00.000Z",
-      "updated": "2026-12-01T22:05:19.749Z",
-      "messages": 709,
+      "updated": "2026-12-02T17:03:41.633Z",
+      "messages": 1099,
       "file": "cursor/2026-12-01-43nsgtn-trip-search-loading-performance.md",
       "summary": "we need to improve loading of trips that are not till next day as it takes up to 30 seconds in search most times while the transit app lo..."
     },
@@ -615,7 +615,18 @@
       "messages": 2142,
       "file": "codex/2026-11-26-7vy1q5s-add-swipable-transit-time-selection.md",
       "summary": "Image 1: 1. (x: 67%, y: 90.6%) Users can swipe between bus or train times here and select the new one which affects the rest of the trip ..."
+    },
+    "640757d1-14d4-4bcd-816c-451c6af1be7e": {
+      "provider": "claude",
+      "handle": "9rk2dsg",
+      "title": "Upstash billing issue",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-02T14:04:20.771Z",
+      "updated": "2026-12-02T14:59:47.534Z",
+      "messages": 121,
+      "file": "claude/2026-12-02-9rk2dsg-upstash-billing-issue.md",
+      "summary": "uptash sent me a bill, i thought it was free"
     }
   },
-  "lastExport": "2026-12-01"
+  "lastExport": "2026-12-02"
 }

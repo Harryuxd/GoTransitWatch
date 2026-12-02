@@ -301,10 +301,20 @@ enum ShellTripListStopData {
     }
 
     static func timeString(_ date: Date, format: AppSettings.TimeFormat) -> String {
+        timeFormatters[format, default: makeTimeFormatter(format)].string(from: date)
+    }
+
+    /// One per format: rows label every stop on each render, and building a formatter costs far
+    /// more than using one. Never mutate them.
+    private static let timeFormatters: [AppSettings.TimeFormat: DateFormatter] = Dictionary(
+        uniqueKeysWithValues: AppSettings.TimeFormat.allCases.map { ($0, makeTimeFormatter($0)) }
+    )
+
+    private static func makeTimeFormatter(_ format: AppSettings.TimeFormat) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_CA_POSIX")
         formatter.dateFormat = format.dateFormat
-        return formatter.string(from: date)
+        return formatter
     }
 }
 

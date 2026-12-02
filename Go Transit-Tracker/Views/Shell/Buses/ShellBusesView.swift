@@ -58,7 +58,12 @@ struct ShellBusesView: View {
         @Published var fromIsClosest = false
         @Published var selectedBus: String?
         @Published var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)?
-        @Published var routeOptions: [BusRouteFilterMenu.Option] = []
+        @Published var routeOptions: [BusRouteFilterMenu.Option] = [] {
+            didSet { sortRoutesByDistance() }
+        }
+        /// `routeOptions` nearest first, sorted when the routes or nearby buses change rather than on every render.
+        @Published private(set) var routesByDistance: [BusRouteFilterMenu.Option] = []
+        private var nearbyBuses: [NearbyBus] = []
         @Published var from: GOStation?
         @Published var to: GOStation?
         @Published var didRestore = false
@@ -88,15 +93,21 @@ struct ShellBusesView: View {
                 self?.objectWillChange.send()
             }.store(in: &cancellables)
         }
+
+        func nearbyBusesChanged(_ buses: [NearbyBus]) {
+            nearbyBuses = buses
+            sortRoutesByDistance()
+        }
+
+        private func sortRoutesByDistance() {
+            let sorted = ShellBusesView.sortedByDistance(routeOptions, nearby: nearbyBuses)
+            if sorted != routesByDistance { routesByDistance = sorted }
+        }
     }
 
     @Environment(\.shellPanelCollapseAction) private var collapsePanel
-    @EnvironmentObject private var mapController: ShellMapController
     @EnvironmentObject private var settings: AppSettings
-    @EnvironmentObject private var navigation: AppShellNavigationModel
     @EnvironmentObject private var entitlementManager: EntitlementManager
-    @ObservedObject private var tracker = TrainTrackingManager.shared
-    @ObservedObject private var ads = AdsManager.shared
     @ObservedObject var store: Store
 
     private var viewModel: GoViewModel { store.viewModel }
@@ -220,6 +231,13 @@ struct ShellBusesView: View {
 
     @ObservedObject var location: LocationManager
     @ObservedObject var nearby: NearbyBusProvider
+    /// Not observed: map moves, tab switches and other tabs' sheets must not re-render Buses,
+    /// which stays mounted behind them. `ShellBusesTab` passes in the two flags Buses shows.
+    let navigation: AppShellNavigationModel
+    let mapController: ShellMapController
+    let isActive: Bool
+    /// No shell sheet covers Buses. Only meaningful while `isActive`.
+    let isUncovered: Bool
     @FocusState private var stopFieldFocused: Bool
     /// Nearby Routes or Favourite Buses, chosen from the title menu.
     @AppStorage("buses.board", store: SharedDefaults.userDefaults()) private var boardRaw = BusBoard.nearby.rawValue
@@ -231,8 +249,6 @@ struct ShellBusesView: View {
         .releaseDefault
         #endif
     }
-
-    private var isActive: Bool { navigation.isPresentingBusesTab }
 
     private var pair: (from: GOStation, to: GOStation)? {
         guard selectedBus == nil, let from, let to, from.stopCode != to.stopCode else { return nil }
@@ -268,8 +284,8 @@ struct ShellBusesView: View {
         return loadedStopScope?.connections
     }
 
-    private var usesLocation: Bool { isActive && selectedBus == nil && navigation.shellOverlays.isEmpty }
-    private var canLoadStopDepartures: Bool { isActive && navigation.shellOverlays.isEmpty }
+    private var usesLocation: Bool { isActive && selectedBus == nil && isUncovered }
+    private var canLoadStopDepartures: Bool { isActive && isUncovered }
 
     private var hasLocationAccess: Bool {
         location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways
@@ -281,7 +297,7 @@ struct ShellBusesView: View {
 
     private var refreshes: Bool {
         isActive && pair != nil && viewingToday && settings.autoRefreshDepartures
-            && navigation.shellOverlays.isEmpty
+            && isUncovered
     }
 
     /// Chosen stops are the rider's trip and nearby ones give away where they are, so replays hide them, the rows and the map.
@@ -394,19 +410,20 @@ struct ShellBusesView: View {
             } while !Task.isCancelled
         }
         .onChange(of: nearby.closestStop) { _, _ in fillFromClosestStop() }
+        .onReceive(nearby.$buses) { store.nearbyBusesChanged($0) }
         .onChange(of: isActive) { _, active in
             if active { activate() } else { viewModel.stopAutoRefresh() }
         }
         .onChange(of: refreshes) { _, shouldRefresh in
             if shouldRefresh {
                 viewModel.startAutoRefresh()
-            } else if !isActive || !navigation.shellOverlays.isEmpty {
+            } else if !isActive || !isUncovered {
                 // Hidden or covered. A date change must not land here: stopping also
                 // cancels the load it just started.
                 viewModel.stopAutoRefresh()
             }
         }
-        .onChange(of: navigation.shellOverlays.isEmpty) { _, uncovered in
+        .onChange(of: isUncovered) { _, uncovered in
             // Opening a sheet cancelled any load in progress.
             if uncovered, isActive { load() }
         }
@@ -415,8 +432,9 @@ struct ShellBusesView: View {
         }
         .onChange(of: entitlementManager.isProActive) { _, _ in now = Date() }
         .onScheduleResume { previous, current in
-            now = current
+            // Hidden: `activate()` catches `now` up on the way back.
             guard isActive else { return }
+            now = current
             if pair == nil {
                 if viewModel.needsServiceDayRollover(now: current) {
                     viewModel.selectedServiceDate = Calendar.current.startOfDay(for: current)
@@ -427,9 +445,10 @@ struct ShellBusesView: View {
         }
         // Row countdowns tick on their own; this drops departed buses.
         .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { tick in
+            guard isActive else { return }
             let previous = now
             now = tick
-            guard isActive, viewModel.needsServiceDayRollover(now: tick) else { return }
+            guard viewModel.needsServiceDayRollover(now: tick) else { return }
             if pair == nil {
                 viewModel.selectedServiceDate = Calendar.current.startOfDay(for: tick)
             } else {
@@ -661,7 +680,7 @@ struct ShellBusesView: View {
             let starred = Set(settings.favoriteBusNumbers)
             return routeOptions.filter { $0.code == selectedBus || starred.contains(AppSettings.normalizedBusNumber($0.code)) }
         }
-        return Self.sortedByDistance(routeOptions, nearby: nearby.buses)
+        return store.routesByDistance
     }
 
     /// Routes stopping near the rider first, by their closest stop; the rest keep their order.
@@ -680,10 +699,13 @@ struct ShellBusesView: View {
             let exact = AppSettings.normalizedBusNumber(code)
             return closest[exact] ?? closest[baseRouteNumber(exact)] ?? .infinity
         }
-        return routes.enumerated().sorted { lhs, rhs in
-            let l = distance(lhs.element.code), r = distance(rhs.element.code)
-            return l != r ? l < r : lhs.offset < rhs.offset
-        }.map(\.element)
+        typealias Ranked = (distance: Double, offset: Int, route: BusRouteFilterMenu.Option)
+        let ranked: [Ranked] = routes.enumerated().map { offset, route in
+            (distance(route.code), offset, route)
+        }
+        return ranked
+            .sorted { lhs, rhs in lhs.distance != rhs.distance ? lhs.distance < rhs.distance : lhs.offset < rhs.offset }
+            .map(\.route)
     }
 
     /// "31E" → "31"; codes without a letter suffix are unchanged.
@@ -1163,27 +1185,19 @@ struct ShellBusesView: View {
                 }
             }
         }
-        if let departure = departures.first, let made = bus.trip(for: departure) {
-            let isSaved = tracker.isSaved(trip: made.trip, from: made.from, to: made.to)
+        if let departure = departures.first, let made = bus.rowTrip(for: departure) {
             row
-                .contextMenu {
-                    if !isSaved {
-                        Button("Add to My Trips", systemImage: "plus") {
-                            add(made.trip, from: made.from, to: made.to)
-                        }
-                    }
-                }
-                .shellSwipeAddToMyTrains(trip: made.trip, from: made.from, to: made.to, isSaved: isSaved) {
-                    add(made.trip, from: made.from, to: made.to)
-                }
+                .modifier(BusRowSaveActions(trip: made.trip, from: made.from, to: made.to, showsMenu: true) {
+                    add(bus, departure)
+                })
                 .shellScheduleListRowChrome()
                 .listRowSeparator(inline ? .hidden : .automatic)
         } else {
             row.shellScheduleListRowChrome()
                 .listRowSeparator(inline ? .hidden : .automatic)
         }
-        if isActive, let slot = ads.departureAdSlot(afterRowAt: index, rowCount: count) {
-            ShellDepartureAdRow(slot: slot)
+        if isActive, let slot = AdsConfig.departureAdSlot(afterRowAt: index, rowCount: count) {
+            BusDepartureAdRow(slot: slot)
         }
     }
 
@@ -1333,6 +1347,11 @@ struct ShellBusesView: View {
         } else {
             navigation.openBusRouteInSearch(code: bus.route)
         }
+    }
+
+    private func add(_ bus: NearbyBus, _ departure: NearbyBusDeparture) {
+        guard let made = bus.trip(for: departure) else { return }
+        add(made.trip, from: made.from, to: made.to)
     }
 
     // MARK: - Favourites
@@ -1485,18 +1504,15 @@ struct ShellBusesView: View {
                     onTap: { open(trip, from: from, to: to) }
                 )
                 .onAppear { loadMore(after: index, visible: visible.count, total: trips.count) }
-                .shellSwipeAddToMyTrains(
-                    trip: trip, from: from, to: to,
-                    isSaved: tracker.isSaved(trip: trip, from: from, to: to)
-                ) {
+                .modifier(BusRowSaveActions(trip: trip, from: from, to: to, showsMenu: false) {
                     add(trip, from: from, to: to)
-                }
+                })
                 .shellScheduleListRowChrome()
 
                 // The ad pool is shared by every departure list, and AdMob loses
                 // tracking when one ad sits in two live views.
-                if isActive, let slot = ads.departureAdSlot(afterRowAt: index, rowCount: visible.count) {
-                    ShellDepartureAdRow(slot: slot)
+                if isActive, let slot = AdsConfig.departureAdSlot(afterRowAt: index, rowCount: visible.count) {
+                    BusDepartureAdRow(slot: slot)
                 }
             }
             if viewModel.isLoading || viewModel.isLoadingMore { skeletons(2) }
@@ -1712,5 +1728,58 @@ struct ShellBusesView: View {
     private func updateMap() {
         guard isActive, let pair else { return }
         mapController.showSearchJourney(legs: mapLegs, from: pair.from, to: pair.to, busPaths: busMapPaths)
+    }
+}
+
+/// Observes navigation and the map so `ShellBusesView` doesn't: a switch to another tab or a
+/// sheet over it rebuilds Buses with the same values, so SwiftUI skips its body.
+struct ShellBusesTab: View {
+    @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var mapController: ShellMapController
+    let store: ShellBusesView.Store
+    let location: LocationManager
+    let nearby: NearbyBusProvider
+
+    var body: some View {
+        let isActive = navigation.isPresentingBusesTab
+        ShellBusesView(store: store, location: location, nearby: nearby,
+                       navigation: navigation, mapController: mapController,
+                       isActive: isActive, isUncovered: !isActive || navigation.shellOverlays.isEmpty)
+    }
+}
+
+/// Saved state for one row, observed here so My Trips changes redraw the row, not the whole tab.
+private struct BusRowSaveActions: ViewModifier {
+    @ObservedObject private var tracker = TrainTrackingManager.shared
+    let trip: GoViewModel.GoTrip
+    let from: GOStation
+    let to: GOStation
+    let showsMenu: Bool
+    let onAdd: () -> Void
+
+    func body(content: Content) -> some View {
+        let isSaved = tracker.isSaved(trip: trip, from: from, to: to)
+        let swipeable = content.shellSwipeAddToMyTrains(trip: trip, from: from, to: to, isSaved: isSaved, onAdd: onAdd)
+        if showsMenu {
+            swipeable.contextMenu {
+                if !isSaved {
+                    Button("Add to My Trips", systemImage: "plus", action: onAdd)
+                }
+            }
+        } else {
+            swipeable
+        }
+    }
+}
+
+/// An ad row once its slot has loaded, observed here so ad loads don't redraw the whole tab.
+private struct BusDepartureAdRow: View {
+    @ObservedObject private var ads = AdsManager.shared
+    let slot: Int
+
+    var body: some View {
+        if ads.ad(for: .departures, slot: slot) != nil {
+            ShellDepartureAdRow(slot: slot)
+        }
     }
 }

@@ -109,7 +109,7 @@ enum RouteStopsProvider {
 
     /// Map short runs and express trips onto the stops they actually serve in this direction.
     static func stopArrivals(in trips: [BusRouteTrip], matching pattern: [String], direction: String?) -> [[Date]] {
-        let formatter = NearbyBusPlanner.timeFormatter()
+        let formatter = NearbyBusPlanner.timeFormatter
         var result = Array(repeating: [Date](), count: pattern.count)
         for trip in trips where trip.direction == direction {
             let codes = normalizedStops(in: trip)

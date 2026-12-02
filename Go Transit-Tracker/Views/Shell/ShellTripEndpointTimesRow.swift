@@ -114,10 +114,7 @@ struct ShellTripEndpointTimesRow: View {
     }
 
     private func timeString(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_CA_POSIX")
-        formatter.dateFormat = settings.timeFormat.dateFormat
-        return formatter.string(from: date)
+        ShellTripListStopData.timeString(date, format: settings.timeFormat)
     }
 }
 

@@ -125,7 +125,13 @@ final class UnionBusDeparturesTests: XCTestCase {
         let trip = row.scheduleTrip(now: Date(timeIntervalSince1970: 10))
         XCTAssertEqual(trip.timelineStops?.map(\.name), ["Union Station Bus Terminal", "Milton GO"])
         XCTAssertEqual(trip.arrivalDate, arrive)
+        XCTAssertEqual(trip.duration, AppTheme.durationLabel(minutes: 60))
         XCTAssertEqual(row.scheduleEndpoints.to.name, "Milton GO")
+
+        // Without its timetable the row has no arrival, so no duration.
+        let bare = UnionBusDeparture(lineCode: "21", service: "Milton", tripNumber: "1",
+                                     scheduledTime: "10:55", zone: nil, gate: nil)
+        XCTAssertEqual(bare.scheduleTrip(now: Date(timeIntervalSince1970: 10)).duration, "")
     }
 
     func testLaterTimetableTripsJoinTheLiveBoard() {
@@ -158,8 +164,10 @@ final class UnionBusDeparturesTests: XCTestCase {
             ("00112", "2026-12-01 12:50:00"),
             ("ML", "2026-12-01 13:25:00"),
         ])
-        XCTAssertEqual(BusTripPattern.timeline(from: trip, boardingCode: "02300").map(\.code),
-                       ["02300", "00111", "00112", "ML"])
+        let timeline = BusTripPattern.timeline(from: trip, boardingCode: "02300")
+        XCTAssertEqual(timeline.map(\.code), ["02300", "00111", "00112", "ML"])
+        // 12:10 EST (UTC-5) on 2026-12-01.
+        XCTAssertEqual(timeline.first?.time, Date(timeIntervalSince1970: 1_796_145_000))
         XCTAssertEqual(BusTripPattern.slice(trip.stops, boardingCode: "2300").map(\.code),
                        ["02300", "00111", "00112", "ML"])
     }

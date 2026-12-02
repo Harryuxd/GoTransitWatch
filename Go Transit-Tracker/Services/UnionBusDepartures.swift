@@ -130,11 +130,20 @@ struct UnionBusDeparture: Equatable, Sendable, Identifiable {
     }
 
     private static func clock(_ date: Date) -> String {
+        clockFormatter.string(from: date)
+    }
+
+    /// Shared: the board formats or parses every stop of every timetable trip, and building a
+    /// formatter costs far more than using one. Never mutate them.
+    private static let clockFormatter = torontoFormatter("HH:mm")
+    private static let stopTimeFormatter = torontoFormatter("yyyy-MM-dd HH:mm:ss")
+
+    private static func torontoFormatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = UnionBusDeparturesClient.toronto.timeZone
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
+        formatter.dateFormat = format
+        return formatter
     }
 
     private static func matches(_ trip: BusRouteTrip, _ row: UnionBusDeparture) -> Bool {
@@ -156,11 +165,7 @@ struct UnionBusDeparture: Equatable, Sendable, Identifiable {
 
     fileprivate static func stopDate(_ raw: String?) -> Date? {
         guard let raw else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = UnionBusDeparturesClient.toronto.timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter.date(from: raw)
+        return stopTimeFormatter.date(from: raw)
     }
 }
 

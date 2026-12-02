@@ -2,6 +2,18 @@ import XCTest
 @testable import Go_Transit_Tracker
 
 final class ShellTripListStopDataTests: XCTestCase {
+    func testSharedTimeLabelsMatchAFreshFormatter() {
+        let dates = [Date(timeIntervalSince1970: 1_784_118_600), Date(timeIntervalSince1970: 1_768_525_500)]
+        for format in AppSettings.TimeFormat.allCases {
+            let fresh = DateFormatter()
+            fresh.locale = Locale(identifier: "en_CA_POSIX")
+            fresh.dateFormat = format.dateFormat
+            for date in dates {
+                XCTAssertEqual(ShellTripListStopData.timeString(date, format: format), fresh.string(from: date))
+            }
+        }
+    }
+
     func testEndpointOnlyPayloadDoesNotClaimTheCorridorStationCount() {
         guard let from = GOStation.station(forStopCode: "UN"),
               let to = GOStation.station(forStopCode: "BE") else {

@@ -234,6 +234,8 @@
   - a Union-transfer rail search.
 
   Verify: first rows appear within 1.5 s warm, Trip Details opens instantly from each, and no hang indicator appears.
+
+  - 2026-12-02 trace: `open.tripDetail` itself measured ~300 ms (search first row 164 ms, `search.buildMain` 8.6 ms), but each open and dismiss still hung the main thread ~400–555 ms because the off-screen Buses tab re-rendered behind the sheet. That remaining hang is owned by `buses-tab-render-cost`; re-run this check after it lands.
 - [x] 6.2 Update `memory.md` (change log and Last updated) with the staged Trip Details mount, off-main search building, progressive results, time budget and RAPTOR prewarm.
 
   Verify: the entry exists and its date is current.

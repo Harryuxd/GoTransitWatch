@@ -30,6 +30,7 @@
 		70A0009A2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A0009B2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift */; };
 		70A000B02F80410000A1B001 /* ShellWidgetUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A000AF2F80410000A1B001 /* ShellWidgetUI.swift */; };
 		7AC0F1A12FA0000000A1B001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7AC0F1A02FA0000000A1B001 /* PrivacyInfo.xcprivacy */; };
+		915F4D5D93B9420E9B872BC2 /* Go Transit-Tracker/Shared/TransitDestinationPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 915F4D5D93B9420E9B872BC1 /* Go Transit-Tracker/Shared/TransitDestinationPin.swift */; };
 		AB01F0001000000000000003 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = AB01F0001000000000000002 /* Lottie */; };
 		AC10CA7A0000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AC10CA7A0000000000000001 /* Localizable.xcstrings */; };
 		AD0B0A000100000000000003 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = AD0B0A000100000000000002 /* GoogleMobileAds */; };
@@ -37,7 +38,6 @@
 		BADC00000000000000000007 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */; };
 		BADC00000000000000000008 /* GoTransitNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BADC00000000000000000002 /* GoTransitNotificationService.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C4911DF7B695DF316F0716E3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 934E989156F5A6C7B05D9550 /* FirebaseAuth */; };
-		915F4D5D93B9420E9B872BC2 /* TransitDestinationPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 915F4D5D93B9420E9B872BC1 /* TransitDestinationPin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,11 +107,11 @@
 		7D4048020FBAE8F1CE21B229 /* GoogleService-Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; name = "GoogleService-Info.plist"; path = "Go Transit-Tracker/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		80B000022F90010000A1B001 /* Go Transit-TrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		90C000022F90020000A1B001 /* Go Transit-TrackerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Go Transit-TrackerUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		915F4D5D93B9420E9B872BC1 /* Go Transit-Tracker/Shared/TransitDestinationPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/TransitDestinationPin.swift"; sourceTree = SOURCE_ROOT; };
 		AC10CA7A0000000000000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		BADC00000000000000000002 /* GoTransitNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = GoTransitNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BADC00000000000000000004 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		BADC00000000000000000005 /* Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/NotificationBadgeCoordinator.swift"; sourceTree = SOURCE_ROOT; };
-		915F4D5D93B9420E9B872BC1 /* TransitDestinationPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Go Transit-Tracker/Shared/TransitDestinationPin.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -233,7 +233,7 @@
 				70A0002E2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift */,
 				70A0002F2F80410000A1B001 /* Go Transit-Tracker/Shared/PlatformPatternsStore.swift */,
 				70A0009B2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift */,
-				915F4D5D93B9420E9B872BC1 /* TransitDestinationPin.swift */,
+				915F4D5D93B9420E9B872BC1 /* Go Transit-Tracker/Shared/TransitDestinationPin.swift */,
 				70A000282F80410000A1B001 /* TripReminderLiveActivity.swift */,
 				70A000142F80410000A1B002 /* Go Transit-Tracker/Go Transit-Tracker.entitlements */,
 				5E4A4E5C2F841A20003D9C6F /* Media.xcassets */,
@@ -495,7 +495,7 @@
 				70A0002D2F80410000A1B001 /* Go Transit-Tracker/Shared/OriginBoardingState.swift in Sources */,
 				70A000322F80410000A1B001 /* Go Transit-Tracker/Shared/PlatformPatternsStore.swift in Sources */,
 				70A0009A2F80410000A1B001 /* Go Transit-Tracker/Support/DiagnosticsLog.swift in Sources */,
-				915F4D5D93B9420E9B872BC2 /* TransitDestinationPin.swift in Sources */,
+				915F4D5D93B9420E9B872BC2 /* Go Transit-Tracker/Shared/TransitDestinationPin.swift in Sources */,
 				70A000272F80410000A1B001 /* TripReminderLiveActivity.swift in Sources */,
 				70A000B02F80410000A1B001 /* ShellWidgetUI.swift in Sources */,
 			);
@@ -690,7 +690,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -751,7 +751,7 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Go Transit-Tracker/Go Transit-Tracker.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				ENABLE_APP_SANDBOX = YES;
@@ -808,7 +808,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -834,7 +834,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitTrackerWidgets/GoTransitTrackerWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitTrackerWidgets/Info.plist;
@@ -859,7 +859,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -884,7 +884,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -908,7 +908,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -932,7 +932,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -958,7 +958,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitNotificationService/GoTransitNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitNotificationService/Info.plist;
@@ -981,7 +981,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = GoTransitNotificationService/GoTransitNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 339;
+				CURRENT_PROJECT_VERSION = 340;
 				DEVELOPMENT_TEAM = JCYY9VGSY4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GoTransitNotificationService/Info.plist;

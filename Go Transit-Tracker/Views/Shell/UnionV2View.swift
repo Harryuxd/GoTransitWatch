@@ -643,7 +643,9 @@ extension UnionBusDeparture {
             lineName: nil,
             departDate: depart,
             arrivalDate: arrive,
-            duration: "",
+            duration: stops.count >= 2
+                ? AppTheme.durationLabel(minutes: Int((arrive.timeIntervalSince(depart) / 60).rounded()))
+                : "",
             platform: boardingChipText,
             likelyPlatform: nil,
             likelyPlatformConfidence: nil,

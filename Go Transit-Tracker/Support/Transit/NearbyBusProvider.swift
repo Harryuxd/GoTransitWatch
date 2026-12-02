@@ -82,16 +82,18 @@ nonisolated enum NearbyBusPlanner {
         .sorted { $0.distance < $1.distance }
     }
 
-    static func timeFormatter() -> DateFormatter {
+    /// Shared because building a `DateFormatter` costs far more than parsing with one, and rows parse
+    /// every stop time on each render. Never mutate it: `DateFormatter` is only thread-safe while unchanged.
+    static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "America/Toronto")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter
-    }
+    }()
 
     static func date(of stop: BusRouteStop) -> Date? {
-        stop.time.flatMap { timeFormatter().date(from: $0) }
+        stop.time.flatMap { timeFormatter.date(from: $0) }
     }
 
     /// "21E - Square One" reads "Square One": the badge already says the route.
@@ -118,7 +120,7 @@ nonisolated enum NearbyBusPlanner {
                       firstDepartureHorizon: TimeInterval? = nil,
                       departureLimit: Int = departuresPerBus,
                       stopName: (String) -> String) -> [NearbyBus] {
-        let formatter = timeFormatter()
+        let formatter = timeFormatter
         let wanted = Set(stops.map(\.code))
         var byStop: [String: [(trip: BusRouteTrip, index: Int, date: Date)]] = [:]
         for trip in trips {
