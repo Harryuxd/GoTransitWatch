@@ -65,14 +65,29 @@ const SIGNATURE_KEY = "favourite-alerts:last-signature";
 /** Re-run a full pass at least this often even when nothing looks changed. */
 const SIGNATURE_TTL_SECONDS = 6 * 3600;
 
-/** Changes whenever an alert appears, changes or ends, or any subscription is saved. */
+/**
+ * Changes whenever an alert appears, changes or ends, or a subscription changes in a way
+ * that affects delivery. It deliberately leaves out `revision` and `updatedAt`: the app
+ * re-saves its unchanged subscription on every open, and hashing those forced a full pass
+ * (~100 Redis calls) per app open (2026-12-02).
+ */
 export function pollSignature(alerts: FavouriteAlert[], subscriptions: AlertSubscription[]): string {
   const hash = createHash("sha256");
   for (const fingerprint of alerts.map(a => a.fingerprint).sort()) hash.update(fingerprint).update("\n");
   hash.update("|");
-  for (const s of [...subscriptions].sort((a, b) => a.installationID.localeCompare(b.installationID))) {
-    hash.update(`${s.installationID}:${s.revision}:${s.updatedAt ?? 0}:${s.enabled ? 1 : 0}:${s.pushToken}\n`);
-  }
+  const sorted = (values: string[] | undefined) => [...values ?? []].sort().join(",");
+  const groups = groupAlertSubscriptions(subscriptions)
+    .map(group => {
+      const s = group[0];
+      // Delivery uses the newest record's preferences and every record's history.
+      return [
+        group.map(g => g.installationID).sort().join(","), s.installationID, s.environment, s.pushToken, s.locale ?? "",
+        sorted(s.lineCodes), sorted(s.stationCodes), sorted(s.busRouteCodes),
+        sorted(group.flatMap(g => g.deliveredFingerprints)),
+      ].join(":");
+    })
+    .sort();
+  for (const line of groups) hash.update(line).update("\n");
   return hash.digest("hex");
 }
 

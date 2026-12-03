@@ -9,14 +9,22 @@ const sub = (id: string, revision = 1, extra: Partial<AlertSubscription> = {}) =
   stationCodes: [], deliveredFingerprints: [], revision, updatedAt: 1000, ...extra,
 }) as AlertSubscription;
 
-test("the skip signature ignores order and changes with any alert or subscription edit", () => {
-  const base = pollSignature([alert("a"), alert("b")], [sub("1"), sub("2")]);
-  assert.equal(pollSignature([alert("b"), alert("a")], [sub("2"), sub("1")]), base, "order doesn't matter");
-  assert.notEqual(pollSignature([alert("a"), alert("b"), alert("c")], [sub("1"), sub("2")]), base, "new alert");
-  assert.notEqual(pollSignature([alert("a")], [sub("1"), sub("2")]), base, "alert ended");
-  assert.notEqual(pollSignature([alert("a"), alert("b")], [sub("1", 2), sub("2")]), base, "subscription resaved");
-  assert.notEqual(pollSignature([alert("a"), alert("b")], [sub("1"), sub("2"), sub("3")]), base, "new rider");
-  assert.notEqual(pollSignature([alert("a"), alert("b")], [sub("1", 1, { pushToken: "bb" }), sub("2")]), base, "new token");
+test("the skip signature ignores order and changes with any alert or delivery-relevant edit", () => {
+  const base = pollSignature([alert("a"), alert("b")], [sub("1"), sub("2", 1, { pushToken: "cc" })]);
+  const with2 = (s1: AlertSubscription) => [s1, sub("2", 1, { pushToken: "cc" })];
+  assert.equal(pollSignature([alert("b"), alert("a")], [sub("2", 1, { pushToken: "cc" }), sub("1")]), base, "order doesn't matter");
+  assert.notEqual(pollSignature([alert("a"), alert("b"), alert("c")], with2(sub("1"))), base, "new alert");
+  assert.notEqual(pollSignature([alert("a")], with2(sub("1"))), base, "alert ended");
+  assert.notEqual(pollSignature([alert("a"), alert("b")], [...with2(sub("1")), sub("3", 1, { pushToken: "dd" })]), base, "new rider");
+  assert.notEqual(pollSignature([alert("a"), alert("b")], with2(sub("1", 1, { pushToken: "bb" }))), base, "new token");
+  assert.notEqual(pollSignature([alert("a"), alert("b")], with2(sub("1", 2, { lineCodes: ["LW"] }))), base, "lines changed");
+  assert.notEqual(pollSignature([alert("a"), alert("b")], with2(sub("1", 2, { stationCodes: ["UN"] }))), base, "stations changed");
+  assert.notEqual(pollSignature([alert("a"), alert("b")], with2(sub("1", 2, { enabled: false }))), base, "turned off");
+});
+
+test("re-saving an unchanged subscription (every app open) does not force a full pass", () => {
+  const base = pollSignature([alert("a")], [sub("1"), sub("2", 1, { pushToken: "cc" })]);
+  assert.equal(pollSignature([alert("a")], [sub("1", 7, { updatedAt: 99_999 }), sub("2", 1, { pushToken: "cc" })]), base);
 });
 
 test("rejected push tokens are remembered by digest, ignoring case and spaces", async () => {

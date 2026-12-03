@@ -1,6 +1,5 @@
-import { collectStationEvents, PERFORMANCE_PREFIX } from "./station-performance.js";
-import { collectStationDirections } from "./station-direction-performance.js";
-import { randomUUID } from "node:crypto";
+import { collectStationEvents, PERFORMANCE_PREFIX } from './station-performance.js';
+import { collectStationDirections } from './station-direction-performance.js';
 import { Redis } from "@upstash/redis";
 import catalog from "../fixtures/station-catalog.json" with { type: "json" };
 import { dateFromTransitTime, extractNextServiceTrips, fetchActiveTrains, fetchFavouriteAlertFeeds, fetchNextService, resolvedPlatformFromTrip, tripPlatformIsActual } from "./go-transit.js";
@@ -14,7 +13,7 @@ import { extractStopObservations, mergeObservation, observationKey, observationS
 export const stationCatalog: Station[] = catalog;
 interface PublicAlert { id: string; title: string; detail: string; lineCodes: string[]; stationCodes: string[] }
 interface AlertSnapshot { updatedAt: string; alerts: PublicAlert[] }
-interface PublicSnapshot { updatedAt: string | null; observations: StopObservation[]; alerts: PublicAlert[] }
+interface PublicSnapshot { updatedAt: string | null; observations: StopObservation[]; alerts: PublicAlert[]; alertsUpdatedAt?: string }
 const PREFIX = "station-dashboard:v1:";
 const DAY = 86_400_000;
 const RETENTION_SECONDS = 9 * 86400;
@@ -118,6 +117,15 @@ export async function storeTodaySchedule(client: Pick<Redis, "set" | "exists">, 
   return true;
 }
 
+/**
+ * Per-instance memory for once-a-day / once-an-hour bookkeeping. Fluid reuses the
+ * instance across minute cron hits, so these skip Redis checks that almost always say
+ * "already done". A cold instance simply checks Redis again; the Redis keys stay the
+ * source of truth. Each Upstash command is billed, and this collector runs 1,440×/day.
+ */
+const collectorMemory = { startedAtWritten: false, nextRollupCheckAt: 0, nextHistoryCheckAt: 0, nextScheduleCheckAt: 0 };
+const HOUR = 3_600_000;
+
 /** Explicit 204 is the valid overnight empty board, not an unavailable train feed. */
 export function publicTrainSnapshot(feed: unknown, stations: Station[], now = new Date()) {
   if (!feed) throw new Error("Public train feed unavailable");
@@ -134,19 +142,14 @@ export function publicTrainSnapshot(feed: unknown, stations: Station[], now = ne
 /** Runs independently of saved trips. Only public operational feed fields are retained. */
 export async function collectStationObservations(now = new Date()): Promise<void> {
   const client = redis();
-  const owner = randomUUID(), lock = `${PREFIX}lock`;
-  if (!await client.set(lock, owner, { nx: true, ex: 50 })) return;
+  // The 50 s cadence key doubles as the overlap guard (a run takes a few seconds), so
+  // there is no separate lock to take and release.
+  if (!await client.set(`${PREFIX}cadence`, "1", { nx: true, ex: 50 })) return;
+  const [feed, alertsResult] = await Promise.all([
+    fetchActiveTrains().catch(() => null),
+    fetchFavouriteAlertFeeds().then(feeds => publicNoticeSnapshot(feeds, now)).catch(() => null),
+  ]);
   try {
-    if (!await client.set(`${PREFIX}cadence`, "1", { nx: true, ex: 50 })) return;
-    const previous = await client.get<PublicSnapshot>(`${PREFIX}snapshot`) ?? EMPTY;
-    const [feed, alertsResult] = await Promise.all([
-      fetchActiveTrains().catch(() => null),
-      fetchFavouriteAlertFeeds().then(async feeds => {
-        const notices = publicNoticeSnapshot(feeds, now);
-        await client.set(`${PREFIX}alerts`, notices, { ex: RETENTION_SECONDS });
-        return notices.alerts;
-      }).catch(() => previous.alerts),
-    ]);
     const { observations, sourceAt } = publicTrainSnapshot(feed, stationCatalog, now);
     try { await collectStationEvents(client, feed, stationCatalog, now); }
     catch (error) { console.error("[station-performance] collection failed", error); }
@@ -167,18 +170,46 @@ export async function collectStationObservations(now = new Date()): Promise<void
       await client.hset(key, merged);
       await client.expire(key, RETENTION_SECONDS);
     }
-    await client.set(`${PREFIX}started-at`, now.toISOString(), { nx: true });
-    await client.set(`${PREFIX}snapshot`, { updatedAt: sourceAt, observations, alerts: alertsResult } satisfies PublicSnapshot, { ex: RETENTION_SECONDS });
+    if (!collectorMemory.startedAtWritten) {
+      await client.set(`${PREFIX}started-at`, now.toISOString(), { nx: true });
+      collectorMemory.startedAtWritten = true;
+    }
+    // Notices ride inside the snapshot; only a failed notice fetch reads the last good ones.
+    const alerts = alertsResult?.alerts
+      ?? (await client.get<PublicSnapshot>(`${PREFIX}snapshot`))?.alerts ?? [];
+    await client.set(`${PREFIX}snapshot`, {
+      updatedAt: sourceAt, observations, alerts, alertsUpdatedAt: alertsResult?.updatedAt,
+    } satisfies PublicSnapshot, { ex: RETENTION_SECONDS });
     console.log(`[station-dashboard] collected stops=${observations.length}`);
+  } catch (error) {
+    // The train feed failed but notices are fresh: keep them current on their own key.
+    if (alertsResult) await client.set(`${PREFIX}alerts`, alertsResult, { ex: RETENTION_SECONDS }).catch(() => undefined);
+    throw error;
+  }
+  const t = now.getTime();
+  if (t >= collectorMemory.nextRollupCheckAt) {
+    collectorMemory.nextRollupCheckAt = t + HOUR;
     try { if (await client.set(`${PREFIX}rollup-cadence`, "1", { nx: true, ex: 3600 })) await rollupCompletedDays(client, now); }
     catch (error) { console.error("[station-dashboard] rollup failed", error); }
+  }
+  if (t >= collectorMemory.nextHistoryCheckAt) {
+    collectorMemory.nextHistoryCheckAt = t + HOUR;
     try { if (await client.set(`${PREFIX}train-history-cadence`, "1", { nx: true, ex: 3600 })) await saveCompletedTrainHistory(client, now); }
     catch (error) { console.error("[train-history] save failed", error); }
+  }
+  if (t >= collectorMemory.nextScheduleCheckAt) {
+    // Matches the 10-minute retry inside storeTodaySchedule; a new day is picked up within 10 min.
+    collectorMemory.nextScheduleCheckAt = t + 10 * 60_000;
     try { await storeTodaySchedule(client, now); }
     catch (error) { console.error("[station-dashboard] schedule failed", error); }
-  } finally {
-    await client.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end", [lock], [owner]);
   }
+}
+
+/** Notices normally ride in the snapshot; the alerts key only holds ones saved while the train feed was down. */
+function newestAlerts(current: PublicSnapshot, stored: AlertSnapshot | null): { alerts: PublicAlert[]; alertsUpdatedAt: string | null } {
+  const inSnapshot = current.alertsUpdatedAt ?? null;
+  if (stored && (!inSnapshot || Date.parse(stored.updatedAt) > Date.parse(inSnapshot))) return { alerts: stored.alerts, alertsUpdatedAt: stored.updatedAt };
+  return { alerts: current.alerts, alertsUpdatedAt: inSnapshot };
 }
 
 async function readStationDashboardUncached(now: Date) {
@@ -209,7 +240,7 @@ async function readStationDashboardUncached(now: Date) {
         live: stationLive(current.observations, station.code, now), history: stationHistory(records, station.code, now),
         historyDaily, today: stationToday(schedule, station.code, historyDaily.at(-1)?.observedTrips ?? 0, now),
       };
-    }), alerts: alertSnapshot?.alerts ?? current.alerts, alertsUpdatedAt: alertSnapshot?.updatedAt ?? null,
+    }), ...newestAlerts(current, alertSnapshot),
   };
 }
 
