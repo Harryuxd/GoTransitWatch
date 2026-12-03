@@ -412,9 +412,8 @@ struct ShellPlacesSearchList: View {
     private var recents: [SearchPlace] {
         settings.recentPlaces.filter { matches($0) && !settings.isFavoritePlace($0) }.prefix(isEmpty ? 6 : 2).map { $0 }
     }
-    private var leadRoutes: [ShellRouteEntry] { isEntry && !isEmpty ? Array(model.routeResults.prefix(2)) : [] }
-    private var otherRoutes: [ShellRouteEntry] {
-        isEntry ? (isEmpty ? model.routeResults : Array(model.routeResults.dropFirst(2).prefix(6))) : []
+    private var matchedRoutes: [ShellRouteEntry] {
+        isEntry ? (isEmpty ? model.routeResults : Array(model.routeResults.prefix(8))) : []
     }
 
     var body: some View {
@@ -456,10 +455,6 @@ struct ShellPlacesSearchList: View {
                 .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
                 .postHogMask()
             }
-            ForEach(leadRoutes) { route in
-                Button { if gate() { model.selectRoute(route) } } label: { routeCard(route) }
-                    .buttonStyle(.plain)
-            }
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
@@ -489,38 +484,6 @@ struct ShellPlacesSearchList: View {
         .padding(.vertical, 14)
         .frame(minHeight: 64)
         .contentShape(Rectangle())
-    }
-
-    private func routeCard(_ route: ShellRouteEntry) -> some View {
-        let isBus = route.kind == .bus
-        let fill = isBus ? BusRouteTint.searchFill(route.code) : (GOLine.find(code: route.code)?.displayColor ?? ShellPlacesStyle.header)
-        let ink = isBus ? BusRouteTint.searchInk(route.code)
-            : (BusRouteTint.contrast(UIColor(fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)), .white) >= 4.5 ? .white : .black)
-        return HStack(spacing: 16) {
-            Group {
-                if isBus {
-                    Image("BusTab").renderingMode(.template).resizable().scaledToFit().frame(width: 32, height: 32)
-                } else {
-                    Image("GO_Transit_white").renderingMode(.template).resizable().scaledToFit().frame(width: 34)
-                }
-            }
-            .frame(width: 36)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: isBus ? "\(route.code) · GO Bus" : "\(route.code) · GO Train").font(.headline)
-                Text(verbatim: route.menuTitle).font(.subheadline)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(ink)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 14)
-        .frame(minHeight: 64)
-        .background(fill, in: shape)
-        // The published line colours; their dark versions are too pale for a solid card.
-        .environment(\.colorScheme, .light)
-        .contentShape(shape)
     }
 
     // MARK: Sections
@@ -563,12 +526,22 @@ struct ShellPlacesSearchList: View {
 
     @ViewBuilder
     private var routes: some View {
-        if !otherRoutes.isEmpty {
+        if !matchedRoutes.isEmpty {
+            let buses = matchedRoutes.filter { $0.kind == .bus }
             header("ROUTES AND LINES")
-            ForEach(otherRoutes) { route in
+            if !buses.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(buses) { busRouteTile($0) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                }
+                .scrollIndicators(.hidden)
+            }
+            ForEach(matchedRoutes.filter { $0.kind == .train }) { route in
                 ShellPlaceRow(title: route.menuTitle, subtitle: route.subtitle, isCompact: true) {
-                    if route.kind == .bus { BusRouteCapsule(route: route.code).scaleEffect(0.88) }
-                    else { GOLineBadge(lineCode: route.code, logoHeight: 13, fontSize: 13) }
+                    GOLineBadge(lineCode: route.code, logoHeight: 13, fontSize: 13)
                 } action: {
                     if gate() { model.selectRoute(route) }
                 } trailing: {
@@ -580,6 +553,26 @@ struct ShellPlacesSearchList: View {
                 }
             }
         }
+    }
+
+    /// The Buses tab's route circle, with the name underneath so similar routes can be told apart.
+    private func busRouteTile(_ route: ShellRouteEntry) -> some View {
+        Button { if gate() { model.selectRoute(route) } } label: {
+            VStack(spacing: 6) {
+                JourneyBusRouteBadge(number: route.code, size: 64)
+                Text(verbatim: route.menuTitle)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .frame(width: 88)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("GO bus route \(route.code)") + Text(verbatim: ", \(route.menuTitle)"))
+        .accessibilityAddTraits(.isButton)
     }
 
     @ViewBuilder
@@ -609,7 +602,7 @@ struct ShellPlacesSearchList: View {
             }
         } else if places.failed {
             note("Couldn't load places. Check your connection and try again.")
-        } else if stops.isEmpty, leadRoutes.isEmpty, favorites.isEmpty, recents.isEmpty {
+        } else if stops.isEmpty, matchedRoutes.isEmpty, favorites.isEmpty, recents.isEmpty {
             note("No matches for \u{201C}\(query)\u{201D}")
         }
     }

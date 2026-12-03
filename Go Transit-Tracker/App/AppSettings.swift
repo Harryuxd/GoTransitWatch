@@ -212,19 +212,6 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(lastBusToStopCode, forKey: Keys.lastBusToStopCode) }
     }
 
-    /// Trial Search design, switched in Settings → Developer. Release builds keep the current one.
-    @Published var debugPlacesSearchDesign: Bool {
-        didSet { defaults.set(debugPlacesSearchDesign, forKey: Keys.debugPlacesSearchDesign) }
-    }
-
-    var usesPlacesSearchDesign: Bool {
-        #if DEBUG
-        debugPlacesSearchDesign
-        #else
-        false
-        #endif
-    }
-
     /// Saved "FROM|TO" bus stop pairs, newest first.
     @Published var favoriteBusRouteKeys: [String] {
         didSet { defaults.set(favoriteBusRouteKeys, forKey: Keys.favoriteBusRouteKeys) }
@@ -359,7 +346,6 @@ final class AppSettings: ObservableObject {
         static let recentBusStopCodes = "settings.recentBusStopCodes"
         static let favoritePlaces = "settings.favoritePlaces"
         static let recentPlaces = "settings.recentPlaces"
-        static let debugPlacesSearchDesign = "settings.debugPlacesSearchDesign"
         static let favoriteLineCodes = "settings.favoriteLineCodes"
         static let favoriteStationCodes = "settings.favoriteStationCodes"
         static let searchDirectOnly = "settings.searchDirectOnly"
@@ -431,8 +417,6 @@ final class AppSettings: ObservableObject {
             .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
         recentPlaces = self.defaults.data(forKey: Keys.recentPlaces)
             .flatMap { try? JSONDecoder().decode([SearchPlace].self, from: $0) } ?? []
-        debugPlacesSearchDesign = self.defaults.object(forKey: Keys.debugPlacesSearchDesign) as? Bool ?? false
-            || UserDefaults.standard.bool(forKey: Keys.debugPlacesSearchDesign)
         favoriteLineCodes = self.defaults.stringArray(forKey: Keys.favoriteLineCodes) ?? []
         favoriteStationCodes = self.defaults.stringArray(forKey: Keys.favoriteStationCodes) ?? []
         searchDirectOnly = self.defaults.bool(forKey: Keys.searchDirectOnly)

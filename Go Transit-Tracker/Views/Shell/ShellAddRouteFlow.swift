@@ -1472,7 +1472,7 @@ struct ShellAddRouteFlow: View {
             }
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                if usesPlacesDesign, showsPlacesHeader { placesHeader } else { header }
+                if showsPlacesHeader { placesHeader } else { header }
             }
             .environment(\.usesSearchBusBadgeColors, true)
             .navigationBarHidden(true)
@@ -1603,7 +1603,6 @@ struct ShellAddRouteFlow: View {
                 model.wantsCurrentLocation = false
                 Task { await model.choose(here, isFrom: true) }
             }
-            .onChange(of: settings.debugPlacesSearchDesign) { _, _ in model.reset() }
             .onChange(of: model.tripTime) { _, _ in
                 displayedTripCount = Self.initialPageSize
                 if model.step == .result { Task { await model.improveStops() } }
@@ -1622,7 +1621,7 @@ struct ShellAddRouteFlow: View {
                     .appPreferredColorScheme()
             }
             .onChange(of: searchFocused) { _, focused in
-                if focused, hasTripPlanner, usesPlacesDesign { navigation.prefersLargeHomeSheet = true }
+                if focused, hasTripPlanner { navigation.prefersLargeHomeSheet = true }
                 // Tapping the search field is a trip-planner interaction — gate it
                 // for free riders.
                 if focused, !hasTripPlanner {
@@ -1682,7 +1681,7 @@ struct ShellAddRouteFlow: View {
     }
 
     private func accessSeconds(_ endpoint: SearchPlaceEndpoint?) -> TimeInterval {
-        usesPlacesDesign ? TimeInterval(endpoint?.access.minutes ?? 0) * 60 : 0
+        TimeInterval(endpoint?.access.minutes ?? 0) * 60
     }
 
     private var accessTaskID: String {
@@ -1935,17 +1934,7 @@ struct ShellAddRouteFlow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    if usesPlacesDesign {
-                        tripTimeButton
-                    } else {
-                        ShellCompactServiceDatePicker(
-                            selection: $model.selectedDate,
-                            isLocked: !entitlementManager.hasAccess(to: .datePicker),
-                            onLocked: { entitlementManager.presentPaywall(source: .datePicker, bypassSessionLimit: true) }
-                        ) {
-                            ShellServiceDateChevronLabel(date: model.selectedDate)
-                        }
-                    }
+                    tripTimeButton
 
                     Text("Find Route")
                         .font(.system(size: 28, weight: .bold))
@@ -2125,7 +2114,7 @@ struct ShellAddRouteFlow: View {
 
     /// Interactive route chip that shows a contextual menu on tap rather than restarting the flow.
     private func routeChainChip(_ route: ShellRouteEntry) -> some View {
-        RouteChainMenuChip(route: route, showsLogo: usesPlacesDesign) { selected in
+        RouteChainMenuChip(route: route) { selected in
             model.selectRoute(selected)
         }
         .equatable()
@@ -2346,17 +2335,17 @@ struct ShellAddRouteFlow: View {
     private var content: some View {
         Group {
             switch model.step {
-            case .entry where usesPlacesDesign, .corridorFrom where usesPlacesDesign, .corridorTo where usesPlacesDesign:
+            case .entry, .corridorFrom, .corridorTo:
                 placesList.transition(.opacity)
             case .place:
                 placePage.transition(.opacity)
-            case .entry, .routeSearch:
+            case .routeSearch:
                 unifiedSearch.transition(.opacity)
             case .routeDirection:
                 directionList.transition(.opacity)
             case .routeBoarding, .routeDestination:
                 routeStopList.transition(.opacity)
-            case .corridorFrom, .corridorTo, .stopPick:
+            case .stopPick:
                 innerStopList.transition(.opacity)
             case .stopDestination:
                 destinationList.transition(.opacity)
@@ -2371,7 +2360,7 @@ struct ShellAddRouteFlow: View {
 
     /// New design: the field being filled gets the keyboard once it has slid in.
     private func focusActiveField(_ step: ShellAddRouteModel.Step) {
-        guard usesPlacesDesign, hasTripPlanner,
+        guard hasTripPlanner,
               [.routeBoarding, .routeDestination, .corridorFrom, .corridorTo].contains(step) else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
@@ -2380,8 +2369,6 @@ struct ShellAddRouteFlow: View {
             searchFocused = true
         }
     }
-
-    private var usesPlacesDesign: Bool { settings.usesPlacesSearchDesign }
 
     private var showsPlacesHeader: Bool { model.step != .routeSearch && model.step != .routeDirection && model.step != .stopPick && model.step != .stopDestination }
 
@@ -2647,7 +2634,7 @@ struct ShellAddRouteFlow: View {
         .padding(.leading, ShellTheme.horizontalPadding)
         .padding(.trailing, 8)
         .padding(.vertical, 6)
-        .padding(.top, isFirst && usesPlacesDesign && showsPlacesHeader ? ShellPlacesStyle.resultUnderlap : 0)
+        .padding(.top, isFirst && showsPlacesHeader ? ShellPlacesStyle.resultUnderlap : 0)
         .shellScheduleListRowChrome()
         .listRowSeparator(.hidden)
     }
@@ -3036,7 +3023,6 @@ struct ShellAddRouteFlow: View {
                 let to = model.resolveStation(forCode: result.toCode)
 
                 placeWalkRows
-                if !usesPlacesDesign { directOnlyToggle }
 
                 if displayedTrips.isEmpty && (model.isChoosingStops || !hasRequestedResults || routeViewModel.isLoading || routeViewModel.isSearchingTrips
                     || routeViewModel.fromStation.stopCode != from.stopCode
@@ -3156,28 +3142,6 @@ struct ShellAddRouteFlow: View {
         }
     }
 
-    /// Hides itineraries with a change, for riders who want a single train or bus.
-    private var directOnlyToggle: some View {
-        Toggle(isOn: Binding(
-            get: { settings.searchDirectOnly },
-            set: { enabled in
-                ShellHaptics.selection()
-                withAnimation(ShellAddRouteModel.chainAnimation) { settings.searchDirectOnly = enabled }
-                AppAnalytics.logEvent(.searchDirectOnlyToggled(enabled: enabled))
-            }
-        )) {
-            Label("Direct trips only", systemImage: "arrow.right")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-        }
-        .tint(ShellTheme.onTime)
-        .padding(.horizontal, ShellTheme.horizontalPadding)
-        .padding(.vertical, 4)
-        .shellScheduleListRowChrome()
-        .listRowSeparator(.hidden)
-        .accessibilityHint("Hides trips that need a transfer")
-    }
-
     /// Another day's timetable is complete as soon as it has trips, so there is no need
     /// to wait for fares and platforms before saying none match the time.
     private func knowsNothingAtChosenTime(from: GOStation, to: GOStation) -> Bool {
@@ -3243,7 +3207,7 @@ struct ShellAddRouteFlow: View {
                     // Keep Search's date header and filtering aligned with the VM.
                     routeViewModel.showNextServiceDay()
                     model.selectedDate = routeViewModel.selectedServiceDate
-                    if usesPlacesDesign { model.setTripTime(.departAt(nextTrip.departDate)) }
+                    model.setTripTime(.departAt(nextTrip.departDate))
                     displayedTripCount = Self.initialPageSize
                 } label: {
                     Text("Show \(nextServiceDayLabel(nextTrip.departDate)) \(nextTrip.mode == .train && !nextTrip.isMixedMode ? "trains" : "trips")")
@@ -3725,12 +3689,10 @@ enum RouteMenuBadgeRenderer {
 
 private struct RouteChainMenuChip: View, Equatable {
     let route: ShellRouteEntry
-    /// New Search design: GO logo in the route colour and a bigger number.
-    var showsLogo = false
     let onSelect: (ShellRouteEntry) -> Void
 
     static func == (lhs: RouteChainMenuChip, rhs: RouteChainMenuChip) -> Bool {
-        lhs.route.id == rhs.route.id && lhs.route.code == rhs.route.code && lhs.route.kind == rhs.route.kind && lhs.showsLogo == rhs.showsLogo
+        lhs.route.id == rhs.route.id && lhs.route.code == rhs.route.code && lhs.route.kind == rhs.route.kind
     }
 
     var body: some View {
@@ -3782,7 +3744,7 @@ private struct RouteChainMenuChip: View, Equatable {
             }
         } label: {
             HStack(spacing: 6) {
-                if showsLogo, route.kind == .bus {
+                if route.kind == .bus {
                     Image("GO_Transit_white")
                         .renderingMode(.template)
                         .resizable()
@@ -3793,19 +3755,8 @@ private struct RouteChainMenuChip: View, Equatable {
                     Text(verbatim: route.code)
                         .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .foregroundStyle(ShellTheme.primaryText)
-                } else if showsLogo {
-                    GOLineBadge(lineCode: route.code, logoHeight: 15, fontSize: 20)
-                } else if route.kind == .bus {
-                    Image(systemName: "bus.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .busRouteCircle(route.code)
-
-                    Text(route.code)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(ShellTheme.primaryText)
                 } else {
-                    GOLineBadge(lineCode: route.code)
+                    GOLineBadge(lineCode: route.code, logoHeight: 15, fontSize: 20)
                 }
 
                 Image(systemName: "chevron.down")
@@ -3817,7 +3768,7 @@ private struct RouteChainMenuChip: View, Equatable {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 50)
-            .background(showsLogo ? ShellTheme.cardBackground : ShellTheme.fieldBackground, in: Capsule())
+            .background(ShellTheme.cardBackground, in: Capsule())
         }
         .id("route")
         .transition(.asymmetric(

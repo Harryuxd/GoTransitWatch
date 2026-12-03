@@ -150,10 +150,40 @@ final class UnionBusDeparturesTests: XCTestCase {
         ], now: now)
         XCTAssertEqual(rows.map(\.tripNumber), ["21353", "31001"])
         XCTAssertEqual(rows[0].zone, "D")
+        XCTAssertEqual(rows[0].lineCode, "21A", "The board's bare 21 takes the timetable's branch letter")
         XCTAssertEqual(rows[0].stops.map(\.code), ["02300", "ML"])
         XCTAssertNil(rows[1].zone)
         XCTAssertEqual(rows[1].lineCode, "31")
         XCTAssertEqual(rows[1].scheduledTime, "16:10")
+    }
+
+    func testTripDetailBusConnectionsTakeUnionZoneGateAndBranch() {
+        let departure = Date(timeIntervalSince1970: 1_800_000_000)
+        let connections = [
+            StationDetailViewModel.BusConnection(id: "a", route: "21", destination: "Milton GO",
+                                                 departure: departure, platform: nil, tripNumber: "21353"),
+            StationDetailViewModel.BusConnection(id: "b", route: "16", destination: "Hamilton GO Centre",
+                                                 departure: departure, platform: "7", tripNumber: "16001"),
+            StationDetailViewModel.BusConnection(id: "c", route: "40", destination: "Richmond Hill Centre",
+                                                 departure: departure, platform: "5", tripNumber: nil)
+        ]
+        let board = [
+            UnionBusDeparture(lineCode: "21C", service: "", tripNumber: "21353", scheduledTime: "11:55", zone: "D", gate: "13"),
+            UnionBusDeparture(lineCode: "16", service: "", tripNumber: "16001", scheduledTime: "12:00", zone: nil, gate: nil)
+        ]
+        let merged = ShellTripBusConnectionsSection.addingUnionBoarding(to: connections, from: board)
+        XCTAssertEqual(merged.map(\.route), ["21C", "16", "40"])
+        XCTAssertEqual(merged.map(\.platform), ["Zone D · Gate 13", "7", "5"],
+                       "Nothing posted on the board keeps NextService's gate")
+    }
+
+    func testBranchLetterOnlyComesFromTheSameRoute() {
+        XCTAssertEqual(UnionBusDeparture.specificLineCode(board: "21", timetable: "21c"), "21C")
+        XCTAssertEqual(UnionBusDeparture.specificLineCode(board: "21B", timetable: "21"), "21B")
+        XCTAssertEqual(UnionBusDeparture.specificLineCode(board: "21B", timetable: "21C"), "21B")
+        XCTAssertEqual(UnionBusDeparture.specificLineCode(board: "2", timetable: "21"), "2",
+                       "A longer number is another route, not a branch")
+        XCTAssertEqual(UnionBusDeparture.specificLineCode(board: "21", timetable: ""), "21")
     }
 
     func testPatternKeepsEveryStopFromUnionThroughTheEnd() {

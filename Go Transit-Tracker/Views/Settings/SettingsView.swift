@@ -408,13 +408,6 @@ struct SettingsView: View {
                     isOn: $settings.debugUseLegacyPlanners
                 )
                 cardDivider
-                toggleRow(
-                    icon: "magnifyingglass",
-                    title: "New Search design",
-                    subtitle: "Places first, with From and To in a green header",
-                    isOn: $settings.debugPlacesSearchDesign
-                )
-                cardDivider
                 toggleRow(icon: "lock", title: "Force free tier", isOn: $entitlementManager.debugForceFreeTier)
                 cardDivider
                 toggleRow(icon: "lock.open", title: "Grant Pro", isOn: $entitlementManager.debugGrantPro)

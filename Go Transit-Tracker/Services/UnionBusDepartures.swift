@@ -58,6 +58,12 @@ struct UnionBusDeparture: Equatable, Sendable, Identifiable {
         return date
     }
 
+    func withLineCode(_ code: String) -> UnionBusDeparture {
+        guard code != lineCode else { return self }
+        return UnionBusDeparture(lineCode: code, service: service, tripNumber: tripNumber,
+                                 scheduledTime: scheduledTime, zone: zone, gate: gate, stops: stops)
+    }
+
     func withStops(_ stops: [UnionBusBoardStop]) -> UnionBusDeparture {
         var copy = self
         copy.stops = stops
@@ -83,9 +89,10 @@ struct UnionBusDeparture: Equatable, Sendable, Identifiable {
     /// and are not already on the live board, are appended.
     static func supplementing(_ rows: [UnionBusDeparture], with trips: [BusRouteTrip], now: Date) -> [UnionBusDeparture] {
         let patterned = rows.map { row in
-            guard let trip = trips.first(where: { matches($0, row) }),
-                  let board = boardStops(from: trip) else { return row }
-            return row.withStops(board)
+            guard let trip = trips.first(where: { matches($0, row) }) else { return row }
+            let named = row.withLineCode(specificLineCode(board: row.lineCode, timetable: trip.lineCode))
+            guard let board = boardStops(from: trip) else { return named }
+            return named.withStops(board)
         }
         let extras = trips.compactMap { trip -> UnionBusDeparture? in
             guard !patterned.contains(where: { matches(trip, $0) }) else { return nil }
@@ -95,6 +102,17 @@ struct UnionBusDeparture: Equatable, Sendable, Identifiable {
             (lhs.departDate(relativeTo: now) ?? .distantFuture)
                 < (rhs.departDate(relativeTo: now) ?? .distantFuture)
         }
+    }
+
+    /// The departures feed often drops the branch letter that Union's signs show
+    /// ("21" for 21C). The same trip in the timetable keeps it, so prefer that.
+    static func specificLineCode(board: String, timetable: String) -> String {
+        let timetable = timetable.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !timetable.isEmpty,
+              timetable.count > board.count,
+              timetable.uppercased().hasPrefix(board.uppercased()),
+              timetable.dropFirst(board.count).allSatisfy(\.isLetter) else { return board }
+        return timetable.uppercased()
     }
 
     private static func boardStops(from trip: BusRouteTrip) -> [UnionBusBoardStop]? {

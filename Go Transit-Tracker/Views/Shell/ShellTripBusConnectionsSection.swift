@@ -58,21 +58,18 @@ struct ShellTripBusConnectionsSection: View {
 
     private func busRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Text(bus.route)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(ShellTheme.primaryText)
-                .frame(minWidth: 48, alignment: .leading)
+            JourneyBusRouteBadge(number: bus.route, size: 40)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Towards \(bus.destination)")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(ShellTheme.primaryText)
                     .lineLimit(2)
-                if let platform = bus.platform {
+                if let platform = bus.platform, ShellPlatformChip.displayLabel(platform, isBus: true) != nil {
                     ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
                 }
             }
+            .padding(.top, 2)
 
             Spacer(minLength: 8)
 
@@ -98,6 +95,9 @@ struct ShellTripBusConnectionsSection: View {
             connections = StationDetailViewModel.busConnections(from: cached.nextService)
         }
 
+        // Union's terminal board has the zones and gates riders see on the signs.
+        async let unionBoard: [UnionBusDeparture] = busStopCode == "02300"
+            ? ((try? await UnionBusDeparturesClient().load()) ?? []) : []
         do {
             let response = try await GOTransitService.shared.getNextService(stopCode: busStopCode)
             connections = StationDetailViewModel.busConnections(from: response.nextService)
@@ -108,6 +108,27 @@ struct ShellTripBusConnectionsSection: View {
             if connections.isEmpty {
                 loadError = String(localized: "Bus connections are temporarily unavailable.")
             }
+        }
+        let board = await unionBoard
+        if !board.isEmpty {
+            connections = Self.addingUnionBoarding(to: connections, from: board)
+        }
+    }
+
+    /// Zone and gate (and the branch letter, e.g. 21C) from Union's bus board, matched by trip number.
+    static func addingUnionBoarding(to connections: [StationDetailViewModel.BusConnection],
+                                    from board: [UnionBusDeparture]) -> [StationDetailViewModel.BusConnection] {
+        connections.map { bus in
+            guard let trip = bus.tripNumber?.trimmingCharacters(in: .whitespacesAndNewlines), !trip.isEmpty,
+                  let row = board.first(where: { $0.tripNumber == trip }) else { return bus }
+            return StationDetailViewModel.BusConnection(
+                id: bus.id,
+                route: UnionBusDeparture.specificLineCode(board: bus.route, timetable: row.lineCode),
+                destination: bus.destination,
+                departure: bus.departure,
+                platform: row.boardingChipText ?? bus.platform,
+                tripNumber: bus.tripNumber
+            )
         }
     }
 }

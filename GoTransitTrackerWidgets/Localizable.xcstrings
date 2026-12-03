@@ -1,170 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld more stops to %@" : {
-      "comment" : "Live Activity headline with number of remaining stops and where the leg ends, e.g. '18 more stops to Milton GO'. Do not translate the station name.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%1$lld paradas más hasta %2$@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Encore %1$lld arrêts jusqu'à %2$@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%2$@ तक %1$lld और स्टॉप"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%2$@ ਤੱਕ ਹੋਰ %1$lld ਸਟਾਪ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "还有 %1$lld 站到 %2$@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "還有 %1$lld 站到 %2$@"
-          }
-        }
-      }
-    },
-    "1 more stop to %@" : {
-      "comment" : "Live Activity headline when 1 stop remains on the leg, e.g. '1 more stop to Milton GO'. Do not translate the station name.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "1 parada más hasta %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Encore 1 arrêt jusqu'à %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ तक 1 और स्टॉप"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@ ਤੱਕ ਹੋਰ 1 ਸਟਾਪ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "还有 1 站到 %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "還有 1 站到 %@"
-          }
-        }
-      }
-    },
-    "Next: %@" : {
-      "comment" : "Live Activity subtitle showing the next stop on the leg. Do not translate stop names.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Siguiente: %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Prochain : %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "अगला: %@"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਅਗਲਾ: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "下一站：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "下一站：%@"
-          }
-        }
-      }
-    },
-    "Gate %@" : {
-      "comment" : "Accessibility label for a bus gate in the Dynamic Island. Do not translate the gate number.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Puerta %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Porte %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "गेट %@"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਗੇਟ %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "登车口 %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "登車口 %@"
-          }
-        }
-      }
-    },
     " · %@" : {
       "shouldTranslate" : false
     },
@@ -317,7 +153,7 @@
       "shouldTranslate" : false
     },
     "%@ to %@" : {
-      "comment" : "Dynamic Island status showing distance to the boarding station, e.g. '8.5 km to Union'. Do not translate the station name.",
+      "comment" : "Dynamic Island status showing distance to the boarding station, e.g. '8.5 km to Union'. Do not translate the station name.\nLive Activity boarding subtitle: vehicle and destination. Do not translate station or vehicle names.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -555,6 +391,88 @@
         }
       }
     },
+    "%@, likely, not confirmed" : {
+      "comment" : "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, probable, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, संभावित, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸੰਭਾਵਿਤ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，可能，未確認"
+          }
+        }
+      }
+    },
+    "%@, scheduled, not confirmed" : {
+      "comment" : "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, programado, sin confirmar"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, prévu, non confirmé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, समय-सारणी के अनुसार, पक्का नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@, ਸਮਾਂ-ਸਾਰਣੀ ਅਨੁਸਾਰ, ਪੱਕਾ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按时刻表，未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@，按時刻表，未確認"
+          }
+        }
+      }
+    },
     "%@%@" : {
       "localizations" : {
         "en" : {
@@ -568,6 +486,7 @@
     },
     "%@%@ to %@" : {
       "comment" : "Live Activity boarding subtitle: optional platform prefix, vehicle, and destination. Do not translate station, platform, or vehicle names.",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -612,6 +531,10 @@
           }
         }
       }
+    },
+    "%lld" : {
+      "comment" : "A number of minutes, displayed in a countdown",
+      "isCommentAutoGenerated" : true
     },
     "%lld hr" : {
       "comment" : "Ride duration in whole hours, e.g. '2 hr'\nShort duration in whole hours, e.g. '2 hr'",
@@ -873,6 +796,7 @@
     },
     "%lld more stops" : {
       "comment" : "Live Activity headline with number of remaining stops, e.g. '3 more stops'",
+      "extractionState" : "stale",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -912,9 +836,69 @@
         }
       }
     },
+    "%lld more stops to %@" : {
+      "comment" : "Live Activity headline with number of remaining stops and where the leg ends, e.g. '18 more stops to Milton GO'. Do not translate the station name.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%1$lld paradas más hasta %2$@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Encore %1$lld arrêts jusqu'à %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%2$@ तक %1$lld और स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%2$@ ਤੱਕ ਹੋਰ %1$lld ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还有 %1$lld 站到 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "還有 %1$lld 站到 %2$@"
+          }
+        }
+      }
+    },
     "%lld stops" : {
       "comment" : "Count of remaining stops on a leg, e.g. '3 stops'",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stop"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stops"
+                }
+              }
+            }
+          }
+        },
         "es-MX" : {
           "variations" : {
             "plural" : {
@@ -997,24 +981,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%lld 站"
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld stop"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld stops"
-                }
-              }
-            }
           }
         }
       }
@@ -1189,6 +1155,48 @@
         }
       }
     },
+    "1 more stop to %@" : {
+      "comment" : "Live Activity headline when 1 stop remains on the leg, e.g. '1 more stop to Milton GO'. Do not translate the station name.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "1 parada más hasta %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Encore 1 arrêt jusqu'à %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ तक 1 और स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ਤੱਕ ਹੋਰ 1 ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "还有 1 站到 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "還有 1 站到 %@"
+          }
+        }
+      }
+    },
     "1 stop from %@" : {
       "comment" : "Live Activity approach display: one stop from the boarding station. Do not translate the station name.",
       "localizations" : {
@@ -1229,6 +1237,9 @@
           }
         }
       }
+    },
+    "1 stop left" : {
+      "comment" : "Live Activity value when one stop remains, singular of 'N stops left'"
     },
     "5 minutes" : {
       "comment" : "Label for a reminder lead time of 5 minutes.",
@@ -1700,7 +1711,7 @@
       }
     },
     "Arrive at %@" : {
-      "comment" : "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'",
+      "comment" : "Live Activity bottom row showing scheduled arrival time, e.g. 'Arrive at 4:57 PM'\nLive Activity subtitle showing scheduled arrival time while riding, e.g. 'Arrive at 4:57 PM'",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -2027,47 +2038,6 @@
         }
       }
     },
-    "Arriving in platform %@" : {
-      "comment" : "Live Activity status strip showing the train’s destination platform, e.g. 'Arriving in platform 2'. Do not translate the platform value.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Llegando al andén %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Arrivée au quai %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "प्लेटफ़ॉर्म %@ पर आगमन"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਪਲੇਟਫਾਰਮ %@ ’ਤੇ ਪਹੁੰਚ ਰਹੀ ਹੈ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "即将抵达 %@ 号站台"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "即將抵達 %@ 號月台"
-          }
-        }
-      }
-    },
     "Arriving" : {
       "comment" : "CarPlay next-stop countdown when arriving\nDynamic Island status while approaching the destination\nLive Activity status when approaching the destination",
       "localizations" : {
@@ -2231,6 +2201,50 @@
           }
         }
       }
+    },
+    "Arriving in platform %@" : {
+      "comment" : "Live Activity status strip showing the train’s destination platform, e.g. 'Arriving in platform 2'. Do not translate the platform value.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Llegando al andén %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrivée au quai %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "प्लेटफ़ॉर्म %@ पर आगमन"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਪਲੇਟਫਾਰਮ %@ ’ਤੇ ਪਹੁੰਚ ਰਹੀ ਹੈ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即将抵达 %@ 号站台"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "即將抵達 %@ 號月台"
+          }
+        }
+      }
+    },
+    "Arriving now" : {
+      "comment" : "Live Activity bottom row when arrival is within a minute\nLive Activity subtitle when arrival is within a minute"
     },
     "Arriving shortly" : {
       "comment" : "Live Activity banner primary text when arrival is imminent",
@@ -3792,6 +3806,47 @@
         }
       }
     },
+    "Gate %@" : {
+      "comment" : "Accessibility label for a bus gate in the Dynamic Island. Do not translate the gate number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Puerta %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Porte %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "गेट %@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਗੇਟ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "登车口 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "登車口 %@"
+          }
+        }
+      }
+    },
     "GO" : {
       "shouldTranslate" : false
     },
@@ -3880,6 +3935,14 @@
     },
     "GO transit watch Pro" : {
       "shouldTranslate" : false
+    },
+    "h" : {
+      "comment" : "Abbreviation for hour.",
+      "isCommentAutoGenerated" : true
+    },
+    "hr" : {
+      "comment" : "A unit of time.",
+      "isCommentAutoGenerated" : true
     },
     "in " : {
       "comment" : "UI label or message localized for Ontario languages.",
@@ -4334,6 +4397,7 @@
     },
     "Leaves in " : {
       "comment" : "UI label or message localized for Ontario languages.",
+      "extractionState" : "stale",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -4411,6 +4475,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "淺色"
+          }
+        }
+      }
+    },
+    "Likely %@" : {
+      "comment" : "Widget platform label when the app guesses the platform from past days, e.g. 'Likely 5'. Keep short; do not translate the number.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prob. %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Probable %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "संभावित %@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸੰਭਾਵਿਤ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "可能 %@"
           }
         }
       }
@@ -4577,6 +4682,14 @@
           }
         }
       }
+    },
+    "m" : {
+      "comment" : "A unit of time, singular or plural.",
+      "isCommentAutoGenerated" : true
+    },
+    "min" : {
+      "comment" : "A unit of time, singular or plural.",
+      "isCommentAutoGenerated" : true
     },
     "My saved trips" : {
       "localizations" : {
@@ -4859,6 +4972,48 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "下一站 %@"
+          }
+        }
+      }
+    },
+    "Next: %@" : {
+      "comment" : "Live Activity subtitle showing the next stop on the leg. Do not translate stop names.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Siguiente: %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Prochain : %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "अगला: %@"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਅਗਲਾ: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "下一站：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "下一站：%@"
           }
         }
       }
@@ -5271,6 +5426,7 @@
     },
     "Platform %@ · " : {
       "comment" : "Live Activity platform prefix for the boarding subtitle. Do not translate the platform value.",
+      "extractionState" : "stale",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -5474,6 +5630,7 @@
     },
     "Ride to %@" : {
       "comment" : "Live Activity headline while riding toward the destination. Do not translate the station name.",
+      "extractionState" : "stale",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -5758,7 +5915,7 @@
       }
     },
     "Scheduled times" : {
-      "comment" : "Live Activity subtext when only scheduled (non-live) times are available\nLive Activity subtitle when only scheduled (non-live) times are available",
+      "comment" : "Live Activity subtext when only scheduled (non-live) times are available",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -6418,6 +6575,9 @@
         }
       }
     },
+    "to %@" : {
+      "comment" : "Live Activity headline while riding toward the destination, e.g. 'to Milton GO'. Do not translate the station name."
+    },
     "TRACKING" : {
       "localizations" : {
         "es-MX" : {
@@ -6875,6 +7035,7 @@
     },
     "until %@" : {
       "comment" : "Live Activity subtitle, e.g. 'until Union Station'. Do not translate the station name.",
+      "extractionState" : "stale",
       "localizations" : {
         "es-MX" : {
           "stringUnit" : {
@@ -7123,128 +7284,8 @@
         }
       }
     },
-    "%@, scheduled, not confirmed" : {
-      "comment" : "VoiceOver label for a platform from GO's timetable. The value is e.g. 'Platform 5'. Do not translate GO.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, programado, sin confirmar"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, prévu, non confirmé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, समय-सारणी के अनुसार, पक्का नहीं"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, ਸਮਾਂ-ਸਾਰਣੀ ਅਨੁਸਾਰ, ਪੱਕਾ ਨਹੀਂ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@，按时刻表，未确认"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@，按時刻表，未確認"
-          }
-        }
-      }
-    },
-    "%@, likely, not confirmed" : {
-      "comment" : "VoiceOver label for a platform the app guesses from past days. The value is e.g. 'Platform 5'.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, probable, sin confirmar"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, probable, non confirmé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, संभावित, पक्का नहीं"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@, ਸੰਭਾਵਿਤ, ਪੱਕਾ ਨਹੀਂ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@，可能，未确认"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "%@，可能，未確認"
-          }
-        }
-      }
-    },
-    "Likely %@" : {
-      "comment" : "Platform chip when the app guesses the platform from past days, e.g. 'Likely 9'. Keep very short; do not translate the number.",
-      "localizations" : {
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Prob. %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Probable %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "संभावित %@"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "ਸੰਭਾਵਿਤ %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "可能 %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "可能 %@"
-          }
-        }
-      }
+    "Zone %@" : {
+      "comment" : "Union bus boarding zone, e.g. Zone A. The letter is posted on the terminal board."
     }
   },
   "version" : "1.1"
