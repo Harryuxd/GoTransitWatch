@@ -3151,9 +3151,22 @@ private struct LiveActivityCompactCountdownLabel: View {
                     .font(.system(size: isLimitedInWidth ? 12 : 13.5, weight: .bold, design: .rounded))
                     .foregroundStyle(primaryColor)
                     .lineLimit(1)
+            } else if seconds <= LiveActivityIslandCountdown.underAnHourLimit {
+                // Big number, small unit. The number must be system text: the Island only redraws on
+                // a push or a stale date, so a number worked out here froze (showed 57 min with 37 to go).
+                HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
+                    Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
+                        until: target, now: now, maxFieldCount: 1, showsHours: false))
+                        .font(.system(size: isLimitedInWidth ? 13 : 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(primaryColor)
+                    Text(isLimitedInWidth ? "m" : "min")
+                        .font(.system(size: isLimitedInWidth ? 8.5 : 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(primaryColor.opacity(0.82))
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             } else {
-                // Must be system text: the Island only redraws on a push or a stale date, so a
-                // number worked out here froze between pushes (showed 57 min with 37 to go).
                 LiveActivityIslandCountdown(target: target, now: now, nowWithin: nowWithin,
                                             isStale: isStale, isNarrow: isLimitedInWidth, alignment: alignment)
                     .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
@@ -6237,6 +6250,9 @@ private struct LiveActivityIslandCountdown: View {
     var pointSize: CGFloat = 13
     var weight: Font.Weight = .bold
     private var scale: CGFloat { pointSize / 13 }
+    /// The countdown rounds up a minute, so past 59 min it reads a full hour. The minutes slot
+    /// can't fit "1 hr 0 min" and iOS fell back to clock digits ("1:00").
+    static let underAnHourLimit: TimeInterval = 59 * 60
     /// Heavy monospaced digits run wider than the Island's bold; 1.0 cut off "1h 58m".
     private var slotScale: CGFloat { scale * (weight == .heavy ? 1.3 : 1) }
 
@@ -6245,7 +6261,7 @@ private struct LiveActivityIslandCountdown: View {
         if seconds <= nowWithin {
             Text("Now")
         } else {
-            countdown(hours: seconds >= 3600 && !isNarrow)
+            countdown(hours: seconds > Self.underAnHourLimit && !isNarrow)
                 // English/French: shrink-to-fit would scale "39 min" instead of picking "39m".
                 .minimumScaleFactor(hasShortUnits ? 1 : 0.5)
                 .environment(\.locale, LiveActivityClockPolicy.compactCountdownLocale(locale))
