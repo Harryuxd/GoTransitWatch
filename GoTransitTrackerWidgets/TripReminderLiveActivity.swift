@@ -1101,7 +1101,7 @@ private struct TripLiveActivitySmallFamilyView: View {
 
             Spacer(minLength: 6)
 
-            Text("\(attributes.fromCode.uppercased()) → \(attributes.toCode.uppercased())")
+            Text(verbatim: liveActivityRouteCodesLabel(attributes))
                 .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureRouteSize, weight: .bold, design: .rounded))
                 .foregroundStyle(LiveActivityTheme.paper.opacity(0.85))
                 .lineLimit(1)
@@ -1235,7 +1235,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             .background(LiveActivityTheme.ink.opacity(0.76))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromCode) to \(attributes.toCode), departs at \(liveActivityClockTimeString(state.departureDate))\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
+        .accessibilityLabel("\(preDepartureLineName), \(status), \(attributes.fromName) to \(attributes.toName), departs at \(liveActivityClockTimeString(state.departureDate))\(originPlatformNumber.map { ", platform \($0)" } ?? "")")
     }
 
     /// Keeps the platform visible without spending a whole row on a capsule.
@@ -1511,7 +1511,8 @@ private struct TripLiveActivitySmallFamilyView: View {
         let nextLabel = liveActivityNextStopDisplayLabel(
             state: state,
             fromCode: attributes.fromCode,
-            toCode: attributes.toCode
+            toCode: attributes.toCode,
+            stopNames: liveActivityStopNames(attributes)
         )
         let legProgress = liveActivityNextStopLegProgress(
             state: state,
@@ -3828,12 +3829,37 @@ private func liveActivityNextStopDisplayLabel(
     state: TripReminderActivityAttributes.ContentState,
     fromCode: String,
     toCode: String,
-    now: Date = Date()
+    now: Date = Date(),
+    stopNames: [String: String] = [:]
 ) -> String? {
     guard let code = state.nextPassengerStopCode(fromCode: fromCode, toCode: toCode, now: now) else {
         return nil
     }
-    return liveActivityStopDisplayLabel(code: code, name: nil)
+    return liveActivityStopDisplayLabel(code: code, name: stopNames[code])
+}
+
+/// Stop names the trip carries, by code. The widget only knows rail stations, so a
+/// bus stop such as 00341 would otherwise show as its number.
+private func liveActivityStopNames(_ attributes: TripReminderActivityAttributes) -> [String: String] {
+    var names: [String: String] = [:]
+    for leg in attributes.journeyLegs ?? [] {
+        for (code, name) in zip(leg.stopCodes, leg.stopNames) where !name.isEmpty {
+            names[code] = name
+        }
+    }
+    if !attributes.fromName.isEmpty { names[attributes.fromCode] = attributes.fromName }
+    if !attributes.toName.isEmpty { names[attributes.toCode] = attributes.toName }
+    return names
+}
+
+/// "UN → AL" for stations; bus stop numbers mean nothing to riders, so buses get "→ Milton".
+private func liveActivityRouteCodesLabel(_ attributes: TripReminderActivityAttributes) -> String {
+    let codes = [attributes.fromCode, attributes.toCode]
+    if codes.allSatisfy({ !$0.isEmpty && !$0.allSatisfy(\.isNumber) }) {
+        return "\(attributes.fromCode.uppercased()) → \(attributes.toCode.uppercased())"
+    }
+    let destination = compactStationName(attributes.toName)
+    return destination.isEmpty ? "" : "→ \(liveActivityReadableStationName(destination))"
 }
 
 /// Countdown target for “ARRIVES IN” — next stop ETA when en route, destination when that is next.
@@ -5439,7 +5465,8 @@ private func liveActivityExpandedStatusMessage(
            let nextLabel = liveActivityNextStopDisplayLabel(
             state: state,
             fromCode: attributes.fromCode,
-            toCode: attributes.toCode
+            toCode: attributes.toCode,
+            stopNames: liveActivityStopNames(attributes)
            ),
            !LiveActivityStopProgress.passengerCodesMatch(
             state.nextPassengerStopCode(
@@ -5469,7 +5496,8 @@ private func liveActivityExpandedStatusMessage(
     if let nextLabel = liveActivityNextStopDisplayLabel(
         state: state,
         fromCode: attributes.fromCode,
-        toCode: attributes.toCode
+        toCode: attributes.toCode,
+        stopNames: liveActivityStopNames(attributes)
     ) {
         return String(localized: "Next Stop \(nextLabel)", comment: "Dynamic Island status showing the next stop. Do not translate the station name.")
     }

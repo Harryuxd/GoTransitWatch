@@ -838,8 +838,8 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
                 name = given
             } else if let station = GOStation.station(forStopCode: code) {
                 name = station.displayName
-            } else if let entry = GOStopSearchCatalog.shared.entry(forCode: code), !entry.name.isEmpty {
-                name = entry.name
+            } else if let entry = Self.busStopEntryName(code) {
+                name = entry
             } else if !code.isEmpty {
                 name = code
             } else {
@@ -847,6 +847,16 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
             }
             return seen.insert(name.lowercased()).inserted ? name : nil
         }
+    }
+
+    /// The bus stop catalogue is app-only; widgets fall back to the code.
+    private static func busStopEntryName(_ code: String) -> String? {
+        #if GO_WIDGET_EXTENSION
+        return nil
+        #else
+        guard let entry = GOStopSearchCatalog.shared.entry(forCode: code), !entry.name.isEmpty else { return nil }
+        return entry.name
+        #endif
     }
 
     // Formatters are expensive to create and these run for every alert row on
