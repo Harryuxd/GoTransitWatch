@@ -1,3 +1,5 @@
+import { collectStationEvents, PERFORMANCE_PREFIX } from "./station-performance.js";
+import { collectStationDirections } from "./station-direction-performance.js";
 import { randomUUID } from "node:crypto";
 import { Redis } from "@upstash/redis";
 import catalog from "../fixtures/station-catalog.json" with { type: "json" };
@@ -111,8 +113,22 @@ export async function storeTodaySchedule(client: Pick<Redis, "set" | "exists">, 
   if (await client.exists(key) || !await client.set(`${PREFIX}schedule-cadence`, "1", { nx: true, ex: 600 })) return false;
   const schedule = await fetchScheduledDay(day, new Set(stationCatalog.map(s => s.code)), now);
   await client.set(key, schedule, { ex: RETENTION_SECONDS });
+  await client.set(`${PERFORMANCE_PREFIX}schedule:${day}`, schedule, { ex: 35 * 86400 });
   console.log(`[station-dashboard] scheduled day=${day} stations=${Object.keys(schedule.stations).length}`);
   return true;
+}
+
+/** Explicit 204 is the valid overnight empty board, not an unavailable train feed. */
+export function publicTrainSnapshot(feed: unknown, stations: Station[], now = new Date()) {
+  if (!feed) throw new Error("Public train feed unavailable");
+  const root = feed as { ServiceataGlance?: { Trains?: unknown }; Trips?: { Trip?: unknown }; Metadata?: { ErrorCode?: string } };
+  const errorCode = String(root.Metadata?.ErrorCode ?? "");
+  if ((errorCode !== "204" && !Array.isArray(root?.ServiceataGlance?.Trains) && !Array.isArray(root?.Trips?.Trip)) ||
+      (errorCode && !["200", "204"].includes(errorCode))) throw new Error("Invalid public train feed");
+  const observations = extractStopObservations(feed, stations, now);
+  const sourceAt = sourceTimestamp(feed) ?? observations.map(o => o.observedAt).sort().at(-1) ?? null;
+  if (!sourceAt || now.getTime() - Date.parse(sourceAt) > 180_000 || Date.parse(sourceAt) - now.getTime() > 60_000) throw new Error("Public train feed is stale");
+  return { observations, sourceAt };
 }
 
 /** Runs independently of saved trips. Only public operational feed fields are retained. */
@@ -131,15 +147,11 @@ export async function collectStationObservations(now = new Date()): Promise<void
         return notices.alerts;
       }).catch(() => previous.alerts),
     ]);
-    if (!feed) throw new Error("Public train feed unavailable");
-    const root = feed as { ServiceataGlance?: { Trains?: unknown }; Trips?: { Trip?: unknown }; Metadata?: { ErrorCode?: string } };
-    if ((!Array.isArray(root?.ServiceataGlance?.Trains) && !Array.isArray(root?.Trips?.Trip)) ||
-      (root.Metadata?.ErrorCode && !["200", "204"].includes(String(root.Metadata.ErrorCode)))) throw new Error("Invalid public train feed");
-    const observations = extractStopObservations(feed, stationCatalog, now);
-    const sourceAt = sourceTimestamp(feed) ?? observations.map(o => o.observedAt).sort().at(-1) ?? null;
-    // A successful HTTP request is not proof that the source data is current.
-    const fresh = sourceAt != null && now.getTime() - Date.parse(sourceAt) <= 180_000 && Date.parse(sourceAt) - now.getTime() <= 60_000;
-    if (!fresh) throw new Error("Public train feed is stale");
+    const { observations, sourceAt } = publicTrainSnapshot(feed, stationCatalog, now);
+    try { await collectStationEvents(client, feed, stationCatalog, now); }
+    catch (error) { console.error("[station-performance] collection failed", error); }
+    try { await collectStationDirections(client, feed, stationCatalog, now); }
+    catch (error) { console.error("[station-directions] collection failed", error); }
     // One read, one write and one expiry per service day instead of three calls per sighting.
     const byDay = new Map<string, typeof observations>();
     for (const next of observations) byDay.set(next.serviceDay, [...byDay.get(next.serviceDay) ?? [], next]);

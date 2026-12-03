@@ -118,6 +118,7 @@ nonisolated struct GOStationFacilityFlag: Codable, Hashable, Identifiable, Senda
 
     static func knownLocalizedLabel(for key: String) -> String? {
         switch key {
+        case "hasAccessibility", "HasAccessibility": return String(localized: "Accessible", comment: "Station amenity indicating accessible service")
         case "HasAtm": return String(localized: "ATM", comment: "Station facility chip: ATM")
         case "HasElevator": return String(localized: "Elevators", comment: "Station facility chip: elevators")
         case "HasBikeRack": return String(localized: "Bike racks", comment: "Station amenity chip: bike racks")
@@ -155,6 +156,7 @@ nonisolated struct GOStationFacilityFlag: Codable, Hashable, Identifiable, Senda
 
     static func icon(for key: String) -> String {
         switch key {
+        case "hasAccessibility", "HasAccessibility": return "figure.roll"
         case "HasAtm": return "banknote"
         case "HasElevator": return "arrow.up.arrow.down.circle"
         case "HasBikeRack": return "bicycle"
@@ -224,19 +226,31 @@ nonisolated enum GOStationPageService {
     nonisolated static func pageURL(stopCode: String) -> URL? {
         let slug = stopCode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !slug.isEmpty else { return nil }
-        return URL(string: "https://www.gotransit.com/en/find-a-station-or-stop/\(slug)/station-details")
+        // The older find-a-station-or-stop alias can return a Next.js fallback
+        // shell with empty pageProps to native URLSession clients.
+        return URL(string: "https://www.gotransit.com/en/find-a-station/\(slug)/station-details")
+    }
+
+    nonisolated static func facilitiesURL(stopCode: String) -> URL? {
+        pageURL(stopCode: stopCode)?.deletingLastPathComponent().appendingPathComponent("facilities-services-fare-sales")
     }
 }
 
 actor GOStationPageServiceActor {
-    private let session: URLSession = {
+    private let session: URLSession
+
+    init(session: URLSession? = nil) {
+        if let session {
+            self.session = session
+            return
+        }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.httpAdditionalHeaders = [
             "User-Agent": "GOTransitWatch/1.0 (iOS; station details)"
         ]
-        return URLSession(configuration: config)
-    }()
+        self.session = URLSession(configuration: config)
+    }
 
     func fetchStationPage(stopCode: String) async throws -> GOStationPageSnapshot {
         let code = stopCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -244,6 +258,18 @@ actor GOStationPageServiceActor {
             throw GOStationPageError.invalidURL
         }
 
+        do {
+            return try await fetchSnapshot(url: url, code: code)
+        } catch GOStationPageError.missingNextData {
+            // GO's independently cached tabs occasionally serve a loading shell
+            // on one tab only. The official facilities tab carries the same
+            // station details; identity validation applies to this source too.
+            guard let facilities = GOStationPageService.facilitiesURL(stopCode: code) else { throw GOStationPageError.invalidURL }
+            return try await fetchSnapshot(url: facilities, code: code)
+        }
+    }
+
+    private func fetchSnapshot(url: URL, code: String) async throws -> GOStationPageSnapshot {
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw GOStationPageError.badResponse
@@ -275,21 +301,25 @@ actor GOStationPageServiceActor {
         }
 
         let pageProps = root.props.pageProps
-        let details = pageProps.stationDetails
-        let info = details?.stationInfo
+        guard let details = pageProps.stationDetails, let info = details.stationInfo,
+              info.code?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == stopCode.uppercased() else {
+            // A 200 loading shell (or another station's page) is not a valid
+            // empty station. Never replace useful cached facilities with it.
+            throw GOStationPageError.missingNextData
+        }
 
-        let parking = (details?.parkingInfo ?? []).map {
+        let parking = (details.parkingInfo ?? []).map {
             GOStationParkingLot(code: $0.code, name: $0.type ?? $0.code ?? "Parking", spotCount: $0.parkSpots)
         }
 
-        let amenities = (details?.amenities ?? []).compactMap { item -> GOStationAmenity? in
+        let amenities = (details.amenities ?? []).compactMap { item -> GOStationAmenity? in
             let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return nil }
             return GOStationAmenity(component: item.component, text: text)
         }
 
         let flags = Self.parseFacilityFlags(pageProps.facilities)
-        let contacts = (details?.stationContactDetails ?? []).filter {
+        let contacts = (details.stationContactDetails ?? []).filter {
             ($0.servicePhone?.isEmpty == false) || ($0.serviceName?.isEmpty == false)
         }.map {
             GOStationContact(
@@ -302,24 +332,12 @@ actor GOStationPageServiceActor {
 
         return GOStationPageSnapshot(
             stopCode: stopCode,
-            info: info.map {
-                GOStationPageInfo(
-                    code: $0.code,
-                    name: $0.name,
-                    transportType: $0.transportType,
-                    address: $0.address,
-                    latitude: $0.latitude,
-                    longitude: $0.longitude,
-                    locationType: $0.locationType,
-                    isBusAccessible: $0.isBusAccessible,
-                    isTrainAccessible: $0.isTrainAccessible
-                )
-            },
+            info: info,
             parkingLots: parking,
             amenities: amenities,
             facilityFlags: flags,
-            connectingTransit: details?.connectingTransit ?? [],
-            ticketSaleHours: details?.ticketSale ?? [],
+            connectingTransit: details.connectingTransit ?? [],
+            ticketSaleHours: details.ticketSale ?? [],
             contacts: contacts,
             pageURL: pageURL,
             savedAt: savedAt

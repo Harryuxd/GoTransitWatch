@@ -26,6 +26,7 @@ const SCAN_ONLY = args.has("--scan-only");
 
 const REDACTED = "[REDACTED]";
 const PATTERNS = [
+  /gsk_[A-Za-z0-9_-]{20,}/g,
   /sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/g,
   /AIza[0-9A-Za-z_-]{30,}/g,
   /AKIA[0-9A-Z]{16}/g,

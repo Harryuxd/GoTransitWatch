@@ -1,0 +1,182 @@
+{
+  "props": {
+    "pageProps": {
+      "stationCode": "WR",
+      "stationDetails": {
+        "StationInfo": {
+          "Code": "WR",
+          "Name": "West Harbour GO",
+          "TransportType": "Train and Bus",
+          "Address": "353 James Street N., Hamilton, ON",
+          "Longitude": -79.869441,
+          "Latitude": 43.26745,
+          "PublicStopId": "",
+          "LocationType": "Train & Bus Station",
+          "IsBussAccessible": true,
+          "IsTrainAccessible": true,
+          "distanceFromSearchLocation": -1,
+          "RelatedStops": [
+            {
+              "StationCode": "02652",
+              "StationName": "West Harbour GO",
+              "TransportType": "Bus",
+              "PublicStopId": "102652"
+            }
+          ]
+        },
+        "Amenities": [
+          {
+            "component": "HasAccessibility",
+            "text": "Accessible Train and Bus Service"
+          },
+          {
+            "component": "HasReservedParking",
+            "text": "Reserved parking"
+          },
+          {
+            "component": "HasCustomerSupport",
+            "text": "Staffed Station Hours"
+          },
+          {
+            "component": "HasElevator",
+            "text": "Elevators"
+          }
+        ],
+        "AdditionalAmenities": 6,
+        "Text": {
+          "viewAllAmenitiesText": "viewAllAmenitiesText",
+          "viewAllRoutes": "viewAllRoutes",
+          "viewStationPage": "viewStationPage"
+        },
+        "MarkerPosition": {
+          "lat": 43.26745,
+          "lng": -79.869441
+        },
+        "TicketSale": [
+          "Monday - Friday: 05:20-12:40, Weekends & Holidays:  unstaffed"
+        ],
+        "ConnectingTransit": [],
+        "BikeInfo": null,
+        "ParkingInfo": [
+          {
+            "Code": "Main Lot - James St. N., between Murray St. West & Strachan St. E.",
+            "ParkSpots": 46,
+            "Type": "Main Lot"
+          }
+        ],
+        "StationContactDetails": [
+          {
+            "ServiceName": "GO Transit Customer Care",
+            "ServiceWebsite": null,
+            "ServicePhone": "Local 416-869-3200",
+            "ServiceCode": "GT"
+          },
+          {
+            "ServiceName": null,
+            "ServiceWebsite": null,
+            "ServicePhone": "TeleComm. Relay Service: 1-800-855-0511",
+            "ServiceCode": "GTTTY"
+          },
+          {
+            "ServiceName": null,
+            "ServiceWebsite": null,
+            "ServicePhone": "Toll Free 1-888-438-6646",
+            "ServiceCode": "GTTF"
+          }
+        ],
+        "StationGuideMapUrl": null
+      },
+      "facilities": {
+        "HasAtm": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasZipCar": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasElevator": {
+          "Value": true,
+          "Description": "Elevators"
+        },
+        "HasHeatedShelter": {
+          "Value": true,
+          "Description": "Heated Shelters"
+        },
+        "HasBikeRack": {
+          "Value": true,
+          "Description": "Bicycle Rack"
+        },
+        "HasTicketVendingMachine": {
+          "Value": true,
+          "Description": "Ticket Vending Machine (Cash/ Debit/ Credit)"
+        },
+        "HasPrestoTicketVendingMachine": {
+          "Value": true,
+          "Description": "PRESTO Enabled TVM (Cash/Debit/Credit)"
+        },
+        "HasSelfServeReloadMachine": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasCarpool": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasReservedParking": {
+          "Value": true,
+          "Description": "Reserved parking"
+        },
+        "HasKissAndRide": {
+          "Value": true,
+          "Description": "Kiss & Ride Passenger Drop Off"
+        },
+        "HasPcExpress": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasPayPhone": {
+          "Value": true,
+          "Description": "Pay Phones"
+        },
+        "HasPublicWashroom": {
+          "Value": true,
+          "Description": "Public Washroom"
+        },
+        "HasFoodBeverageSales": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasBusTrainShelter": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasWifi": {
+          "Value": true,
+          "Description": "Wi-Fi"
+        },
+        "HasWaitingRoom": {
+          "Value": true,
+          "Description": "Waiting Room"
+        },
+        "HasViaRail": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasContactlessPayment": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasTaxiStand": {
+          "Value": false,
+          "Description": ""
+        },
+        "HasBench": {
+          "Value": false,
+          "Description": ""
+        }
+      }
+    }
+  },
+  "isFallback": false
+}

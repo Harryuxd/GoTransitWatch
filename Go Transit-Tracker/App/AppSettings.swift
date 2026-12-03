@@ -164,6 +164,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(autoRefreshDepartures, forKey: Keys.autoRefreshDepartures) }
     }
 
+    @Published var stationPhotoLayoutEnabled: Bool {
+        didSet { defaults.set(stationPhotoLayoutEnabled, forKey: Keys.stationPhotoLayoutEnabled) }
+    }
+
     @Published var hapticsEnabled: Bool {
         didSet { defaults.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
     }
@@ -340,6 +344,7 @@ final class AppSettings: ObservableObject {
         static let allowAutoSwitchFromStation = "settings.allowAutoSwitchFromStation"
         static let preferNearbyStations = "settings.preferNearbyStations"
         static let autoRefreshDepartures = "settings.autoRefreshDepartures"
+        static let stationPhotoLayoutEnabled = "settings.stationPhotoLayoutEnabled"
         static let hapticsEnabled = "settings.hapticsEnabled"
         static let navBarHapticsEnabled = "settings.navBarHapticsEnabled"
         static let hasCompletedOnboarding = "settings.hasCompletedOnboarding"
@@ -377,6 +382,7 @@ final class AppSettings: ObservableObject {
         Keys.allowAutoSwitchFromStation,
         Keys.preferNearbyStations,
         Keys.autoRefreshDepartures,
+        Keys.stationPhotoLayoutEnabled,
         Keys.hapticsEnabled,
         Keys.navBarHapticsEnabled,
         Keys.hasCompletedOnboarding,
@@ -400,6 +406,7 @@ final class AppSettings: ObservableObject {
         allowAutoSwitchFromStation = self.defaults.object(forKey: Keys.allowAutoSwitchFromStation) as? Bool ?? false
         preferNearbyStations = self.defaults.object(forKey: Keys.preferNearbyStations) as? Bool ?? false
         autoRefreshDepartures = self.defaults.object(forKey: Keys.autoRefreshDepartures) as? Bool ?? true
+        stationPhotoLayoutEnabled = self.defaults.object(forKey: Keys.stationPhotoLayoutEnabled) as? Bool ?? true
         hapticsEnabled = self.defaults.object(forKey: Keys.hapticsEnabled) as? Bool ?? true
         navBarHapticsEnabled = self.defaults.object(forKey: Keys.navBarHapticsEnabled) as? Bool ?? false
         hasCompletedOnboarding = self.defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool ?? false

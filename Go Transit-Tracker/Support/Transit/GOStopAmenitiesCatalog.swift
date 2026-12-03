@@ -106,6 +106,13 @@ enum GOStopAmenitiesCatalog {
     ) -> [StationAmenityChip] {
         let gtfs = amenities(forStopCode: stopCode)
         var chips = gtfs?.chips ?? []
+        let pageFlags = (stationPage?.facilityFlags ?? []).filter(\.isAvailable)
+        // Retain the more specific published facility instead of reducing a
+        // heated shelter to the basic GTFS "shelter present" flag.
+        if let heated = pageFlags.first(where: { $0.key == "HasHeatedShelter" }),
+           let shelter = chips.firstIndex(where: { $0.id == "gtfs.shelter" }) {
+            chips[shelter] = .goPage(flag: heated)
+        }
         var covered = Set(chips.map(\.id))
 
         // Track semantic coverage so GO page duplicates are dropped.
@@ -115,7 +122,6 @@ enum GOStopAmenitiesCatalog {
         if gtfs?.hasBikeRack == true { coveredKinds.insert(.bike) }
         if gtfs?.hasBench == true { coveredKinds.insert(.bench) }
 
-        let pageFlags = (stationPage?.facilityFlags ?? []).filter(\.isAvailable)
         for flag in pageFlags {
             if let kind = AmenityKind.matching(goPageKey: flag.key), coveredKinds.contains(kind) {
                 continue

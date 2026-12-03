@@ -321,6 +321,13 @@ struct SettingsView: View {
             settingsCard {
                 appearanceRow
                 cardDivider
+                toggleRow(
+                    icon: "photo",
+                    title: "Station photo layout",
+                    subtitle: "Try station photos and a continuous details page",
+                    isOn: $settings.stationPhotoLayoutEnabled
+                )
+                cardDivider
                 timeFormatRow
                 cardDivider
                 toggleRow(

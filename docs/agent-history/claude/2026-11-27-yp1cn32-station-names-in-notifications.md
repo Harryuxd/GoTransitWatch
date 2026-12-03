@@ -6,14 +6,14 @@ title: "Station names in notifications"
 branch: release/testflight-1.2
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-11-27T20:38:41.542Z
-updated: 2026-12-01T01:29:58.028Z
-messages: 1262
+updated: 2026-12-03T16:16:31.749Z
+messages: 1266
 ---
 # Station names in notifications (claude yp1cn32)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-11-27T20:38:41.542Z
-updated: 2026-12-01T01:29:58.028Z
+updated: 2026-12-03T16:16:31.749Z
 
 #0 user 2026-11-27 20:38
 @"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt"
@@ -2018,7 +2018,7 @@ The server sends every alert that's new in a check as one combined notification.
 #662 user 2026-11-30 00:39
 vercel said i used 90% of fluid active cpu(4hrs) on staurday, what can we do
 
-also Lets have filters in service alerts sheet view too /openspec-propose 
+also Lets have filters in service alerts sheet view too /openspec-propose
 Also lets have buses in onboarding too after stations and lines,
 
 #663 -> ccd_turn.update_plan {"items":[{"content":"Find what used Saturday's Active CPU","status":"in_progress"},{"content":"Recommend or apply CPU savings","status":"pending"},{"content":"Propose service alert filters (OpenSpec)","status":"pending"},{"content":"Propose buses in onboarding (OpenSpec)","status":"pending"}],"scope":"continuation"}
@@ -3421,7 +3421,7 @@ The Show map and Plan trip row is removed, and the new build is running on your 
 Nothing is committed.
 
 #1193 user 2026-11-30 03:11
-also i think it should be nearby routes instead of nearby buses and we just have the row of circle buses there for them. 
+also i think it should be nearby routes instead of nearby buses and we just have the row of circle buses there for them.
 So we should sort those by distance if we have users location
 
 #1194 -> ccd_turn.update_plan {"items":[{"content":"Rename the title to Nearby Routes","status":"in_progress"},{"content":"Sort route circles by distance","status":"pending"},{"content":"Build to your phone","status":"pending"}],"scope":"continuation"}
@@ -3894,3 +3894,29 @@ GO transit watch
 ---
 
 The "live now" line assumes the server side reached production. It was included when I deployed the server CPU cuts on Nov 29. If you'd rather not promise that, change it to "with the next update". Nothing was sent.
+
+#1262 user 2026-12-03 16:16
+We have alerts set up for buses too right?
+
+#1263 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git log --oneline -6 && grep -n "busRouteCodes\|routeCodes" live-activity-server/lib/favourite-alerts.ts | head -12 && grep -rn "busRouteCodes" "Go Transit-Tracker/Support/Alerts/FavouriteAlertPushManager.swift" | head -3 && git branch --contains eb19f44 | head
+
+#1264 <- 97e5c1b Island countdown: use self-ticking system text again c30a150 Fix tab-switch and Trip Details lag (buses-tab-render-cost) 9aa1ffd Fix Release-only launch SIGSEGV in loadScheduledTrips; session UI work 37beee3 Show later bus departure … wift:238: lineCodes: lines, stationCodes: stations, busRouteCodes: buses, enabled: enabled, announcementsEnabled: announcementsEnabled, * release/testflight-1.2
+
+#1265 assistant 2026-12-03 16:16
+Yes, for bus routes you follow. A bus stop you've starred doesn't get alerts.
+
+**How it works:**
+- The bus numbers you star are the bus routes you follow. You can star them in the onboarding "Your buses" step, in Settings › Buses, or in the Buses tab. Those numbers get sent to the server with your alert subscription.
+- The server matches them against the route numbers GO tags on each alert. "019", "19" and "19A" are all treated as the same route as the app's star.
+- If you follow only buses, with no lines or stations, alerts still turn on.
+- When the app checks alerts itself, it matches the same route numbers.
+
+**Where it stands:**
+- **Server:** deployed on Nov 29.
+- **App:** only in `release/testflight-1.2` (commit eb19f44), so riders on the App Store version don't send their bus numbers yet. When 1.2 ships, anyone who already starred bus numbers will start getting alerts for those routes. That would be a good line for the release notes.
+
+**Gaps:**
+- **Starred bus stops:** they don't trigger alerts, only route numbers do. GO's alerts are tagged by route and station, so stop-level alerts would need extra matching.
+- **GO's tags:** an alert reaches bus riders only if GO tags it with the route number. One that only mentions a route in its text won't match.
+
+The server code still has bus route matching after this week's commits, but I haven't watched a real bus alert get delivered end to end.

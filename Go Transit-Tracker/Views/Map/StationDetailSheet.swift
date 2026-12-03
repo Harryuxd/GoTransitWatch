@@ -6,7 +6,7 @@
 //  Details · Facilities · Departures · Alerts. Section chrome uses Riot Mobile–
 //  style rounded section pills and a destination menu for the train board.
 //  Amenities prefer Metrolinx GTFS `stop_amenities.txt`, then enrich with
-//  gotransit.com page data plus Metrolinx NextService / fares / alerts.
+//  gotransit.com page data plus Metrolinx NextService / alerts.
 //  Carrier marks: bundled GO Transit + VIA Rail logos via BrandLogos.
 //
 
@@ -63,6 +63,7 @@ struct StationDetailSheet: View {
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.shellPaneClose) private var paneClose
     let station: MapStationPoint
     var userLocation: CLLocation? = nil
@@ -71,6 +72,15 @@ struct StationDetailSheet: View {
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var viewModel: StationDetailViewModel
     @State private var now = Date()
+    @State private var photoHeaderCollapsed = false
+    @State private var photoHeroHeight: CGFloat = 320
+    @Environment(\.accessibilityReduceTransparency) private var reducePhotoTransparency
+    @State private var eventPerformance: StationEventPerformance?
+    @State private var alertBrief: StationAlertBriefSnapshot?
+    @Environment(\.locale) private var stationLocale
+    @State private var amenitiesExpanded = false
+    @State private var selectedStationAlert: ServiceAlert?
+    @State private var showingStationNotices = false
     @State private var selectedDestinationCode: String?
     /// Performance & Stats tab data (lazy-loaded via StationPerformanceService).
     @State private var stationHistory: ExternalHistorySnapshot?
@@ -134,6 +144,29 @@ struct StationDetailSheet: View {
                     .appPreferredColorScheme()
             }
         }
+        .shellSheet(item: $selectedStationAlert) { alert in
+            ShellAlertDetailSheet(alert: alert)
+                .environment(\.shellPaneClose, { selectedStationAlert = nil })
+                .environment(\.shellPaneCloseOnLeadingEdge, false)
+                .fontDesign(.rounded)
+                .appPreferredColorScheme()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .accessibilityIdentifier("station.alertDetail")
+        }
+        .shellSheet(isPresented: $showingStationNotices) {
+            ShellAlertsView(stationScope: .init(stopCode: station.stopCode, stationName: station.title,
+                servedLines: station.servedLines, initialAlerts: viewModel.alerts))
+                .environmentObject(AlertsFeed.shared)
+                .environment(\.shellPaneClose, { showingStationNotices = false })
+                .appPreferredColorScheme()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(ShellTheme.sheetBackground)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+        }
         .onAppear {
             AppStoreReviewPromptCoordinator.shared.registerStationDetailViewed()
         }
@@ -145,8 +178,11 @@ struct StationDetailSheet: View {
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { tick in
             now = tick
-            if viewModel.selectedTab == .departures || viewModel.selectedTab == .buses {
-                Task { await viewModel.refreshDepartures() }
+            if settings.stationPhotoLayoutEnabled || viewModel.selectedTab == .departures || viewModel.selectedTab == .buses {
+                Task {
+                    await viewModel.refreshDepartures()
+                    if settings.stationPhotoLayoutEnabled { await refreshPhotoData() }
+                }
             }
         }
     }
@@ -154,7 +190,9 @@ struct StationDetailSheet: View {
     private var coreSheet: some View {
         NavigationStack {
             Group {
-                if appearance == .shellLight {
+                if settings.stationPhotoLayoutEnabled {
+                    photoLayout
+                } else if appearance == .shellLight {
                     shellLightScrollHost
                 } else {
                     mapDarkSheetBody
@@ -171,7 +209,7 @@ struct StationDetailSheet: View {
                     }
                 }
             }
-            .toolbar(appearance == .shellLight ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(appearance == .shellLight || settings.stationPhotoLayoutEnabled ? .hidden : .automatic, for: .navigationBar)
             .shellPaneNavigationContent()
         }
     }
@@ -254,6 +292,282 @@ struct StationDetailSheet: View {
             ShellSheetChromeFadeBackground(fadeHeight: ShellTheme.stationSheetHeaderFadeHeight)
                 .ignoresSafeArea(edges: .top)
         }
+    }
+
+    // MARK: - Experimental continuous page
+
+    private var photoLayout: some View {
+        ScrollViewReader { proxy in
+            List {
+                StationPhotoHero(title: station.title, address: formattedStationAddress ?? StationPhoto.photo(for: station.stopCode)?.location,
+                                 photo: StationPhoto.photo(for: station.stopCode), background: p.background,
+                                 openMaps: openStationInMaps)
+                    .id("hero")
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { photoHeroHeight = $0 }
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(p.background)
+
+                photoPageRow {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(station.servedLines, id: \.self) { headerLineIdentityChip(lineCode: $0) }
+                            }
+                        }
+                        .accessibilityIdentifier("station.trainLines")
+                        if let distanceText { Text(distanceText).font(.caption).postHogMask() }
+                        amenitiesSection
+                    }
+                }.id(StationDetailViewModel.Tab.details.rawValue)
+
+                photoPageRow {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 20) {
+                            HStack(spacing: 10) {
+                                Circle().fill(photoStatusColor).frame(width: 12, height: 12)
+                                    .padding(4).background(photoStatusColor.opacity(0.2), in: Circle())
+                                    .accessibilityHidden(true)
+                                Text(photoStatusTitle).font(.title3.bold()).foregroundStyle(p.primary)
+                            }
+                            stationAlertBriefContent
+                            if viewModel.isShowingCachedData { cachedBanner }
+                            let notices = viewModel.alertSections.flatMap(\.alerts)
+                            ForEach(notices.prefix(1)) { alert in
+                                stationAlertRow(alert, showsDivider: true)
+                            }
+                            if notices.count > 1 {
+                                Button {
+                                    ShellHaptics.selection()
+                                    showingStationNotices = true
+                                } label: {
+                                    HStack {
+                                        Text("View more service notices")
+                                        Spacer(minLength: 8)
+                                        Image(systemName: "chevron.right").accessibilityHidden(true)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(p.primary)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("station.moreServiceNotices")
+                            }
+                        }.padding(20).stationPhotoCard()
+                    }
+                }.id(StationDetailViewModel.Tab.alerts.rawValue)
+
+                photoPageRow { StationPhotoStatistics(snapshot: eventPerformance) }
+                    .id(StationDetailViewModel.Tab.performance.rawValue)
+
+                photoPageRow {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Departures").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        if !boardDestinations.isEmpty { directionMenu }
+                        if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
+                            ProgressView()
+                        } else if let error = viewModel.errorMessage, viewModel.departureItems.isEmpty {
+                            Text(error).font(.subheadline)
+                        } else if filteredDepartureItems.isEmpty {
+                            Text("No upcoming service").foregroundStyle(p.primary.opacity(0.6))
+                        }
+                    }
+                }.id(StationDetailViewModel.Tab.departures.rawValue)
+                if let fromStation = goStation {
+                    let nextFreeID = ProFeatureGate.freeNextTripID(in: filteredDepartureItems.map(\.trip), now: now)
+                    ForEach(filteredDepartureItems) { item in
+                        ShellTripScheduleRow(trip: item.trip, from: fromStation, to: item.destination,
+                                             titleStyle: .destinationOnly, now: now,
+                                             unlocksPlatform: item.trip.id == nextFreeID,
+                                             onTap: { openDepartureDetail(item, from: fromStation) })
+                        .shellSwipeAddToMyTrains(trip: item.trip, from: fromStation, to: item.destination, isSaved: tracker.isSaved(tripID: item.trip.id)) {
+                            addDepartureToMyTrains(item, from: fromStation)
+                        }
+                        .shellScheduleListRowChrome()
+                        .stationDepartureRowSurface(appearance: appearance)
+                    }
+                }
+                photoPageRow { detailsTab }
+                photoPageRow { busesTab }
+                    .id(StationDetailViewModel.Tab.buses.rawValue)
+                if let photo = StationPhoto.photo(for: station.stopCode) {
+                    photoPageRow {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Station photo").font(.caption.bold())
+                            Link(photo.creator, destination: photo.source)
+                            Link(photo.licence, destination: photo.licenceURL)
+                            Text("Resized and cropped for display")
+                        }.font(.caption).foregroundStyle(p.primary.opacity(0.6))
+                    }
+                }
+            }
+            .accessibilityIdentifier("station.photoPage")
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .background(p.background)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                let titleInset: CGFloat = colorScheme == .light && StationPhoto.photo(for: station.stopCode) != nil ? 146 : 90
+                return geometry.contentOffset.y + geometry.contentInsets.top > photoHeroHeight - titleInset
+            } action: { _, collapsed in photoHeaderCollapsed = collapsed }
+            .overlay(alignment: .top) { photoPinnedControls }
+            .refreshable {
+                await viewModel.load()
+                await refreshPhotoData()
+                ShellHaptics.refreshCompleted()
+            }
+            .task {
+                // The ordinary Details entry opens at the hero; explicit section entries deep-link.
+                if viewModel.selectedTab != .details {
+                    await Task.yield()
+                    proxy.scrollTo(viewModel.selectedTab.rawValue, anchor: .top)
+                }
+                await refreshPhotoData()
+            }
+            .onChange(of: viewModel.selectedTab) { _, tab in
+                proxy.scrollTo(tab.rawValue, anchor: .top)
+            }
+        }
+    }
+
+    private func photoPageRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .foregroundStyle(p.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(p.background)
+    }
+
+    private var photoPinnedControls: some View {
+        HStack(spacing: 12) {
+            Button { if let paneClose { paneClose() } else { dismiss() } } label: {
+                photoControlIcon("xmark", font: .system(size: 17, weight: .bold))
+            }.accessibilityLabel("Close station details")
+            Spacer(minLength: 0)
+            if photoHeaderCollapsed {
+                Text(station.title).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            Button {
+                settings.toggleFavoriteStation(station.stopCode)
+                ShellHaptics.selection()
+            } label: {
+                photoControlIcon(settings.favoriteStationCodes.contains(station.stopCode.uppercased()) ? "star.fill" : "star",
+                    font: .system(size: 21, weight: .semibold),
+                    tint: settings.favoriteStationCodes.contains(station.stopCode.uppercased())
+                        ? (colorScheme == .dark ? .yellow : Color(hex: "#815600")) : nil)
+            }
+            .accessibilityLabel(settings.favoriteStationCodes.contains(station.stopCode.uppercased()) ? String(localized: "Remove favourite station") : String(localized: "Favourite station"))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(photoControlsForeground)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background {
+            if photoHeaderCollapsed {
+                if reducePhotoTransparency { p.background.ignoresSafeArea(edges: .top) }
+                else { Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .top) }
+            }
+        }
+    }
+
+    private var photoControlsForeground: Color {
+        colorScheme == .dark ? .white : .black
+    }
+
+    private func photoControlIcon(_ symbol: String, font: Font, tint: Color? = nil) -> some View {
+        Image(systemName: symbol)
+            .font(font)
+            .foregroundStyle(tint ?? photoControlsForeground)
+            .frame(width: 46, height: 46)
+            .background((colorScheme == .dark ? Color(white: 0.10) : .white).opacity(0.94), in: Circle())
+            .overlay { Circle().stroke(photoControlsForeground.opacity(0.16), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
+    }
+
+    private var currentAlertStatus: StationAlertStatus {
+        if let alertBrief, alertBrief.isFresh(at: now) { return alertBrief.visibleStatus(at: now) }
+        // The alerts screen remains usable on older servers and without AI credentials.
+        guard !viewModel.isLoadingAlerts,
+              let payload = ServiceAlertsStore.cachedPayload(now: now), ServiceAlertsStore.isFresh(payload, now: now) else { return .unavailable }
+        return viewModel.alerts.isEmpty ? .clear : .notices
+    }
+
+    private var photoStatusTitle: String { currentAlertStatus.title }
+
+    private var photoStatusColor: Color {
+        switch currentAlertStatus {
+        case .clear: .green
+        case .notices: .orange
+        case .unavailable: .secondary
+        }
+    }
+
+    @ViewBuilder
+    private var stationAlertBriefContent: some View {
+        if let alertBrief, alertBrief.isFresh(at: now), let brief = alertBrief.brief, !brief.text.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(brief.source == "ai" ? String(localized: "AI brief", comment: "Label for a machine-generated summary of official GO Transit alerts") : String(localized: "From GO Transit alerts", comment: "Label for official alert titles used when the AI summary is unavailable"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(p.primary.opacity(0.6))
+                Text(brief.text).font(.subheadline).foregroundStyle(p.primary)
+                if let raw = alertBrief.sourceUpdatedAt, let updated = StationEventPerformance.date(raw) {
+                    Text(updated, style: .relative).font(.caption).foregroundStyle(p.primary.opacity(0.5))
+                }
+            }
+            .accessibilityIdentifier("station.alertBrief")
+        }
+    }
+
+    private func stationAlertRow(_ alert: ServiceAlert, showsDivider: Bool) -> some View {
+        Button {
+            ShellHaptics.lightImpact()
+            selectedStationAlert = alert
+        } label: {
+            HStack(alignment: .top, spacing: 4) {
+                ServiceAlertRow(alert: alert,
+                    isUnread: alert.isUnread(since: SharedDefaults.lastAlertsOpenedAt),
+                    style: .full, showsDivider: showsDivider, showsUnreadIndicator: false, contentHorizontalPadding: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .padding(.top, 20)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, settings.stationPhotoLayoutEnabled ? 0 : 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("station.alert.\(alert.id)")
+    }
+
+    private func refreshPhotoData() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-UITesting"), ProcessInfo.processInfo.arguments.contains("-UITestStationStats") {
+            alertBrief = StationAlertBriefSnapshot(version: 1, stationCode: station.stopCode,
+                locale: StationAlertBriefService.supportedLocale(stationLocale.identifier), status: "notices", alertCount: 1,
+                sourceUpdatedAt: ISO8601DateFormatter().string(from: Date()), fingerprint: "ui-fixture",
+                brief: .init(text: "Kitchener line has service notices. Review the official notices below.", sourceIDs: ["fixture-notice"], source: "ai", generatedAt: ISO8601DateFormatter().string(from: Date())))
+            eventPerformance = .stationPhotoFixture(code: station.stopCode)
+            return
+        }
+        #endif
+        async let brief = StationAlertBriefService.shared.fetch(code: station.stopCode, locale: stationLocale.identifier)
+        async let performance = StationEventPerformanceService.shared.fetch(code: station.stopCode)
+        let latestBrief = await brief
+        if let latestBrief, latestBrief.fingerprint != alertBrief?.fingerprint {
+            let clientSavedAt = ServiceAlertsStore.cachedPayload()?.savedAt ?? .distantPast
+            let sourceUpdated = latestBrief.sourceUpdatedAt.flatMap(StationEventPerformance.date) ?? .distantPast
+            if alertBrief != nil || sourceUpdated.timeIntervalSince(clientSavedAt) > 30 {
+                await viewModel.refreshStatusAlerts()
+            }
+        }
+        alertBrief = latestBrief
+        eventPerformance = await performance
     }
 
     // MARK: - Header
@@ -494,12 +808,7 @@ struct StationDetailSheet: View {
                         ForEach(viewModel.alertSections) { section in
                             Section {
                                 ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
-                                    ServiceAlertRow(
-                                        alert: alert,
-                                        isUnread: alert.isUnread(since: SharedDefaults.lastAlertsOpenedAt),
-                                        style: .full,
-                                        showsDivider: index < section.alerts.count - 1
-                                    )
+                                    stationAlertRow(alert, showsDivider: index < section.alerts.count - 1)
                                 }
                             } header: {
                                 AlertsSectionHeader(title: section.title)
@@ -1010,7 +1319,7 @@ struct StationDetailSheet: View {
     // MARK: - Details tab
 
     @ViewBuilder
-    /// Facilities (amenities, parking, fares) and station info in one tab.
+    /// Facilities and station info; photo layout promotes amenities beneath the hero.
     private var detailsTab: some View {
         let page = viewModel.stationPage
         let info = page?.info
@@ -1238,22 +1547,28 @@ struct StationDetailSheet: View {
     private var hasFacilitiesContent: Bool {
         !viewModel.amenityChips.isEmpty
             || !(viewModel.stationPage?.parkingLots ?? []).isEmpty
-            || viewModel.fareToUnion != nil
-            || station.stopCode.uppercased() == "UN"
     }
 
-    /// Amenities, parking and fares (formerly the Facilities tab), shown in Details.
+    @ViewBuilder
+    private var amenitiesSection: some View {
+        if !viewModel.amenityChips.isEmpty {
+            stationSection("Amenities") {
+                amenitiesListCard(chips: viewModel.amenityChips)
+            }
+        } else if viewModel.isLoadingPage {
+            ProgressView().accessibilityLabel("Loading")
+        }
+    }
+
+    /// Parking and classic-layout amenities, shown in Details.
     @ViewBuilder
     private var facilitiesSections: some View {
         let page = viewModel.stationPage
-        let amenityChips = viewModel.amenityChips
         let parkingLots = page?.parkingLots ?? []
         Group {
             VStack(alignment: .leading, spacing: 20) {
-                if !amenityChips.isEmpty {
-                    stationSection("Amenities") {
-                        amenitiesListCard(chips: amenityChips)
-                    }
+                if !settings.stationPhotoLayoutEnabled {
+                    amenitiesSection
                 }
 
                 if !parkingLots.isEmpty {
@@ -1276,36 +1591,6 @@ struct StationDetailSheet: View {
                                     .padding(.vertical, 12)
                                 }
                             }
-                        }
-                    }
-                }
-
-                if let fare = viewModel.fareToUnion {
-                    stationSection("Fares") {
-                        sectionCard {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("To Union Station")
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(p.primary)
-                                    Text(fare.label)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(p.primary.opacity(0.5))
-                                }
-                                Spacer()
-                                Text(fare.formattedAmount ?? fare.amountText ?? "--")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(p.accent)
-                                    .monospacedDigit()
-                            }
-                        }
-                    }
-                } else if station.stopCode.uppercased() == "UN" {
-                    stationSection("Fares") {
-                        sectionCard {
-                            Text("You're at Union. Open Trips to price a journey.")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(p.primary.opacity(0.55))
                         }
                     }
                 }
@@ -1617,15 +1902,37 @@ struct StationDetailSheet: View {
     }
 
     private func amenitiesListCard(chips: [StationAmenityChip]) -> some View {
-        sectionCard {
+        let visibleChips = amenitiesExpanded ? chips : Array(chips.prefix(5))
+        return sectionCard {
             VStack(spacing: 0) {
-                ForEach(Array(chips.enumerated()), id: \.element.id) { index, chip in
+                ForEach(Array(visibleChips.enumerated()), id: \.element.id) { index, chip in
                     VStack(spacing: 0) {
                         amenityListRow(chip)
-                        if index < chips.count - 1 {
+                        if index < visibleChips.count - 1 {
                             sectionDivider
                         }
                     }
+                }
+                if chips.count > 5 {
+                    sectionDivider
+                    Button {
+                        ShellHaptics.selection()
+                        amenitiesExpanded.toggle()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: amenitiesExpanded ? "chevron.up" : "chevron.down")
+                                .frame(width: 44, alignment: .center)
+                                .accessibilityHidden(true)
+                            Text(amenitiesExpanded ? String(localized: "Show less") : String(localized: "View more", comment: "Button expanding a station's amenities beyond the first five"))
+                            Spacer(minLength: 0)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(p.primary)
+                        .frame(minHeight: amenityRowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("station.amenities.expand")
                 }
             }
         }
@@ -1644,6 +1951,8 @@ struct StationDetailSheet: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: amenityRowHeight)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("station.amenity.\(chip.id)")
     }
 
     @ViewBuilder
@@ -1741,6 +2050,7 @@ final class StationDetailViewModel: ObservableObject {
         let id: String
         let trip: GoViewModel.GoTrip
         let destination: GOStation
+        var expectedDelayMinutes: Double? = nil
 
         static func == (lhs: DepartureItem, rhs: DepartureItem) -> Bool {
             lhs.id == rhs.id
@@ -1771,7 +2081,6 @@ final class StationDetailViewModel: ObservableObject {
     /// GTFS `stop_amenities` preferred, then GO website facility flags.
     @Published private(set) var amenityChips: [StationAmenityChip] = []
     @Published private(set) var alerts: [ServiceAlert] = []
-    @Published private(set) var fareToUnion: FareQuote?
     @Published private(set) var isLoading = true
     @Published private(set) var isLoadingBoard = true
     @Published private(set) var isLoadingPage = true
@@ -1804,6 +2113,26 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     func load() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-UITesting"), ProcessInfo.processInfo.arguments.contains("-UITestStationDetails") {
+            amenityChips = [
+                ("shelter", "Shelter", "house"), ("washroom", "Washrooms", "toilet"),
+                ("bike", "Bike racks", "bicycle"), ("bench", "Benches", "chair"),
+                ("parking", "Parking", "parkingsign"), ("tickets", "Ticket machines", "ticket"),
+                ("accessibility", "Accessible station", "figure.roll"), ("presto", "PRESTO", "creditcard")
+            ].map { .gtfs(id: "fixture.\($0.0)", label: $0.1, systemImage: $0.2) }
+            alerts = [
+                ServiceAlert(code: "station-detail-ui-notice", lines: [AlertLine(code: "KI"), AlertLine(code: "LW"), AlertLine(code: "LE"), AlertLine(code: "BR")],
+                    alertTitle: "Station alert test notice", alertDescription: "Full official notice text for the station alert interaction test."),
+                ServiceAlert(code: "station-detail-ui-second", lines: [AlertLine(code: "KI")],
+                    alertTitle: "Second station notice", alertDescription: "Additional notice for this train line."),
+                ServiceAlert(code: "station-detail-ui-elsewhere", lines: [AlertLine(code: "KI")], stops: [AlertStop(name: "Bramalea GO", code: "BE")],
+                    alertTitle: "Other station facility notice", alertDescription: "This unrelated facility notice must not appear in the scoped inbox."),
+            ]
+            isLoading = false
+            return
+        }
+        #endif
         paintFromCache()
         rebuildAmenityChips()
         isLoading = departureItems.isEmpty && stationPage == nil && amenityChips.isEmpty && alerts.isEmpty
@@ -1815,8 +2144,7 @@ final class StationDetailViewModel: ObservableObject {
         async let detailsTask: Void = refreshStopDetails()
         async let pageTask: Void = refreshStationPage()
         async let alertsTask: Void = refreshAlerts()
-        async let fareTask: Void = refreshFareToUnion()
-        _ = await (nextTask, detailsTask, pageTask, alertsTask, fareTask, busTask)
+        _ = await (nextTask, detailsTask, pageTask, alertsTask, busTask)
 
         rebuildAmenityChips()
         isLoading = false
@@ -1950,12 +2278,14 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    private func refreshAlerts() async {
+    func refreshStatusAlerts() async { await refreshAlerts(forceRefresh: true) }
+
+    private func refreshAlerts(forceRefresh: Bool = false) async {
         isLoadingAlerts = true
         defer { isLoadingAlerts = false }
         do {
             // Reuses device cache + coalesced network refresh (10 min freshness).
-            let payload = try await ServiceAlertsStore.load(forceRefresh: false)
+            let payload = try await ServiceAlertsStore.load(forceRefresh: forceRefresh)
             alerts = Self.filterAlerts(
                 payload.serviceAlerts + payload.infoAlerts,
                 stopCode: stopCode,
@@ -1967,21 +2297,7 @@ final class StationDetailViewModel: ObservableObject {
         }
     }
 
-    private func refreshFareToUnion() async {
-        let code = stopCode.uppercased()
-        guard code != "UN" else {
-            fareToUnion = nil
-            return
-        }
-        do {
-            let response = try await service.getFares(from: code, to: "UN")
-            fareToUnion = response.primaryFare
-        } catch {
-            fareToUnion = nil
-        }
-    }
-
-    private static func groupedAlertSections(from alerts: [ServiceAlert]) -> [AlertsSection] {
+    static func groupedAlertSections(from alerts: [ServiceAlert]) -> [AlertsSection] {
         let recentCutoff = Date().addingTimeInterval(-48 * 3600)
         var recent: [ServiceAlert] = []
         var earlier: [ServiceAlert] = []
@@ -2028,6 +2344,7 @@ final class StationDetailViewModel: ObservableObject {
         let trimmedStationName = stationName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         return alerts.filter { alert in
+            if alert.isExpired() { return false }
             if !alert.indexedStopCodes().isDisjoint(with: stationStopCodes) {
                 return true
             }
@@ -2039,6 +2356,8 @@ final class StationDetailViewModel: ObservableObject {
                }) {
                 return true
             }
+
+            if !(alert.stops?.isEmpty ?? true) { return false }
 
             var explicitLineCodes = Set<String>()
             var hasExplicitLineTags = false
@@ -2229,7 +2548,12 @@ final class StationDetailViewModel: ObservableObject {
         return DepartureItem(
             id: "\(lineCode)|\(trip.tripNumber ?? "-")|\(index)|\(Int(departDate.timeIntervalSince1970))",
             trip: goTrip,
-            destination: destination
+            destination: destination,
+            expectedDelayMinutes: {
+                guard let scheduled = dateFromTransitTime(trip.scheduledDepartureTime ?? trip.scheduledTime, reference: now),
+                      let expected = dateFromTransitTime(trip.computedDepartureTime ?? trip.estimatedTime, reference: now) else { return nil }
+                return max(0, expected.timeIntervalSince(scheduled) / 60)
+            }()
         )
     }
 

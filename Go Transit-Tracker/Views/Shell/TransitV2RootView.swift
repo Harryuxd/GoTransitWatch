@@ -112,6 +112,19 @@ struct TransitV2RootView: View {
             }
             appShellNavigation.prefersMediumHomeSheet = false
         }
+        .task {
+            #if DEBUG
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-UITesting"), let index = arguments.firstIndex(of: "-UITestStation"),
+               index + 1 < arguments.count, let station = GOStation.station(forStopCode: arguments[index + 1]) {
+                settings.stationPhotoLayoutEnabled = !arguments.contains("-UITestClassicStation")
+                settings.appearance = arguments.contains("-UITestStationDark") ? .dark : .light
+                try? await Task.sleep(for: .seconds(1))
+                appShellNavigation.presentStationDetail(MapStationPoint(id: station.stopCode, stopCode: station.stopCode,
+                    title: station.displayName, coordinate: CLLocationCoordinate2D(latitude: station.latitude, longitude: station.longitude), servedLines: station.lines))
+            }
+            #endif
+        }
         .onAppear {
             if appShellNavigation.isPresentingExpandedPlanTab {
                 selectedDetent = .large

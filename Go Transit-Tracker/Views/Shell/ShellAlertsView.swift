@@ -11,7 +11,23 @@
 
 import SwiftUI
 
+struct StationServiceAlertScope {
+    let stopCode: String
+    let stationName: String
+    let servedLines: [String]
+    var initialAlerts: [ServiceAlert] = []
+
+    func filter(_ alerts: [ServiceAlert]) -> [ServiceAlert] {
+        StationDetailViewModel.filterAlerts(alerts, stopCode: stopCode, stationName: stationName, servedLines: servedLines)
+    }
+
+    func includes(lineCode: String) -> Bool {
+        servedLines.contains { GOLine.normalizedCode($0) == GOLine.normalizedCode(lineCode) }
+    }
+}
+
 struct ShellAlertsView: View {
+    var stationScope: StationServiceAlertScope? = nil
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var viewModel: AlertsViewModel
     @EnvironmentObject private var navigation: AppShellNavigationModel
@@ -27,41 +43,85 @@ struct ShellAlertsView: View {
         content
             .background(ShellTheme.sheetBackground)
             .shellPinnedHeader {
-                ShellSubpageHeader(title: "Service alerts")
+                VStack(spacing: 0) {
+                    ShellSubpageHeader(title: "Service alerts")
+                    if let stationScope {
+                        Text(stationScope.stationName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(ShellTheme.secondaryText)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.horizontal, ShellTheme.horizontalPadding)
+                            .padding(.bottom, 12)
+                    }
+                }
             }
         .fontDesign(.rounded)
         .task {
+            if usesStationFixture { return }
             async let closures: Void = closuresStore.load()
             await AlertsFeed.ensureLoaded()
-            viewModel.markAlertsOpened()
+            markVisibleInboxOpened()
             await closures
         }
         .refreshable {
+            if usesStationFixture { return }
             async let closures: Void = closuresStore.load(forceRefresh: true)
             await AlertsFeed.ensureLoaded(forceRefresh: true)
-            viewModel.markAlertsOpened()
+            markVisibleInboxOpened()
             await closures
         }
-        .onChange(of: viewModel.sortedAlerts) { _, _ in viewModel.markAlertsOpened() }
-        .onDisappear { viewModel.markAlertsOpened() }
+        .onChange(of: viewModel.sortedAlerts) { _, _ in markVisibleInboxOpened() }
+        .onDisappear { markVisibleInboxOpened() }
         .shellSheet(item: $selectedAlert) { alert in
             ShellAlertDetailSheet(alert: alert)
+                .environment(\.shellPaneClose, { selectedAlert = nil })
                 .fontDesign(.rounded)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
+        .accessibilityIdentifier(stationScope == nil ? "alerts.inbox" : "station.scopedServiceAlerts")
+    }
+
+    private func markVisibleInboxOpened() {
+        // Opening one station must not mark unrelated network notices as read.
+        if stationScope == nil { viewModel.markAlertsOpened() }
+    }
+
+    private var usesStationFixture: Bool {
+        #if DEBUG
+        return stationScope != nil && ProcessInfo.processInfo.arguments.contains("-UITesting") && ProcessInfo.processInfo.arguments.contains("-UITestStationDetails")
+        #else
+        return false
+        #endif
+    }
+
+    private var visibleAlerts: [ServiceAlert] {
+        guard let stationScope else { return viewModel.filteredAlerts(for: .all) }
+        let source = usesStationFixture || viewModel.sortedAlerts.isEmpty ? stationScope.initialAlerts : viewModel.sortedAlerts
+        return stationScope.filter(source)
+    }
+
+    private var visibleSections: [AlertsSection] {
+        stationScope == nil ? viewModel.groupedSections(for: .all) : StationDetailViewModel.groupedAlertSections(from: visibleAlerts)
+    }
+
+    private var visibleClosures: [PlannedClosure] {
+        if usesStationFixture { return [] }
+        guard let stationScope else { return closuresStore.closures }
+        return closuresStore.closures.filter { stationScope.includes(lineCode: $0.lineCode) }
     }
 
     @ViewBuilder
     private var content: some View {
-        let closures = closuresStore.closures
-        if viewModel.isLoading && viewModel.allAlerts.isEmpty && closures.isEmpty {
+        let closures = visibleClosures
+        if viewModel.isLoading && visibleAlerts.isEmpty && closures.isEmpty {
             alertSkeletonRows
-        } else if let error = viewModel.error, viewModel.allAlerts.isEmpty, closures.isEmpty {
+        } else if let error = viewModel.error, visibleAlerts.isEmpty, closures.isEmpty {
             errorState(error)
-        } else if viewModel.filteredAlerts(for: .all).isEmpty && closures.isEmpty {
+        } else if visibleAlerts.isEmpty && closures.isEmpty {
             emptyState
         } else {
             ScrollView {
@@ -94,7 +154,7 @@ struct ShellAlertsView: View {
                         } header: {
                             sectionHeader("Planned closures")
                         }
-                        if viewModel.filteredAlerts(for: .all).isEmpty {
+                        if visibleAlerts.isEmpty {
                             sectionHeader("Service alerts")
                             Text("No active service alerts right now")
                                 .font(.system(size: 14))
@@ -104,17 +164,17 @@ struct ShellAlertsView: View {
                                 .padding(.vertical, 12)
                         }
                     }
-                    ForEach(viewModel.groupedSections(for: .all)) { section in
+                    ForEach(visibleSections) { section in
                         Section {
                             ForEach(Array(section.alerts.enumerated()), id: \.element.id) { index, alert in
                                 Button {
-                                    if !navigation.pushOntoPane(.serviceAlert(alert)) { selectedAlert = alert }
+                                    if stationScope != nil || !navigation.pushOntoPane(.serviceAlert(alert)) { selectedAlert = alert }
                                 } label: {
-                                    alertRow(
-                                        alert,
-                                        isUnread: viewModel.isUnread(alert, since: lastOpenedAt),
-                                        showsDivider: index < section.alerts.count - 1
-                                    )
+                                    if stationScope != nil {
+                                        ServiceAlertRow(alert: alert, showsDivider: index < section.alerts.count - 1, showsUnreadIndicator: false)
+                                    } else {
+                                        alertRow(alert, isUnread: viewModel.isUnread(alert, since: lastOpenedAt), showsDivider: index < section.alerts.count - 1)
+                                    }
                                 }
                                 .buttonStyle(.plain)
                             }

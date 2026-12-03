@@ -740,6 +740,11 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
         }
     }
 
+    nonisolated func isExpired(at now: Date = Date()) -> Bool {
+        guard let end = Self.parseAlertDate(endDate) else { return false }
+        return end <= now
+    }
+
     /// Best-effort parse of Metrolinx posted/start timestamps.
     nonisolated var postedDate: Date? {
         Self.parseAlertDate(postedDateTime)

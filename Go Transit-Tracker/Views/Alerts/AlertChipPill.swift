@@ -45,7 +45,7 @@ struct AlertChipPill: View {
         .background(line.displayColor.opacity(0.15), in: Capsule())
         .overlay(
             Capsule()
-                .stroke(line.displayColor.opacity(0.35), lineWidth: 1)
+                .strokeBorder(line.displayColor.opacity(0.35), lineWidth: 1)
         )
     }
 

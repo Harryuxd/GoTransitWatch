@@ -6,14 +6,14 @@ title: "OpenSpec project structure"
 branch:
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-11-21T04:14:00.000Z
-updated: 2026-11-25T05:37:13.968Z
-messages: 542
+updated: 2026-12-03T17:09:16.081Z
+messages: 583
 ---
 # OpenSpec project structure (cursor 3zg6ahb)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-11-21T04:14:00.000Z
-updated: 2026-11-25T05:37:13.968Z
+updated: 2026-12-03T17:09:16.081Z
 
 #0 user 2026-11-21 04:14
 lets setup open spec for our project to give it more structure
@@ -1734,3 +1734,134 @@ The deploy included only this session's server changes, and the project's enviro
 You won't see the new countdown on your phone yet. The server only uses it for trips registered by the new app build, so trips from your current build still count down to GO's prediction, as before. I made it work that way because the current build would otherwise show "Departed" too early. To get it on your phone, it needs a new build installed.
 
 The changes are deployed but not committed. Should I send a build to your phone and commit everything?
+
+#542 user 2026-12-03 16:54
+in alert detail sheet, affected stops shouldnt be saying KI, SF, AC, these are vague
+Also i see an alert that shows Kithcner chip then kitchner go in grey chip as well, it should be one of the other
+
+#543 assistant
+I'll read the project memory, then find the alert detail sheet's "Affected stops" section.
+
+I'll start by reading memory.md, since the rules ask for that first, and then look for the alert detail sheet.
+
+#544 -> grep (?i)alert detail|affected stops in /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#545 -> grep Affected stops in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#546 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Views/Alerts/ServiceAlertRow.swift
+
+#547 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Views/Shell/ShellAlertsView.swift
+
+#548 assistant
+I'm working out how stops are labeled: the code is used when no name is available, and the station lookup gives the display name. I'm also checking whether "SF" is a stop code or a line code, since bus stops use numeric codes too, and I'm looking at the stop-search catalog for those.
+
+I'm checking what affectedChipLabels does, since there's a duplicate "Kitchener" chip next to a grey "Kitchener GO" one. I'll also look at the ServiceAlert model to see where those labels come from.
+
+
+Both sheets fall back to the raw stop code when GO sends no stop name, which explains "KI", "SF" and "AC". Next I'll check how the chips are built to see where "Kitchener" and "Kitchener GO" come from.
+
+#549 -> grep affectedChipLabels|struct AlertChipPill in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#550 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#551 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Views/Alerts/AlertChipPill.swift
+
+#552 assistant
+I'm weighing whether the Kitchener line chip and the Kitchener GO station chip should both stay or collapse into one. Dropping the station chip whenever the line chip is present seems the obvious rule, but that would hide an alert that is specifically about the Kitchener GO station, like an elevator outage there.
+
+I'm still torn on whether a station chip named "Kitchener GO" should survive next to the "Kitchener" line chip. Keeping only the line chip loses the station-level detail, but keeping only the station chip drops the line's colour and context, so I'm leaning toward keeping the line chip and dropping the same-name station.
+
+I'm settling on keeping the Kitchener line chip and dropping the same-named station chip, since the alert body already describes the station and the detail sheet still lists "Kitchener GO" under affected stops. I'm also checking whether other line and station names collide the same way, like Milton or Richmond Hill, so a single rule strips " GO" and skips duplicates. Next I want to look at the GOStation struct to confirm the displayName format.
+
+
+The chip list shows both the line and its stations without checking for overlap, so a Kitchener line alert displays "Kitchener" and "Kitchener GO" together. I'm checking how stations are named so the overlap check can be precise.
+
+#553 -> grep var displayName|var contextMenuName|static func station\(forStopCode in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#554 -> grep GOStopSearchCatalog\.shared\.entry\(forCode in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#555 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/GOStations.swift
+
+#556 assistant
+I'm planning to add an `affectedStopNames` field to `ServiceAlert` in Models.swift. The open question is how to resolve each stop to a readable name, since the raw `name` may just repeat the code, and I'm unsure whether unresolvable codes should be dropped or still shown.
+
+I'm weighing whether unresolvable codes should be dropped or kept as a last resort, and leaning toward keeping raw values only when nothing else resolves them. I'll also treat a stop name that just repeats its code as having no name. Next I want to use the result in both sheets and the chip labels, deduping against line names, and check whether the catalog lookup is usable from Models given actor isolation.
+
+#557 -> grep func entry\(forCode|final class GOStopSearchCatalog|class GOStopSearchCatalog in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#558 assistant
+Now the model change: one shared resolver for stop names, used by the chips and both detail sheets. A station chip is dropped when a line chip already has the same name.
+
+#559 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#560 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#561 assistant
+I need to confirm that GOStopEntry has a `name` string field, and that `canonicalStopCode` correctly handles the "KI" code. I also want to check whether the GOStation display name is "Kitchener GO", since the name field carries the " GO" suffix that `contextMenuName` strips off.
+
+#562 -> grep struct GOStopEntry|let name|var name in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Support/Transit/GOStopSearchCatalog.swift
+
+#563 assistant
+Now both detail sheets use the resolved names:
+
+#564 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker" && perl -0pi -e 's/if let stops = alert\.stops, !stops\.isEmpty \{\n(\s*)let names = stops\.compactMap \{ \$0\.name \?\? \$0\.code \}\.joined\(separator: ", "\)\n(\s*)if !names\.isEmpty \{\n(\s*)metadataRow\(title: "Affected stops", value: names\)\n(\s*)\}\n(\s*)\}/let names = alert.affectedStopNames.joined(separator: ", ")\n$2if !n…
+
+#565 assistant
+Fixing the leftover indentation from that edit:
+
+I need to clean up the indentation, since the perl substitution added extra spaces, so I'll fix those by hand.
+
+#566 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Views/Alerts/ServiceAlertRow.swift
+
+#567 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Views/Shell/ShellAlertsView.swift
+
+#568 assistant
+I'll check for existing tests on alert chips so I can add cases:
+
+I'm adding a test for ServiceAlert, so first I need to see how ServiceAlert and its stops get constructed. I'll also check the existing tests that reference affectedChipLabels.
+
+#569 -> grep affectedChipLabels|ServiceAlert\( in /Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests
+
+#570 -> grep struct ServiceAlert\b|struct ServiceAlert:|struct (AlertStop|ServiceAlertStop|AlertLine)\w* in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#571 assistant
+I'll confirm the three codes from your screenshot resolve in the station catalog:
+
+I'm checking whether "SF" is the stop code for Stouffville. Line code ST is Stouffville, so that doesn't match, and I think SF might be the GO station code instead. I'll test against the catalog with KI and AC, and if SF can't be resolved it stays as a raw code. Next I'm looking at the bundled catalog for SF.
+
+#572 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker" && rg -n '"(KI|SF|AC)"' Models/GOStations.swift | head; rg -ln '"SF"' --glob '*.json' . | head
+
+#573 -> $ cd "/Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker" && rg -n 'stopCode: "(KI|SF|AC)"' Models/GOStations.swift; rg -o '.{0,60}"SF".{0,60}' Resources/go-stop-directory.json | head -3
+
+#574 assistant
+All three resolve: KI is Kitchener GO, SF is Stratford GO and AC is Acton GO. Adding tests:
+
+Those three stops all resolve, including the Kitchener line alert. Next I'll add the tests to a new test file.
+
+#575 -> write /Users/harryoluarry/Go Transit-Tracker/Go Transit-TrackerTests/AlertAffectedStopsTests.swift
+
+#576 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && xcodebuild test -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -destination "id=4146C09A-E5AA-40B1-86EA-B5F005A86B9F" -only-testing:"Go Transit-TrackerTests/AlertAffectedStopsTests" -only-testing:"Go Transit-TrackerTests/StationNoticeScopeTests" -only-testing:"Go Transit-TrackerTests/StationAlertBriefTests" 2>&1 | rg -n "error…
+
+#577 user 2026-12-03 17:08
+stop build
+
+#578 -> $ kill 95579 2>/dev/null; pkill -f "xcodebuild test -project" 2>/dev/null; sleep 1; pgrep -fl xcodebuild || echo "no xcodebuild running"
+
+#579 assistant
+I haven't saved the memory update yet, so I'll add it quickly.
+
+#580 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#581 assistant
+I stopped the build, so the alert fix hasn't been compiled or tested yet.
+
+**What changed in the alert detail sheet:**
+- **Affected stops:** codes now show as station names, so "KI, SF, AC" reads "Kitchener GO, Stratford GO, Acton GO". It also catches cases where GO sends the code as the stop name.
+- **Duplicate chip:** when an alert is tagged with a line and also lists a station with the same name, only the coloured line chip shows. "Kitchener GO" still appears under "Affected stops", so that detail isn't lost.
+
+The changes are in `Models.swift` (`affectedStopNames`, plus the chip change in `affectedChipLabels`) and in both detail sheets (`ServiceAlertRow.swift` and `ShellAlertsView.swift`). New tests are in `AlertAffectedStopsTests.swift`.
+
+Should I run just the 3 alert test classes when you're ready? It's much faster than the full build-and-test run that was going.
+
+#582 assistant
+The test build has stopped. It never got as far as compiling, so the alert fix is still untested. Nothing else is running. Tell me when you want the 3 alert test classes run.

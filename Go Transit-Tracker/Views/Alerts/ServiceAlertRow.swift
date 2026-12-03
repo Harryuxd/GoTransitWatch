@@ -34,11 +34,14 @@ struct ServiceAlertRow: View {
     var isUnread: Bool = false
     var style: ServiceAlertRowStyle = .full
     var showsDivider: Bool = true
+    var showsUnreadIndicator: Bool = true
+    var contentHorizontalPadding: CGFloat? = nil
+    @State private var hasMoreChipContent = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: style == .banner ? 10 : 12) {
-                unreadDot
+                if showsUnreadIndicator { unreadDot }
 
                 VStack(alignment: .leading, spacing: style == .banner ? 3 : 6) {
                     Text(alert.alertTitle ?? "Service alert")
@@ -68,7 +71,7 @@ struct ServiceAlertRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, horizontalPadding)
+            .padding(.horizontal, contentHorizontalPadding ?? horizontalPadding)
             .padding(.vertical, verticalPadding)
 
             if showsDivider {
@@ -101,6 +104,22 @@ struct ServiceAlertRow: View {
             HStack(spacing: 6) {
                 ForEach(alert.affectedChipLabels, id: \.self) { label in
                     AlertChipPill(label: label, isDarkBackground: true)
+                }
+            }
+        }
+        // Keep capsule edges intact while the trailing mask feathers overflow.
+        .scrollClipDisabled()
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 1
+        } action: { _, value in
+            hasMoreChipContent = value
+        }
+        .mask {
+            HStack(spacing: 0) {
+                Rectangle().fill(.black)
+                if hasMoreChipContent {
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 24)
                 }
             }
         }
