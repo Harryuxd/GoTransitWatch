@@ -800,16 +800,13 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
             }
         }
 
-        if let stops {
-            for stop in stops {
-                if let name = stop.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-                    labels.append(name)
-                } else if let code = stop.code,
-                          let station = GOStation.station(forStopCode: code) {
-                    labels.append(station.displayName)
-                } else if let code = stop.code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
-                    labels.append(code)
-                }
+        // A station named after a tagged line ("Kitchener GO" beside the Kitchener line chip)
+        // reads as a duplicate; the line chip wins and the stop stays in "Affected stops".
+        let lineNames = Set(labels.map { $0.lowercased() })
+        for name in affectedStopNames {
+            let place = name.hasSuffix(" GO") ? String(name.dropLast(3)) : name
+            if !lineNames.contains(place.lowercased()) {
+                labels.append(name)
             }
         }
 
@@ -827,6 +824,29 @@ struct ServiceAlert: Codable, Identifiable, Hashable {
         }
 
         return labels
+    }
+
+    /// Readable stop names for the alert: GO often sends only a code ("KI", "SF", "AC")
+    /// or echoes the code as the name, so resolve it to "Kitchener GO" etc.
+    var affectedStopNames: [String] {
+        var seen = Set<String>()
+        return (stops ?? []).compactMap { stop -> String? in
+            let code = stop.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let given = stop.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name: String
+            if !given.isEmpty, given.caseInsensitiveCompare(code) != .orderedSame {
+                name = given
+            } else if let station = GOStation.station(forStopCode: code) {
+                name = station.displayName
+            } else if let entry = GOStopSearchCatalog.shared.entry(forCode: code), !entry.name.isEmpty {
+                name = entry.name
+            } else if !code.isEmpty {
+                name = code
+            } else {
+                return nil
+            }
+            return seen.insert(name.lowercased()).inserted ? name : nil
+        }
     }
 
     // Formatters are expensive to create and these run for every alert row on
@@ -1033,7 +1053,7 @@ struct GOLine: Sendable {
         GOLine(code: "MI", name: "Milton",           color: "#F58220", shortName: "MI"),
     ]
 
-    /// Preserve the official navy in light mode; brighten Barrie on dark surfaces.
+    /// Adaptive line colours keep the official palette in light mode and legible badges on dark surfaces.
     var displayColor: Color {
         switch code {
         case "UP": return Color(hex: "#0075D2")

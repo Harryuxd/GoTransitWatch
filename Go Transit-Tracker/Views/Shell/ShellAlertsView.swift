@@ -476,11 +476,9 @@ struct ShellAlertDetailSheet: View {
                     chipRow(lines.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
                 }
             }
-            if let stops = alert.stops, !stops.isEmpty {
-                let names = stops.compactMap { $0.name ?? $0.code }.joined(separator: ", ")
-                if !names.isEmpty {
-                    metadataRow(title: "Affected stops", value: names)
-                }
+            let names = alert.affectedStopNames.joined(separator: ", ")
+            if !names.isEmpty {
+                metadataRow(title: "Affected stops", value: names)
             }
             if let start = ServiceAlert.formatAlertDateString(alert.startDate) {
                 metadataRow(title: "Start", value: start)
