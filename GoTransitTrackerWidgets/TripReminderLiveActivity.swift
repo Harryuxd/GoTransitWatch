@@ -3143,18 +3143,6 @@ private struct LiveActivityCompactCountdownLabel: View {
         isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper
     }
 
-    private var unitColor: Color {
-        primaryColor.opacity(0.82)
-    }
-
-    private var numberSize: CGFloat {
-        isLimitedInWidth ? 13 : 15
-    }
-
-    private var unitSize: CGFloat {
-        isLimitedInWidth ? 8.5 : 10
-    }
-
     var body: some View {
         let seconds = target.timeIntervalSince(now)
         Group {
@@ -3164,56 +3152,15 @@ private struct LiveActivityCompactCountdownLabel: View {
                     .foregroundStyle(primaryColor)
                     .lineLimit(1)
             } else {
-                let totalMinutes = max(1, Int((seconds / 60).rounded(.up)))
-                if totalMinutes < 60 {
-                    HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
-                        Text("\(totalMinutes)")
-                            .font(.system(size: numberSize, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(primaryColor)
-                        Text(isLimitedInWidth ? "m" : "min")
-                            .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                            .foregroundStyle(unitColor)
-                    }
+                // Must be system text: the Island only redraws on a push or a stale date, so a
+                // number worked out here froze between pushes (showed 57 min with 37 to go).
+                LiveActivityIslandCountdown(target: target, now: now, nowWithin: nowWithin,
+                                            isStale: isStale, isNarrow: isLimitedInWidth, alignment: alignment)
+                    .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(primaryColor)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                } else {
-                    let hours = totalMinutes / 60
-                    let remainder = totalMinutes % 60
-                    if isLimitedInWidth || remainder == 0 {
-                        HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
-                            Text("\(hours)")
-                                .font(.system(size: numberSize, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(primaryColor)
-                            Text(isLimitedInWidth ? "h" : "hr")
-                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                                .foregroundStyle(unitColor)
-                        }
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                    } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 1.5) {
-                            Text("\(hours)")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(primaryColor)
-                            Text("h")
-                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                                .foregroundStyle(unitColor)
-                            Text("\(remainder)")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(primaryColor)
-                                .padding(.leading, 1.5)
-                            Text("m")
-                                .font(.system(size: unitSize, weight: .semibold, design: .rounded))
-                                .foregroundStyle(unitColor)
-                        }
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                    }
-                }
+                    .minimumScaleFactor(0.5)
             }
         }
         .frame(width: isLimitedInWidth ? 28 : nil, alignment: alignment)
