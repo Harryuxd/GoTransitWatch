@@ -19,11 +19,16 @@ struct GOLottieView: UIViewRepresentable {
     var speed: CGFloat = 1
     /// Speeds the animation up (never slows it) so one pass fits in this many seconds.
     var maxDuration: TimeInterval? = nil
+    /// Stops a play-once pass at this frame instead of the file's last one.
+    var playOnceEndFrame: AnimationFrameTime? = nil
     var onCompletion: ((Bool) -> Void)? = nil
 
+    private var endFrame: AnimationFrameTime? { loopMode == .playOnce ? playOnceEndFrame : nil }
+
     private func effectiveSpeed(for view: LottieAnimationView) -> CGFloat {
-        guard let maxDuration, maxDuration > 0,
-              let duration = view.animation?.duration, duration > maxDuration else { return speed }
+        guard let maxDuration, maxDuration > 0, let animation = view.animation else { return speed }
+        let duration = endFrame.map { TimeInterval($0) / animation.framerate } ?? animation.duration
+        guard duration > maxDuration else { return speed }
         return max(speed, CGFloat(duration / maxDuration))
     }
 
@@ -43,6 +48,7 @@ struct GOLottieView: UIViewRepresentable {
         animationView.animationSpeed = effectiveSpeed(for: animationView)
         animationView.backgroundBehavior = .pauseAndRestore
         context.coordinator.onCompletion = onCompletion
+        context.coordinator.endFrame = endFrame
         context.coordinator.play(animationView)
 
         container.addSubview(animationView)
@@ -79,12 +85,18 @@ struct GOLottieView: UIViewRepresentable {
         var animationView: LottieAnimationView?
         var onCompletion: ((Bool) -> Void)?
         var didFinish = false
+        var endFrame: AnimationFrameTime?
 
         func play(_ view: LottieAnimationView) {
-            view.play { [weak self] finished in
+            let completion: LottieCompletionBlock = { [weak self] finished in
                 guard let self else { return }
                 self.didFinish = finished
                 self.onCompletion?(finished)
+            }
+            if let endFrame {
+                view.play(fromFrame: 0, toFrame: endFrame, loopMode: .playOnce, completion: completion)
+            } else {
+                view.play(completion: completion)
             }
         }
     }
@@ -99,6 +111,39 @@ extension GOLottieView {
     static let duoOpenSplashAnimationName = "GOSplashAnimationDuoOpen"
     /// iPhone Duo inner display (open, portrait), authored at 626x890.
     static let duoOpenPortraitSplashAnimationName = "GOSplashAnimationDuoOpenPortrait"
+
+    // Winter set (snowfall). Shown alongside, never instead of, the files above:
+    // `SplashSeason` picks it from December through March. The train arrives over
+    // frames 0–300 like the main art; the snow then keeps falling for 24 s.
+    static let winterSplashAnimationName = "GOSplashAnimationWinter"
+    /// iPhone Duo outer display (closed, portrait), 466x678.
+    static let winterDuoClosedSplashAnimationName = "GOSplashAnimationWinterDuoClosed"
+    /// iPhone Duo outer display (closed, landscape), 678x466.
+    static let winterDuoClosedLandscapeSplashAnimationName = "GOSplashAnimationWinterDuoClosedLandscape"
+    /// iPhone Duo inner display (open, landscape), 890x626. Open-portrait has no winter art.
+    static let winterDuoOpenSplashAnimationName = "GOSplashAnimationWinterDuoOpen"
+    /// Last frame of the winter train's arrival; play-once splashes stop here rather
+    /// than speeding the whole 24 s snowfall into a couple of seconds.
+    static let winterArrivalEndFrame: AnimationFrameTime = 300
+}
+
+/// Which splash art set is in season.
+enum SplashSeason {
+    case standard
+    case winter
+
+    /// Winter runs December 1 through March 31, Toronto time, every year.
+    /// QA override: launch with `-SplashSeasonOverride winter` (or `standard`).
+    static func current(on date: Date = .now) -> SplashSeason {
+        if let override = UserDefaults.standard.string(forKey: "SplashSeasonOverride") {
+            if override == "winter" { return .winter }
+            if override == "standard" { return .standard }
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Toronto") ?? .current
+        let month = calendar.component(.month, from: date)
+        return (month == 12 || month <= 3) ? .winter : .standard
+    }
 }
 
 // MARK: - Splash wordmark (SF Compact Rounded Black — matches Lottie / Figma)
@@ -155,9 +200,21 @@ struct GOSplashAnimationView: View {
 
     private static let canvasSize = CGSize(width: 390, height: 844)
 
+    /// Read once per view; the winter set is chosen by date, not replacing the main art.
+    private let season = SplashSeason.current()
+
+    private var phoneAnimationName: String {
+        season == .winter ? GOLottieView.winterSplashAnimationName : GOLottieView.splashAnimationName
+    }
+
+    /// Winter files run 24 s; a play-once splash only plays the train's arrival.
+    private var playOnceEndFrame: AnimationFrameTime? {
+        season == .winter ? GOLottieView.winterArrivalEndFrame : nil
+    }
+
     var body: some View {
         GeometryReader { geo in
-            if let duoName = Self.duoAnimationName(for: geo.size) {
+            if let duoName = Self.duoAnimationName(for: geo.size, season: season) {
                 duoBody(name: duoName)
             } else if Self.usesWideCanvas(for: geo.size) {
                 padBody
@@ -178,17 +235,31 @@ struct GOSplashAnimationView: View {
 
     /// iPhone Duo has its own art for each display. No other iPhone window comes
     /// near these shapes: portrait phones are ~0.46 wide-to-tall, landscape ~2.2.
-    private static func duoAnimationName(for size: CGSize) -> String? {
+    private static func duoAnimationName(for size: CGSize, season: SplashSeason) -> String? {
         guard UIDevice.current.userInterfaceIdiom == .phone, size.width > 0, size.height > 0 else { return nil }
+        let winter = season == .winter
         switch size.width / size.height {
         case 0.6..<0.8:
             // Closed and open-portrait are nearly the same shape; the inner display is far wider.
-            return size.width < 560
-                ? GOLottieView.duoClosedSplashAnimationName
-                : GOLottieView.duoOpenPortraitSplashAnimationName
-        case 1.2..<1.7: return GOLottieView.duoOpenSplashAnimationName
+            if size.width < 560 {
+                return winter ? GOLottieView.winterDuoClosedSplashAnimationName : GOLottieView.duoClosedSplashAnimationName
+            }
+            // No winter art for the open display in portrait; the main art stays.
+            return GOLottieView.duoOpenPortraitSplashAnimationName
+        case 1.2..<1.7:
+            // Closed-landscape (678 wide) and open-landscape (890 wide) share a shape.
+            if winter {
+                return size.width < 780
+                    ? GOLottieView.winterDuoClosedLandscapeSplashAnimationName
+                    : GOLottieView.winterDuoOpenSplashAnimationName
+            }
+            return GOLottieView.duoOpenSplashAnimationName
         default: return nil
         }
+    }
+
+    private static func isWinterFile(_ name: String) -> Bool {
+        name.hasPrefix(GOLottieView.winterSplashAnimationName)
     }
 
     /// The Duo art fills the display, centered on the same axis as the wordmark. The
@@ -202,6 +273,7 @@ struct GOSplashAnimationView: View {
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
                 maxDuration: playsOnce ? maxDuration : nil,
+                playOnceEndFrame: Self.isWinterFile(name) ? GOLottieView.winterArrivalEndFrame : nil,
                 onCompletion: onCompletion
             )
             // A new file when the Duo opens or closes mid-animation.
@@ -233,10 +305,11 @@ struct GOSplashAnimationView: View {
                 // animation canvas stays pinned to the bottom and overflows upward.
                 .overlay(alignment: .bottom) {
                     GOLottieView(
-                        name: GOLottieView.splashAnimationName,
+                        name: phoneAnimationName,
                         loopMode: playsOnce ? .playOnce : .loop,
                         contentMode: .scaleAspectFit,
                         maxDuration: playsOnce ? maxDuration : nil,
+                        playOnceEndFrame: playOnceEndFrame,
                         onCompletion: onCompletion
                     )
                     .frame(width: geo.size.width, height: canvasHeight)
@@ -257,10 +330,11 @@ struct GOSplashAnimationView: View {
         ZStack {
             Color("SplashBackground")
             GOLottieView(
-                name: GOLottieView.splashAnimationName,
+                name: phoneAnimationName,
                 loopMode: playsOnce ? .playOnce : .loop,
                 contentMode: .scaleAspectFill,
                 maxDuration: playsOnce ? maxDuration : nil,
+                playOnceEndFrame: playOnceEndFrame,
                 onCompletion: onCompletion
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wordmarkStyle == .centeredNative ? .bottom : .center)
