@@ -144,6 +144,8 @@ struct StationDetailSheet: View {
                     .appPreferredColorScheme()
             }
         }
+        .presentationContentInteraction(.resizes)
+        .interactiveDismissDisabled(false)
         .shellSheet(item: $selectedStationAlert) { alert in
             ShellAlertDetailSheet(alert: alert)
                 .environment(\.shellPaneClose, { selectedStationAlert = nil })
@@ -317,7 +319,10 @@ struct StationDetailSheet: View {
                         }
                         .accessibilityIdentifier("station.trainLines")
                         if let distanceText { Text(distanceText).font(.caption).postHogMask() }
+                        aboutSection
                         amenitiesSection
+                        parkingSection
+                        transitConnectionsSection
                     }
                 }.id(StationDetailViewModel.Tab.details.rawValue)
 
@@ -363,7 +368,7 @@ struct StationDetailSheet: View {
 
                 photoPageRow {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Departures").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text("Train departures").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                         if !boardDestinations.isEmpty { directionMenu }
                         if viewModel.isLoadingBoard && viewModel.departureItems.isEmpty {
                             ProgressView()
@@ -388,9 +393,9 @@ struct StationDetailSheet: View {
                         .stationDepartureRowSurface(appearance: appearance)
                     }
                 }
-                photoPageRow { detailsTab }
                 photoPageRow { busesTab }
                     .id(StationDetailViewModel.Tab.buses.rawValue)
+                photoPageRow { detailsTab }
                 if let photo = StationPhoto.photo(for: station.stopCode) {
                     photoPageRow {
                         VStack(alignment: .leading, spacing: 6) {
@@ -412,11 +417,6 @@ struct StationDetailSheet: View {
                 return geometry.contentOffset.y + geometry.contentInsets.top > photoHeroHeight - titleInset
             } action: { _, collapsed in photoHeaderCollapsed = collapsed }
             .overlay(alignment: .top) { photoPinnedControls }
-            .refreshable {
-                await viewModel.load()
-                await refreshPhotoData()
-                ShellHaptics.refreshCompleted()
-            }
             .task {
                 // The ordinary Details entry opens at the hero; explicit section entries deep-link.
                 if viewModel.selectedTab != .details {
@@ -1319,10 +1319,9 @@ struct StationDetailSheet: View {
     // MARK: - Details tab
 
     @ViewBuilder
-    /// Facilities and station info; photo layout promotes amenities beneath the hero.
+    /// Classic station info; the photo layout keeps only contacts and the official link here.
     private var detailsTab: some View {
         let page = viewModel.stationPage
-        let info = page?.info
 
         if viewModel.isLoadingPage && page == nil && !hasFacilitiesContent {
             tabShimmer
@@ -1334,44 +1333,10 @@ struct StationDetailSheet: View {
             )
         } else {
             VStack(alignment: .leading, spacing: 20) {
-                facilitiesSections
-
-                if page != nil {
-                stationSection("About") {
-                    sectionCard {
-                        if let type = info?.transportType ?? info?.locationType {
-                            detailRow(label: "Type", value: type)
-                        }
-                        accessibilityRows(info: info)
-                        if let hours = page?.ticketSaleHours, !hours.isEmpty {
-                            detailRow(label: "Staffed hours", value: hours.joined(separator: "\n"))
-                        }
-                    }
-                }
-                }
-
-                if let connections = sortedTransitConnections, !connections.isEmpty {
-                    stationSection("Transit connections") {
-                        sectionCard {
-                            ForEach(connections, id: \.self) { name in
-                                HStack(spacing: 10) {
-                                    if let carrier = BrandLogoAsset.carrier(matching: name) {
-                                        CarrierLogoView(carrier: carrier, height: 16, tint: p.primary)
-                                    } else {
-                                        Image(systemName: "arrow.triangle.branch")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(p.accent)
-                                            .frame(width: 20)
-                                    }
-                                    Text(name)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(p.primary.opacity(0.85))
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    }
+                if !settings.stationPhotoLayoutEnabled {
+                    facilitiesSections
+                    aboutSection
+                    transitConnectionsSection
                 }
 
                 if let contacts = page?.contacts, !contacts.isEmpty {
@@ -1414,13 +1379,65 @@ struct StationDetailSheet: View {
         }
     }
 
+    @ViewBuilder
+    private var aboutSection: some View {
+        let page = viewModel.stationPage
+        let info = page?.info
+        if page != nil {
+            stationSection("About") {
+                sectionCard {
+                    if let type = info?.transportType ?? info?.locationType {
+                        detailRow(label: "Type", value: type)
+                    }
+                    accessibilityRows(info: info)
+                    if let hours = page?.ticketSaleHours, !hours.isEmpty {
+                        detailRow(label: "Staffed hours", value: hours.joined(separator: "\n"))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var transitConnectionsSection: some View {
+        if let connections = sortedTransitConnections, !connections.isEmpty {
+            stationSection("Transit connections") {
+                sectionCard {
+                    ForEach(connections, id: \.self) { name in
+                        HStack(spacing: 10) {
+                            if let carrier = BrandLogoAsset.carrier(matching: name) {
+                                CarrierLogoView(carrier: carrier, height: 16, tint: p.primary)
+                            } else {
+                                Image(systemName: "arrow.triangle.branch")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(p.accent)
+                                    .frame(width: 20)
+                            }
+                            Text(name)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(p.primary.opacity(0.85))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Buses tab
 
-    /// GO buses from this station (or its paired terminal), in the same row style as
-    /// Search. Tapping a row opens that route in Search to pick a stop.
+    /// GO buses share their boarding row with trip details. Tapping opens the route in Search.
     @ViewBuilder
     private var busesTab: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if settings.stationPhotoLayoutEnabled {
+                Text("Bus boarding")
+                    .font(.title2.bold())
+                    .foregroundStyle(p.primary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, 12)
+            }
             if let terminalNote = busTerminalNote {
                 Text(terminalNote)
                     .font(.system(size: 13, weight: .medium))
@@ -1434,7 +1451,9 @@ struct StationDetailSheet: View {
                     icon: "bus",
                     title: "No upcoming buses",
                     message: (viewModel.busError != nil || viewModel.errorMessage != nil)
-                        ? String(localized: "Buses are temporarily unavailable. Pull down to retry.", comment: "Station detail empty state message when bus departures fail to load")
+                        ? (settings.stationPhotoLayoutEnabled
+                            ? String(localized: "Bus connections are temporarily unavailable.")
+                            : String(localized: "Buses are temporarily unavailable. Pull down to retry.", comment: "Station detail empty state message when bus departures fail to load"))
                         : String(localized: "No GO buses are due here right now. Nearby stops may have more service.", comment: "Station detail empty state message when no GO buses are scheduled soon")
                 )
             } else {
@@ -1445,7 +1464,7 @@ struct StationDetailSheet: View {
                     }
                 }
                 if viewModel.busesAreCached || viewModel.busError != nil {
-                    Text("Saved departures · Pull down to refresh")
+                    Text(LocalizedStringKey(settings.stationPhotoLayoutEnabled ? "Saved departures" : "Saved departures · Pull down to refresh"))
                         .font(.system(size: 12))
                         .foregroundStyle(ShellTheme.secondaryText)
                         .padding(.top, 12)
@@ -1463,49 +1482,12 @@ struct StationDetailSheet: View {
     }
 
     private func busConnectionRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
-        let time = bus.departure.formattedTransitTime(using: settings.timeFormat)
-        return Button {
-            openBusRouteInSearch(bus)
-        } label: {
-            HStack(alignment: .top, spacing: ShellTripListLayout.columnSpacing) {
-                ShellTripListCountdownColumn(departure: bus.departure, now: now)
-                    .frame(width: ShellTripListLayout.countdownWidth)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    GOLineBadge(lineCode: bus.route)
-                    Text(bus.destination)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(ShellTheme.primaryText)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 13, weight: .bold))
-                        Text(time)
-                            .font(.system(size: 15, weight: .semibold))
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(ShellTheme.onTime)
-                    if let platform = bus.platform {
-                        ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ShellTheme.tertiaryText)
-                    .padding(.top, 4)
-            }
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
+        Button { openBusRouteInSearch(bus) } label: {
+            ShellBusConnectionRow(bus: bus)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Route \(bus.route) to \(bus.destination), departs \(time)")
         .accessibilityHint("Opens this bus route in Search")
-        .accessibilityAddTraits(.isButton)
     }
 
     private func openBusRouteInSearch(_ bus: StationDetailViewModel.BusConnection) {
@@ -1560,37 +1542,35 @@ struct StationDetailSheet: View {
         }
     }
 
-    /// Parking and classic-layout amenities, shown in Details.
     @ViewBuilder
     private var facilitiesSections: some View {
-        let page = viewModel.stationPage
-        let parkingLots = page?.parkingLots ?? []
-        Group {
-            VStack(alignment: .leading, spacing: 20) {
-                if !settings.stationPhotoLayoutEnabled {
-                    amenitiesSection
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            if !settings.stationPhotoLayoutEnabled { amenitiesSection }
+            parkingSection
+        }
+    }
 
-                if !parkingLots.isEmpty {
-                    stationSection("Parking") {
-                        sectionCard {
-                            VStack(spacing: 0) {
-                                ForEach(parkingLots) { lot in
-                                    HStack {
-                                        Text(lot.name)
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(p.primary)
-                                        Spacer()
-                                        if let spots = lot.spotCount {
-                                            Text("\(spots) spots")
-                                                .font(.system(size: 13, weight: .medium))
-                                                .foregroundStyle(p.primary.opacity(0.55))
-                                                .monospacedDigit()
-                                        }
-                                    }
-                                    .padding(.vertical, 12)
+    @ViewBuilder
+    private var parkingSection: some View {
+        let parkingLots = viewModel.stationPage?.parkingLots ?? []
+        if !parkingLots.isEmpty {
+            stationSection("Parking") {
+                sectionCard {
+                    VStack(spacing: 0) {
+                        ForEach(parkingLots) { lot in
+                            HStack {
+                                Text(lot.name)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(p.primary)
+                                Spacer()
+                                if let spots = lot.spotCount {
+                                    Text("\(spots) spots")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(p.primary.opacity(0.55))
+                                        .monospacedDigit()
                                 }
                             }
+                            .padding(.vertical, 12)
                         }
                     }
                 }
@@ -1884,6 +1864,7 @@ struct StationDetailSheet: View {
                 .tracking(ShellTheme.sectionLabelTracking)
                 .foregroundStyle(sectionHeaderForeground)
                 .textCase(nil)
+                .accessibilityIdentifier("station.section.\(title)")
             content()
         }
     }
@@ -2107,6 +2088,9 @@ final class StationDetailViewModel: ObservableObject {
     }
 
     func refreshDepartures() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-UITesting"), ProcessInfo.processInfo.arguments.contains("-UITestStationDetails") { return }
+        #endif
         async let board: Void = refreshNextService()
         async let buses: Void = refreshConnectingBuses()
         _ = await (board, buses)
@@ -2129,6 +2113,21 @@ final class StationDetailViewModel: ObservableObject {
                 ServiceAlert(code: "station-detail-ui-elsewhere", lines: [AlertLine(code: "KI")], stops: [AlertStop(name: "Bramalea GO", code: "BE")],
                     alertTitle: "Other station facility notice", alertDescription: "This unrelated facility notice must not appear in the scoped inbox."),
             ]
+            if ProcessInfo.processInfo.arguments.contains("-UITestStationSections") {
+                stationPage = .init(stopCode: stopCode,
+                    info: .init(code: stopCode, name: stationName, transportType: "Train", address: nil,
+                                latitude: nil, longitude: nil, locationType: nil,
+                                isBusAccessible: true, isTrainAccessible: true),
+                    parkingLots: [.init(code: "fixture", name: "Station parking", spotCount: 100)],
+                    amenities: [], facilityFlags: [], connectingTransit: ["GO Transit", "VIA Rail"],
+                    ticketSaleHours: [], contacts: [],
+                    pageURL: GOStationPageService.pageURL(stopCode: stopCode)!.absoluteString, savedAt: Date())
+                busConnections = [.init(id: "fixture-bus", route: "30", destination: "Bramalea GO",
+                                        departure: Date().addingTimeInterval(600), platform: "2", tripNumber: nil)]
+                isLoadingPage = false
+                isLoadingBoard = false
+                isLoadingBuses = false
+            }
             isLoading = false
             return
         }

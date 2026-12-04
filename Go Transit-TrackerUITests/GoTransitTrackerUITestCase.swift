@@ -4,7 +4,7 @@ class GoTransitTrackerUITestCase: XCTestCase {
     var app: XCUIApplication!
 
     /// The one-time Routes tour covers the tab bar; `RoutesSpotlightTourUITests` tests it.
-    static let skipTourArguments = ["-tips.routesSpotlightSeen.v1", "YES", "-tips.favoriteRouteSpotlightSeen.v1", "YES"]
+    static let skipTourArguments = ["-tips.routesSpotlightSeen.release1.3", "YES", "-tips.favoriteRouteSpotlightSeen.v1", "YES"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false

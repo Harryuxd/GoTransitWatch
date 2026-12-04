@@ -30,6 +30,16 @@ enum LaunchColdStart {
                 settings.prepareForUITesting()
             }
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-UITestResetUpdateIntroduction") {
+                for key in [UpdateReleaseFlow.busPickerKey, WhatsNewRelease.lastSeenKey,
+                            AppSettings.routesSpotlightSeenKey, UpdateReleaseFlow.busesTourKey] {
+                    UserDefaults.standard.removeObject(forKey: key)
+                }
+                // Reproduce an earlier TestFlight build that already showed notes for 1.3.
+                UserDefaults.standard.set("1.3", forKey: "whatsNew.lastSeenVersion")
+                // Simulate an established rider who completed the old Routes tour.
+                UserDefaults.standard.set(true, forKey: "tips.routesSpotlightSeen.v1")
+            }
             if ProcessInfo.processInfo.arguments.contains("-UITestServiceAlert") {
                 NetworkMonitor.shared.debugSimulateOffline = true
                 ServiceAlertNotificationRouter.enqueue(

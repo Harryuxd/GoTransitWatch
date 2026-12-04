@@ -21,11 +21,20 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
     case platformChip
     case saveTrip
     case favoriteRoute
+    case busRoute, busSearch, busDate, busMenu
+
+    var isBusStep: Bool { Self.busSteps.contains(self) }
+    static let busSteps: Set<Self> = [.busRoute, .busSearch, .busDate, .busMenu]
+    static let routeSteps: Set<Self> = [.serviceDate, .platformChip, .saveTrip, .favoriteRoute]
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
+        case .busRoute: return String(localized: "Choose a bus route", comment: "Buses tour: heading for route number circles.")
+        case .busSearch: return String(localized: "Find a stop or route", comment: "Buses tour: heading for the search field.")
+        case .busDate: return String(localized: "Choose your travel day", comment: "Buses tour: heading for the free date picker.")
+        case .busMenu: return String(localized: "Nearby and saved buses", comment: "Buses tour: heading for the title menu.")
         case .serviceDate: return String(localized: "Change the day")
         case .platformChip: return String(localized: "Platform colours")
         case .saveTrip: return String(localized: "Add to My Trips")
@@ -35,6 +44,14 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
 
     var message: String {
         switch self {
+        case .busRoute:
+            return String(localized: "Choose a number to see stops and the route on the map. Tap a stop to open trip details, or swipe it to see favourite options.", comment: "Buses tour: route circles, tapping a stop opens its next bus trip, and swipe actions.")
+        case .busSearch:
+            return String(localized: "Search by stop name or bus number. Pick a stop for departures, or a route to plan a trip in Search.", comment: "Buses tour: search results open a stop board or the Search tab.")
+        case .busDate:
+            return String(localized: "See bus schedules for another day. Full bus schedules and travel dates are free.", comment: "Buses tour: bus schedules and date selection do not require Pro.")
+        case .busMenu:
+            return String(localized: "Open this menu for nearby routes, favourite buses, and saved bus journeys.", comment: "Buses tour: title menu switches boards and opens saved routes.")
         case .serviceDate:
             return String(localized: "Tap the date to see trains for another day, up to two weeks ahead.")
         case .platformChip:
@@ -49,7 +66,7 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
     var cornerRadius: CGFloat {
         switch self {
         case .serviceDate, .platformChip, .favoriteRoute: return 999
-        case .saveTrip: return 18
+        case .saveTrip, .busRoute, .busSearch, .busDate, .busMenu: return 18
         }
     }
 
@@ -57,7 +74,7 @@ enum ShellSpotlightStep: Int, CaseIterable, Identifiable {
         switch self {
         case .serviceDate: return 18
         case .platformChip: return 12
-        case .saveTrip: return 0
+        case .saveTrip, .busRoute, .busSearch, .busDate, .busMenu: return 0
         case .favoriteRoute: return 6
         }
     }
@@ -135,9 +152,10 @@ private struct ShellSpotlightTargetModifier: ViewModifier {
     let isActive: Bool
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeen = false
     @AppStorage(ShellSpotlightTour.favoritesSeenKey) private var hasSeenFavorites = false
+    @AppStorage(UpdateReleaseFlow.busesTourKey) private var hasSeenBuses = false
 
     func body(content: Content) -> some View {
-        let unseen = !hasSeen || (step == .favoriteRoute && !hasSeenFavorites)
+        let unseen = step.isBusStep ? !hasSeenBuses : (!hasSeen || (step == .favoriteRoute && !hasSeenFavorites))
         let tracks = isActive && unseen
         content
             .background {
@@ -569,7 +587,7 @@ struct ShellSpotlightTourView: View {
 
     private func start() async {
         try? await Task.sleep(for: .milliseconds(250))
-        var visible = targets.visibleSteps()
+        var visible = targets.visibleSteps().filter { (onlySteps ?? ShellSpotlightStep.routeSteps).contains($0) }
         if let onlySteps {
             visible = visible.filter { onlySteps.contains($0) }
             guard onlySteps.isSubset(of: Set(visible)) else {

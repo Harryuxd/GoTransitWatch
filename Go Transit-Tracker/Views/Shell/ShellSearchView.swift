@@ -36,9 +36,11 @@ struct ShellSearchView: View {
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeenSpotlight = false
     @AppStorage(ShellSpotlightTour.favoritesSeenKey) private var hasSeenFavoritesSpotlight = false
     @State private var isShowingSpotlight = false
+    @State private var spotlightSettingsPresented = false
     /// Mirrors `ShellSpotlightTargets.isReady` so the tour re-checks as soon as the
     /// date pill and first train row land on screen, instead of checking once.
     @State private var spotlightTargetsReady = false
+    @ObservedObject private var introductions = ShellIntroductionState.shared
     @ObservedObject private var adsManager = AdsManager.shared
 
     private var sameStation: Bool { fromStation.stopCode == toStation.stopCode }
@@ -185,13 +187,16 @@ struct ShellSearchView: View {
             let ready = spotlightReadyNow
             if ready != spotlightTargetsReady { spotlightTargetsReady = ready }
         }
+        .onReceive(navigation.settingsPresentation.$isPresented) { spotlightSettingsPresented = $0 }
         .task(id: spotlightTrigger) { await presentSpotlightIfReady() }
         .sheet(isPresented: $isEditingFavorites) {
             ShellFavoriteRoutesEditor()
                 .environmentObject(settings)
                 .presentationDetents([.medium, .large])
         }
-        .fullScreenCover(isPresented: $isShowingSpotlight) {
+        .fullScreenCover(isPresented: $isShowingSpotlight, onDismiss: {
+            introductions.isPresentingTour = false
+        }) {
             ShellSpotlightTourView(onlySteps: spotlightOnlySteps) { completed in
                 if completed {
                     // The full tour now includes favourites, so both count as seen.
@@ -201,14 +206,23 @@ struct ShellSearchView: View {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { isShowingSpotlight = false }
+                introductions.isPresentingTour = false
             }
             .presentationBackground(.clear)
+        }
+        .onChange(of: navigation.isPresentingSearchTab && navigation.shellOverlays.isEmpty && !navigation.isPresentingUnionBoard) { _, clear in
+            if !clear && isShowingSpotlight {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { isShowingSpotlight = false }
+            }
         }
         .onChange(of: entitlementManager.presentedPaywallSource == nil) { _, noPaywall in
             guard !noPaywall, isShowingSpotlight else { return }
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) { isShowingSpotlight = false }
+            introductions.isPresentingTour = false
         }
     }
 
@@ -298,9 +312,11 @@ struct ShellSearchView: View {
             routeViewModel.trips.isEmpty ? "empty" : "trips",
             routeViewModel.isLoading ? "loading" : "idle",
             navigation.isPresentingSearchTab ? "routes" : "away",
-            navigation.shellOverlays.isEmpty ? "clear" : "covered",
+            navigation.shellOverlays.isEmpty && !navigation.isPresentingUnionBoard ? "clear" : "covered",
             entitlementManager.presentedPaywallSource == nil ? "free" : "paywall",
             navigation.isShowingWhatsNew ? "whatsnew" : "nowhatsnew",
+            introductions.blocksSystemPrompts ? "introduction" : "clearintro",
+            spotlightSettingsPresented ? "settings" : "nosettings",
             scenePhase == .active ? "active" : "inactive",
             adsManager.isTrackingPromptPending ? "att" : "noatt",
             spotlightTargetsReady ? "ready" : "notready"
@@ -310,15 +326,21 @@ struct ShellSearchView: View {
     private func presentSpotlightIfReady() async {
         guard needsSpotlight, settings.hasCompletedOnboarding, !showsUPExpress,
               !routeViewModel.trips.isEmpty, !routeViewModel.isLoading,
-              navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty,
+              navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty, !navigation.isPresentingUnionBoard,
               entitlementManager.presentedPaywallSource == nil, !navigation.isShowingWhatsNew,
+              !introductions.blocksSystemPrompts,
               scenePhase == .active,
               !adsManager.isTrackingPromptPending, spotlightTargetsReady else { return }
         // Targets are already on screen; a short beat lets the sheet finish settling.
         try? await Task.sleep(for: .milliseconds(400))
-        guard !Task.isCancelled, !isShowingSpotlight, spotlightReadyNow else { return }
+        guard !Task.isCancelled, !isShowingSpotlight, spotlightReadyNow,
+              navigation.isPresentingSearchTab, navigation.shellOverlays.isEmpty, !navigation.isPresentingUnionBoard,
+              !navigation.isPresentingSettings, !navigation.isShowingWhatsNew,
+              !introductions.blocksSystemPrompts, scenePhase == .active,
+              entitlementManager.presentedPaywallSource == nil, !adsManager.isTrackingPromptPending else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
+        introductions.isPresentingTour = true
         withTransaction(transaction) { isShowingSpotlight = true }
     }
 

@@ -139,7 +139,7 @@ final class AppShellNavigationModel: ObservableObject {
     /// V2 shell overlay stack (trip detail / wrapped). Rendered above the native
     /// tab bar; the last element is the visible surface.
     @Published var shellOverlays: [ShellOverlay] = []
-    /// The once-per-update What's New sheet; launch paywall and tours wait for it.
+    /// The update bus picker or What's New sheet; tab-local tours wait for both.
     @Published var isShowingWhatsNew = false
 
     /// Set by the root shell in the wide layout (iPhone Duo inner display, iPad):

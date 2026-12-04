@@ -360,7 +360,7 @@ final class AppSettings: ObservableObject {
     }
 
     /// One-time Routes coach marks (`ShellSpotlightTour`), stored in `UserDefaults.standard`.
-    static let routesSpotlightSeenKey = "tips.routesSpotlightSeen.v1"
+    static let routesSpotlightSeenKey = "tips.routesSpotlightSeen.release1.3"
 
     static let sharedKeys = [
         Keys.appearance,

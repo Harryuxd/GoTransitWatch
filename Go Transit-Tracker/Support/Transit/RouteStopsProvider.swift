@@ -62,8 +62,30 @@ enum RouteStopsProvider {
         let id: String
         let stops: [RouteStop]
         let shapeRequest: GOBusMapGeometry.Request?
-        let arrivalTimes: [[Date]]
+        let arrivals: [[BusStopArrival]]
         let direction: String?
+    }
+
+    struct BusStopArrival {
+        let date: Date
+        let trip: BusRouteTrip
+        let stopIndex: Int
+
+        /// A terminus opens the arriving run from its origin; there is no onward leg.
+        func tripDetail() -> (trip: GoViewModel.GoTrip, from: GOStation, to: GOStation)? {
+            guard trip.stops.indices.contains(stopIndex), trip.stops.count > 1 else { return nil }
+            let boardIndex = stopIndex == trip.stops.count - 1 ? 0 : stopIndex
+            let board = trip.stops[boardIndex]
+            guard let departureDate = NearbyBusPlanner.date(of: board) else { return nil }
+            let stop = NearbyBusStop(code: board.code, name: RouteStopsProvider.name(forStopCode: board.code),
+                                     latitude: 0, longitude: 0, distance: 0)
+            let departure = NearbyBusDeparture(
+                id: "\(trip.number)|\(departureDate.timeIntervalSince1970)", date: departureDate,
+                isLive: false, gate: nil, tripNumber: trip.number, trip: trip, boardIndex: boardIndex
+            )
+            let bus = NearbyBus(route: trip.lineCode, destination: "", stop: stop, departures: [departure])
+            return bus.trip(for: departure)
+        }
     }
 
     /// Uses every scheduled pattern so branches and one-way stops are scoped correctly.
@@ -101,16 +123,20 @@ enum RouteStopsProvider {
                 return .init(id: id, number: trip.number, line: trip.lineCode,
                              date: serviceDate, from: first.code, to: last.code)
             }
-            let arrivals = stopArrivals(in: timetable, matching: codes, direction: trip?.direction)
-            return BusPattern(id: id, stops: stops, shapeRequest: shapeRequest, arrivalTimes: arrivals,
+            let arrivals = stopServices(in: timetable, matching: codes, direction: trip?.direction)
+            return BusPattern(id: id, stops: stops, shapeRequest: shapeRequest, arrivals: arrivals,
                               direction: trip?.direction)
         }
     }
 
     /// Map short runs and express trips onto the stops they actually serve in this direction.
     static func stopArrivals(in trips: [BusRouteTrip], matching pattern: [String], direction: String?) -> [[Date]] {
+        stopServices(in: trips, matching: pattern, direction: direction).map { $0.map(\.date) }
+    }
+
+    static func stopServices(in trips: [BusRouteTrip], matching pattern: [String], direction: String?) -> [[BusStopArrival]] {
         let formatter = NearbyBusPlanner.timeFormatter
-        var result = Array(repeating: [Date](), count: pattern.count)
+        var result = Array(repeating: [BusStopArrival](), count: pattern.count)
         for trip in trips where trip.direction == direction {
             let codes = normalizedStops(in: trip)
             guard codes.last == pattern.last else { continue }
@@ -122,14 +148,15 @@ enum RouteStopsProvider {
                 remaining = remaining.drop(while: { $0 <= index })
             }
             guard indices.count == codes.count else { continue }
-            for (index, stop) in zip(indices, trip.stops) {
+            for (stopIndex, pair) in zip(indices, trip.stops).enumerated() {
+                let (index, stop) = pair
                 if let raw = stop.arrivalTime ?? stop.time ?? stop.sortingTime,
                    let date = formatter.date(from: raw) {
-                    result[index].append(date)
+                    result[index].append(.init(date: date, trip: trip, stopIndex: stopIndex))
                 }
             }
         }
-        return result.map { $0.sorted() }
+        return result.map { $0.sorted { ($0.date, $0.trip.number, $0.stopIndex) < ($1.date, $1.trip.number, $1.stopIndex) } }
     }
 
     /// Keep both directions and any branch with unique stops or stop ordering.

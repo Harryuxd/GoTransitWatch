@@ -6,14 +6,14 @@ title: "Bus boarding zone data"
 branch:
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-12-01T04:48:00.000Z
-updated: 2026-12-03T17:07:06.565Z
-messages: 1067
+updated: 2026-12-03T21:12:40.983Z
+messages: 1137
 ---
 # Bus boarding zone data (cursor yef5nzt)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-12-01T04:48:00.000Z
-updated: 2026-12-03T17:07:06.565Z
+updated: 2026-12-03T21:12:40.983Z
 
 #0 user 2026-12-01 04:48
 do w have zone data, when i look at bus board in union , it shows zones the gates when bus is ready to board
@@ -2582,3 +2582,231 @@ Once the other session finishes with Xcode, tell me and I'll build and install i
 
 #1066 assistant
 The build ended because I stopped it, as you asked. Nothing else needs doing for now. The bus connections change still isn't built or installed on your iPhone; tell me when you want that.
+
+#1067 user 2026-12-03 21:03
+in regards to bus, did we fix issues with bus trips that use stuff like 02300 towards 00341, also in carplay
+
+#1068 assistant
+I'll check `memory.md` and the CarPlay code for how numeric bus stop codes like 02300 get shown.
+
+I need to work out what the "02300 towards 00341" bus trip issue means, since the numeric stop codes are appearing raw rather than as names. I'll search the memory and code for where numeric codes get displayed, and check the CarPlay side.
+
+#1069 -> grep (?i)(numeric stop|raw (stop )?code|00341|02300.*name|stop code.*name|carplay.*bus|bus.*carplay) in /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#1070 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && rg -l -i "carplay|CPTemplate|CPListItem" --type swift | head -20; rg -n "00341|02300 towards|towards 00" docs/agent-history 2>/dev/null | head -10
+
+#1071 assistant
+CarPlay here means the Live Activity's small layout in the widget. I'll check what it shows for a bus trip.
+
+I'm checking the small family view of the CarPlay Live Activity, since it shows raw codes like "02300 → 00341" where names should be. I'll look at where the fromCode is displayed and how fromName gets set for bus trips.
+
+#1072 -> grep struct TripLiveActivitySmallFamilyView in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1073 -> grep attributes\.(fromCode|toCode)\b[^,)]*\)?\s*$|Text\((verbatim: )?attributes\.(fromCode|toCode)|stationCodeLabel|liveActivityStationCode|func liveActivityDisplayCode in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1074 assistant
+I'm going to check the code for small family columns, which show station codes like "UN" and "AL," and read through smallOnBoardColumns and smallFlightColumns along with the labels, roughly lines 1100 to 1450.
+
+#1075 -> grep func smallFlightColumns|func smallOnBoardColumns|func smallPreDepartureCard|func smallArrivalCard|smallCodeColumn|codeLabel|displayCode|shortCode in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1076 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1077 assistant
+The origin column takes its label from fromName for buses, so I'm checking what the destination column shows next. I'll read smallDestinationColumn and look at liveActivityNextStopDisplayLabel, which seems to surface numeric codes. The accessibility label also uses codes, though that's minor, and so is the pre-departure header bar.
+
+#1078 -> grep func smallDestinationColumn|func smallFamilyHeaderBar|func liveActivityNextStopDisplayLabel in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1079 assistant
+Found it. The CarPlay card's top bar prints the raw codes, so a Union bus reads "02300 → 00341". I'll check the on-board "next stop" label too, since it looks up a name from the code alone.
+
+The header bar is showing "02300 → 00341", which is the exact problem the user quoted. The next-stop label also falls back to the bare code when the name is nil, so I need to check what liveActivityStopDisplayLabel returns for numeric codes and whether the state actually carries stopNames.
+
+#1080 -> grep func liveActivityStopDisplayLabel|func liveActivityReadableStationName|stopNames in /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1081 assistant
+I'm tracing why bus stop names show as a numeric code: the on-board label lookup against the GO station data fails and falls back to "00341". The plan is to pull the stop names from the journey legs' stop codes and stop names first, and to handle the trip endpoints the same way. I'm also weighing a compact "Union → Milton" header for buses, though the width is tight and the header already carries the line name.
+
+I'm looking at whether the station-name lookup is used anywhere else, including the lock screen, and checking the accessibility label too. For the bus header, I'm leaning toward showing just the destination as "→ Milton," since the full route text won't fit next to the line name.
+
+I'm checking whether the routeLabel the app builds for the Live Activity also shows raw codes like "02300 → 00341", and I'll look at where that label gets assembled.
+
+#1082 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && rg -n "liveActivityNextStopDisplayLabel\(|routeLabel:" --type swift | rg -v "^.*Tests" | head -30
+
+#1083 assistant
+Three places need fixing: the CarPlay top bar, the "next stop" label (used in several spots), and the VoiceOver text. I'll check whether each next-stop caller has the trip's stop names in reach.
+
+I'm weighing two ways to fix this: either give the label function an optional name resolver, or reach the names some other way. The simpler route looks like adding a names parameter to liveActivityNextStopDisplayLabel, backed by a helper that builds the mapping from the journey legs and endpoints, and then updating the five callers.
+
+I'm going to check the five callers around those line numbers to see whether the attributes are already in scope where the label is built.
+
+#1084 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && for l in 3940 5420; do sed -n "${l},$((l+60))p" GoTransitTrackerWidgets/TripReminderLiveActivity.swift | rg -n "func |attributes|liveActivityNextStopDisplayLabel" ; echo ----; done
+
+#1085 assistant
+The 3960 entries take their stop codes as fromCode and toCode parameters rather than attributes, so I need another route to the stop names. I'm checking whether ContentState already carries stop names, which would let the label resolve from state directly.
+
+#1086 -> grep stopNames|var stopCodes|let stopCodes in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Shared/TripReminderModels.swift
+
+#1087 assistant
+I'm noting that ContentState has no names, so I'll pull them from attributes.journeyLegs instead. I'll add a names parameter that defaults to empty and pass liveActivityStopNames(attributes) at the callers. For the functions near line 3960, I need to check whether attributes is in scope, so I'm reading lines 3940 to 4000.
+
+#1088 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1089 assistant
+I'm considering a simpler route than passing parameters through every caller: having the widget's label function fall back to a lookup, though the widget may not have access to the stop catalog. It does have the rail station data, so I'll look at threading a `stopNames` dictionary parameter instead. The callers near lines 3960 and 3984 sit inside a function that already takes from, to, and name arguments, so I need to check that signature and its callers before deciding.
+
+#1090 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1091 assistant
+I'm weighing whether returning nil for an unmatched numeric code would just push callers to worse fallbacks like "Station," so the stop name is still the better target. Checking whether the widget target bundles any bus stop names, since GOStopSearchCatalog is probably app-only, and if not, I'll fall back to threading names through a process-wide lookup set.
+
+I'm now considering threading a `stopNames` parameter through `liveActivityNextStopDisplayLabel`, since the call sites at 1511, 3960, 3984, 5439 and 5469 would need it. I still need to find the enclosing function around line 3880 to see who calls it.
+
+#1092 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && sed -n 3870,3894p GoTransitTrackerWidgets/TripReminderLiveActivity.swift; rg -n "liveActivityBannerPhase\(|liveActivityTrackingPhase\(" GoTransitTrackerWidgets/TripReminderLiveActivity.swift | head
+
+#1093 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && rg -n -A7 "liveActivityJourneyPhase\($" GoTransitTrackerWidgets/TripReminderLiveActivity.swift | rg "liveActivityJourneyPhase|toName:"
+
+#1094 assistant
+I'm checking the two callers now. The one at 3656 passes an empty string, since it's only for platform display and the label text doesn't matter there. For 4166, I want to look at its surrounding context to see whether the attributes are available.
+
+#1095 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1096 -> read /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1097 assistant
+I'm looking up the banner function at line 4166 to see its signature and whether it takes fromName and toName. I'm also planning to add a stopNames parameter to the next-stop label and journey phase helpers, and I need to check the banner function's callers.
+
+#1098 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && awk 'NR>=4000 && NR<=4166 && /^(private )?func /{print NR": "$0}' GoTransitTrackerWidgets/TripReminderLiveActivity.swift; rg -n "liveActivityBannerContent\(" GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1099 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && sed -n 4090,4102p GoTransitTrackerWidgets/TripReminderLiveActivity.swift; sed -n 2212,2232p GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1100 assistant
+I'll add a lookup from the stop names the trip already carries, and use it in the top bar, the next-stop label, and the VoiceOver text.
+
+I'm looking at the banner path, which mostly handles trains without journey legs, since buses with legs go through the bus journey card instead. The legless-bus case seems legacy and low priority, though it might be cheap to cover if the view struct carried the names. For now I'm thinking about limiting the scope to the call sites that use attributes, like the CarPlay on-board and Dynamic Island status spots, plus the header and accessibility.
+
+I'm deciding whether to cover legless buses through a module-level fallback, and I'm leaning against it. Instead I'll add a helper that collects the stop names the trip already carries, so the label lookup can use them, and thread that map through the next-stop label.
+
+I'm writing a helper for the header label: if both codes are non-numeric it shows the from and to codes, otherwise it falls back to the destination name with the " GO" suffix trimmed off. I'm also adding a note that long bus stop names will truncate, which is acceptable, and I'll use the from and to names in the accessibility text when the codes are numeric.
+
+#1101 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1102 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1103 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1104 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1105 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1106 -> edit /Users/harryoluarry/Go Transit-Tracker/GoTransitTrackerWidgets/TripReminderLiveActivity.swift
+
+#1107 assistant
+I'll also confirm that a Union bus trip saves real stop names, not codes, since every label falls back to those names.
+
+I'm checking whether the "02300 towards 00341" style of display, with a raw code in place of a stop name, shows up anywhere else in the app, such as a "Towards" label built from a code. The earlier memory fixes might already cover it. The widget near line 1414 falls back to the code only when the name is empty, which is acceptable. I also need to confirm whether the Union bus trip's from-name comes from the terminal name or from the code, which means looking at how scheduleEndpoints is built in the Union bus departure path.
+
+I'm also checking whether the Union bus trip's origin name resolves to a real terminal name or falls back to the raw code when the catalog has no entry, which means looking at scheduleEndpoints in the Union bus departure path.
+
+#1108 -> grep var scheduleEndpoints in /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker
+
+#1109 assistant
+Union bus trips save proper names ("Union Station Bus Terminal" and the last stop's name), so the fix can use them. I'll check whether the other session is still using Xcode before building.
+
+I'm pulling the destination name from the last stop, which falls back to the service name when the catalog hasn't loaded, so that part checks out. Next I'll build the widget, but first I want to see whether another session already has xcodebuild running.
+
+#1110 -> $ pgrep -fl xcodebuild | cut -c1-160
+
+#1111 assistant
+Xcode is free. Building, installing and launching on your iPhone:
+
+#1112 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && xcodebuild -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -configuration Debug -destination "id=00008130-0019455814BA001C" -allowProvisioningUpdates -derivedDataPath "/tmp/go-device-build" build 2>&1 | rg "error:|BUILD (SUCCEEDED|FAILED)" | head -20 && cd /tmp/go-device-build && xcrun devicectl device install app --device 0000…
+
+#1113 assistant
+The build failed in `Models.swift`, a file I haven't touched. It installed and launched the previous build. I'll check whether the other session changed that file.
+
+I'm seeing errors in Models.swift that don't look like they came from my changes, so they're probably from the other session's edits. Models.swift might be shared with the widget target, so I'll check its git diff.
+
+#1114 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git diff --stat -- "Go Transit-Tracker/Models/Models.swift"; stat -f "%Sm" "Go Transit-Tracker/Models/Models.swift"; sed -n 825,845p "Go Transit-Tracker/Models/Models.swift"
+
+#1115 assistant
+No git diff, so this is already committed, likely by the other session at 11:55. Models.swift is compiled into the widget target, which doesn't include GOStopSearchCatalog, so that's what's breaking the build. I'm considering a minimal fix by guarding the catalog lookup with a compile condition, and I'm checking whether the widget target already has a flag like `#if !WIDGET_EXTENSION` that I can reuse.
+
+
+Another session's commit at 11:55 to `Models.swift` pulls in the app-only bus stop catalog, which the widget also compiles, so the build breaks. I'm looking for an existing app-only flag to fix that.
+
+#1116 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git log -3 --format='%h %cr %s' -- "Go Transit-Tracker/Models/Models.swift"; rg -n "^#if (!)?(WIDGET|APP_EXTENSION|GO_WIDGET|MAIN_APP|canImport\(CarPlay)" --type swift | head; rg -n "SWIFT_ACTIVE_COMPILATION_CONDITIONS" "Go Transit-Tracker.xcodeproj/project.pbxproj" | sort -u | head
+
+#1117 assistant
+The widget build already has an app-only flag, `GO_WIDGET_EXTENSION`. A one-line guard fixes the break, and the app keeps its behaviour. The second error is fallout from the first.
+
+I'm going to guard the catalog branch with `#if !GO_WIDGET_EXTENSION`, since the first error is a type check failure there. The `compactMap` complaint on `[AlertStop]??` is probably just a knock-on effect of that, so I'll wrap the branch and see whether it clears.
+
+#1118 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#1119 -> read /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#1120 -> edit /Users/harryoluarry/Go Transit-Tracker/Go Transit-Tracker/Models/Models.swift
+
+#1121 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && pgrep -fl xcodebuild | cut -c1-120; xcodebuild -project "Go Transit-Tracker.xcodeproj" -scheme "Go Transit-Tracker" -configuration Debug -destination "id=00008130-0019455814BA001C" -allowProvisioningUpdates -derivedDataPath "/tmp/go-device-build" build 2>&1 | rg "error:|BUILD (SUCCEEDED|FAILED)" | head -20
+
+#1122 -> $ cd /tmp/go-device-build && xcrun devicectl device install app --device 00008130-0019455814BA001C "Build/Products/Debug-iphoneos/GO transit watch.app" 2>&1 | rg -i "error|installationURL|App installed" | head -3; xcrun devicectl device process launch --terminate-existing --device 00008130-0019455814BA001C com.harryuxd.gotransittracker 2>&1 | tail -1
+
+#1123 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#1124 -> edit /Users/harryoluarry/Go Transit-Tracker/memory.md
+
+#1125 assistant
+My memory.md file has apparently been rewritten by the other session with a different format, so my earlier entries might be gone. That's not my problem right now, but I should consider whether to mention it. I'll quickly check whether my earlier entries are still there.
+
+#1126 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && rg -c "addingUnionBoarding|specificLineCode|BusRouteStopsStyle|pendingZone" memory.md
+
+#1127 assistant
+No, not until now. The CarPlay card's top bar printed the raw codes, which is exactly the "02300 → 00341" you saw. That's fixed and running on your iPhone.
+
+- **CarPlay top bar:** trains still show station codes like "UN → AL". Bus trips now show where they're going, like "→ Milton", since stop numbers mean nothing to riders.
+- **"Next stop" on CarPlay and in the Dynamic Island:** for buses this used to fall back to the stop number. It now uses the stop names saved with the trip, like "Derry Rd. W. @ Ninth Line".
+- **VoiceOver:** the CarPlay card reads stop names instead of codes.
+
+One gap remains: older bus trips saved without their stop list still only know train station names. New saves from Union, Buses and Search all carry the list.
+
+**Build break from the other session:** its 11:55 commit (076f2ec, about alert stop names) called the bus stop lookup from `Models.swift`. That file is also compiled into the Lock Screen and CarPlay widget extension, which doesn't have the lookup, so every build failed. I added a one-line guard so the widget skips it; the app's behaviour is the same.
+
+This build also includes the bus connections change from earlier: route circles, and zone/gate chips for Union. I haven't run the tests for either change, and I haven't seen a bus Live Activity on CarPlay with the new text yet.
+
+#1128 user 2026-12-03 21:12
+Execute the selected diff-tab commit-and-push action.
+
+#1129 assistant
+I'll check what's changed so I only stage this session's files.
+
+I need to sort out which modified files are mine and which belong to someone else, since there are quite a few changes. I'll check git status to see the full list.
+
+#1130 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git status --short && git log -5 --format='%h %cr %s'
+
+#1131 assistant
+Most of this session's earlier work was already committed by the other session in 2ec4de6. Three files are left, all from me. I'll check that the `memory.md` diff is only my entry.
+
+The earlier commit (2ec4de6) already holds most of my work, so three files are left, all mine. I'm checking that the memory.md diff contains only my entry, and confirming that the ShellTripBusConnectionsSection change was committed, since it no longer shows as modified.
+
+#1132 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git diff --stat && git diff memory.md | head -20
+
+#1133 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git add "Go Transit-Tracker/Models/Models.swift" GoTransitTrackerWidgets/TripReminderLiveActivity.swift memory.md && git commit -q -m "Live Activity: show bus stop names, not codes, in CarPlay and Dynamic Island Fix widget build: keep the bus stop catalogue lookup in alert stop names app-only." && git push 2>&1 | tail -2 && git log -1 --format='%h …
+
+#1134 assistant
+A commit hook bumped the iOS build number from 347 to 348. I'll check whether it left an uncommitted file behind.
+
+I need to see whether the hook's build number bump (347→348) changed any project files, and whether those changes are committed or still sitting uncommitted.
+
+#1135 -> $ cd "/Users/harryoluarry/Go Transit-Tracker" && git status --short; git show --stat --format='%h' HEAD | tail -6
+
+#1136 assistant
+I committed and pushed to `release/testflight-1.2` as `b9b480c`, "Live Activity: show bus stop names, not codes, in CarPlay and Dynamic Island".
+
+The commit has three files from this session:
+- **`TripReminderLiveActivity.swift`:** stop names instead of codes in CarPlay and the Dynamic Island.
+- **`Models.swift`:** the guard that fixes the widget build.
+- **`memory.md`:** the change-log entry.
+
+The repo's commit hook also bumped the iOS build number from 347 to 348. That edit to `project.pbxproj` went into the same commit, which is how the hook normally works.
+
+Nothing else from this session needed staging: the other session had already committed and pushed the earlier work in `2ec4de6`. That covers the Union 21C letters, zone chips, bus connections, the bus route Spine layout and the Search changes. The working tree is now clean.

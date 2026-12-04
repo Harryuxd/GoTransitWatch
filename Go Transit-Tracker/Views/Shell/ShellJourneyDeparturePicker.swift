@@ -126,6 +126,7 @@ struct ShellJourneyDeparturePicker: View {
         let color = journeyPanelColor(for: leg)
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let hasDeparted = leg.departDate.map { $0 <= now } ?? false
+        let showsSelectedFill = isSelected && !hasDeparted
         let tile = VStack(alignment: .leading, spacing: 7) {
             if leg.mode == .bus {
                 JourneyBusRouteBadge(number: leg.lineCode ?? "GO", size: 34)
@@ -165,14 +166,14 @@ struct ShellJourneyDeparturePicker: View {
             Text(hasDeparted ? "Departed" : "Scheduled")
                 .font(.caption2.weight(.bold))
                 .padding(.horizontal, 7).padding(.vertical, 4)
-                .background(isSelected ? Color.white.opacity(0.17) : ShellTheme.fieldBackground, in: Capsule())
+                .background(showsSelectedFill ? Color.white.opacity(0.17) : ShellTheme.fieldBackground, in: Capsule())
         }
-        .foregroundStyle(isSelected ? Color.white : ShellTheme.primaryText)
+        .foregroundStyle(showsSelectedFill ? Color.white : ShellTheme.primaryText)
         .frame(width: tileWidth, alignment: .leading)
         .padding(12)
         .frame(minHeight: Self.minimumTileHeight, alignment: .topLeading)
-        .background(isSelected ? color : ShellTheme.cardBackground, in: shape)
-        .overlay(shape.strokeBorder(isSelected ? Color.clear : ShellTheme.cardBorder))
+        .background(showsSelectedFill ? color : ShellTheme.cardBackground, in: shape)
+        .overlay(shape.strokeBorder(showsSelectedFill ? Color.clear : (isSelected ? color : ShellTheme.cardBorder)))
         .opacity(hasDeparted ? 0.5 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

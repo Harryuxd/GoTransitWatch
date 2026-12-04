@@ -57,29 +57,7 @@ struct ShellTripBusConnectionsSection: View {
     }
 
     private func busRow(_ bus: StationDetailViewModel.BusConnection) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            JourneyBusRouteBadge(number: bus.route, size: 40)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Towards \(bus.destination)")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(ShellTheme.primaryText)
-                    .lineLimit(2)
-                if let platform = bus.platform, ShellPlatformChip.displayLabel(platform, isBus: true) != nil {
-                    ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
-                }
-            }
-            .padding(.top, 2)
-
-            Spacer(minLength: 8)
-
-            Text(bus.departure.formattedTransitTime(using: settings.timeFormat))
-                .font(.system(size: 14, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(ShellTheme.primaryText)
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
+        ShellBusConnectionRow(bus: bus)
     }
 
     private func loadConnections() async {
@@ -130,5 +108,37 @@ struct ShellTripBusConnectionsSection: View {
                 tripNumber: bus.tripNumber
             )
         }
+    }
+}
+
+/// One boarding row shared by station details and trip-detail bus connections.
+struct ShellBusConnectionRow: View {
+    let bus: StationDetailViewModel.BusConnection
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            JourneyBusRouteBadge(number: bus.route, size: 40)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Towards \(bus.destination)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .lineLimit(2)
+                if let platform = bus.platform, ShellPlatformChip.displayLabel(platform, isBus: true) != nil {
+                    ShellPlatformChip(platformText: platform, isBus: true, style: .filled, listRow: true)
+                }
+            }
+            .padding(.top, 2)
+
+            Spacer(minLength: 8)
+
+            Text(bus.departure.formattedTransitTime(using: settings.timeFormat))
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(ShellTheme.primaryText)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }

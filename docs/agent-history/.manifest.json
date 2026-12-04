@@ -6,8 +6,8 @@
       "title": "OpenSpec project structure",
       "branch": "",
       "created": "2026-11-21T04:14:00.000Z",
-      "updated": "2026-12-03T17:09:16.081Z",
-      "messages": 583,
+      "updated": "2026-12-03T18:19:23.057Z",
+      "messages": 603,
       "file": "cursor/2026-11-21-3zg6ahb-openspec-project-structure.md",
       "summary": "lets setup open spec for our project to give it more structure https://openspec.dev/"
     },
@@ -479,8 +479,8 @@
       "title": "Station names in notifications",
       "branch": "release/testflight-1.2",
       "created": "2026-11-27T20:38:41.542Z",
-      "updated": "2026-12-03T16:16:31.749Z",
-      "messages": 1266,
+      "updated": "2026-12-04T02:45:27.422Z",
+      "messages": 1378,
       "file": "claude/2026-11-27-yp1cn32-station-names-in-notifications.md",
       "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" /openspec-explore i got a user feeback, my first.They ssaid; Hi Harry, ..."
     },
@@ -600,8 +600,8 @@
       "title": "Bus boarding zone data",
       "branch": "",
       "created": "2026-12-01T04:48:00.000Z",
-      "updated": "2026-12-03T17:07:06.565Z",
-      "messages": 1067,
+      "updated": "2026-12-03T21:12:40.983Z",
+      "messages": 1137,
       "file": "cursor/2026-12-01-yef5nzt-bus-boarding-zone-data.md",
       "summary": "do w have zone data, when i look at bus board in union , it shows zones the gates when bus is ready to board"
     },
@@ -633,11 +633,11 @@
       "title": "Experiment with station image UI",
       "branch": "release/testflight-1.2",
       "created": "2026-12-02T18:01:27.038Z",
-      "updated": "2026-12-03T18:18:33.086Z",
-      "messages": 966,
+      "updated": "2026-12-03T23:42:43.698Z",
+      "messages": 1210,
       "file": "codex/2026-12-02-dstqgw0-experiment-with-station-image-ui.md",
       "summary": "lets experiment with station details ui where we have the image of the station and its feathered in, lets have a toggle in settings to sw..."
     }
   },
-  "lastExport": "2026-12-03"
+  "lastExport": "2026-12-04"
 }

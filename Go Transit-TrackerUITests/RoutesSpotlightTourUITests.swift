@@ -15,6 +15,10 @@ final class RoutesSpotlightTourUITests: XCTestCase {
         station.tap()
         app.buttons["Continue"].tap()
 
+        // Your buses is optional; pass it explicitly before notifications.
+        XCTAssertTrue(app.staticTexts["Your buses"].waitForExistence(timeout: 8))
+        app.buttons["Continue"].tap()
+
         // Notifications page: skip the system prompt.
         let skipForNow = app.buttons["Skip for now"]
         XCTAssertTrue(skipForNow.waitForExistence(timeout: 8), "Notifications page did not appear")

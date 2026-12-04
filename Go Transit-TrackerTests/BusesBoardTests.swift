@@ -277,4 +277,32 @@ final class BusesBoardTests: XCTestCase {
         XCTAssertTrue(navigation.isPresentingSearchTab)
         XCTAssertFalse(navigation.isShowingUPExpressInRoutes)
     }
+    func testSpineStopOpensTheMatchingRunWithoutShiftingArrivalDwellTime() throws {
+        let stops: [BusRouteStop] = [
+            .init(code: "90001", order: 0, time: "2026-12-03 09:00:00", sortingTime: nil, isMajor: false),
+            .init(code: "90002", order: 1, time: "2026-12-03 09:12:00", sortingTime: nil, isMajor: false,
+                  arrivalTime: "2026-12-03 09:10:00"),
+            .init(code: "90003", order: 2, time: "2026-12-03 09:20:00", sortingTime: nil, isMajor: false)
+        ]
+        let trip = BusRouteTrip(lineCode: "94", direction: "0", type: "B", number: "9401", display: nil, stops: stops)
+        let reverse = BusRouteTrip(lineCode: "94", direction: "1", type: "B", number: "9402", display: nil, stops: stops.reversed())
+        let arrivals = RouteStopsProvider.stopServices(in: [trip, reverse],
+            matching: ["90001", "90002", "90003"], direction: "0")
+        let arrival = try XCTUnwrap(arrivals[1].first)
+        XCTAssertEqual(arrivals[1].count, 1)
+        XCTAssertEqual(arrival.trip.number, "9401")
+        XCTAssertEqual(arrival.stopIndex, 1)
+        XCTAssertEqual(arrival.date, NearbyBusPlanner.timeFormatter.date(from: "2026-12-03 09:10:00"))
+        let detail = try XCTUnwrap(arrival.tripDetail())
+        XCTAssertEqual(detail.trip.tripNumber, "9401")
+        XCTAssertEqual(detail.from.stopCode, "90002")
+        XCTAssertEqual(detail.to.stopCode, "90003")
+        XCTAssertEqual(detail.trip.departDate, NearbyBusPlanner.timeFormatter.date(from: "2026-12-03 09:12:00"))
+        XCTAssertEqual(detail.trip.arrivalDate, NearbyBusPlanner.timeFormatter.date(from: "2026-12-03 09:20:00"))
+        // Terminal arrivals open the actual incoming run rather than an empty onward trip.
+        let terminal = try XCTUnwrap(arrivals[2].first?.tripDetail())
+        XCTAssertEqual(terminal.from.stopCode, "90001")
+        XCTAssertEqual(terminal.to.stopCode, "90003")
+    }
+
 }

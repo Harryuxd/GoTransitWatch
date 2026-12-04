@@ -453,10 +453,18 @@ struct SettingsView: View {
                     cardRowContent(
                         icon: "sparkles.rectangle.stack",
                         title: "Replay Routes tour",
-                        subtitle: "Shows the 3-step tour next time Routes is open"
+                        subtitle: "Shows the tour next time Routes is open"
                     ) {
                         chevron
                     }
+                }
+                .buttonStyle(.plain)
+                cardDivider
+                Button {
+                    UserDefaults.standard.removeObject(forKey: UpdateReleaseFlow.busesTourKey)
+                } label: {
+                    cardRowContent(icon: "bus", title: "Replay Buses tour",
+                                   subtitle: "Shows the tour next time Buses is open") { chevron }
                 }
                 .buttonStyle(.plain)
                 cardDivider

@@ -295,9 +295,9 @@ struct OnboardingView: View {
 
     private func finish(method: String) {
         AppAnalytics.logEvent(.onboardingCompleted(method: method))
+        // Mark both update stages before mounting the shell.
+        UpdateReleaseFlow.markFreshInstall()
         settings.completeOnboarding()
-        // New riders just saw the app fresh; What's New is for updates only.
-        WhatsNewRelease.markSeen()
     }
 
     /// Skip for now on favourites drops any picks and moves on to the next step.
@@ -401,7 +401,7 @@ private struct OnboardingTabSplashUnderlay: UIViewRepresentable {
 // MARK: - Footer chrome
 
 /// Primary (Liquid Glass pill) + optional outlined secondary. Adapts to light or dark chrome.
-private struct OnboardingFooterActions: View {
+struct OnboardingFooterActions: View {
     var onDark: Bool = false
     let primaryTitle: String
     var primarySystemImage: String? = nil

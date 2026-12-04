@@ -245,6 +245,9 @@ final class AdsManager: ObservableObject {
         guard !hasPaid,
               ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
               AppSettings.shared.hasCompletedOnboarding else { return }
+        while ShellIntroductionState.shared.blocksSystemPrompts {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        }
         // Both the onboarding hook and the ads start-up path can be waiting here at once.
         pendingTrackingRequests += 1
         isTrackingPromptPending = true

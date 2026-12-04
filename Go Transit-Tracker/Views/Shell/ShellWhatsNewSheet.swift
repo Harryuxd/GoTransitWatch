@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct WhatsNewItem: Identifiable {
     let id = UUID()
@@ -20,51 +21,36 @@ enum WhatsNewRelease {
     static let version = "1.3"
 
     static let items: [WhatsNewItem] = [
-        WhatsNewItem(
-            symbol: "chart.bar.xaxis",
-            title: "Station Performance",
-            message: "See how often trains leave each station on time."
-        ),
-        WhatsNewItem(
-            symbol: "calendar.badge.exclamationmark",
-            title: "Planned Closures",
-            message: "See upcoming closures on your line before you travel."
-        ),
-        WhatsNewItem(
-            symbol: "star",
-            title: "Favourite Routes",
-            message: "Star a route on Routes and jump back to it from the line menu."
-        ),
-        WhatsNewItem(
-            symbol: "bus.fill",
-            title: "New Buses Tab",
-            message: "Pick two stops to see every bus between them. UP Express is now in the Routes line menu."
-        ),
-        WhatsNewItem(
-            symbol: "bus",
-            title: "Buses at Every Station",
-            message: "Station details now have a Buses tab. Tap a bus to see its route."
-        ),
-        WhatsNewItem(
-            symbol: "bolt",
-            title: "Faster and More Reliable",
-            message: "Quicker search, steadier Live Activities, and easier-to-read text."
-        ),
+        WhatsNewItem(symbol: "bus.fill", title: "Explore GO Buses",
+                     message: "Choose a route to see its stops, upcoming buses, and path on the map."),
+        WhatsNewItem(symbol: "bell.badge", title: "Bus Route Alerts",
+                     message: "Follow your GO bus routes to get service alerts that matter to you."),
+        WhatsNewItem(symbol: "magnifyingglass", title: "Better Trip Search",
+                     message: "Find places and plan journeys with train and bus connections."),
+        WhatsNewItem(symbol: "photo", title: "Explore Your Station",
+                     message: "See station photos, amenities, parking, and bus boarding information."),
+        WhatsNewItem(symbol: "chart.bar.xaxis", title: "Plan Ahead",
+                     message: "Check station performance and planned closures before you travel."),
+        WhatsNewItem(symbol: "bolt", title: "Faster and More Reliable",
+                     message: "Enjoy quicker loading and more reliable trip tracking.")
     ]
 
-    static let footer = "Free riders now see the platform for the next train. Pro shows platforms for every train."
+    static let footer = "UP Express is now in the Routes line menu."
 
-    private static let lastSeenKey = "whatsNew.lastSeenVersion"
+    // Earlier TestFlight builds already marked version 1.3 seen. Track this
+    // release's actual notes independently so those riders still receive them.
+    static let contentID = "1.3.update-introduction.v1"
+    static let lastSeenKey = "whatsNew.lastSeenContent"
 
     /// Fresh installs never see the sheet: onboarding marks the release as seen.
     static func markSeen(_ defaults: UserDefaults = .standard) {
-        defaults.set(version, forKey: lastSeenKey)
+        defaults.set(contentID, forKey: lastSeenKey)
     }
 
     static func shouldShow(hasCompletedOnboarding: Bool, defaults: UserDefaults = .standard) -> Bool {
         guard !ProcessInfo.processInfo.arguments.contains("-UITesting") else { return false }
         guard hasCompletedOnboarding else { return false }
-        return defaults.string(forKey: lastSeenKey) != version
+        return defaults.string(forKey: lastSeenKey) != contentID
     }
 }
 
@@ -139,7 +125,7 @@ struct ShellWhatsNewSheet: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "figure.walk")
+                Image(systemName: "tram.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(ShellTheme.accent)
                     .accessibilityHidden(true)
@@ -181,4 +167,79 @@ private extension View {
 
 #Preview {
     ShellWhatsNewSheet(onContinue: {})
+}
+
+/// Release introduction state. Normal onboarding is never reset for an update.
+enum UpdateReleaseFlow {
+    static let busPickerKey = "onboarding.busPicker.lastSeenRelease"
+    static let busPickerRelease = "1.3"
+    static let busesTourKey = "tips.busesSpotlightSeen.v1"
+
+    enum Stage: String, Identifiable {
+        case buses, whatsNew
+        var id: String { rawValue }
+    }
+
+    static func pendingStage(hasCompletedOnboarding: Bool, defaults: UserDefaults = .standard,
+                             isUITesting: Bool = ProcessInfo.processInfo.arguments.contains("-UITesting")
+                                && !ProcessInfo.processInfo.arguments.contains("-UITestUpdateIntroduction")) -> Stage? {
+        guard hasCompletedOnboarding, !isUITesting else { return nil }
+        if defaults.string(forKey: busPickerKey) != busPickerRelease { return .buses }
+        if defaults.string(forKey: WhatsNewRelease.lastSeenKey) != WhatsNewRelease.contentID { return .whatsNew }
+        return nil
+    }
+
+    static func complete(_ stage: Stage, defaults: UserDefaults = .standard) {
+        switch stage {
+        case .buses: defaults.set(busPickerRelease, forKey: busPickerKey)
+        case .whatsNew: WhatsNewRelease.markSeen(defaults)
+        }
+    }
+
+    static func markFreshInstall(defaults: UserDefaults = .standard) {
+        complete(.buses, defaults: defaults)
+        complete(.whatsNew, defaults: defaults)
+    }
+}
+
+/// Shared exclusion for release sheets and coach marks, also consulted by system prompts.
+@MainActor
+final class ShellIntroductionState: ObservableObject {
+    static let shared = ShellIntroductionState()
+    @Published var isPresentingTour = false
+    @Published var isPresentingRelease = false
+
+    var blocksSystemPrompts: Bool {
+        isPresentingRelease || isPresentingTour
+            || UpdateReleaseFlow.pendingStage(hasCompletedOnboarding: AppSettings.shared.hasCompletedOnboarding) != nil
+    }
+}
+
+/// The existing onboarding picker, with a release-specific footer and completion.
+struct ShellUpdateBusPicker: View {
+    @EnvironmentObject private var settings: AppSettings
+    @State private var initialSelection: [String]?
+    let onFinish: () -> Void
+
+    var body: some View {
+        OnboardingBusRoutesPage()
+            .safeAreaInset(edge: .bottom) {
+                OnboardingFooterActions(
+                    primaryTitle: "Continue", primaryTrailingSystemImage: "arrow.right",
+                    primaryAction: onFinish,
+                    secondaryTitle: "Skip for now", secondaryShowsBorder: false,
+                    secondaryAction: {
+                        settings.replaceFavoriteBusNumbers(initialSelection ?? settings.favoriteBusNumbers)
+                        onFinish()
+                    }
+                )
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(Color(uiColor: .systemBackground))
+            }
+            .onAppear { if initialSelection == nil { initialSelection = settings.favoriteBusNumbers } }
+            .environment(\.colorScheme, .light)
+            .interactiveDismissDisabled()
+            .accessibilityIdentifier("update.busPicker")
+    }
 }

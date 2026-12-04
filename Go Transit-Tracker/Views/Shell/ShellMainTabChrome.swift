@@ -14,6 +14,15 @@ struct ShellMainTabChrome: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var appShellNavigation: AppShellNavigationModel
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var introductions = ShellIntroductionState.shared
+    @ObservedObject private var adsManager = AdsManager.shared
+    @AppStorage(UpdateReleaseFlow.busPickerKey) private var busPickerRelease = ""
+    @AppStorage(WhatsNewRelease.lastSeenKey) private var whatsNewRelease = ""
+    @State private var releasePresentation: UpdateReleaseFlow.Stage?
+    @State private var dismissingRelease: UpdateReleaseFlow.Stage?
+    @State private var introducedUpdateThisSession = false
+    @State private var releaseSettingsPresented = false
     @ObservedObject private var iconManager = AppIconManager.shared
     @StateObject private var busLocation = LocationManager()
     @StateObject private var nearbyBuses = NearbyBusProvider()
@@ -128,9 +137,17 @@ struct ShellMainTabChrome: View {
                 .appPreferredColorScheme()
                 .shellPaywallHost()
         }
-        .sheet(isPresented: $appShellNavigation.isShowingWhatsNew) {
-            ShellWhatsNewSheet {
-                appShellNavigation.isShowingWhatsNew = false
+        .sheet(item: $releasePresentation, onDismiss: releaseSheetDismissed) { stage in
+            Group {
+                switch stage {
+                case .buses:
+                    ShellUpdateBusPicker {
+                        UpdateReleaseFlow.complete(.buses)
+                        releasePresentation = nil
+                    }
+                case .whatsNew:
+                    ShellWhatsNewSheet { releasePresentation = nil }
+                }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
@@ -138,13 +155,10 @@ struct ShellMainTabChrome: View {
             .appPreferredColorScheme()
             .fontDesign(.rounded)
         }
-        .onChange(of: appShellNavigation.isShowingWhatsNew) { _, showing in
-            // Dismissed by Continue or a swipe: either way it has been seen.
-            if !showing { WhatsNewRelease.markSeen() }
-        }
+        .onReceive(appShellNavigation.settingsPresentation.$isPresented) { releaseSettingsPresented = $0 }
+        .task(id: releaseTrigger) { await presentReleaseIfReady() }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
-            presentWhatsNewIfNeeded()
             scheduleLaunchPaywallIfNeeded()
             // Routes and Search sit outside `selection`, which stays on its default.
             if appShellNavigation.isPresentingSearchTab {
@@ -232,31 +246,63 @@ struct ShellMainTabChrome: View {
         }
     }
 
-    /// Auto-presents the subscribe sheet once per cold launch for free users.
-    /// A short delay lets the home sheet settle; the deep-link guard avoids
-    /// interrupting a trip/notification/widget open. `isProActive` (subscribers,
-    /// lifetime, grace period) is checked inside
-    /// `presentLaunchPaywallIfNeeded`, so this never fires for those users.
-    /// Once per release, for riders who updated (fresh installs mark it seen in onboarding).
-    private func presentWhatsNewIfNeeded() {
-        guard appShellNavigation.pendingTripDeepLink == nil,
-              WhatsNewRelease.shouldShow(hasCompletedOnboarding: settings.hasCompletedOnboarding) else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard appShellNavigation.shellOverlays.isEmpty,
-                  entitlementManager.presentedPaywallSource == nil else { return }
-            appShellNavigation.isShowingWhatsNew = true
-        }
+    /// Returning riders finish the bus picker before seeing this release’s notes.
+    private var pendingReleaseStage: UpdateReleaseFlow.Stage? {
+        UpdateReleaseFlow.pendingStage(hasCompletedOnboarding: settings.hasCompletedOnboarding,
+            isUITesting: ProcessInfo.processInfo.arguments.contains("-UITesting")
+                && !ProcessInfo.processInfo.arguments.contains("-UITestUpdateIntroduction"))
+    }
+
+    private var releaseTrigger: String {
+        [busPickerRelease, whatsNewRelease, pendingReleaseStage?.rawValue ?? "done",
+         scenePhase == .active ? "active" : "inactive",
+         appShellNavigation.shellOverlays.isEmpty && !appShellNavigation.isPresentingUnionBoard
+            && !appShellNavigation.hasSecondaryPane ? "clear" : "covered",
+         appShellNavigation.pendingTripDeepLink == nil ? "normal" : "deeplink",
+         releaseSettingsPresented ? "settings" : "nosettings",
+         entitlementManager.presentedPaywallSource == nil ? "nopaywall" : "paywall",
+         releasePresentation?.rawValue ?? "none", dismissingRelease?.rawValue ?? "settled",
+         adsManager.isTrackingPromptPending ? "att" : "noatt",
+         introductions.isPresentingTour ? "tour" : "notour"].joined(separator: "|")
+    }
+
+    private var canPresentRelease: Bool {
+        scenePhase == .active && appShellNavigation.shellOverlays.isEmpty
+            && !appShellNavigation.isPresentingUnionBoard && !appShellNavigation.hasSecondaryPane
+            && appShellNavigation.pendingTripDeepLink == nil
+            && !appShellNavigation.settingsPresentation.isPresented
+            && entitlementManager.presentedPaywallSource == nil
+            && !introductions.isPresentingTour && releasePresentation == nil && dismissingRelease == nil
+            && !adsManager.isTrackingPromptPending
+    }
+
+    private func presentReleaseIfReady() async {
+        guard pendingReleaseStage != nil, canPresentRelease else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled, canPresentRelease, let stage = pendingReleaseStage else { return }
+        introducedUpdateThisSession = true
+        introductions.isPresentingRelease = true
+        appShellNavigation.isShowingWhatsNew = true // Both stages block tab-local tours.
+        dismissingRelease = stage
+        releasePresentation = stage
+    }
+
+    private func releaseSheetDismissed() {
+        if dismissingRelease == .whatsNew { UpdateReleaseFlow.complete(.whatsNew) }
+        dismissingRelease = nil
+        introductions.isPresentingRelease = false
+        appShellNavigation.isShowingWhatsNew = false
     }
 
     private func scheduleLaunchPaywallIfNeeded() {
         // What's New takes this launch's moment; the paywall can wait.
-        guard !WhatsNewRelease.shouldShow(hasCompletedOnboarding: settings.hasCompletedOnboarding) else { return }
+        guard pendingReleaseStage == nil, !introducedUpdateThisSession else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
             // Resolve verified purchases and preview access before showing a paywall.
             await entitlementManager.refreshEntitlements()
-            guard !entitlementManager.isProActive else { return }
+            guard !entitlementManager.isProActive, pendingReleaseStage == nil,
+                  !introducedUpdateThisSession, !introductions.isPresentingTour else { return }
             if Self.paywalledTab(tabSelection.wrappedValue) != nil {
                 appShellNavigation.presentFind()
             }

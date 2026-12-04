@@ -43,6 +43,47 @@ final class StationPhotoLayoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Close station details"].waitForExistence(timeout: 30))
         capture(app, "Union-photo-dark")
     }
+    @MainActor func testPullingPhotoDownDismissesStationSheet() {
+        let app = launch("KI")
+        let close = app.buttons["Close station details"]
+        XCTAssertTrue(close.waitForExistence(timeout: 30))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "Pulling the photo down should dismiss the sheet instead of refreshing its list.")
+        capture(app, "Station-photo-pull-dismissed")
+    }
+    @MainActor func testStationSectionsAndSharedBusBoardingRows() {
+        continueAfterFailure = false
+        let app = launch("KI", extra: ["-UITestStationDetails", "-UITestStationSections"])
+        XCTAssertTrue(app.buttons["Close station details"].waitForExistence(timeout: 30))
+        func heading(_ text: String) -> XCUIElement {
+            if ["About", "Amenities", "Parking", "Transit connections"].contains(text) {
+                return app.staticTexts["station.section.\(text)"]
+            }
+            return app.staticTexts.matching(NSPredicate(format: "label MATCHES[c] %@", text)).firstMatch
+        }
+        let about = heading("About")
+        let amenities = heading("Amenities")
+        XCTAssertTrue(about.exists)
+        XCTAssertTrue(amenities.exists)
+        XCTAssertLessThan(about.frame.minY, amenities.frame.minY)
+        let parking = heading("Parking")
+        for _ in 0..<6 { if parking.isHittable { break }; app.swipeUp() }
+        let connections = heading("Transit connections")
+        XCTAssertTrue(parking.isHittable)
+        XCTAssertTrue(connections.exists)
+        XCTAssertLessThan(parking.frame.minY, connections.frame.minY)
+        capture(app, "Station-parking-and-transit-connections")
+        let trains = heading("Train departures")
+        for _ in 0..<12 { if trains.isHittable { break }; app.swipeUp() }
+        let buses = heading("Bus boarding")
+        XCTAssertTrue(trains.isHittable)
+        XCTAssertTrue(buses.exists)
+        XCTAssertLessThan(trains.frame.minY, buses.frame.minY)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Towards Bramalea GO")).firstMatch.exists)
+        capture(app, "Station-train-departures-and-bus-boarding")
+    }
     @MainActor func testWestHarbourLightControlsAndDirectionalPerformance() {
         continueAfterFailure = false
         let app = launch("WR")

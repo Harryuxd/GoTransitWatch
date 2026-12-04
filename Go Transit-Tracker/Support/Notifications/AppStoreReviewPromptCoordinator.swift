@@ -248,6 +248,8 @@ final class AppStoreReviewPromptCoordinator {
                 try? await Task.sleep(for: .milliseconds(600))
             }
 
+            guard !ShellIntroductionState.shared.blocksSystemPrompts,
+                  !AdsManager.shared.isTrackingPromptPending else { return }
             guard EntitlementManager.shared.presentedPaywallSource == nil else { return }
             guard !isShareSheetPresented() else { return }
             guard AppStoreReviewPromptPolicy.shouldPresent(state: currentState(), trigger: trigger) else { return }
