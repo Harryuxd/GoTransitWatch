@@ -90,6 +90,9 @@ final class EntitlementManager: ObservableObject {
     /// run. Set to false to bring back the two-departure preview.
     static let freeTierIncludesFullSchedules = true
 
+    /// Search / trip planner is free for everyone. Set to false to put it back behind Pro.
+    static let freeTierIncludesTripPlanner = true
+
     /// Cap applied to schedule/departure loads. `nil` means the full board.
     var freeTripLimit: Int? {
         #if DEBUG
@@ -314,7 +317,8 @@ final class EntitlementManager: ObservableObject {
     }
 
     func hasAccess(to feature: EntitledFeature) -> Bool {
-        isProActive && snapshot.unlockedFeatures.contains(feature)
+        if feature == .tripPlanner, Self.freeTierIncludesTripPlanner { return true }
+        return isProActive && snapshot.unlockedFeatures.contains(feature)
     }
 
     func presentPaywall(source: PurchaseSource, bypassSessionLimit: Bool = false) {

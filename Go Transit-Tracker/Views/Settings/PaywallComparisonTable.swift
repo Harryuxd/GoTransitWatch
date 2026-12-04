@@ -45,7 +45,7 @@ struct PaywallComparisonTable: View {
         Row(title: "Next train's platform", free: true, pro: true),
         Row(title: "GO network map", free: true, pro: true),
         Row(title: "Full-day schedules", free: EntitlementManager.freeTierIncludesFullSchedules, pro: true),
-        Row(title: "Trip planner & search", free: false, pro: true),
+        Row(title: "Trip planner & search", free: EntitlementManager.freeTierIncludesTripPlanner, pro: true),
         Row(title: "Save trips to My Trips", free: false, pro: true),
         Row(title: "Favourite routes", free: false, pro: true),
         Row(title: "Pick any service date", free: false, pro: true),
