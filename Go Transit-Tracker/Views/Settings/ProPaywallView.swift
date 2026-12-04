@@ -120,7 +120,7 @@ struct ProPaywallView: View {
             let remaining = days == 1 ? String(localized: "1 day left") : String(localized: "\(days) days left")
             return String(localized: "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features.")
         }
-        return String(localized: "Remove ads and unlock platform numbers for every train, favourite routes, train tracking, widgets, and trip reminders. Subscribe yearly or monthly, or unlock lifetime.")
+        return String(localized: "Remove ads, unlock platform numbers, track trips and more.", comment: "Paywall hero subtitle under the 'GO further with Pro' headline. Keep it short: one line of three Pro perks.")
     }
 
     private var comparisonSection: some View {

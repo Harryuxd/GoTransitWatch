@@ -36859,43 +36859,43 @@
         }
       }
     },
-    "Remove ads and unlock platform numbers for every train, favourite routes, train tracking, widgets, and trip reminders. Subscribe yearly or monthly, or unlock lifetime.": {
-      "comment": "UI label or message localized for Ontario languages.",
+    "Remove ads, unlock platform numbers, track trips and more.": {
+      "comment": "Paywall hero subtitle under the 'GO further with Pro' headline. Keep it short: one line of three Pro perks.",
       "localizations": {
         "es-MX": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Quita los anuncios y desbloquea andenes para cada tren, rutas favoritas, seguimiento de trenes, widgets y recordatorios. Suscríbete mensual o anualmente, o desbloquea de por vida."
+            "value": "Quita los anuncios, desbloquea los números de andén, sigue tus viajes y más."
           }
         },
         "fr-CA": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Supprimez les publicités et débloquez les numéros de quai pour chaque train, les trajets favoris, le suivi des trains, les widgets et les rappels. Abonnez-vous au mois, à l’année ou à vie."
+            "value": "Supprimez les publicités, débloquez les numéros de quai, suivez vos trajets et plus encore."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "विज्ञापन हटाएँ और हर ट्रेन के प्लेटफ़ॉर्म नंबर, पसंदीदा रूट, ट्रेन ट्रैकिंग, विजेट और यात्रा रिमाइंडर अनलॉक करें। मासिक या वार्षिक सब्सक्राइब करें या लाइफ़टाइम अनलॉक करें।"
+            "value": "विज्ञापन हटाएँ, प्लेटफ़ॉर्म नंबर अनलॉक करें, यात्राएँ ट्रैक करें और भी बहुत कुछ।"
           }
         },
         "pa": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "ਇਸ਼ਤਿਹਾਰ ਹਟਾਓ ਅਤੇ ਹਰ ਟ੍ਰੇਨ ਲਈ ਪਲੇਟਫਾਰਮ ਨੰਬਰ, ਮਨਪਸੰਦ ਰੂਟ, ਟ੍ਰੇਨ ਟ੍ਰੈਕਿੰਗ, ਵਿਜੇਟ ਅਤੇ ਯਾਤਰਾ ਰੀਮਾਈਂਡਰ ਅਨਲੌਕ ਕਰੋ। ਮਹੀਨਾਵਾਰ, ਸਾਲਾਨਾ ਜਾਂ ਲਾਈਫ਼ਟਾਈਮ ਚੁਣੋ।"
+            "value": "ਇਸ਼ਤਿਹਾਰ ਹਟਾਓ, ਪਲੇਟਫਾਰਮ ਨੰਬਰ ਅਨਲੌਕ ਕਰੋ, ਯਾਤਰਾਵਾਂ ਟ੍ਰੈਕ ਕਰੋ ਅਤੇ ਹੋਰ ਵੀ ਬਹੁਤ ਕੁਝ।"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "移除广告并解锁所有列车的站台号、收藏路线、列车追踪、小组件和行程提醒。可按月、按年订阅或解锁终身版。"
+            "value": "移除广告、解锁站台号、追踪行程等。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "移除廣告並解鎖所有列車的月台號、常用路線、列車追蹤、小工具與行程提醒。可按月、按年訂閱或解鎖終身版。"
+            "value": "移除廣告、解鎖月台號、追蹤行程等。"
           }
         }
       }
