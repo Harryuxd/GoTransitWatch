@@ -39,4 +39,13 @@ final class BusRouteFilterTests: XCTestCase {
         XCTAssertEqual(catalog.search(query: "KI", limit: 1).first?.kind, .train)
         XCTAssertTrue(catalog.search(query: "KI", limit: 10, kind: .bus).allSatisfy { $0.kind == .bus })
     }
+
+    /// Curb stops have no gate, zone or bay: no placeholder or Pro chip, only a real posted label.
+    @MainActor func testCurbStopsGetNoGatePlaceholder() {
+        XCTAssertNil(ShellPlatformChip.busChipText(ProFeatureGate.lockedPlatformBadge, stopCode: "02483"))
+        XCTAssertNil(ShellPlatformChip.busChipText(nil, stopCode: "02483"))
+        XCTAssertEqual(ShellPlatformChip.busChipText("Gate 4", stopCode: "02483"), "Gate 4")
+        XCTAssertEqual(ShellPlatformChip.busChipText(ProFeatureGate.lockedPlatformBadge, stopCode: "UN"), ProFeatureGate.lockedPlatformBadge)
+        XCTAssertEqual(ShellPlatformChip.busChipText("Zone D", stopCode: "SQ"), "Zone D")
+    }
 }

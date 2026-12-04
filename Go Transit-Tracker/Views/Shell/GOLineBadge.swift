@@ -200,6 +200,21 @@ struct ShellPlatformChip: View {
     var compactPlatformLabel: Bool = false
 
     static let pendingZone = "Zone --"
+
+    /// GO buses board at gates, zones and bays only at stations and bus terminals (letter
+    /// codes such as UN or SQ). A numbered curb stop has none, so it never gets a
+    /// placeholder or a Pro chip; a real posted label still shows.
+    nonisolated static func busStopHasBoardingAreas(_ stopCode: String?) -> Bool {
+        guard let code = stopCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { return false }
+        return !code.allSatisfy(\.isNumber)
+    }
+
+    /// The chip text for a bus boarding stop, or nil when that stop has no boarding areas
+    /// and nothing real is posted (hides "Gate --" and the Pro lock at curb stops).
+    static func busChipText(_ raw: String?, stopCode: String?) -> String? {
+        if busStopHasBoardingAreas(stopCode) || displayLabel(raw, isBus: true) != nil { return raw }
+        return nil
+    }
     private static let fill = Color("BadgeYellow")
     private static let pendingFill = ShellTheme.fieldBackground
 

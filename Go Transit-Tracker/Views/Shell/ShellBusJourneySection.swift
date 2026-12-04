@@ -67,10 +67,12 @@ struct ShellBusJourneySection: View {
         let destination = leg.alightStopName ?? leg.alightStopCode
         let hasPlatformAccess = (leg.id == legs.first?.id ? firstLegPlatformAccess : nil)
             ?? entitlementManager.hasAccess(to: .platformNumbers)
-        let platform = ProFeatureGate.platformChipRawText(
+        let rawPlatform = ProFeatureGate.platformChipRawText(
             platform: boardingPlatforms[leg.id] ?? (leg.id == legs.first?.id ? firstBoardingPlatform : nil),
             likelyPlatform: nil, hasPlatformAccess: hasPlatformAccess
         )
+        let platform = leg.mode == .bus
+            ? ShellPlatformChip.busChipText(rawPlatform, stopCode: leg.boardStopCode) : rawPlatform
         return VStack(alignment: .leading, spacing: 14) {
             if leg.mode == .bus {
                 JourneyBusRouteBadge(number: leg.lineCode ?? "GO", size: 44)
