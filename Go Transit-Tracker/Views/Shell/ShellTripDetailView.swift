@@ -1635,26 +1635,12 @@ private struct ShellTripDetailContent: View {
         )
     }
 
-    /// Placeholder for the departure picker and ride card on each leg.
+    /// Keep the loading state aligned with the current departure tiles and stop card.
     private var itinerarySkeleton: some View {
-        let legCount = busJourneyLegs?.count ?? 1
-        let hasPicker = trip.status != .cancelled
-        return VStack(spacing: 18) {
-            ForEach(0..<legCount, id: \.self) { _ in
-                VStack(spacing: 10) {
-                    if hasPicker {
-                        RoundedRectangle(cornerRadius: ShellJourneyDeparturePicker.cornerRadius)
-                            .frame(height: ShellJourneyDeparturePicker.minimumTileHeight)
-                    }
-                    RoundedRectangle(cornerRadius: 18)
-                        .frame(height: 96)
-                }
-            }
-        }
-        .foregroundStyle(ShellTheme.secondaryText.opacity(0.12))
-        .shimmering()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Loading stops"))
+        ShellBusJourneySection.Skeleton(
+            legCount: busJourneyLegs?.count ?? 1,
+            showsDeparturePicker: trip.status != .cancelled
+        )
     }
 
     private var directRideLeg: GoViewModel.JourneyLeg {

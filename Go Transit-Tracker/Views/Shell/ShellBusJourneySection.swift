@@ -228,3 +228,96 @@ struct ShellBusJourneySection: View {
     }
 
 }
+
+/// Matches the current itinerary: departure choices above a rounded ride/stop card.
+/// Neutral placeholders reserve space without presenting guessed service information.
+extension ShellBusJourneySection {
+    struct Skeleton: View {
+        var legCount: Int = 1
+        var showsDeparturePicker = true
+        @ScaledMetric(relativeTo: .body) private var stopSpacing: CGFloat = 17
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(0..<legCount, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 10) {
+                        if showsDeparturePicker {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(0..<3, id: \.self) { _ in
+                                        ShellJourneyDeparturePicker.SkeletonTile()
+                                    }
+                                }
+                            }
+                            .disabled(true)
+                        }
+                        rideCard
+                        if index < legCount - 1 {
+                            HStack(spacing: ShellStopRail.labelSpacing) {
+                                ShellSkeleton.capsule(width: ShellStopRail.columnWidth, height: 38)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ShellSkeleton.block(width: 160, height: 14)
+                                    ShellSkeleton.block(width: 92, height: 12)
+                                }
+                            }
+                            .padding(.horizontal, 28)
+                            .padding(.vertical, 18)
+                        }
+                    }
+                }
+            }
+            .shimmering()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Loading stops"))
+        }
+
+        private var rideCard: some View {
+            VStack(alignment: .leading, spacing: 14) {
+                ShellSkeleton.capsule(width: 112, height: 22)
+                ShellSkeleton.block(width: 190, height: 28, cornerRadius: 7)
+                VStack(alignment: .leading, spacing: stopSpacing) {
+                    // No gate placeholder: most bus stops are curbside with none.
+                    endpoint
+                    ShellSkeleton.block(width: 84, height: 14)
+                        .frame(height: 44)
+                        .padding(.leading, ShellStopRail.columnWidth + ShellStopRail.labelSpacing)
+                    endpoint
+                }
+                .background(alignment: .leading) {
+                    GeometryReader { geometry in
+                        ShellStopRail(fill: AnyShapeStyle(ShellTheme.fieldBackground.opacity(0.6)),
+                                      height: max(0, geometry.size.height - 22))
+                            .frame(width: ShellStopRail.columnWidth)
+                    }
+                    .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 14)
+                .background(ShellTheme.fieldBackground.opacity(0.5),
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ShellTheme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(ShellTheme.cardBorder)
+            }
+        }
+
+        private var endpoint: some View {
+            HStack(alignment: .top, spacing: ShellStopRail.labelSpacing) {
+                Circle().fill(ShellTheme.fieldBackground)
+                    .frame(width: ShellStopRail.dotDiameter, height: ShellStopRail.dotDiameter)
+                    .frame(width: ShellStopRail.columnWidth, height: 22)
+                HStack {
+                    ShellSkeleton.block(height: 18)
+                    Spacer(minLength: 16)
+                    ShellSkeleton.block(width: 44, height: 18)
+                }
+            }
+            .frame(minHeight: 44, alignment: .topLeading)
+        }
+    }
+}

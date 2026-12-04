@@ -51,9 +51,7 @@ struct ShellJourneyDeparturePicker: View {
                             }
                             if isLoading && options.isEmpty {
                                 ForEach(0..<2, id: \.self) { _ in
-                                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                                        .fill(ShellTheme.secondaryText.opacity(0.12))
-                                        .frame(width: tileWidth + 24, height: Self.minimumTileHeight)
+                                    SkeletonTile()
                                         .shimmering()
                                         .accessibilityHidden(true)
                                 }
@@ -288,5 +286,31 @@ private enum DepartureOptionsCache {
     static func store(_ found: [JourneyDepartureOptions.Option], for key: String) {
         if options.count >= 24 { options.removeAll() }
         options[key] = found
+    }
+}
+
+// Shares the live tile’s width, corner radius and minimum height in both loading phases.
+extension ShellJourneyDeparturePicker {
+    struct SkeletonTile: View {
+        @ScaledMetric(relativeTo: .body) private var tileWidth: CGFloat = 124
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 7) {
+                ShellSkeleton.capsule(width: 52, height: 16)
+                ShellSkeleton.block(width: 92, height: 40, cornerRadius: 8)
+                ShellSkeleton.block(width: 60, height: 12)
+                Spacer(minLength: 0)
+                ShellSkeleton.capsule(width: 72, height: 20)
+            }
+            .frame(width: tileWidth, alignment: .leading)
+            .padding(12)
+            .frame(minHeight: ShellJourneyDeparturePicker.minimumTileHeight, alignment: .topLeading)
+            .background(ShellTheme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: ShellJourneyDeparturePicker.cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: ShellJourneyDeparturePicker.cornerRadius, style: .continuous)
+                    .strokeBorder(ShellTheme.cardBorder)
+            }
+        }
     }
 }
