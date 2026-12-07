@@ -548,48 +548,38 @@ struct UnionV2View: View {
     private var emptyState: some View {
         let isFilteredEmpty = lineFilter != nil && !viewModel.trips.isEmpty
         let filteredLineName = lineFilter.flatMap { GOLine.find(code: $0)?.name }
-        return VStack(spacing: 10) {
-            ShellUnionTowerIcon(height: 36, tint: ShellTheme.accent)
-            Text(
+        return ShellEmptyState(
+            symbol: "tram.fill",
+            title: Text(
                 isFilteredEmpty
                     ? "No \(filteredLineName ?? "selected line") trains to show"
                     : (viewModel.boardDirection == .arrivals
                         ? "No Union arrivals to show"
                         : "No Union departures to show")
-            )
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-            Text(
+            ),
+            message: Text(
                 isFilteredEmpty
                     ? "Try another line or remove the filter."
                     : "Try another day or check back closer to service hours."
             )
-                .font(.system(size: 13))
-                .foregroundStyle(ShellTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-        }
+        )
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
     }
 
     private var busEmptyState: some View {
         let isFilteredEmpty = busRouteFilter != nil && !viewModel.busDepartures.isEmpty
-        return VStack(spacing: 10) {
-            ShellUnionTowerIcon(height: 36, tint: ShellTheme.accent)
-            Text(isFilteredEmpty
+        return ShellEmptyState(
+            symbol: "bus.fill",
+            title: Text(isFilteredEmpty
                  ? String(localized: "No route \(busRouteFilter ?? "") buses to show", comment: "Union bus board empty state when a route filter matches nothing. The value is a route number.")
-                 : String(localized: "No upcoming buses", comment: "Union bus board empty state when the terminal has no upcoming departures."))
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(ShellTheme.primaryText)
-            Text(isFilteredEmpty
+                 : String(localized: "No upcoming buses", comment: "Union bus board empty state when the terminal has no upcoming departures.")),
+            message: Text(isFilteredEmpty
                  ? String(localized: "Try another route or show all routes.", comment: "Union bus board hint when a route filter matches nothing.")
                  : String(localized: "Check back closer to departure.", comment: "Union bus board hint when no buses are upcoming."))
-                .font(.system(size: 13))
-                .foregroundStyle(ShellTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-        }
+        )
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
     }

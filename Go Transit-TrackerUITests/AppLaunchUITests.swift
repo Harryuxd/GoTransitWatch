@@ -26,6 +26,30 @@ final class AppLaunchUITests: GoTransitTrackerUITestCase {
         )
     }
 
+    func testEmptyMyTripsShowsFullFindTripButtonAboveTabBar() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        waitForMainShell()
+        dismissOverlays()
+        tapTab(named: "My Trips")
+
+        let button = app.buttons["Find a trip"]
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        XCTAssertTrue(button.isHittable)
+        let viewport = app.scrollViews.containing(.button, identifier: "Find a trip").firstMatch
+        XCTAssertTrue(viewport.exists)
+        XCTAssertTrue(viewport.frame.insetBy(dx: -1, dy: -1).contains(button.frame),
+                      "The whole button must fit in the visible scroll area.")
+        XCTAssertLessThan(button.frame.maxY, app.tabBars.firstMatch.frame.minY)
+
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "GO Transit My Trips empty state"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        button.tap()
+        XCTAssertTrue(app.staticTexts["Routes"].waitForExistence(timeout: 8))
+    }
+
     func testTabBar_canOpenBusesTab() {
         waitForMainShell()
         dismissOverlays()

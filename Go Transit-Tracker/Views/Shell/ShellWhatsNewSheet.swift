@@ -237,6 +237,11 @@ struct ShellUpdateBusPicker: View {
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .systemBackground))
             }
+            // This picker reuses the light onboarding palette. Set the actual canvas
+            // as well as the content environment: the presenting app may be dark.
+            .background(Color.white.ignoresSafeArea())
+            .presentationBackground(Color.white)
+            .preferredColorScheme(.light)
             .onAppear { if initialSelection == nil { initialSelection = settings.favoriteBusNumbers } }
             .environment(\.colorScheme, .light)
             .interactiveDismissDisabled()

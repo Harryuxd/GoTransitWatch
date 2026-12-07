@@ -298,16 +298,12 @@ struct MyTrainsV2View: View {
     private func centeredEmptyState<Content: View>(_ content: Content) -> some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    content
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: geometry.size.height)
+                content
+                    .padding(.vertical, 12)
+                    .frame(minHeight: geometry.size.height)
             }
             .scrollIndicators(.hidden)
         }
-        .padding(.bottom, ShellTheme.chromeInset)
     }
 
     private func deleteRows(_ offsets: IndexSet) {
@@ -329,25 +325,11 @@ struct MyTrainsV2View: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Color.elevatedInk)
-                    .frame(width: 56, height: 56)
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-            }
-
-            VStack(spacing: 6) {
-                Text("No Trips Added")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
-
-                Text("Add any train or bus trip to track it here.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
+            ShellEmptyState(
+                symbol: "tram.fill",
+                title: Text("No Trips Added"),
+                message: Text("Add any train or bus trip to track it here.")
+            )
 
             Button {
                 ShellHaptics.selection()
@@ -357,10 +339,9 @@ struct MyTrainsV2View: View {
                 findTrainButtonLabel
             }
             .buttonStyle(.plain)
-            .padding(.top, 8)
             .accessibilityHint("Opens Search to choose a train or bus trip.")
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
     }
@@ -370,7 +351,7 @@ struct MyTrainsV2View: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .bold))
             Text("Find a trip")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 14)
@@ -378,30 +359,12 @@ struct MyTrainsV2View: View {
     }
 
     private var pastEmptyState: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Color.elevatedInk)
-                    .frame(width: 56, height: 56)
-                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-            }
-
-            VStack(spacing: 6) {
-                Text("No Past Trips")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ShellTheme.primaryText)
-
-                Text("Trips you add to My Trips show here after they finish.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 32)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        ShellEmptyState(
+            symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
+            title: Text("No Past Trips"),
+            message: Text("Trips you add to My Trips show here after they finish.")
+        )
+        .padding(.horizontal, ShellTheme.horizontalPadding)
     }
 
     private func openDetail(for payload: TripReminderPayload) {
@@ -424,8 +387,8 @@ private struct MyTrainsFindTrainCapsuleStyle: ViewModifier {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             content
-                .foregroundStyle(Color.lime)
-                .shellGlassCapsule()
+                .foregroundStyle(Color.contrastTextOnLime)
+                .shellGreenGlassCapsule(tint: .lime)
         } else {
             content
                 .foregroundStyle(Color.contrastTextOnLime)

@@ -432,7 +432,7 @@ struct ShellSpotlightTourView: View {
     /// When set, only these steps are shown (e.g. the favourites step for riders
     /// who finished the tour before it existed).
     var onlySteps: Set<ShellSpotlightStep>? = nil
-    /// `true` once the rider skips or finishes; `false` if the targets weren't on screen.
+    /// `true` once the rider finishes; `false` if the targets weren't on screen.
     let onFinish: (_ completed: Bool) -> Void
 
     @ObservedObject private var targets = ShellSpotlightTargets.shared
@@ -462,9 +462,6 @@ struct ShellSpotlightTourView: View {
                 popoverAnchor
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                if current == nil, !steps.isEmpty { finish() }
-            }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { containerSize = $0 }
             .ignoresSafeArea()
             .task { await start() }
@@ -522,15 +519,6 @@ struct ShellSpotlightTourView: View {
             }
 
             HStack {
-                Button {
-                    finish()
-                } label: {
-                    Text("Skip")
-                }
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ShellTheme.secondaryText)
-                    .opacity(isLast ? 0 : 1)
-                    .disabled(isLast)
                 Spacer(minLength: 0)
                 Button {
                     if isLast {

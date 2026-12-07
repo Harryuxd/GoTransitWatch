@@ -637,6 +637,17 @@
       "messages": 1210,
       "file": "codex/2026-12-02-dstqgw0-experiment-with-station-image-ui.md",
       "summary": "lets experiment with station details ui where we have the image of the station and its feathered in, lets have a toggle in settings to sw..."
+    },
+    "01a2516e-6a71-7da1-aa9a-863c7f89c77f": {
+      "provider": "codex",
+      "handle": "7mzg94c",
+      "title": "help me make a top view of the go train for the app in maps…",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-07T17:00:28.706Z",
+      "updated": "2026-12-07T17:01:56.272Z",
+      "messages": 14,
+      "file": "codex/2026-12-07-7mzg94c-help-me-make-a-top-view-of-the-go-train-for-the-app-in-maps.md",
+      "summary": "help me make a top view of the go train for the app in maps, for users loooking for where train is"
     }
   },
   "lastExport": "2026-12-04"

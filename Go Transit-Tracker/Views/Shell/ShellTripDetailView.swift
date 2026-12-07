@@ -64,6 +64,7 @@ private struct ShellTripDetailContent: View {
     @State private var supportMail: SupportMail?
     @State private var dataIssueReport: DataIssueReportContext?
     @State private var mapPosition: MapCameraPosition = .automatic
+    @State private var trainMapCameraHeading: Double = 0
     @State private var isTripMapMounted = false
     @State private var mapMountTask: Task<Void, Never>?
     @State private var hasLoadedStops = false
@@ -1419,6 +1420,7 @@ private struct ShellTripDetailContent: View {
                 )
             },
             trainCoordinate: displayedTrainCoordinate,
+            trainHeading: displayedTrainHeading,
             lineColor: lineColor
         )
         // Same reason as the live map: the rider's train is their location.
@@ -1452,13 +1454,16 @@ private struct ShellTripDetailContent: View {
                         }
                         if let trainCoordinate = displayedTrainCoordinate {
                             Annotation("Your train", coordinate: trainCoordinate, anchor: .center) {
-                                ShellLiveTrainMarker(lineColor: lineColor)
+                                ShellLiveTrainMarker(lineColor: lineColor, heading: (displayedTrainHeading ?? 0) - trainMapCameraHeading)
                             }
                         }
                     }
                     .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
                     // The rider's train is their location; keep it out of replays.
                     .postHogMask()
+                    .onMapCameraChange(frequency: .continuous) { context in
+                        trainMapCameraHeading = context.camera.heading
+                    }
                 }
             }
         }
@@ -2579,6 +2584,12 @@ private struct ShellTripDetailContent: View {
         mapTrackSplitState.upcoming
     }
 
+    private var displayedTrainHeading: Double? {
+        if let course = viewModel.liveTrainCourse { return course }
+        guard let coordinate = displayedTrainCoordinate else { return nil }
+        return TrainMapHeading.routeBearing(at: coordinate, route: mapCoordinates)
+    }
+
     private var displayedTrainCoordinate: CLLocationCoordinate2D? {
         mapTrackSplitState.trainCoordinate
     }
@@ -2790,14 +2801,18 @@ private struct ShellTripDetailContent: View {
 /// Accent live-position marker for the light route map.
 private struct ShellLiveTrainMarker: View {
     let lineColor: Color
+    let heading: Double
 
     var body: some View {
         ZStack {
             Circle().fill(lineColor.opacity(0.2)).frame(width: 36, height: 36)
-            Circle().fill(lineColor).frame(width: 28, height: 28)
-            Image(systemName: "tram.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white)
+            Image("GOTrainMapTop")
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 64)
+                .rotationEffect(.degrees(heading))
+                .accessibilityHidden(true)
         }
         .shadow(color: .black.opacity(0.22), radius: 4, y: 1)
         .accessibilityLabel("Train position")

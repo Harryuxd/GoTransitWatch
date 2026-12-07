@@ -34,6 +34,7 @@ struct TripCorridorStaticMap: View {
     var segments: [Segment] = []
     var stopPins: [StopPin]
     var trainCoordinate: CLLocationCoordinate2D?
+    var trainHeading: Double? = nil
     var lineColor: Color
     var cornerRadius: CGFloat = 16
 
@@ -71,7 +72,7 @@ struct TripCorridorStaticMap: View {
         }
         let train = trainCoordinate.map { "\(round5($0.latitude)),\(round5($0.longitude))" } ?? "-"
         let w = Int(size.width.rounded()), h = Int(size.height.rounded())
-        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|s\(segments.count)|t\(train)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
+        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|s\(segments.count)|t\(train)|heading\(trainHeading ?? 0)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
     }
 
     private func regenerateIfNeeded(size: CGSize) async {
@@ -93,6 +94,7 @@ struct TripCorridorStaticMap: View {
             segments: segments.map { ($0.coordinates, UIColor($0.color), $0.walking) },
             stopPins: stopPins,
             train: trainCoordinate,
+            trainHeading: trainHeading,
             lineColor: uiLine,
             scheme: scheme
         )
@@ -136,6 +138,7 @@ struct TripCorridorStaticMap: View {
         segments: [(coordinates: [CLLocationCoordinate2D], color: UIColor, walking: Bool)],
         stopPins: [StopPin],
         train: CLLocationCoordinate2D?,
+        trainHeading: Double?,
         lineColor: UIColor,
         scheme: ColorScheme
     ) async -> UIImage? {
@@ -215,15 +218,20 @@ struct TripCorridorStaticMap: View {
             if let train {
                 let point = snapshot.point(for: train)
                 let halo = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
-                let core = CGRect(x: point.x - 13, y: point.y - 13, width: 26, height: 26)
                 cg.setFillColor(lineColor.withAlphaComponent(0.2).cgColor)
                 cg.fillEllipse(in: halo)
-                cg.setFillColor(lineColor.cgColor)
-                cg.fillEllipse(in: core)
-                let symbolConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
-                if let tram = UIImage(systemName: "tram.fill", withConfiguration: symbolConfig)?
-                    .withTintColor(.white, renderingMode: .alwaysOriginal) {
-                    tram.draw(in: CGRect(x: point.x - tram.size.width / 2, y: point.y - tram.size.height / 2, width: tram.size.width, height: tram.size.height))
+                if let avatar = UIImage(named: "GOTrainMapTop") {
+                    // Match the expanded map's 24 × 64 pt avatar without stretching it.
+                    let scale = min(24 / avatar.size.width, 64 / avatar.size.height)
+                    let size = CGSize(width: avatar.size.width * scale, height: avatar.size.height * scale)
+                    cg.saveGState()
+                    cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 4,
+                                 color: UIColor.black.withAlphaComponent(0.22).cgColor)
+                    cg.translateBy(x: point.x, y: point.y)
+                    cg.rotate(by: (trainHeading ?? 0) * .pi / 180)
+                    avatar.draw(in: CGRect(x: -size.width / 2, y: -size.height / 2,
+                                           width: size.width, height: size.height))
+                    cg.restoreGState()
                 }
             }
         }

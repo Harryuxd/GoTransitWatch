@@ -4869,6 +4869,7 @@ final class TripDetailViewModel: ObservableObject {
     @Published var liveTrainCoordinate: CLLocationCoordinate2D?
     /// Optional heading degrees from glance `Course` (0–360) for map rotation.
     @Published var liveTrainCourse: Double?
+    private var mapHeading = TrainMapHeading()
     /// Full ServiceataGlance row when this trip is in service (Where's My Train card).
     @Published var liveActiveTrain: ActiveTrain?
     /// Primary adult/route fare for from → to (Metrolinx `/Fares`).
@@ -5012,7 +5013,8 @@ final class TripDetailViewModel: ObservableObject {
             if let lat = match.latitude, let lon = match.longitude,
                abs(lat) > 0.01, abs(lon) > 0.01 {
                 liveTrainCoordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                liveTrainCourse = match.course
+                liveTrainCourse = mapHeading.update(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                                                    course: match.course, isInMotion: match.isInMotion)
             } else {
                 liveTrainCoordinate = nil
                 liveTrainCourse = nil

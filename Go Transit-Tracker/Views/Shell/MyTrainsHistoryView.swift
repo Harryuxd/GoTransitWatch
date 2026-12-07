@@ -74,20 +74,11 @@ struct MyTrainsHistoryView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                .font(.system(size: 40))
-                .foregroundStyle(ShellTheme.tertiaryText)
-            Text("No trips yet")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(ShellTheme.secondaryText)
-            Text("Completed trips from My Trips will appear here.")
-                .font(.system(size: 14))
-                .foregroundStyle(ShellTheme.tertiaryText)
-                .multilineTextAlignment(.center)
-            Spacer()
-        }
+        ShellEmptyState(
+            symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
+            title: Text("No trips yet"),
+            message: Text("Completed trips from My Trips will appear here.")
+        )
         .padding(.horizontal, ShellTheme.horizontalPadding)
     }
 
