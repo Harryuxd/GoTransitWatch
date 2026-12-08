@@ -648,6 +648,17 @@
       "messages": 14,
       "file": "codex/2026-12-07-7mzg94c-help-me-make-a-top-view-of-the-go-train-for-the-app-in-maps.md",
       "summary": "help me make a top view of the go train for the app in maps, for users loooking for where train is"
+    },
+    "e4b1e701-7685-490e-b29f-0bf8cd48332f": {
+      "provider": "claude",
+      "handle": "mztzw5c",
+      "title": "Live activity disconnections on GO Transit Watch",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-08T14:23:59.136Z",
+      "updated": "2026-12-08T16:19:21.936Z",
+      "messages": 177,
+      "file": "claude/2026-12-08-mztzw5c-live-activity-disconnections-on-go-transit-watch.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" live activity was being weird during this trip, help me look at it, it ..."
     }
   },
   "lastExport": "2026-12-04"

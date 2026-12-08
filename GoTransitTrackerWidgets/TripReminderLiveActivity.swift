@@ -50,50 +50,43 @@ private func tripReminderLiveActivityConfiguration() -> ActivityConfiguration<Tr
         .activitySystemActionForegroundColor(LiveActivityTheme.lime)
         .widgetURL(liveActivityTripURL(attributes: context.attributes, state: context.state))
     } dynamicIsland: { context in
-            let tripURL = liveActivityTripURL(attributes: context.attributes, state: context.state)
-            return DynamicIsland {
-                // Share the Lock Screen composition below the camera cutout.
-                DynamicIslandExpandedRegion(.bottom) {
-                    islandLink(tripURL) {
-                        LiveActivityExpandedBoard(
-                            attributes: context.attributes,
-                            state: context.state,
-            isStale: context.isStale
-                        )
-                    }
-                }
-            } compactLeading: {
-                islandLink(tripURL) {
-                    LiveActivityIslandWidthReader { isLimitedInWidth in
-                        LiveActivityCompactLeading(
-                            attributes: context.attributes,
-                            state: context.state,
-                            isStale: context.isStale,
-                            isLimitedInWidth: isLimitedInWidth
-                        )
-                    }
-                }
-            } compactTrailing: {
-                islandLink(tripURL) {
-                    LiveActivityIslandWidthReader { isLimitedInWidth in
-                        LiveActivityCompactTrailing(
-                            attributes: context.attributes,
-                            state: context.state,
-                            isStale: context.isStale,
-                            isLimitedInWidth: isLimitedInWidth
-                        )
-                    }
-                }
-            } minimal: {
-                // Shown when another app's activity shares the Island.
-                islandLink(tripURL) {
-                    LiveActivityMinimalTimeLeft(
-                        attributes: context.attributes,
-                        state: context.state,
-                        isStale: context.isStale
-                    )
-                }
+        let tripURL = liveActivityTripURL(attributes: context.attributes, state: context.state)
+        return DynamicIsland {
+            // Share the Lock Screen composition below the camera cutout.
+            DynamicIslandExpandedRegion(.bottom) {
+                LiveActivityExpandedBoard(
+                    attributes: context.attributes,
+                    state: context.state,
+                    isStale: context.isStale
+                )
             }
+        } compactLeading: {
+            LiveActivityIslandWidthReader { isLimitedInWidth in
+                LiveActivityCompactLeading(
+                    attributes: context.attributes,
+                    state: context.state,
+                    isStale: context.isStale,
+                    isLimitedInWidth: isLimitedInWidth
+                )
+            }
+        } compactTrailing: {
+            LiveActivityIslandWidthReader { isLimitedInWidth in
+                LiveActivityCompactTrailing(
+                    attributes: context.attributes,
+                    state: context.state,
+                    isStale: context.isStale,
+                    isLimitedInWidth: isLimitedInWidth
+                )
+            }
+        } minimal: {
+            // Shown when another app's activity shares the Island.
+            LiveActivityMinimalTimeLeft(
+                attributes: context.attributes,
+                state: context.state,
+                isStale: context.isStale
+            )
+        }
+        .widgetURL(tripURL)
     }
 }
 
@@ -146,17 +139,6 @@ private func liveActivityTripURL(
         lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName,
         platformText: state.fromPlatformText
     )
-}
-
-@ViewBuilder
-private func islandLink<Content: View>(_ url: URL?, @ViewBuilder content: () -> Content) -> some View {
-    if let url {
-        Link(destination: url) {
-            content()
-        }
-    } else {
-        content()
-    }
 }
 
 // MARK: - Lock Screen
@@ -3129,7 +3111,7 @@ private struct LiveActivityMinuteSchedule: TimelineSchedule {
     }
 }
 
-/// Compact Island countdown with a prominent number and smaller unit ("13 min", "1h 5m", or "Now").
+/// A system-updated timer that always proposes a compact width to the Island.
 private struct LiveActivityCompactCountdownLabel: View {
     let target: Date
     let now: Date
@@ -3139,47 +3121,74 @@ private struct LiveActivityCompactCountdownLabel: View {
     var alignment: Alignment = .trailing
     var destinationName: String = ""
     var isDeparture = false
+    var isMinimal = false
+    var tint = LiveActivityTheme.paper
 
     private var primaryColor: Color {
-        isStale ? LiveActivityTheme.muted : LiveActivityTheme.paper
+        isStale ? LiveActivityTheme.muted : tint
+    }
+
+    @Environment(\.locale) private var locale
+
+    private func countdownFont(showsHours: Bool) -> Font {
+        let size: CGFloat = isLimitedInWidth || (isMinimal && showsHours && isStale) ? 12 : 15
+        if locale.language.languageCode?.identifier == "en" {
+            // The font has bold tabular digits and regular lowercase letters,
+            // so the system can keep rendering the countdown as one live Text.
+            return .custom("GOCountdown-Regular", fixedSize: size)
+        }
+        return .system(size: size, weight: .bold, design: .rounded)
     }
 
     var body: some View {
         let seconds = target.timeIntervalSince(now)
+        // The system timer rounds up, so 59 minutes plus a fraction already needs the hours layout.
+        let showsHours = seconds > 59 * 60
+        let width: CGFloat = if isMinimal {
+            showsHours ? 48 : 40
+        } else {
+            isLimitedInWidth ? 28 : (showsHours ? 52 : 38)
+        }
+
         Group {
             if seconds <= nowWithin {
                 Text("Now")
-                    .font(.system(size: isLimitedInWidth ? 12 : 13.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(primaryColor)
-                    .lineLimit(1)
-            } else if seconds <= LiveActivityIslandCountdown.underAnHourLimit {
-                // Big number, small unit. The number must be system text: the Island only redraws on
-                // a push or a stale date, so a number worked out here froze (showed 57 min with 37 to go).
-                HStack(alignment: .firstTextBaseline, spacing: isLimitedInWidth ? 1 : 2) {
-                    Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
-                        until: target, now: now, maxFieldCount: 1, showsHours: false))
-                        .font(.system(size: isLimitedInWidth ? 13 : 15, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(primaryColor)
-                    Text(isLimitedInWidth ? "m" : "min")
-                        .font(.system(size: isLimitedInWidth ? 8.5 : 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(primaryColor.opacity(0.82))
-                }
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
             } else {
-                LiveActivityIslandCountdown(target: target, now: now, nowWithin: nowWithin,
-                                            isStale: isStale, isNarrow: isLimitedInWidth, alignment: alignment)
-                    .font(.system(size: isLimitedInWidth ? 12 : 13, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(primaryColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                countdownText(showsHours: showsHours)
+                    .textVariant(.sizeDependent)
+                    .font(countdownFont(showsHours: showsHours))
+                    .environment(\.locale, LiveActivityClockPolicy.compactCountdownLocale(locale))
             }
         }
-        .frame(width: isLimitedInWidth ? 28 : nil, alignment: alignment)
+        .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(primaryColor)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(width: isMinimal ? nil : width, alignment: alignment)
+        .frame(maxWidth: isMinimal ? width : nil, alignment: alignment)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+    }
+
+    private func countdownText(showsHours: Bool) -> Text {
+        if isMinimal && showsHours && !isStale {
+            // A timer can shorten a two-field value to "1:30". Offset retains the
+            // units. Use it only for fresh data, then fall back to a clamped timer.
+            return Text(.currentDate, format: .offset(
+                to: target.addingTimeInterval(59),
+                allowedFields: [.hour, .minute],
+                maxFieldCount: 2,
+                sign: .never
+            ))
+        }
+
+        return Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
+            until: target,
+            now: now,
+            maxFieldCount: showsHours && !isLimitedInWidth ? 2 : 1,
+            showsHours: showsHours
+        ))
     }
 
     private var accessibilityText: String {
@@ -3196,7 +3205,7 @@ private struct LiveActivityCompactCountdownLabel: View {
 }
 
 /// Compact Island trailing: keep the boarding platform/gate before departure when known,
-/// otherwise show the countdown (prominent number + smaller "min").
+/// otherwise show the compact countdown.
 private struct LiveActivityCompactTrailing: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
@@ -3311,7 +3320,7 @@ private struct LiveActivityCompactLeading: View {
     var isLimitedInWidth = false
 
     var body: some View {
-        TimelineView(LiveActivityMinuteSchedule(anchor: state.departureDate)) { timeline in
+        TimelineView(LiveActivityMinuteSchedule(anchor: state.expectedDepartureDate)) { timeline in
             let now = timeline.date
             let progress = liveActivityCompactJourneyProgress(
                 attributes: attributes,
@@ -3325,18 +3334,21 @@ private struct LiveActivityCompactLeading: View {
                 progress: progress
             )
             if attributes.journeyLegs == nil,
-               now < state.departureDate,
+               now < state.expectedDepartureDate,
                !liveActivityHasLeftOrigin(
                    state: state,
                    fromCode: attributes.fromCode,
                    toCode: attributes.toCode,
                    now: now
                ) {
-                LiveActivityCompactDepartureCountdown(
+                LiveActivityCompactCountdownLabel(
+                    target: state.expectedDepartureDate,
                     now: now,
-                    departure: state.departureDate,
+                    nowWithin: OriginBoardingState.departsNowSeconds,
                     isStale: isStale,
-                    isLimitedInWidth: isLimitedInWidth
+                    isLimitedInWidth: isLimitedInWidth,
+                    alignment: isLimitedInWidth ? .center : .leading,
+                    isDeparture: true
                 )
             } else if let legs = attributes.journeyLegs,
                let guidance = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now) {
@@ -3520,38 +3532,14 @@ private struct LiveActivityBusBoardingPill: View {
     }
 }
 
-/// Pre-departure time left ("35m", "1h 3m"), or "Now". System date text, not a string:
-/// the Island is only re-rendered when a push lands, so a string froze at the last push
-/// and read minutes later than the Lock Screen countdown (rider nearly missed a train).
-private struct LiveActivityCompactDepartureCountdown: View {
-    let now: Date
-    let departure: Date
-    var isStale = false
-    var isLimitedInWidth = false
-
-    var body: some View {
-        LiveActivityCompactCountdownLabel(
-            target: departure,
-            now: now,
-            nowWithin: OriginBoardingState.departsNowSeconds,
-            isStale: isStale,
-            isLimitedInWidth: isLimitedInWidth,
-            alignment: isLimitedInWidth ? .center : .leading,
-            isDeparture: true
-        )
-        .padding(.leading, isLimitedInWidth ? 0 : 2)
-    }
-}
-
-/// Minimal Island: minutes to departure, then minutes to arrival once the train has left.
-/// Falls back to the vehicle glyph after arrival.
+/// The detached Island shows time remaining, including minutes for trips over an hour away.
 private struct LiveActivityMinimalTimeLeft: View {
     let attributes: TripReminderActivityAttributes
     let state: TripReminderActivityAttributes.ContentState
     var isStale = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(LiveActivityMinuteSchedule(anchor: state.expectedDepartureDate)) { timeline in
             let now = timeline.date
             let departed = now >= state.expectedDepartureDate || liveActivityHasLeftOrigin(
                 state: state,
@@ -3559,36 +3547,27 @@ private struct LiveActivityMinimalTimeLeft: View {
                 toCode: attributes.toCode,
                 now: now
             )
-            let target = departed ? state.arrivalDate : state.departureDate
-            if Self.label(
-                until: target, now: now,
-                nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds
-            ) != nil {
-                LiveActivityIslandCountdown(target: target, now: now,
-                                            nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds, isNarrow: true)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(isStale ? LiveActivityTheme.muted : (departed ? LiveActivityTheme.paper : LiveActivityTheme.lime))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .accessibilityLabel(departed
-                        ? String(localized: "Arrives at \(state.arrivalDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the arrival time")
-                        : String(localized: "Departs at \(state.departureDate.formatted(date: .omitted, time: .shortened))", comment: "Accessibility label for the departure time"))
+            let target = departed ? state.arrivalDate : state.expectedDepartureDate
+            if target.timeIntervalSince(now) >= -60 {
+                LiveActivityCompactCountdownLabel(
+                    target: target,
+                    now: now,
+                    nowWithin: departed ? 60 : OriginBoardingState.departsNowSeconds,
+                    isStale: isStale,
+                    alignment: .center,
+                    destinationName: attributes.toName,
+                    isDeparture: !departed,
+                    isMinimal: true,
+                    tint: state.resolvedStatusKey == .early
+                        ? LiveActivityTheme.lime
+                        : LiveActivityTheme.paper
+                )
             } else {
                 Image(systemName: attributes.vehicleSymbol)
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(LiveActivityTheme.paper)
             }
         }
-    }
-
-    /// "Now", "12m", "2h". Nil once the target has passed by more than a minute.
-    static func label(until target: Date, now: Date, nowWithin: TimeInterval = 60) -> String? {
-        let seconds = target.timeIntervalSince(now)
-        if seconds < -60 { return nil }
-        if seconds <= nowWithin { return String(localized: "Now", comment: "Live Activity countdown value when the event is happening now") }
-        let minutes = Int((seconds / 60).rounded(.up))
-        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h"
     }
 }
 
@@ -6258,66 +6237,4 @@ private enum BusJourneyPreviewData {
 private func liveActivityTimerText(until target: Date, now: Date) -> Text {
     Text(timerInterval: LiveActivityClockPolicy.timerInterval(until: target, now: now),
          countsDown: true, showsHours: true)
-}
-
-/// Island countdown: "Now" inside `nowWithin`, else "35m" / "1h 3m".
-///
-/// Only system formats tick between pushes. Tested on real activities (Nov 23):
-/// `.components` / `.units` text froze on the last render, `.offset` ticks but counts back up
-/// past its target (trip 3513), and the Lock Screen's `Timer` ticks and stops at 0.
-private struct LiveActivityIslandCountdown: View {
-    @Environment(\.locale) private var locale
-    let target: Date
-    let now: Date
-    let nowWithin: TimeInterval
-    var isStale = false
-    /// Narrow slot: one unit only ("1h", "35m").
-    var isNarrow = false
-    var alignment: Alignment = .center
-    /// Slot widths below are tuned for 13pt and scale with this.
-    var pointSize: CGFloat = 13
-    var weight: Font.Weight = .bold
-    private var scale: CGFloat { pointSize / 13 }
-    /// The countdown rounds up a minute, so past 59 min it reads a full hour. The minutes slot
-    /// can't fit "1 hr 0 min" and iOS fell back to clock digits ("1:00").
-    static let underAnHourLimit: TimeInterval = 59 * 60
-    /// Heavy monospaced digits run wider than the Island's bold; 1.0 cut off "1h 58m".
-    private var slotScale: CGFloat { scale * (weight == .heavy ? 1.3 : 1) }
-
-    var body: some View {
-        let seconds = target.timeIntervalSince(now)
-        if seconds <= nowWithin {
-            Text("Now")
-        } else {
-            countdown(hours: seconds > Self.underAnHourLimit && !isNarrow)
-                // English/French: shrink-to-fit would scale "39 min" instead of picking "39m".
-                .minimumScaleFactor(hasShortUnits ? 1 : 0.5)
-                .environment(\.locale, LiveActivityClockPolicy.compactCountdownLocale(locale))
-        }
-    }
-
-    /// Languages that abbreviate to "35m" / "1h 3m"; the rest need wider slots.
-    private var hasShortUnits: Bool {
-        ["en", "fr"].contains(locale.language.languageCode?.identifier ?? "")
-    }
-
-    @ViewBuilder
-    private func countdown(hours: Bool) -> some View {
-        if hours && !isStale {
-            // Reads "1h 3m". Safe from counting back up: an update's stale date is at or before
-            // departure/arrival, and that re-render takes a `Timer` branch instead.
-            Text(.currentDate, format: .offset(to: target.addingTimeInterval(59),
-                                               allowedFields: [.hour, .minute], maxFieldCount: 2, sign: .never))
-                .textVariant(.sizeDependent)
-                .font(.system(size: pointSize, weight: weight, design: .rounded))
-                .frame(width: (hasShortUnits ? 50 : 66) * slotScale, alignment: alignment)
-        } else {
-            // Size-dependent text picks the longest spelling that fits: 33pt gives "35m"; 66pt at 11pt type gives "1 hr 23 min".
-            Text(.currentDate, format: LiveActivityClockPolicy.minutesCountdown(
-                until: target, now: now, maxFieldCount: isNarrow ? 1 : 2))
-                .textVariant(.sizeDependent)
-                .font(.system(size: (hours || isNarrow ? 11 : 13) * scale, weight: weight, design: .rounded))
-                .frame(width: (hours ? 66 : (isNarrow ? 28 : (hasShortUnits ? 33 : 50))) * slotScale, alignment: alignment)
-        }
-    }
 }
