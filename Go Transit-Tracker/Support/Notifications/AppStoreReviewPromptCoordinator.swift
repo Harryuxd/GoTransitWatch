@@ -3,8 +3,14 @@
 //  Go Transit-Tracker
 //
 //  Native App Store review prompt coordinator across high-satisfaction moments:
-//  saving or completing a trip, repeat daily commute checks, setting a reminder,
-//  sharing a trip, changing routes, searching, or viewing a station — capped once per app version with a multi-week cooldown.
+//  saving or finishing an on-time trip, repeat daily commute checks, setting a reminder,
+//  or sharing a trip — only for riders with Pro access (paid, lifetime, or the 30-day
+//  install preview) who have used the app on a few days, capped once per app version with
+//  a multi-week cooldown. Free-tier riders (ads, paywalls) are never asked.
+//
+//  Browsing triggers (route changed, search, station viewed) were removed in Dec 2026:
+//  PostHog showed 24 of 31 prompts landing within a rider's first hour — most seconds after
+//  onboarding — before any trip was tracked, alongside unexplained 1–2★ ratings.
 //
 
 import Foundation
@@ -14,6 +20,10 @@ import UIKit
 enum AppStoreReviewPromptPolicy {
     static let minimumDaysBetweenPrompts: Int = 60
     static let repeatCommuterRequiredDays: Int = 3
+    /// No trigger fires until the rider first opened the app at least this many days ago…
+    static let minimumDaysSinceFirstUse: Int = 3
+    /// …and has opened it on at least this many separate days.
+    static let minimumActiveDays: Int = 2
 
     struct State: Equatable {
         var hasPresented: Bool
@@ -24,6 +34,10 @@ enum AppStoreReviewPromptPolicy {
         var currentVersion: String? = nil
         var now: Date = Date()
         var activeCommuteDayCount: Int = 0
+        /// When the rider first used the app (nil = unknown, treated as brand new).
+        var firstSeenAt: Date? = nil
+        /// Paid, lifetime, or 30-day install preview — resolved entitlements only.
+        var hasProAccess: Bool = false
     }
 
     enum Trigger: Equatable {
@@ -34,9 +48,6 @@ enum AppStoreReviewPromptPolicy {
         case repeatCommuter
         case reminderCreated
         case tripShared
-        case routeChanged
-        case searchCompleted
-        case stationDetailViewed
 
         /// Stable name sent to PostHog as the `trigger` property.
         var analyticsName: String {
@@ -48,9 +59,6 @@ enum AppStoreReviewPromptPolicy {
             case .repeatCommuter: return "repeat_commuter"
             case .reminderCreated: return "reminder_created"
             case .tripShared: return "trip_shared"
-            case .routeChanged: return "route_changed"
-            case .searchCompleted: return "search_completed"
-            case .stationDetailViewed: return "station_detail_viewed"
             }
         }
     }
@@ -76,8 +84,27 @@ enum AppStoreReviewPromptPolicy {
         return !state.hasPresented
     }
 
+    /// Riders in their first days haven't seen the app work on a real commute yet;
+    /// a prompt then gets dismissed with a low star.
+    static func isEstablishedRider(state: State) -> Bool {
+        guard state.activeCommuteDayCount >= minimumActiveDays,
+              let firstSeenAt = state.firstSeenAt else { return false }
+        return state.now.timeIntervalSince(firstSeenAt) >= TimeInterval(minimumDaysSinceFirstUse * 86_400)
+    }
+
+    /// Only a trip that went well earns a prompt: never after a delay, cancellation,
+    /// or a ride we couldn't track live.
+    static func finishedTripIsPromptWorthy(statusLabel: String) -> Bool {
+        switch DepartureStatus(fromString: statusLabel) {
+        case .delayed, .cancelled, .trackingUnavailable: return false
+        default: return true
+        }
+    }
+
     static func shouldPresent(state: State, trigger: Trigger) -> Bool {
+        guard state.hasProAccess else { return false }
         guard isEligibleForVersionAndCooldown(state: state) else { return false }
+        guard isEstablishedRider(state: state) else { return false }
         switch trigger {
         case .tripDetail, .tripSaved:
             return state.armedTripIdentity != nil
@@ -85,7 +112,7 @@ enum AppStoreReviewPromptPolicy {
             return state.tripFinishedPending
         case .repeatCommuter:
             return state.activeCommuteDayCount >= repeatCommuterRequiredDays
-        case .reminderCreated, .tripShared, .routeChanged, .searchCompleted, .stationDetailViewed:
+        case .reminderCreated, .tripShared:
             return true
         }
     }
@@ -105,6 +132,7 @@ final class AppStoreReviewPromptCoordinator {
         static let armedTripIdentity = "appStoreReview.armedTripIdentity"
         static let tripFinishedPending = "appStoreReview.tripFinishedPending"
         static let activeCommuteDays = "appStoreReview.activeCommuteDays"
+        static let firstSeenAt = "appStoreReview.firstSeenAt"
     }
 
     private static let dayFormatter: DateFormatter = {
@@ -144,6 +172,7 @@ final class AppStoreReviewPromptCoordinator {
 
     func registerTripFinished(payload: TripReminderPayload) {
         guard AppSettings.shared.hasCompletedOnboarding else { return }
+        guard AppStoreReviewPromptPolicy.finishedTripIsPromptWorthy(statusLabel: payload.statusLabel) else { return }
         defaults.set(true, forKey: Key.tripFinishedPending)
 
         if UIApplication.shared.applicationState == .active {
@@ -159,23 +188,6 @@ final class AppStoreReviewPromptCoordinator {
     func registerTripShared() {
         guard AppSettings.shared.hasCompletedOnboarding else { return }
         schedulePresentation(trigger: .tripShared, delayMilliseconds: 1200, waitForShareSheetDismissal: true)
-    }
-
-    /// Rider picked a different From/To, swapped, or opened a favourite route.
-    func registerRouteChanged() {
-        guard AppSettings.shared.hasCompletedOnboarding else { return }
-        schedulePresentation(trigger: .routeChanged, delayMilliseconds: 2000)
-    }
-
-    /// A search in the Add Route flow landed on a result.
-    func registerSearchCompleted() {
-        guard AppSettings.shared.hasCompletedOnboarding else { return }
-        schedulePresentation(trigger: .searchCompleted, delayMilliseconds: 2000)
-    }
-
-    func registerStationDetailViewed() {
-        guard AppSettings.shared.hasCompletedOnboarding else { return }
-        schedulePresentation(trigger: .stationDetailViewed, delayMilliseconds: 2000)
     }
 
     func registerActiveCommuteDay(now: Date = Date()) {
@@ -215,6 +227,7 @@ final class AppStoreReviewPromptCoordinator {
         defaults.removeObject(forKey: Key.armedTripIdentity)
         defaults.removeObject(forKey: Key.tripFinishedPending)
         defaults.removeObject(forKey: Key.activeCommuteDays)
+        defaults.removeObject(forKey: Key.firstSeenAt)
     }
     #endif
 
@@ -272,8 +285,29 @@ final class AppStoreReviewPromptCoordinator {
             lastPresentedAt: lastPresentedDate,
             currentVersion: currentVersion,
             now: now,
-            activeCommuteDayCount: commuteDays.count
+            activeCommuteDayCount: commuteDays.count,
+            firstSeenAt: firstSeenAt(commuteDays: commuteDays, now: now),
+            hasProAccess: Self.hasProAccess
         )
+    }
+
+    /// First use of the app, stored once. Riders updating from a build that didn't store it
+    /// fall back to their earliest recorded active day (kept for up to 30 days).
+    private func firstSeenAt(commuteDays: [String], now: Date) -> Date {
+        if let stored = defaults.object(forKey: Key.firstSeenAt) as? TimeInterval {
+            return Date(timeIntervalSince1970: stored)
+        }
+        let earliestDay = commuteDays.compactMap { Self.dayFormatter.date(from: $0) }.min()
+        let firstSeen = min(earliestDay ?? now, now)
+        defaults.set(firstSeen.timeIntervalSince1970, forKey: Key.firstSeenAt)
+        return firstSeen
+    }
+
+    /// Free-tier riders see ads and paywalls, so they're never asked to rate.
+    /// Unresolved entitlements count as free so a launch race can't slip a prompt through.
+    private static var hasProAccess: Bool {
+        let entitlements = EntitlementManager.shared
+        return entitlements.hasResolvedEntitlements && entitlements.isProActive
     }
 
     private static var appVersion: String? {

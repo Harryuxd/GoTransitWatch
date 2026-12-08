@@ -77,6 +77,7 @@ struct GoTransitTrackerApp: App {
                         FavouriteAlertPushManager.shared.refreshRegistration()
                         Task {
                             await entitlementManager.refreshEntitlements()
+                            await entitlementManager.refreshRemoteFreePreviewIfNeeded()
                             await StationCatalog.shared.refreshIfNeeded()
                             await AlertsFeed.ensureLoaded(forceRefresh: false)
                             await ScheduleExceptionsStore.ensureLoaded(forceRefresh: false)

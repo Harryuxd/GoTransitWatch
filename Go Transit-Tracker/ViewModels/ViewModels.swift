@@ -1704,7 +1704,7 @@ class GoViewModel: ObservableObject {
         defer { nextServiceProbe?.cancel() }
         let earlyPaint = Task { @MainActor [weak self] in
             guard let nextServiceProbe else { return }
-            let found = (try? await nextServiceProbe.value) ?? []
+            let found = await nextServiceProbe.value
             guard let self, self.isCurrentLoad(requestID), !found.isEmpty else { return }
             guard !self.hasUpcomingTrip(on: self.selectedServiceDate, in: self.trips) else { return }
             self.applyNextServiceTrips(found)
@@ -1783,7 +1783,7 @@ class GoViewModel: ObservableObject {
                     pinnedNextServiceTrips = []
                     trips = mergedTodayBoard(scheduled: scheduledTrips, live: parsedLiveTrips)
                 } else if let nextServiceProbe {
-                    let found = (try? await nextServiceProbe.value) ?? []
+                    let found = await nextServiceProbe.value
                     probedNextTrips = found
                     if !found.isEmpty {
                         applyNextServiceTrips(found)
@@ -2950,7 +2950,7 @@ class GoViewModel: ObservableObject {
                     let upcoming = trips.filter { $0.status != .cancelled && $0.departDate > Date() }
                     guard !upcoming.isEmpty else { continue }
                     published.append(contentsOf: upcoming)
-                    await self.publishPartial(published, source: .journeyDay, requestID: partialRequestID)
+                    self.publishPartial(published, source: .journeyDay, requestID: partialRequestID)
                 }
                 return ordered
             }
@@ -3869,7 +3869,7 @@ class GoViewModel: ObservableObject {
             nextDay.cancel()
             return []
         }
-        let secondTrips = (try? await nextDay.value) ?? []
+        let secondTrips = await nextDay.value
         if !secondTrips.isEmpty { return Array(secondTrips.prefix(cap)) }
         for day in days.dropFirst(2) {
             if Task.isCancelled { return [] }
@@ -7111,7 +7111,7 @@ final class UnionViewModel: ObservableObject {
 }
 
 private extension String {
-    func trimmingLeadingZeros() -> String {
+    nonisolated func trimmingLeadingZeros() -> String {
         let trimmed = drop { $0 == "0" }
         return trimmed.isEmpty ? "0" : String(trimmed)
     }

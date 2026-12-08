@@ -772,7 +772,7 @@ enum GORouteLineAlignment {
 
 // MARK: - Station Default Platforms
 
-public enum StationTravelDirection: Sendable {
+nonisolated public enum StationTravelDirection: Equatable, Sendable {
     case towardUnion
     case awayFromUnion
 }

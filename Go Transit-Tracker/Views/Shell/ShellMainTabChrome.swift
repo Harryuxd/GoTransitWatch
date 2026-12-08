@@ -21,6 +21,7 @@ struct ShellMainTabChrome: View {
     @AppStorage(WhatsNewRelease.lastSeenKey) private var whatsNewRelease = ""
     @State private var releasePresentation: UpdateReleaseFlow.Stage?
     @State private var dismissingRelease: UpdateReleaseFlow.Stage?
+    @State private var previewGiftPresentation: FreePreviewGift?
     @State private var introducedUpdateThisSession = false
     @State private var releaseSettingsPresented = false
     @ObservedObject private var iconManager = AppIconManager.shared
@@ -156,7 +157,16 @@ struct ShellMainTabChrome: View {
             .fontDesign(.rounded)
         }
         .onReceive(appShellNavigation.settingsPresentation.$isPresented) { releaseSettingsPresented = $0 }
+        .sheet(item: $previewGiftPresentation, onDismiss: previewGiftSheetDismissed) { gift in
+            ShellFreePreviewGiftSheet(gift: gift) { previewGiftPresentation = nil }
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(ShellTheme.sheetCornerRadius)
+                .appPreferredColorScheme()
+                .fontDesign(.rounded)
+        }
         .task(id: releaseTrigger) { await presentReleaseIfReady() }
+        .task(id: previewGiftTrigger) { await presentPreviewGiftIfReady() }
         .onAppear {
             openPendingTripDeepLinkIfNeeded()
             scheduleLaunchPaywallIfNeeded()
@@ -287,6 +297,30 @@ struct ShellMainTabChrome: View {
         releasePresentation = stage
     }
 
+    private var previewGiftTrigger: String {
+        (entitlementManager.pendingPreviewGift?.id ?? "none") + "|" + releaseTrigger
+            + "|" + (previewGiftPresentation == nil ? "gift-closed" : "gift-open")
+    }
+
+    /// Shown after any release introduction, never over another sheet, paywall or prompt.
+    private func presentPreviewGiftIfReady() async {
+        guard entitlementManager.pendingPreviewGift != nil, pendingReleaseStage == nil,
+              previewGiftPresentation == nil, canPresentRelease else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled, pendingReleaseStage == nil, previewGiftPresentation == nil,
+              canPresentRelease, let gift = entitlementManager.pendingPreviewGift else { return }
+        introductions.isPresentingRelease = true
+        previewGiftPresentation = gift
+    }
+
+    private func previewGiftSheetDismissed() {
+        if let gift = entitlementManager.pendingPreviewGift {
+            AppAnalytics.logEvent(.freePreviewGiftSheetDismissed(grantID: gift.id))
+        }
+        entitlementManager.acknowledgePreviewGift()
+        introductions.isPresentingRelease = false
+    }
+
     private func releaseSheetDismissed() {
         if dismissingRelease == .whatsNew { UpdateReleaseFlow.complete(.whatsNew) }
         dismissingRelease = nil
@@ -302,7 +336,9 @@ struct ShellMainTabChrome: View {
             // Resolve verified purchases and preview access before showing a paywall.
             await entitlementManager.refreshEntitlements()
             guard !entitlementManager.isProActive, pendingReleaseStage == nil,
-                  !introducedUpdateThisSession, !introductions.isPresentingTour else { return }
+                  !introducedUpdateThisSession, !introductions.isPresentingTour,
+                  !introductions.isPresentingRelease, previewGiftPresentation == nil,
+                  entitlementManager.pendingPreviewGift == nil else { return }
             if Self.paywalledTab(tabSelection.wrappedValue) != nil {
                 appShellNavigation.presentFind()
             }

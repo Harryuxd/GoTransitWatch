@@ -638,6 +638,28 @@
       "file": "codex/2026-12-02-dstqgw0-experiment-with-station-image-ui.md",
       "summary": "lets experiment with station details ui where we have the image of the station and its feathered in, lets have a toggle in settings to sw..."
     },
+    "ffb08224-954b-4a68-8dac-c772874adc35": {
+      "provider": "claude",
+      "handle": "abpcc1e",
+      "title": "Winter Lottie animation persistence",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-04T04:34:02.872Z",
+      "updated": "2026-12-04T13:33:53.648Z",
+      "messages": 193,
+      "file": "claude/2026-12-04-abpcc1e-winter-lottie-animation-persistence.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/Winter GO hero mobile.json\" @\"/Users/harryoluarry/Downloads/winter iPhone Duo, Open - Landscape splash.js..."
+    },
+    "d384fdd4-bfc2-46f1-8065-41b2f9cabf21": {
+      "provider": "claude",
+      "handle": "cmtkksd",
+      "title": "Trip cancellation display bug",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-04T14:39:36.379Z",
+      "updated": "2026-12-04T15:02:21.487Z",
+      "messages": 120,
+      "file": "claude/2026-12-04-cmtkksd-trip-cancellation-display-bug.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/diagnostics.txt\" @\"/Users/harryoluarry/Downloads/trip.json\" @\"/Users/harryoluarry/Downloads/diagnostics 2..."
+    },
     "01a2516e-6a71-7da1-aa9a-863c7f89c77f": {
       "provider": "codex",
       "handle": "7mzg94c",
@@ -649,17 +671,50 @@
       "file": "codex/2026-12-07-7mzg94c-help-me-make-a-top-view-of-the-go-train-for-the-app-in-maps.md",
       "summary": "help me make a top view of the go train for the app in maps, for users loooking for where train is"
     },
+    "01a1c3e7-d5e6-73d2-b467-709b497273d5": {
+      "provider": "codex",
+      "handle": "j9pdf28",
+      "title": "Set up manual user notifications",
+      "branch": "release/testflight-1.1",
+      "created": "2026-11-10T05:22:42.934Z",
+      "updated": "2026-12-06T16:33:06.512Z",
+      "messages": 172,
+      "file": "codex/2026-11-10-j9pdf28-set-up-manual-user-notifications.md",
+      "summary": "can we send manual notifications to users from [https://icloud.developer.apple.com/dashboard/notifications/teams/JCYY9VGSY4/app/com.harry..."
+    },
+    "01a23e99-8f25-7e61-8891-5486d3d40142": {
+      "provider": "codex",
+      "handle": "65jaxa4",
+      "title": "Update buses onboarding and tour",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-04T01:09:42.091Z",
+      "updated": "2026-12-04T17:59:17.702Z",
+      "messages": 722,
+      "file": "codex/2026-12-04-65jaxa4-update-buses-onboarding-and-tour.md",
+      "summary": "Ok so im ready to push update to the app store, i have done a lot for things since then so we need to make users go through the buses onb..."
+    },
     "e4b1e701-7685-490e-b29f-0bf8cd48332f": {
       "provider": "claude",
       "handle": "mztzw5c",
       "title": "Live activity disconnections on GO Transit Watch",
       "branch": "release/testflight-1.2",
       "created": "2026-12-08T14:23:59.136Z",
-      "updated": "2026-12-08T16:19:21.936Z",
-      "messages": 177,
+      "updated": "2026-12-08T16:22:58.109Z",
+      "messages": 182,
       "file": "claude/2026-12-08-mztzw5c-live-activity-disconnections-on-go-transit-watch.md",
+      "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" live activity was being weird during this trip, help me look at it, it ..."
+    },
+    "5c52420e-2c58-42fe-80a2-6c2eac3b9e54": {
+      "provider": "claude",
+      "handle": "6shf28h",
+      "title": "Live activity disconnections on GO Transit Watch",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-08T14:23:59.505Z",
+      "updated": "2026-12-08T16:33:42.401Z",
+      "messages": 285,
+      "file": "claude/2026-12-08-6shf28h-live-activity-disconnections-on-go-transit-watch.md",
       "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" live activity was being weird during this trip, help me look at it, it ..."
     }
   },
-  "lastExport": "2026-12-04"
+  "lastExport": "2026-12-08"
 }

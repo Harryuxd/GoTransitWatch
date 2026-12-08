@@ -1474,7 +1474,7 @@ extension JSONValue {
         return nil
     }
 
-    func bool(forKeys keys: [String]) -> Bool? {
+    nonisolated func bool(forKeys keys: [String]) -> Bool? {
         for key in keys {
             if let value = child(forKey: key)?.boolValue {
                 return value
@@ -1483,7 +1483,7 @@ extension JSONValue {
         return nil
     }
 
-    func values(forKey key: String) -> [JSONValue] {
+    nonisolated func values(forKey key: String) -> [JSONValue] {
         guard let child = child(forKey: key) else { return [] }
         if let array = child.arrayValue {
             return array
@@ -1759,7 +1759,7 @@ struct BusRouteVariant: Codable, Identifiable, Hashable {
     }
 }
 
-struct BusRouteTrip: Codable, Identifiable, Hashable {
+nonisolated struct BusRouteTrip: Codable, Identifiable, Hashable, Sendable {
     let lineCode: String
     let direction: String
     let type: String?
@@ -1817,7 +1817,7 @@ struct BusRouteTrip: Codable, Identifiable, Hashable {
     }
 }
 
-struct BusRouteStop: Codable, Identifiable, Hashable {
+nonisolated struct BusRouteStop: Codable, Identifiable, Hashable, Sendable {
     let code: String
     let order: Int
     let time: String?
@@ -2333,7 +2333,7 @@ public struct PlatformPattern: Codable, Sendable {
     }
 }
 
-public struct PlatformPrediction: Sendable {
+nonisolated public struct PlatformPrediction: Sendable {
     public let platform: String
     public let confidence: Double
     public let sampleSize: Int

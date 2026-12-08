@@ -118,7 +118,12 @@
           "groupNumber" : 1,
           "internalID" : "6762023917",
           "introductoryOffers" : [
-
+            {
+              "internalID" : "6762023918",
+              "numberOfPeriods" : 1,
+              "paymentMode" : "free",
+              "subscriptionPeriod" : "P1M"
+            }
           ],
           "localizations" : [
             {

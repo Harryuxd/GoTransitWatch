@@ -53,6 +53,18 @@ final class UpdateReleaseFlowTests: XCTestCase {
         }
     }
 
+    func testRevisedNotesDoNotRepeatTheBusPicker() {
+        withDefaults { defaults in
+            UpdateReleaseFlow.complete(.buses, defaults: defaults)
+            defaults.set("1.3.update-introduction.v1", forKey: WhatsNewRelease.lastSeenKey)
+            XCTAssertEqual(UpdateReleaseFlow.pendingStage(hasCompletedOnboarding: true, defaults: defaults,
+                                                         isUITesting: false), .whatsNew)
+            UpdateReleaseFlow.complete(.whatsNew, defaults: defaults)
+            XCTAssertNil(UpdateReleaseFlow.pendingStage(hasCompletedOnboarding: true, defaults: defaults,
+                                                       isUITesting: false))
+        }
+    }
+
     func testTourTargetsAreDisjoint() {
         XCTAssertTrue(ShellSpotlightStep.busSteps.isDisjoint(with: ShellSpotlightStep.routeSteps))
         XCTAssertEqual(ShellSpotlightStep.busSteps.count, 4)

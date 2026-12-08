@@ -385,7 +385,6 @@ struct ShellSearchView: View {
                 onPickTo: { picked in
                     toStation = picked
                     settings.recordShellHomeRouteChoice()
-                    AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
                     syncRouteViewModel()
                 },
                 onSwap: {
@@ -558,7 +557,6 @@ struct ShellSearchView: View {
         }
         activeFavoriteID = route.id
         settings.recordShellHomeRouteChoice()
-        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         AppAnalytics.logEvent(.favoriteRouteOpened)
         syncRouteViewModel()
     }
@@ -624,7 +622,6 @@ struct ShellSearchView: View {
             currentLineScope: selectedLineCode
         )
         settings.recordShellHomeRouteChoice()
-        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         syncRouteViewModel()
     }
 
@@ -636,7 +633,6 @@ struct ShellSearchView: View {
         fromStation = newFrom
         toStation = newTo
         settings.recordShellHomeRouteChoice()
-        AppStoreReviewPromptCoordinator.shared.registerRouteChanged()
         syncRouteViewModel()
     }
 

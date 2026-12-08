@@ -40,6 +40,10 @@ enum LaunchColdStart {
                 // Simulate an established rider who completed the old Routes tour.
                 UserDefaults.standard.set(true, forKey: "tips.routesSpotlightSeen.v1")
             }
+            if ProcessInfo.processInfo.arguments.contains("-UITestPreviewGift") {
+                // Show the +30 days gift sheet without a remote grant.
+                entitlementManager.debugShowPreviewGift(days: 30, endsAt: Date().addingTimeInterval(50 * 86_400))
+            }
             if ProcessInfo.processInfo.arguments.contains("-UITestServiceAlert") {
                 NetworkMonitor.shared.debugSimulateOffline = true
                 ServiceAlertNotificationRouter.enqueue(

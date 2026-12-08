@@ -2,7 +2,9 @@
 //  EntitlementManager.swift
 //  GO transit watch
 //
-//  GO transit watch Pro: one-month introductory access, then StoreKit subscription or lifetime purchase.
+//  GO transit watch Pro: StoreKit subscription (yearly starts with Apple's free trial) or lifetime purchase.
+//  Riders who installed before the trial build keep their app-managed 30-day free preview,
+//  which a grant in gotransitwatch.ca/app-config.json can extend remotely (`FreePreviewRemoteConfig`).
 //
 
 import Foundation
@@ -27,6 +29,7 @@ final class EntitlementManager: ObservableObject {
         ]
         static let weeklyUpsellInterval: TimeInterval = 7 * 24 * 60 * 60
         /// First calendar month after install — full Pro with no StoreKit trial signup.
+        /// Only riders who installed before the free-trial build get it (`isFreePreviewEligible`).
         static let gracePeriod: TimeInterval = 30 * 24 * 60 * 60
 
         static var monthlyProductIDs: [String] {
@@ -60,6 +63,10 @@ final class EntitlementManager: ObservableObject {
     @Published private(set) var hasLoadedProducts = false
     @Published private(set) var productLoadMessage: String?
     @Published private(set) var isPurchasing = false
+    /// The yearly plan's App Store free trial, when this Apple Account can still use it.
+    @Published private(set) var yearlyFreeTrialPeriod: Product.SubscriptionPeriod?
+    /// A remote preview grant the rider hasn't seen yet; drives the gift bottom sheet.
+    @Published private(set) var pendingPreviewGift: FreePreviewGift? = EntitlementManager.storedPendingPreviewGift()
     #if DEBUG
     @Published private(set) var storeKitDebugMessage: String = "StoreKit debug: not loaded yet"
     #endif
@@ -76,6 +83,14 @@ final class EntitlementManager: ObservableObject {
         static let hasSeenEntitlement = "monetization.hasSeenEntitlement"
         static let firstLaunchDate = "monetization.firstLaunchDate"
         static let freePreviewEndedAt = "monetization.freePreviewEndedAt"
+        /// Decided once, on the first launch of the free-trial build: true only for riders
+        /// who already had a stored install date (i.e. installed an earlier version).
+        static let freePreviewEligible = "monetization.freePreviewEligible"
+        /// Preview end set by remote grants (each adds days on top of what was left).
+        static let freePreviewBonusEnd = "monetization.freePreviewBonusEnd"
+        static let appliedPreviewGrants = "monetization.appliedPreviewGrants"
+        /// The gift sheet waits here until the rider dismisses it, even across launches.
+        static let pendingPreviewGift = "monetization.pendingPreviewGift"
         #if DEBUG
         static let debugForceFreeTier = "monetization.debug.forceFreeTier"
         static let debugGrantPro = "monetization.debug.grantPro"
@@ -152,7 +167,21 @@ final class EntitlementManager: ObservableObject {
         #if DEBUG
         _ = Self.initialDebugGrantProValue()
         #endif
+        Self.decideFreePreviewEligibilityIfNeeded()
         recordFirstLaunchIfNeeded()
+    }
+
+    /// Must run before `recordFirstLaunchIfNeeded`: an install date already on disk means the
+    /// rider started on a build that promised the 30-day preview, so they keep it. New installs
+    /// get the yearly plan's App Store free trial instead.
+    private static func decideFreePreviewEligibilityIfNeeded() {
+        let store = SharedDefaults.userDefaults()
+        guard store.object(forKey: Keys.freePreviewEligible) == nil else { return }
+        store.set(store.object(forKey: Keys.firstLaunchDate) != nil, forKey: Keys.freePreviewEligible)
+    }
+
+    var isFreePreviewEligible: Bool {
+        SharedDefaults.userDefaults().bool(forKey: Keys.freePreviewEligible)
     }
 
     deinit {
@@ -170,6 +199,8 @@ final class EntitlementManager: ObservableObject {
             await self.refreshEntitlements()
             await self.anchorFreePreviewToOriginalDownload()
             await self.refreshEntitlements()
+            await FreePreviewRemoteConfig.refresh()
+            await self.applyPreviewGrantIfNeeded()
             await self.loadProducts()
 
             for await _ in Transaction.updates {
@@ -202,12 +233,85 @@ final class EntitlementManager: ObservableObject {
     }
 
     var gracePeriodEndDate: Date {
-        firstLaunchDate.addingTimeInterval(MonetizationConfig.gracePeriod)
+        Self.freePreviewEndDate(firstLaunch: firstLaunchDate,
+                                bonusEnd: SharedDefaults.userDefaults().object(forKey: Keys.freePreviewBonusEnd) as? Date)
     }
 
     var isGracePeriodActive: Bool {
-        SharedDefaults.userDefaults().object(forKey: Keys.freePreviewEndedAt) == nil
-            && Date() < gracePeriodEndDate
+        Self.isFreePreviewActive(
+            eligible: isFreePreviewEligible,
+            endedByRider: SharedDefaults.userDefaults().object(forKey: Keys.freePreviewEndedAt) != nil,
+            endDate: gracePeriodEndDate
+        )
+    }
+
+    /// 30 days from first download, or the end set by remote grants when that's later.
+    static func freePreviewEndDate(firstLaunch: Date, bonusEnd: Date?) -> Date {
+        let standard = firstLaunch.addingTimeInterval(MonetizationConfig.gracePeriod)
+        guard let bonusEnd else { return standard }
+        return max(standard, bonusEnd)
+    }
+
+    static func isFreePreviewActive(eligible: Bool, endedByRider: Bool, endDate: Date, now: Date = Date()) -> Bool {
+        eligible && !endedByRider && now < endDate
+    }
+
+    /// A grant adds its days to whatever is left: 20 days left + 30 → 50; ended → 30 from now.
+    static func previewEndAfterGrant(currentEnd: Date, previewActive: Bool, days: Int, now: Date = Date()) -> Date {
+        let base = previewActive ? max(currentEnd, now) : now
+        return base.addingTimeInterval(TimeInterval(days) * 86_400)
+    }
+
+    /// Re-reads the remote config (throttled) when the app comes forward.
+    func refreshRemoteFreePreviewIfNeeded() async {
+        guard isFreePreviewEligible else { return }
+        await FreePreviewRemoteConfig.refresh(minimumInterval: FreePreviewRemoteConfig.foregroundRefreshInterval)
+        await applyPreviewGrantIfNeeded()
+    }
+
+    /// Applies the cached remote grant once per install. Riders on a paid plan or lifetime
+    /// don't need it (it's recorded so it can't surface later); everyone else from an earlier
+    /// install gets the days, including riders whose preview ran out or who ended it.
+    func applyPreviewGrantIfNeeded(now: Date = Date()) async {
+        guard isFreePreviewEligible, let grant = FreePreviewRemoteConfig.cachedGrant else { return }
+        let store = SharedDefaults.userDefaults()
+        var applied = store.stringArray(forKey: Keys.appliedPreviewGrants) ?? []
+        guard !applied.contains(grant.id) else { return }
+        if !hasResolvedEntitlements { await refreshEntitlements() }
+        applied.append(grant.id)
+        store.set(applied, forKey: Keys.appliedPreviewGrants)
+        guard subscriptionState != .subscribed, subscriptionState != .lifetime else { return }
+
+        let newEnd = Self.previewEndAfterGrant(currentEnd: gracePeriodEndDate,
+                                               previewActive: isGracePeriodActive,
+                                               days: grant.days, now: now)
+        store.set(newEnd, forKey: Keys.freePreviewBonusEnd)
+        store.removeObject(forKey: Keys.freePreviewEndedAt)
+        let gift = FreePreviewGift(id: grant.id, days: grant.days, endsAt: newEnd)
+        if let data = try? JSONEncoder().encode(gift) { store.set(data, forKey: Keys.pendingPreviewGift) }
+        pendingPreviewGift = gift
+        AppAnalytics.logEvent(.freePreviewGrantApplied(grantID: grant.id, days: grant.days))
+        await refreshEntitlements()
+        // The grant can land after the launch paywall opened; the gift sheet replaces it.
+        if presentedPaywallSource == .launch || presentedPaywallSource == .homeUpsell {
+            presentedPaywallSource = nil
+        }
+    }
+
+    #if DEBUG
+    func debugShowPreviewGift(days: Int, endsAt: Date) {
+        pendingPreviewGift = FreePreviewGift(id: "debug-preview-gift", days: days, endsAt: endsAt)
+    }
+    #endif
+
+    func acknowledgePreviewGift() {
+        SharedDefaults.userDefaults().removeObject(forKey: Keys.pendingPreviewGift)
+        pendingPreviewGift = nil
+    }
+
+    private static func storedPendingPreviewGift() -> FreePreviewGift? {
+        guard let data = SharedDefaults.userDefaults().data(forKey: Keys.pendingPreviewGift) else { return nil }
+        return try? JSONDecoder().decode(FreePreviewGift.self, from: data)
     }
 
     /// Available to every rider, including App Review. Ends only the free preview;
@@ -250,6 +354,7 @@ final class EntitlementManager: ObservableObject {
             if availableProducts.isEmpty {
                 productLoadMessage = String(localized: "Purchases are temporarily unavailable. Please try again.")
             }
+            await refreshYearlyFreeTrial()
             #if DEBUG
             let fetchedIDs = availableProducts.map(\.id)
             storeKitDebugMessage = makeStoreKitDebugMessage(fetchedIDs: fetchedIDs, errorDescription: nil)
@@ -289,6 +394,39 @@ final class EntitlementManager: ObservableObject {
 
     var lifetimeProduct: Product? {
         availableProducts.first(where: { MonetizationConfig.lifetimeProductIDs.contains($0.id) })
+    }
+
+    /// Apple only grants an introductory offer once per subscription group per Apple Account,
+    /// so the paywall asks StoreKit rather than assuming every rider gets the trial.
+    func refreshYearlyFreeTrial() async {
+        guard let subscription = yearlyProduct?.subscription,
+              let offer = subscription.introductoryOffer,
+              offer.paymentMode == .freeTrial else {
+            yearlyFreeTrialPeriod = nil
+            return
+        }
+        let eligible = await subscription.isEligibleForIntroOffer
+        yearlyFreeTrialPeriod = eligible ? offer.period : nil
+    }
+
+    /// "1 month", "7 days", "1 mois"… in the rider's language.
+    static func freeTrialDurationText(_ period: Product.SubscriptionPeriod, locale: Locale = .current) -> String {
+        var components = DateComponents()
+        switch period.unit {
+        case .day: components.day = period.value
+        case .week: components.weekOfMonth = period.value
+        case .month: components.month = period.value
+        case .year: components.year = period.value
+        @unknown default: components.day = period.value
+        }
+        let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = locale
+        formatter.calendar = calendar
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 1
+        formatter.allowedUnits = [.day, .weekOfMonth, .month, .year]
+        return formatter.string(from: components) ?? ""
     }
 
     var monthlyPurchaseButtonTitle: String {
@@ -507,6 +645,7 @@ final class EntitlementManager: ObservableObject {
                 let transaction = try verifiedTransaction(from: verification)
                 await transaction.finish()
                 await refreshEntitlements()
+                await refreshYearlyFreeTrial()
                 presentedPaywallSource = nil
                 return .success(())
             case .userCancelled:
@@ -529,6 +668,12 @@ final class EntitlementManager: ObservableObject {
             throw error
         }
     }
+}
+
+struct FreePreviewGift: Codable, Equatable, Identifiable {
+    let id: String
+    let days: Int
+    let endsAt: Date
 }
 
 enum StoreKitPurchaseError: LocalizedError, Equatable {

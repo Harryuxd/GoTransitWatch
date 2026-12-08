@@ -7,7 +7,8 @@ import StoreKitTest
 final class StoreKitPurchaseFlowTests: XCTestCase {
     private var session: SKTestSession!
     private let savedKeys = ["monetization.firstLaunchDate", "monetization.freePreviewEndedAt",
-                             "monetization.debug.forceFreeTier", "monetization.debug.grantPro"]
+                             "monetization.debug.forceFreeTier", "monetization.debug.grantPro",
+                             "monetization.freePreviewEligible"]
     private var savedValues: [String: Any] = [:]
 
     override func setUpWithError() throws {

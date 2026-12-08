@@ -14,7 +14,7 @@ Source language is English (`en`). Translate into every locale below. Apply the 
 | French (Canada) | `fr-CA` | `fr-CA` | Canadian French transit vocabulary (below) |
 | Chinese, Simplified | `zh-Hans` | `zh-Hans` | Mainland Simplified |
 | Chinese, Traditional | `zh-Hant` | `zh-Hant` | HK/Canadian Cantonese-friendly where standard |
-| Punjabi | `pa` | `pa` | Gurmukhi script |
+| Punjabi | `pa` | `pa-IN` | Gurmukhi script; App Store Connect locale verified 2026-12-04 |
 | Spanish (Latin America) | `es-MX` | `es-MX` | Latin American Spanish |
 | Hindi | `hi` | `hi` | Devanagari script |
 

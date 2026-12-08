@@ -46,7 +46,7 @@ struct ShellJourneyMapCard: View {
                         fullCoordinates: segments.flatMap(\.coordinates),
                         passedCoordinates: [], upcomingCoordinates: [],
                         segments: segments.map { .init(coordinates: $0.coordinates, color: Self.color($0), walking: $0.walking) },
-                        stopPins: pins, trainCoordinate: nil, lineColor: segments.first.map(Self.color) ?? ShellTheme.accent
+                        stopPins: pins, trainCoordinate: nil, lineColor: segments.first.map { Self.color($0) } ?? ShellTheme.accent
                     )
                     .frame(height: 200)
                     .overlay(alignment: .topTrailing) {

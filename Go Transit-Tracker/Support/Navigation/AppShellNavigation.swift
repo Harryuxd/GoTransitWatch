@@ -138,7 +138,15 @@ final class AppShellNavigationModel: ObservableObject {
 
     /// V2 shell overlay stack (trip detail / wrapped). Rendered above the native
     /// tab bar; the last element is the visible surface.
-    @Published var shellOverlays: [ShellOverlay] = []
+    @Published var shellOverlays: [ShellOverlay] = [] {
+        didSet {
+            if serviceAlertsInboxScope != nil, !shellOverlays.contains(.serviceAlertsInbox) {
+                serviceAlertsInboxScope = nil
+            }
+        }
+    }
+    /// Set while the inbox was opened from a grouped notification: it lists only those alerts.
+    @Published var serviceAlertsInboxScope: NotificationAlertScope?
     /// The update bus picker or What's New sheet; tab-local tours wait for both.
     @Published var isShowingWhatsNew = false
 
@@ -312,7 +320,8 @@ final class AppShellNavigationModel: ObservableObject {
         pushOverlay(.serviceAlert(alert))
     }
 
-    func presentServiceAlertsInbox() {
+    func presentServiceAlertsInbox(scope: NotificationAlertScope? = nil) {
+        serviceAlertsInboxScope = scope
         pushOverlay(.serviceAlertsInbox)
     }
 

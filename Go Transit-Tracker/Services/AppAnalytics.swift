@@ -176,6 +176,8 @@ enum AppAnalytics {
         case paywallPlanSelected(plan: String)
         case paywallPurchaseSuccess(plan: String)
         case paywallPurchaseCancelled
+        case freePreviewGrantApplied(grantID: String, days: Int)
+        case freePreviewGiftSheetDismissed(grantID: String)
         case onboardingCompleted(method: String)
         case onboardingFavouritesSkipped
         case searchDirectOnlyToggled(enabled: Bool)
@@ -258,6 +260,15 @@ enum AppAnalytics {
             logMessage = nil
         case .paywallPurchaseCancelled:
             name = "purchase_cancelled"
+            logMessage = nil
+        case .freePreviewGrantApplied(let grantID, let days):
+            name = "free_preview_grant_applied"
+            properties["grant_id"] = grantID
+            properties["days"] = days
+            logMessage = nil
+        case .freePreviewGiftSheetDismissed(let grantID):
+            name = "free_preview_gift_sheet_dismissed"
+            properties["grant_id"] = grantID
             logMessage = nil
         case .onboardingCompleted(let method):
             name = "onboarding_completed"

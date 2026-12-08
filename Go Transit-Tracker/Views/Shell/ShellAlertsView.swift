@@ -32,6 +32,9 @@ struct ShellAlertsView: View {
     @EnvironmentObject private var viewModel: AlertsViewModel
     @EnvironmentObject private var navigation: AppShellNavigationModel
     @ObservedObject private var closuresStore = PlannedClosuresStore.shared
+    @ObservedObject private var settings = AppSettings.shared
+    /// The rider's last inbox filter (favourites, a line, a station or a saved route).
+    @AppStorage("alerts.inboxFilter.v1") private var storedFilter = ""
     @Environment(\.openURL) private var openURL
     @State private var selectedAlert: ServiceAlert?
     @State private var showsAllClosures = false
@@ -45,8 +48,8 @@ struct ShellAlertsView: View {
             .shellPinnedHeader {
                 VStack(spacing: 0) {
                     ShellSubpageHeader(title: "Service alerts")
-                    if let stationScope {
-                        Text(stationScope.stationName)
+                    if let subtitle = stationScope?.stationName ?? notificationScope?.title, !subtitle.isEmpty {
+                        Text(verbatim: subtitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(ShellTheme.secondaryText)
                             .multilineTextAlignment(.center)
@@ -54,7 +57,13 @@ struct ShellAlertsView: View {
                             .padding(.horizontal, ShellTheme.horizontalPadding)
                             .padding(.bottom, 12)
                     }
+                    if usesInboxFilters {
+                        filterBar
+                            .padding(.bottom, 10)
+                    }
                 }
+                // Rows under the title stay opaque so scrolled alerts don't show through.
+                .background(ShellTheme.sheetBackground)
             }
         .fontDesign(.rounded)
         .task {
@@ -82,12 +91,26 @@ struct ShellAlertsView: View {
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
-        .accessibilityIdentifier(stationScope == nil ? "alerts.inbox" : "station.scopedServiceAlerts")
+        .accessibilityIdentifier(stationScope != nil ? "station.scopedServiceAlerts" : notificationScope != nil ? "alerts.notificationScoped" : "alerts.inbox")
     }
 
     private func markVisibleInboxOpened() {
-        // Opening one station must not mark unrelated network notices as read.
-        if stationScope == nil { viewModel.markAlertsOpened() }
+        // Opening one station or one notification must not mark unrelated network notices as read.
+        if stationScope == nil, notificationScope == nil { viewModel.markAlertsOpened() }
+    }
+
+    /// Filters apply to the full network inbox only; station and notification views are already narrow.
+    private var usesInboxFilters: Bool { stationScope == nil && notificationScope == nil }
+
+    private var inboxFilter: ServiceAlertsInboxFilter {
+        usesInboxFilters ? ServiceAlertsInboxFilter(storageValue: storedFilter) : .all
+    }
+
+    private var favourites: ServiceAlertFavourites { ServiceAlertFavourites(settings: settings) }
+
+    /// The alerts a grouped notification named; nil for the ordinary inbox.
+    private var notificationScope: NotificationAlertScope? {
+        stationScope == nil ? navigation.serviceAlertsInboxScope : nil
     }
 
     private var usesStationFixture: Bool {
@@ -99,18 +122,27 @@ struct ShellAlertsView: View {
     }
 
     private var visibleAlerts: [ServiceAlert] {
-        guard let stationScope else { return viewModel.filteredAlerts(for: .all) }
+        if let notificationScope { return notificationScope.filter(viewModel.sortedAlerts) }
+        guard let stationScope else { return inboxFilter.filter(viewModel.filteredAlerts(for: .all), favourites: favourites) }
         let source = usesStationFixture || viewModel.sortedAlerts.isEmpty ? stationScope.initialAlerts : viewModel.sortedAlerts
         return stationScope.filter(source)
     }
 
     private var visibleSections: [AlertsSection] {
-        stationScope == nil ? viewModel.groupedSections(for: .all) : StationDetailViewModel.groupedAlertSections(from: visibleAlerts)
+        if let notificationScope { return notificationScope.filter(viewModel.groupedSections(for: .all)) }
+        return stationScope == nil
+            ? inboxFilter.filter(viewModel.groupedSections(for: .all), favourites: favourites)
+            : StationDetailViewModel.groupedAlertSections(from: visibleAlerts)
     }
 
     private var visibleClosures: [PlannedClosure] {
-        if usesStationFixture { return [] }
-        guard let stationScope else { return closuresStore.closures }
+        if usesStationFixture || notificationScope != nil { return [] }
+        guard let stationScope else {
+            let filter = inboxFilter
+            guard filter != .all else { return closuresStore.closures }
+            let favourites = favourites
+            return closuresStore.closures.filter { filter.includesClosure(onLine: $0.lineCode, favourites: favourites) }
+        }
         return closuresStore.closures.filter { stationScope.includes(lineCode: $0.lineCode) }
     }
 
@@ -122,7 +154,13 @@ struct ShellAlertsView: View {
         } else if let error = viewModel.error, visibleAlerts.isEmpty, closures.isEmpty {
             errorState(error)
         } else if visibleAlerts.isEmpty && closures.isEmpty {
-            emptyState
+            if notificationScope != nil {
+                endedNotificationAlertsState
+            } else if inboxFilter != .all {
+                noFilterMatchesState
+            } else {
+                emptyState
+            }
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -156,7 +194,7 @@ struct ShellAlertsView: View {
                         }
                         if visibleAlerts.isEmpty {
                             sectionHeader("Service alerts")
-                            Text("No active service alerts right now")
+                            (inboxFilter == .all ? Text("No active service alerts right now") : Text("No alerts match this filter"))
                                 .font(.system(size: 14))
                                 .foregroundStyle(ShellTheme.secondaryText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,6 +219,10 @@ struct ShellAlertsView: View {
                         } header: {
                             sectionHeader(section.title)
                         }
+                    }
+                    if notificationScope != nil || inboxFilter != .all {
+                        showAllAlertsButton
+                            .padding(.top, 16)
                     }
                 }
                 .padding(.bottom, ShellTheme.chromeInset)
@@ -380,6 +422,177 @@ struct ShellAlertsView: View {
             }
             .padding(.horizontal, 40)
         }
+    }
+
+    /// Leaves the notification's subset for the full network inbox.
+    private var showAllAlertsButton: some View {
+        Button {
+            withAnimation(.snappy) {
+                if notificationScope != nil { navigation.serviceAlertsInboxScope = nil } else { storedFilter = "" }
+            }
+        } label: {
+            Text("Show all service alerts", comment: "Button under the alerts from one notification; opens the full list of GO service alerts")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ShellTheme.accent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("alerts.showAll")
+    }
+
+    private var endedNotificationAlertsState: some View {
+        centered {
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 46))
+                    .foregroundStyle(ShellTheme.onTime)
+                Text("These alerts have ended", comment: "Title when the alerts a notification announced are no longer listed by GO Transit")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                showAllAlertsButton
+            }
+            .padding(.horizontal, 40)
+        }
+    }
+
+    private var noFilterMatchesState: some View {
+        centered {
+            VStack(spacing: 12) {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 44))
+                    .foregroundStyle(ShellTheme.tertiaryText)
+                Text("No alerts match this filter", comment: "Service alerts inbox: the chosen line, station, route or favourites filter has no active alerts")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(ShellTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                showAllAlertsButton
+            }
+            .padding(.horizontal, 40)
+        }
+    }
+
+    // MARK: - Filters
+
+    private func select(_ filter: ServiceAlertsInboxFilter) {
+        withAnimation(.snappy) { storedFilter = filter.storageValue }
+    }
+
+    private var filterBar: some View {
+        let filter = inboxFilter
+        let favourites = favourites
+        let alerts = viewModel.sortedAlerts
+        var lines = ServiceAlertsInboxFilter.lineOptions(for: alerts)
+        if case .line(let code) = filter, !lines.contains(where: { $0.code == code }), let line = GOLine.find(code: code) {
+            lines.insert(line, at: 0)
+        }
+        var stations = ServiceAlertsInboxFilter.stationOptions(for: alerts, favouriteStationCodes: favourites.stationCodes)
+        if case .station(let code) = filter, !stations.contains(where: { $0.stopCode == code }),
+           let station = GOStation.station(forStopCode: code) {
+            stations.insert(station, at: 0)
+        }
+        let routes = ShellFavoriteRouteItem.items(from: favourites.routeKeys)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button { select(.all) } label: {
+                    filterChip(Text("All"), isSelected: filter == .all)
+                }
+                if !favourites.isEmpty || filter == .favourites {
+                    Button { select(.favourites) } label: {
+                        filterChip(Text("Favourites", comment: "Service alerts filter chip: alerts on the rider's favourite lines, stations, buses and routes"),
+                                   systemImage: "star.fill", isSelected: filter == .favourites)
+                    }
+                }
+                if !lines.isEmpty {
+                    Menu {
+                        ForEach(lines, id: \.code) { line in
+                            Button { select(.line(line.code)) } label: {
+                                Label {
+                                    Text(verbatim: filter == .line(line.code) ? "\(line.name)  ✓" : line.name)
+                                } icon: {
+                                    Image(uiImage: RouteMenuBadgeRenderer.trainIcon(forLineCode: line.code))
+                                }
+                            }
+                        }
+                    } label: {
+                        filterChip(selectedLineName(filter).map { Text(verbatim: $0) } ?? Text("Line"),
+                                   isSelected: selectedLineName(filter) != nil, showsMenuIndicator: true)
+                    }
+                }
+                if !stations.isEmpty {
+                    Menu {
+                        ForEach(stations, id: \.stopCode) { station in
+                            Button { select(.station(station.stopCode)) } label: {
+                                if favourites.stationCodes.contains(station.stopCode.uppercased()) {
+                                    Image(systemName: "star.fill")
+                                }
+                                Text(verbatim: filter == .station(station.stopCode) ? "\(station.name)  ✓" : station.name)
+                            }
+                        }
+                    } label: {
+                        filterChip(selectedStationName(filter).map { Text(verbatim: $0) } ?? Text("Station"),
+                                   isSelected: selectedStationName(filter) != nil, showsMenuIndicator: true)
+                    }
+                }
+                if !routes.isEmpty {
+                    Menu {
+                        ForEach(routes) { route in
+                            Button { select(.route(from: route.from.stopCode, to: route.to.stopCode)) } label: {
+                                Image(systemName: "star.fill")
+                                Text(verbatim: filter == .route(from: route.from.stopCode, to: route.to.stopCode) ? "\(route.title)  ✓" : route.title)
+                                    .accessibilityLabel(route.spokenTitle)
+                                if let lineName = route.lineName { Text(verbatim: lineName) }
+                            }
+                        }
+                    } label: {
+                        filterChip(selectedRouteTitle(filter).map { Text(verbatim: $0) } ?? Text("Route"),
+                                   isSelected: selectedRouteTitle(filter) != nil, showsMenuIndicator: true)
+                    }
+                }
+            }
+            .padding(.horizontal, ShellTheme.horizontalPadding)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Filter service alerts", comment: "Accessibility label for the row of filters above the service alerts list"))
+        .accessibilityIdentifier("alerts.filters")
+    }
+
+    private func selectedLineName(_ filter: ServiceAlertsInboxFilter) -> String? {
+        if case .line(let code) = filter { return GOLine.find(code: code)?.name ?? code }
+        return nil
+    }
+
+    private func selectedStationName(_ filter: ServiceAlertsInboxFilter) -> String? {
+        if case .station(let code) = filter { return GOStation.station(forStopCode: code)?.name ?? code }
+        return nil
+    }
+
+    private func selectedRouteTitle(_ filter: ServiceAlertsInboxFilter) -> String? {
+        if case .route(let from, let to) = filter { return "\(from) – \(to)" }
+        return nil
+    }
+
+    private func filterChip(_ title: Text, systemImage: String? = nil, isSelected: Bool, showsMenuIndicator: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.system(size: 11, weight: .semibold))
+            }
+            title
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+            if showsMenuIndicator {
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+        }
+        .foregroundStyle(isSelected ? ShellTheme.onAccent : ShellTheme.primaryText)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(isSelected ? ShellTheme.accent : ShellTheme.fieldBackground, in: Capsule())
+        .contentShape(Capsule())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func errorState(_ message: String) -> some View {

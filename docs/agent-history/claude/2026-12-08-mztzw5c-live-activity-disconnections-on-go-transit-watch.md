@@ -6,14 +6,14 @@ title: "Live activity disconnections on GO Transit Watch"
 branch: release/testflight-1.2
 cwd: "/Users/harryoluarry/Go Transit-Tracker"
 created: 2026-12-08T14:23:59.136Z
-updated: 2026-12-08T16:19:21.936Z
-messages: 177
+updated: 2026-12-08T16:22:58.109Z
+messages: 182
 ---
 # Live activity disconnections on GO Transit Watch (claude mztzw5c)
 
 cwd: /Users/harryoluarry/Go Transit-Tracker
 started: 2026-12-08T14:23:59.136Z
-updated: 2026-12-08T16:19:21.936Z
+updated: 2026-12-08T16:22:58.109Z
 
 #0 user 2026-12-08 14:23
 @"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt"
@@ -534,3 +534,29 @@ So free previews are ending for users right?
 #175 <- 77: static let firstLaunchDate = "monetization.firstLaunchDate" 78: static let freePreviewEndedAt = "monetization.freePreviewEndedAt" 136: if defaults.object(forKey: Keys.freePreviewEndedAt) != nil { 155: recordFirstLaunchIfNeeded() 163: re … same binary released on the App Store carries a `receipt` (not `sandboxReceipt`), so real users still must subscribe. Requires re-archive/re-upload (new build).
 
 #176 -> posthog.exec {"command":"call execute-sql {\"query\": \"WITH r AS (SELECT person_id, min(timestamp) AS first_seen, max(timestamp) AS last_seen FROM events WHERE timestamp > now() - INTERVAL 120 DAY AND person_id NOT IN (SELECT person_id FROM cohort_people WHERE cohort_id = 644090) GROUP BY person_id) SELECT min(first_seen) AS earliest_rider, countIf(last_seen > now() - INTERVAL 7 DAY) AS active_7…
+
+#177 <- earliest_rider|active_7d|active_7d_past_30_days|active_7d_within_30_days 2026-10-17T16:47:36.390000Z|168|2|166
+
+#178 -> ccd_turn.wrap_up {"recap":"Each rider's free preview runs 30 days from their own first download, not from the app's release. PostHog shows 166 of 168 riders active this week first appeared in the last 30 days, so most are still in their preview."}
+
+#179 <- Nothing is pending, so the app draws no box; the recap is the session's status. Your closing message is your answer to the user: write it now, as the last thing you say this turn.
+
+#180 assistant 2026-12-08 16:20
+Only partly. The app has been out more than 30 days, but the free preview isn't tied to the release date. Each rider gets 30 days from their own first download, so almost everyone using the app right now is still in their preview.
+
+**How the preview works** (`EntitlementManager`):
+- The 30 days start from the date Apple says the rider first downloaded the app, so deleting and reinstalling doesn't restart it.
+- An early rider's preview has ended. Someone who installed last week still has about three weeks left.
+
+**What PostHog shows** (test accounts excluded):
+- The first rider appears on **Oct 17**, which is when PostHog was set up, so the app is well past 30 days old.
+- Of the **168 riders who used the app in the last 7 days**, **166 first appeared within the last 30 days**. Only **2** are past their preview.
+- PostHog only sees riders who allowed analytics, so the real numbers are a bit higher, but the pattern should hold.
+
+**What this means:**
+- **For the rating prompt:** nearly all current riders can still be asked once they pass the 3-day wait. As their previews end over the coming weeks, the paywall appears and they stop being asked.
+- **For the low ratings:** almost nobody has hit the end of a preview yet, so the paywall probably didn't cause the 1★ ratings. The early prompt is the stronger explanation.
+- **Watch for:** a wave of previews ending through December and early January. Riders who lose features might rate the app low on their own from the App Store page. The prompt can't cause that, but it's a good time to watch ratings and the drop-off after the paywall.
+
+#181 user 2026-12-08 16:22
+can we give all users another free 30 days?

@@ -367,7 +367,6 @@ final class ShellAddRouteModel: ObservableObject {
         )
         Task { @MainActor in
             AppSettings.shared.recordShellRecentSearch(record)
-            AppStoreReviewPromptCoordinator.shared.registerSearchCompleted()
         }
     }
 

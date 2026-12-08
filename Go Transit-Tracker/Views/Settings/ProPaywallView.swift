@@ -120,7 +120,21 @@ struct ProPaywallView: View {
             let remaining = days == 1 ? String(localized: "1 day left") : String(localized: "\(days) days left")
             return String(localized: "\(remaining) in your free Pro preview. Ends \(endText). Subscribe or unlock lifetime to keep Pro features.")
         }
+        if let trial = yearlyTrialDurationText {
+            return String(localized: "Try every Pro feature free for \(trial). Remove ads, unlock platform numbers, track trips and more.", comment: "Paywall hero subtitle when the yearly plan has a free trial. %@ is a duration such as '1 month'.")
+        }
         return String(localized: "Remove ads, unlock platform numbers, track trips and more.", comment: "Paywall hero subtitle under the 'GO further with Pro' headline. Keep it short: one line of three Pro perks.")
+    }
+
+    /// "1 month" when this Apple Account can start the yearly plan's free trial.
+    private var yearlyTrialDurationText: String? {
+        entitlementManager.yearlyFreeTrialPeriod.map { EntitlementManager.freeTrialDurationText($0) }
+    }
+
+    /// "1 month free, then $19.99/year" — the price that will be charged stays in view.
+    private var yearlyTrialTermsText: String? {
+        guard let trial = yearlyTrialDurationText, let product = entitlementManager.yearlyProduct else { return nil }
+        return String(localized: "\(trial) free, then \(product.displayPrice)/year", comment: "Free trial terms under the paywall button and on the yearly plan. First %@ is a duration such as '1 month', second is the yearly price.")
     }
 
     private var comparisonSection: some View {
@@ -177,9 +191,13 @@ struct ProPaywallView: View {
             } label: {
                 planCard(
                     title: "Pro Yearly",
-                    subtitle: "Auto-renews yearly. Cancel anytime in Settings.",
+                    subtitle: yearlyTrialTermsText.map {
+                        String(localized: "\($0). Cancel anytime in Settings.", comment: "Yearly plan card subtitle with a free trial. %@ is the trial terms, e.g. '1 month free, then $19.99/year'.")
+                    } ?? "Auto-renews yearly. Cancel anytime in Settings.",
                     priceLabel: priceLabel(for: entitlementManager.yearlyProduct, period: "/year"),
-                    badge: "Best value",
+                    badge: yearlyTrialDurationText.map {
+                        String(localized: "\($0) free", comment: "Yearly plan badge for the free trial, e.g. '1 month free'. Keep very short.")
+                    } ?? "Best value",
                     isSelected: selectedPlan == .yearly
                 )
             }
@@ -213,6 +231,13 @@ struct ProPaywallView: View {
             messageText
                 .multilineTextAlignment(.center)
             purchaseButton
+            if selectedPlan == .yearly, let terms = yearlyTrialTermsText {
+                Text(terms)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(bodyTextColor)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("paywall.trialTerms")
+            }
         }
             .padding(.horizontal, 20)
             .padding(.top, 64)
@@ -336,13 +361,6 @@ struct ProPaywallView: View {
                     .foregroundStyle(bodyTextColor)
             }
 
-            if entitlementManager.isInGracePeriod {
-                Text("New installs get full Pro access for the first 30 days automatically, with no signup required. After that, subscribe or buy lifetime to keep Pro features.")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(bodyTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
             Text(subscriptionDisclosureText)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(bodyTextColor)
@@ -461,7 +479,11 @@ struct ProPaywallView: View {
     private var purchaseButtonTitle: String {
         if entitlementManager.isLoadingProducts || !entitlementManager.hasLoadedProducts { return String(localized: "Loading prices…") }
         if isProcessingPurchase || entitlementManager.isPurchasing { return String(localized: "Connecting…") }
-        return selectedProduct == nil ? String(localized: "Retry loading prices") : String(localized: "Continue")
+        if selectedProduct == nil { return String(localized: "Retry loading prices") }
+        if selectedPlan == .yearly, yearlyTrialDurationText != nil {
+            return String(localized: "Start free trial", comment: "Paywall button that starts the yearly plan's free trial through Apple.")
+        }
+        return String(localized: "Continue")
     }
 
     private var selectedProduct: Product? {
@@ -497,10 +519,12 @@ struct ProPaywallView: View {
 
     @MainActor
     private func purchaseYearly() async {
-        AppAnalytics.logEvent(.paywallPlanSelected(plan: "yearly"))
+        // "yearly_trial" separates free-trial starts from paid yearly purchases in PostHog.
+        let plan = yearlyTrialDurationText == nil ? "yearly" : "yearly_trial"
+        AppAnalytics.logEvent(.paywallPlanSelected(plan: plan))
         switch await entitlementManager.purchaseYearlyPro() {
         case .success:
-            AppAnalytics.logEvent(.paywallPurchaseSuccess(plan: "yearly"))
+            AppAnalytics.logEvent(.paywallPurchaseSuccess(plan: plan))
             entitlementManager.dismissPaywall()
             dismiss()
         case .failure(let error):
@@ -551,7 +575,10 @@ struct ProPaywallView: View {
         let monthly = entitlementManager.monthlyProduct.map { String(localized: "Monthly (\($0.displayPrice)/month)") } ?? String(localized: "Monthly")
         let yearly = entitlementManager.yearlyProduct.map { String(localized: "Yearly (\($0.displayPrice)/year)") } ?? String(localized: "Yearly")
         let lifetime = entitlementManager.lifetimeProduct.map { String(localized: "a one-time purchase for \($0.displayPrice)") } ?? String(localized: "a one-time purchase")
-        return String(localized: "GO transit watch Pro \(monthly) and \(yearly) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is \(lifetime). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions.")
+        let base = String(localized: "GO transit watch Pro \(monthly) and \(yearly) are auto-renewing subscriptions. Your Apple Account is charged each period unless you cancel at least 24 hours before renewal. GO transit watch Pro Lifetime is \(lifetime). Payment is charged to your Apple Account. Manage or cancel subscriptions in Settings > Apple Account > Subscriptions.")
+        guard let trial = yearlyTrialDurationText, let product = entitlementManager.yearlyProduct else { return base }
+        let trialTerms = String(localized: "The Yearly plan starts with a free trial of \(trial). Unless you cancel at least 24 hours before the trial ends, it becomes a paid subscription and \(product.displayPrice) is charged to your Apple Account.", comment: "Paywall legal disclosure for the yearly free trial. First %@ is a duration such as '1 month', second is the yearly price.")
+        return trialTerms + " " + base
     }
 
     private var paywallBackground: some ShapeStyle {

@@ -3,7 +3,8 @@ import XCTest
 
 @MainActor
 final class BusConnectionPlannerTests: XCTestCase {
-    private let previewKeys = ["monetization.firstLaunchDate", "monetization.freePreviewEndedAt"]
+    private let previewKeys = ["monetization.firstLaunchDate", "monetization.freePreviewEndedAt",
+                               "monetization.freePreviewEligible"]
     private var savedPreviewValues: [String: Any] = [:]
     private var savedForceFree = false
     private var savedGrantPro = false
@@ -19,6 +20,7 @@ final class BusConnectionPlannerTests: XCTestCase {
         let store = SharedDefaults.userDefaults()
         for key in previewKeys { savedPreviewValues[key] = store.object(forKey: key) }
         store.set(Date(), forKey: "monetization.firstLaunchDate")
+        store.set(true, forKey: "monetization.freePreviewEligible")
         store.removeObject(forKey: "monetization.freePreviewEndedAt")
         let manager = EntitlementManager.shared
         #if DEBUG

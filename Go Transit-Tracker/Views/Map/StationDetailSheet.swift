@@ -169,9 +169,6 @@ struct StationDetailSheet: View {
                 .presentationBackground(ShellTheme.sheetBackground)
                 .presentationCornerRadius(ShellTheme.sheetCornerRadius)
         }
-        .onAppear {
-            AppStoreReviewPromptCoordinator.shared.registerStationDetailViewed()
-        }
         .task {
             // Presenters mount this behind `ShellPresentedContent`, so the sheet
             // is already moving; a short beat keeps the cache paint off its first frames.

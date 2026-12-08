@@ -190,6 +190,8 @@ struct GOSplashAnimationView: View {
     /// Caps a single play-through; ignored while looping.
     var maxDuration: TimeInterval? = nil
     var onCompletion: ((Bool) -> Void)? = nil
+    @State private var showWordmark = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum SplashWordmarkStyle {
         /// Animation only (no SwiftUI wordmark overlay).
@@ -360,11 +362,17 @@ struct GOSplashAnimationView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(GOSplashWordmarkTypography.color)
                     .frame(maxWidth: .infinity)
+                    .opacity(showWordmark ? 1 : 0)
 
                 Spacer(minLength: 0)
             }
         }
         .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .easeOut(duration: 0.45)) {
+                showWordmark = true
+            }
+        }
     }
 }
 

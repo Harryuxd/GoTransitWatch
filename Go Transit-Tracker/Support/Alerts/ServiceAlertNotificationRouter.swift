@@ -38,6 +38,23 @@ enum ServiceAlertNotificationRouter {
         return pending
     }
 
+    /// Where a tapped service-alert notification should land.
+    enum Destination: Equatable {
+        /// One alert: its detail sheet.
+        case alert(ServiceAlert)
+        /// Several alerts: the inbox, limited to `scope` when the notification named them.
+        case inbox(NotificationAlertScope?)
+    }
+
+    static func destination(for pending: Pending, feed: [ServiceAlert]) -> Destination {
+        if pending.alertIDs.count == 1,
+           let alert = pending.alert(in: feed) ?? pending.fallbackAlert {
+            return .alert(alert)
+        }
+        guard pending.alertIDs.count > 1 else { return .inbox(nil) }
+        return .inbox(NotificationAlertScope(alertIDs: pending.alertIDs, title: pending.title))
+    }
+
     static func notifyPresenterReady() {
         guard peek() != nil else { return }
         NotificationCenter.default.post(name: SharedDefaults.serviceAlertDeepLinkNotification, object: nil)
@@ -53,5 +70,28 @@ enum ServiceAlertNotificationRouter {
               let pending = try? JSONDecoder().decode(Pending.self, from: data) else { return nil }
         defaults.removeObject(forKey: pendingKey)
         return pending
+    }
+}
+
+/// The alerts a grouped notification announced ("4 service updates for your trip").
+/// Tapping it shows only these, not the whole network inbox.
+struct NotificationAlertScope: Equatable {
+    let alertIDs: [String]
+    /// The notification's title, shown under the inbox header.
+    let title: String
+
+    func matches(_ alert: ServiceAlert) -> Bool {
+        alertIDs.contains(alert.id) || alertIDs.contains(alert.pushStableKey)
+    }
+
+    func filter(_ alerts: [ServiceAlert]) -> [ServiceAlert] {
+        alerts.filter(matches)
+    }
+
+    func filter(_ sections: [AlertsSection]) -> [AlertsSection] {
+        sections.compactMap { section in
+            let alerts = filter(section.alerts)
+            return alerts.isEmpty ? nil : AlertsSection(id: section.id, title: section.title, alerts: alerts)
+        }
     }
 }

@@ -29,3 +29,7 @@ The sender deduplicates tokens within an environment, rechecks the current insta
 Apple's Push Notifications Console can manually test an alert to an ordinary device token. Its **broadcast on channel** mode delivers Live Activity updates, not a normal all-user announcement. For a device alert use topic `com.harryuxd.gotransittracker`, push type `alert`, a matching environment, and an `aps.alert` payload. App Store/TestFlight tokens use production. `apns-expiration` specifies when Apple should stop attempting delivery; it does not schedule a notification.
 
 References: [Apple Push Notifications Console](https://developer.apple.com/notifications/push-notifications-console/), [sending notification requests to APNs](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns).
+
+## Send history
+
+- **2026-12-06 — App update announcement:** campaign `0c9b8c21-0d05-422f-90b2-868478fc1a67`, production. Title: “GO transit watch 1.3 is here”. Message: “Update in the App Store for the new Buses tab, improved Search and more languages.” All 89 eligible devices were accepted by APNs; zero failed, skipped, or uncertain attempts. Version 1.3 and its release notes were verified against Apple's live Canada lookup before sending. Acceptance does not establish delivery or readership. Do not repeat this campaign as a retry.

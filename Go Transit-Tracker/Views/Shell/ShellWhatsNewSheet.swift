@@ -23,8 +23,8 @@ enum WhatsNewRelease {
     static let items: [WhatsNewItem] = [
         WhatsNewItem(symbol: "bus.fill", title: "Explore GO Buses",
                      message: "Choose a route to see its stops, upcoming buses, and path on the map."),
-        WhatsNewItem(symbol: "bell.badge", title: "Bus Route Alerts",
-                     message: "Follow your GO bus routes to get service alerts that matter to you."),
+        WhatsNewItem(symbol: "bell.badge", title: "Clearer Service Alerts",
+                     message: "Notifications now name the affected station, line, or bus route. Follow your GO bus routes for service alerts."),
         WhatsNewItem(symbol: "magnifyingglass", title: "Better Trip Search",
                      message: "Find places and plan journeys with train and bus connections."),
         WhatsNewItem(symbol: "photo", title: "Explore Your Station",
@@ -39,7 +39,7 @@ enum WhatsNewRelease {
 
     // Earlier TestFlight builds already marked version 1.3 seen. Track this
     // release's actual notes independently so those riders still receive them.
-    static let contentID = "1.3.update-introduction.v1"
+    static let contentID = "1.3.update-introduction.v2"
     static let lastSeenKey = "whatsNew.lastSeenContent"
 
     /// Fresh installs never see the sheet: onboarding marks the release as seen.
@@ -125,29 +125,48 @@ struct ShellWhatsNewSheet: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ShellTheme.accent)
+                ShellUPExpressLogo(height: 18, tint: ShellTheme.accent)
+                    .fixedSize()
+                    .padding(.top, 1)
                     .accessibilityHidden(true)
                 Text(LocalizedStringKey(WhatsNewRelease.footer))
                     .font(.system(size: 13))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(action: onContinue) {
-                Text("Continue")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(ShellTheme.onAccent)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(ShellTheme.accent, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            continueButton
             .accessibilityIdentifier("whatsNew.continue")
         }
         .padding(.horizontal, 32)
         .padding(.top, 12)
         .padding(.bottom, 20)
     }
+
+    @ViewBuilder
+    private var continueButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(action: onContinue) { continueLabel }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .tint(ShellTheme.accent)
+        } else {
+            Button(action: onContinue) {
+                continueLabel
+                    .frame(minHeight: 52)
+                    .background(ShellTheme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var continueLabel: some View {
+        Text("Continue")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(ShellTheme.onAccent)
+            .frame(maxWidth: .infinity)
+    }
+
 }
 
 private extension View {
@@ -224,27 +243,59 @@ struct ShellUpdateBusPicker: View {
     var body: some View {
         OnboardingBusRoutesPage()
             .safeAreaInset(edge: .bottom) {
-                OnboardingFooterActions(
-                    primaryTitle: "Continue", primaryTrailingSystemImage: "arrow.right",
-                    primaryAction: onFinish,
-                    secondaryTitle: "Skip for now", secondaryShowsBorder: false,
-                    secondaryAction: {
+                VStack(spacing: 4) {
+                    continueButton
+                    Button {
+                        ShellHaptics.lightImpact()
                         settings.replaceFavoriteBusNumbers(initialSelection ?? settings.favoriteBusNumbers)
                         onFinish()
+                    } label: {
+                        Text("Skip for now")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(ShellTheme.primaryText)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .contentShape(Rectangle())
                     }
-                )
+                    .buttonStyle(.plain)
+                }
                 .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(Color(uiColor: .systemBackground))
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+                .background(ShellTheme.sheetBackground)
             }
-            // This picker reuses the light onboarding palette. Set the actual canvas
-            // as well as the content environment: the presenting app may be dark.
-            .background(Color.white.ignoresSafeArea())
-            .presentationBackground(Color.white)
-            .preferredColorScheme(.light)
+            // Same canvas and lime button as the What's New and gift sheets, in light or dark.
+            .background(ShellTheme.sheetBackground.ignoresSafeArea())
+            .presentationBackground(ShellTheme.sheetBackground)
             .onAppear { if initialSelection == nil { initialSelection = settings.favoriteBusNumbers } }
-            .environment(\.colorScheme, .light)
             .interactiveDismissDisabled()
             .accessibilityIdentifier("update.busPicker")
+    }
+
+    @ViewBuilder
+    private var continueButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(action: onFinish) { continueLabel }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .tint(ShellTheme.accent)
+        } else {
+            Button(action: onFinish) {
+                continueLabel
+                    .frame(minHeight: 52)
+                    .background(ShellTheme.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var continueLabel: some View {
+        HStack(spacing: 8) {
+            Text("Continue")
+            Image(systemName: "arrow.right")
+        }
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(ShellTheme.onAccent)
+            .frame(maxWidth: .infinity)
     }
 }

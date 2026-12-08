@@ -199,11 +199,11 @@ struct RootTabView: View {
         }
         _ = ServiceAlertNotificationRouter.consume()
         AlertsFeed.hydrateFromDisk()
-        if pending.alertIDs.count == 1,
-           let alert = pending.alert(in: AlertsFeed.shared.allAlerts) ?? pending.fallbackAlert {
+        switch ServiceAlertNotificationRouter.destination(for: pending, feed: AlertsFeed.shared.allAlerts) {
+        case .alert(let alert):
             appShellNavigation.presentServiceAlert(alert)
-        } else {
-            appShellNavigation.presentServiceAlertsInbox()
+        case .inbox(let scope):
+            appShellNavigation.presentServiceAlertsInbox(scope: scope)
         }
         Task { @MainActor in
             guard NetworkMonitor.shared.isConnected else { return }
