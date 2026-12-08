@@ -3131,7 +3131,13 @@ private struct LiveActivityCompactCountdownLabel: View {
     @Environment(\.locale) private var locale
 
     private func countdownFont(showsHours: Bool) -> Font {
-        let size: CGFloat = isLimitedInWidth || (isMinimal && showsHours && isStale) ? 12 : 15
+        let size: CGFloat = if isLimitedInWidth {
+            12
+        } else if isMinimal {
+            showsHours && isStale ? 12 : 15
+        } else {
+            showsHours && isStale ? 17 : 19
+        }
         if locale.language.languageCode?.identifier == "en" {
             // The font has bold tabular digits and regular lowercase letters,
             // so the system can keep rendering the countdown as one live Text.
@@ -3144,10 +3150,16 @@ private struct LiveActivityCompactCountdownLabel: View {
         let seconds = target.timeIntervalSince(now)
         // The system timer rounds up, so 59 minutes plus a fraction already needs the hours layout.
         let showsHours = seconds > 59 * 60
+        let isMainIsland = !isMinimal && !isLimitedInWidth
         let width: CGFloat = if isMinimal {
             showsHours ? 48 : 40
+        } else if isLimitedInWidth {
+            28
+        } else if showsHours {
+            // The clamped stale timer can require more room for its localized units.
+            isStale ? 64 : 59
         } else {
-            isLimitedInWidth ? 28 : (showsHours ? 52 : 38)
+            47
         }
 
         Group {
@@ -3160,19 +3172,21 @@ private struct LiveActivityCompactCountdownLabel: View {
                     .environment(\.locale, LiveActivityClockPolicy.compactCountdownLocale(locale))
             }
         }
-        .font(.system(size: isLimitedInWidth ? 11 : 13, weight: .bold, design: .rounded))
+        .font(.system(size: isLimitedInWidth ? 11 : (isMinimal ? 13 : 17), weight: .bold, design: .rounded))
         .monospacedDigit()
         .foregroundStyle(primaryColor)
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .frame(width: isMinimal ? nil : width, alignment: alignment)
+        // A lower scale lets a short value like 1h 5m pick a long spelling
+        // and squeeze it in. Keep fresh main-Island hours near full size.
+        .minimumScaleFactor(isMainIsland && showsHours && !isStale ? 0.8 : 0.6)
+        .frame(width: isMinimal ? nil : width, height: isMainIsland ? 24 : nil, alignment: alignment)
         .frame(maxWidth: isMinimal ? width : nil, alignment: alignment)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 
     private func countdownText(showsHours: Bool) -> Text {
-        if isMinimal && showsHours && !isStale {
+        if !isLimitedInWidth && showsHours && !isStale {
             // A timer can shorten a two-field value to "1:30". Offset retains the
             // units. Use it only for fresh data, then fall back to a clamped timer.
             return Text(.currentDate, format: .offset(
