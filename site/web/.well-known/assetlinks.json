@@ -1,0 +1,15 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.harryuxd.gotransittracker",
+      "sha256_cert_fingerprints": [
+        "8D:CF:D3:EC:03:B9:83:AD:B8:B4:47:3D:5D:96:94:65:E5:03:27:AF:D0:AD:F4:0C:C5:57:45:10:9F:28:2F:40",
+        "F0:3D:44:80:E6:6B:D1:47:99:F9:3A:0D:14:AF:16:BD:D0:9E:52:68:20:CD:43:B5:9F:17:1A:FB:12:D0:63:B9",
+        "83:0B:96:1D:02:A2:36:1C:1F:5E:95:D5:4B:20:0F:97:9A:B9:66:75:56:99:89:BA:64:29:8E:20:7C:ED:25:C6",
+        "3B:E6:46:63:69:59:0C:56:69:88:11:33:1F:FE:49:56:07:B4:E0:AB:0F:DC:CA:70:33:81:F0:83:F1:44:7B:C0"
+      ]
+    }
+  }
+]

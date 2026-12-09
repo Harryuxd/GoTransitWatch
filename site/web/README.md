@@ -16,6 +16,7 @@ does not include the advertising integration.
 | `/stations/` | `stations/index.html` + scoped map, table and public operational data |
 | `/trip` | `trip/index.html` + `trip/trip.js` (shared-trip recipient page) |
 | `/.well-known/apple-app-site-association` | universal links (served as JSON via `_headers`) |
+| `/.well-known/assetlinks.json` | Android App Links for `/trip` (Play signing, upload and debug key fingerprints) |
 
 ## Deploy
 
