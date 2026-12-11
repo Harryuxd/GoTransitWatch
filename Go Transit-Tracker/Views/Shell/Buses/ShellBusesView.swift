@@ -58,6 +58,8 @@ struct ShellBusesView: View {
         @Published var fromIsClosest = false
         @Published var selectedBus: String?
         @Published var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)?
+        /// A stop opened from a map pin: the map stays as it was until the rider moves on.
+        @Published var mapKeptForStop: KeptMap?
         @Published var routeOptions: [BusRouteFilterMenu.Option] = [] {
             didSet { sortRoutesByDistance() }
         }
@@ -130,6 +132,10 @@ struct ShellBusesView: View {
     private var mapLinesBeforeBusSelection: (mode: ShellMapLineMode, codes: Set<String>)? {
         get { store.mapLinesBeforeBusSelection }
         nonmutating set { store.mapLinesBeforeBusSelection = newValue }
+    }
+    private var mapKeptForStop: KeptMap? {
+        get { store.mapKeptForStop }
+        nonmutating set { store.mapKeptForStop = newValue }
     }
     private var routeOptions: [BusRouteFilterMenu.Option] {
         get { store.routeOptions }
@@ -204,6 +210,12 @@ struct ShellBusesView: View {
         var id: String { rawValue }
     }
 
+    struct KeptMap: Equatable {
+        let stopCode: String
+        /// Nearby pins were on the map when the stop was tapped.
+        let showsNearby: Bool
+    }
+
     struct RoutePatternRequest: Hashable {
         let route: String
         let date: Date
@@ -249,7 +261,8 @@ struct ShellBusesView: View {
     private var departureStop: GOStation? { from }
 
     private var nearbyMapStops: [MapBusStop] {
-        isActive && showsNearby ? MapBusStop.stops(fromNearby: nearby.buses, now: now) : []
+        isActive && (showsNearby || mapKeptForStop?.showsNearby == true)
+            ? MapBusStop.stops(fromNearby: nearby.buses, now: now) : []
     }
     private var showsNearby: Bool { selectedBus == nil && pair == nil && !sameStop && stopScheduleRequest == nil }
 
@@ -388,6 +401,12 @@ struct ShellBusesView: View {
         // Nearby stops and their next buses on the map, only while this list is showing.
         .onChange(of: nearbyMapStops, initial: true) { _, stops in mapController.setNearbyBusStops(stops) }
         .onDisappear { mapController.setNearbyBusStops([]) }
+        // Leaving a stop opened from the map puts the map back the way the sheet expects.
+        .onChange(of: KeptMapRelease(from: from?.stopCode, to: to?.stopCode, route: selectedBus)) { _, state in
+            guard let kept = mapKeptForStop,
+                  state.from != kept.stopCode || state.to != nil || state.route != nil else { return }
+            releaseKeptMap()
+        }
         // Tapping a stop pin opens its departures here, but only while Buses is the tab in front.
         .onChange(of: isActive, initial: true) { _, active in
             mapController.onBusStopTap = active ? { pickMapStop($0) } : nil
@@ -698,7 +717,15 @@ struct ShellBusesView: View {
 
     /// A stop picked in search or from Favourite Buses: list its departures.
     private func pickSearchedStop(_ station: GOStation) {
-        selectRoute(nil)
+        pickStop(station, keepingMap: false)
+    }
+
+    private func pickStop(_ station: GOStation, keepingMap: Bool) {
+        if keepingMap {
+            mapKeptForStop = KeptMap(stopCode: station.stopCode,
+                                     showsNearby: mapKeptForStop?.showsNearby ?? showsNearby)
+        }
+        selectRoute(nil, keepingMap: keepingMap)
         to = nil
         from = station
         fromIsClosest = false
@@ -711,7 +738,21 @@ struct ShellBusesView: View {
         guard let code = stop.stopCode else { return }
         let station = GOStopSearchCatalog.shared.resolveStation(forCode: code)
             ?? .transient(code: code, name: stop.name, locationType: nil)
-        pickSearchedStop(station)
+        // The rider tapped what they see; leave the map as it is.
+        pickStop(station, keepingMap: true)
+    }
+
+    private func releaseKeptMap() {
+        mapKeptForStop = nil
+        // A picked route draws its own map and keeps its saved lines for later.
+        guard selectedBus == nil else { return }
+        // A trip draws its own path.
+        if pair == nil { mapController.setFocusPath([]) }
+        if let previous = mapLinesBeforeBusSelection {
+            mapController.customLineCodes = previous.codes
+            mapController.lineMode = previous.mode
+            mapLinesBeforeBusSelection = nil
+        }
     }
 
     private func openRouteInSearch(_ route: String) {
@@ -1420,13 +1461,15 @@ struct ShellBusesView: View {
         viewModel.selectedServiceDate = Calendar.current.startOfDay(for: .now)
     }
 
-    private func selectRoute(_ route: String?) {
+    private func selectRoute(_ route: String?, keepingMap: Bool = false) {
         guard route != selectedBus else { return }
         ShellHaptics.selection()
-        if selectedBus == nil {
+        // A kept map still shows the route; its saved lines are the ones to go back to.
+        if selectedBus == nil, mapLinesBeforeBusSelection == nil {
             mapLinesBeforeBusSelection = (mapController.lineMode, mapController.customLineCodes)
         }
         selectedBus = route
+        if keepingMap, route == nil { return }
         mapController.setFocusPath([])
         if route != nil {
             viewModel.stopAutoRefresh()
@@ -1765,4 +1808,10 @@ private struct BusDepartureAdRow: View {
             ShellDepartureAdRow(slot: slot)
         }
     }
+}
+
+private struct KeptMapRelease: Equatable {
+    let from: String?
+    let to: String?
+    let route: String?
 }

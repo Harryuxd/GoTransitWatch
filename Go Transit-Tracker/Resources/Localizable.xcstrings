@@ -671,6 +671,88 @@
         }
       }
     },
+    "Filter Service Alerts" : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtra los avisos de servicio"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtrez les avis de service"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "सेवा अलर्ट फ़िल्टर करें"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਸੇਵਾ ਅਲਰਟ ਫਿਲਟਰ ਕਰੋ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "筛选服务提醒"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "篩選服務提醒"
+          }
+        }
+      }
+    },
+    "Filter by favourites, line, station, or route." : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged. Keep short (one or two lines).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtra por favoritos, línea, estación o ruta."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Filtrez par favoris, ligne, gare ou trajet."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "पसंदीदा, लाइन, स्टेशन या रूट से फ़िल्टर करें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਮਨਪਸੰਦ, ਲਾਈਨ, ਸਟੇਸ਼ਨ ਜਾਂ ਰੂਟ ਨਾਲ ਫਿਲਟਰ ਕਰੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "按收藏、线路、车站或路线筛选。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "按收藏、路線、車站或巴士路線篩選。"
+          }
+        }
+      }
+    },
     "Filter service alerts" : {
       "comment" : "Accessibility label for the row of filters above the service alerts list",
       "localizations" : {
@@ -9066,6 +9148,47 @@
         }
       }
     },
+    "Arrows show which way trains and buses go." : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged. Keep short (one or two lines).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las flechas muestran hacia dónde van los trenes y autobuses."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Des flèches montrent le sens des trains et des autobus."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "तीर दिखाते हैं कि ट्रेनें और बसें किधर जाती हैं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਤੀਰ ਦਿਖਾਉਂਦੇ ਹਨ ਕਿ ਰੇਲਾਂ ਅਤੇ ਬੱਸਾਂ ਕਿਧਰ ਜਾਂਦੀਆਂ ਹਨ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "箭头显示列车和巴士的行驶方向。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "箭頭顯示列車和巴士的行駛方向。"
+          }
+        }
+      }
+    },
     "Ask the sender to share the trip again." : {
       "localizations" : {
         "es-MX" : {
@@ -10492,6 +10615,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "巴士已抵達 %@"
+          }
+        }
+      }
+    },
+    "Bus Stops on the Map" : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Paradas de autobús en el mapa"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Arrêts d’autobus sur la carte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "मैप पर बस स्टॉप"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਨਕਸ਼ੇ 'ਤੇ ਬੱਸ ਸਟਾਪ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "地图上的巴士站"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "地圖上的巴士站"
           }
         }
       }
@@ -17823,6 +17987,47 @@
         }
       }
     },
+    "Easier-to-Read Dynamic Island" : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dynamic Island más fácil de leer"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dynamic Island plus lisible"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "पढ़ने में आसान Dynamic Island"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਪੜ੍ਹਨ ਵਿੱਚ ਆਸਾਨ Dynamic Island"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更易读的 Dynamic Island"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "更易讀的 Dynamic Island"
+          }
+        }
+      }
+    },
     "Eastbound" : {
       "comment" : "Cardinal direction: Eastbound",
       "localizations" : {
@@ -19048,6 +19253,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "票價"
+          }
+        }
+      }
+    },
+    "Faster Train Times" : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horarios de trenes más rápidos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horaires des trains plus rapides"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ट्रेन समय अब और तेज़"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਰੇਲ ਸਮੇਂ ਹੁਣ ਹੋਰ ਤੇਜ਼"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列车时刻加载更快"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "列車時刻載入更快"
           }
         }
       }
@@ -36847,6 +37093,47 @@
         }
       }
     },
+    "Quieter lines and future dates load in a second." : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged. Keep short (one or two lines).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las líneas con menos servicio y las fechas futuras cargan en un segundo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Les lignes moins achalandées et les dates futures s’affichent en une seconde."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "कम सेवा वाली लाइनें और आगे की तारीखें एक सेकंड में लोड होती हैं।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਘੱਟ ਸੇਵਾ ਵਾਲੀਆਂ ਲਾਈਨਾਂ ਅਤੇ ਅਗਲੀਆਂ ਤਾਰੀਖਾਂ ਇੱਕ ਸਕਿੰਟ ਵਿੱਚ ਲੋਡ ਹੁੰਦੀਆਂ ਹਨ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "班次较少的线路和未来日期一秒即可加载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "班次較少的路線和未來日期一秒即可載入。"
+          }
+        }
+      }
+    },
     "RECENT" : {
       "comment" : "Section header.",
       "extractionState" : "manual",
@@ -40733,6 +41020,47 @@
         }
       }
     },
+    "See Which Way It’s Going" : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mira hacia dónde va"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voyez dans quel sens ça va"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "देखें किस दिशा में जा रही है"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਦੇਖੋ ਕਿਸ ਪਾਸੇ ਜਾ ਰਹੀ ਹੈ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一眼看清行驶方向"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "一眼看清行駛方向"
+          }
+        }
+      }
+    },
     "See alternative trains below." : {
       "comment" : "Shown to riders. Keep placeholders and do not translate station or line names.",
       "localizations" : {
@@ -40896,6 +41224,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "查看列車從各車站準時開出的頻率。"
+          }
+        }
+      }
+    },
+    "See nearby stops and the next bus on the map." : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged. Keep short (one or two lines).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ve las paradas cercanas y el próximo autobús en el mapa."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voyez les arrêts proches et le prochain autobus sur la carte."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "मैप पर पास के स्टॉप और अगली बस देखें।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਨਕਸ਼ੇ 'ਤੇ ਨੇੜਲੇ ਸਟਾਪ ਅਤੇ ਅਗਲੀ ਬੱਸ ਦੇਖੋ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在地图上查看附近站点和下一班车。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "在地圖上查看附近站點和下一班車。"
           }
         }
       }
@@ -54294,6 +54663,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "您的里程碑"
+          }
+        }
+      }
+    },
+    "Your countdown stays big and centred." : {
+      "comment" : "Release introduction: What’s New highlight. Keep GO and Dynamic Island unchanged. Keep short (one or two lines).",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tu cuenta regresiva se ve grande y centrada."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Votre compte à rebours reste grand et centré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आपका काउंटडाउन बड़ा और बीच में रहता है।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਤੁਹਾਡੀ ਉਲਟੀ ਗਿਣਤੀ ਵੱਡੀ ਅਤੇ ਵਿਚਕਾਰ ਰਹਿੰਦੀ ਹੈ।"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "倒计时保持大字号并居中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "倒數保持大字並置中。"
           }
         }
       }

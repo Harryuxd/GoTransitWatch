@@ -10,36 +10,50 @@ import SwiftUI
 import Combine
 
 struct WhatsNewItem: Identifiable {
+    enum Icon {
+        case symbol(String)
+        /// The map's own next-bus badge over a GO stop pin.
+        case mapBusStop
+    }
+
     let id = UUID()
-    let symbol: String
+    let icon: Icon
     let title: String
     let message: String
+
+    init(symbol: String, title: String, message: String) {
+        self.init(icon: .symbol(symbol), title: title, message: message)
+    }
+
+    init(icon: Icon, title: String, message: String) {
+        self.icon = icon
+        self.title = title
+        self.message = message
+    }
 }
 
 enum WhatsNewRelease {
     /// Bump with each release that has notes worth showing; the sheet keys off it.
-    static let version = "1.3"
+    static let version = "1.3.2"
 
     static let items: [WhatsNewItem] = [
-        WhatsNewItem(symbol: "bus.fill", title: "Explore GO Buses",
-                     message: "Choose a route to see its stops, upcoming buses, and path on the map."),
-        WhatsNewItem(symbol: "bell.badge", title: "Clearer Service Alerts",
-                     message: "Notifications now name the affected station, line, or bus route. Follow your GO bus routes for service alerts."),
-        WhatsNewItem(symbol: "magnifyingglass", title: "Better Trip Search",
-                     message: "Find places and plan journeys with train and bus connections."),
-        WhatsNewItem(symbol: "photo", title: "Explore Your Station",
-                     message: "See station photos, amenities, parking, and bus boarding information."),
-        WhatsNewItem(symbol: "chart.bar.xaxis", title: "Plan Ahead",
-                     message: "Check station performance and planned closures before you travel."),
-        WhatsNewItem(symbol: "bolt", title: "Faster and More Reliable",
-                     message: "Enjoy quicker loading and more reliable trip tracking.")
+        WhatsNewItem(icon: .mapBusStop, title: "Bus Stops on the Map",
+                     message: "See nearby stops and the next bus on the map."),
+        WhatsNewItem(symbol: "location.north.line", title: "See Which Way It’s Going",
+                     message: "Arrows show which way trains and buses go."),
+        WhatsNewItem(symbol: "line.3.horizontal.decrease.circle", title: "Filter Service Alerts",
+                     message: "Filter by favourites, line, station, or route."),
+        WhatsNewItem(symbol: "timer", title: "Easier-to-Read Dynamic Island",
+                     message: "Your countdown stays big and centred."),
+        WhatsNewItem(symbol: "bolt", title: "Faster Train Times",
+                     message: "Quieter lines and future dates load in a second.")
     ]
 
-    static let footer = "UP Express is now in the Routes line menu."
+    /// A one-line note under the list; nil hides it.
+    static let footer: String? = nil
 
-    // Earlier TestFlight builds already marked version 1.3 seen. Track this
-    // release's actual notes independently so those riders still receive them.
-    static let contentID = "1.3.update-introduction.v2"
+    /// Bump with each release's notes so riders who saw the last sheet get this one.
+    static let contentID = "1.3.2.update-introduction"
     static let lastSeenKey = "whatsNew.lastSeenContent"
 
     /// Fresh installs never see the sheet: onboarding marks the release as seen.
@@ -103,9 +117,7 @@ struct ShellWhatsNewSheet: View {
 
     private func row(_ item: WhatsNewItem) -> some View {
         HStack(alignment: .top, spacing: 18) {
-            Image(systemName: item.symbol)
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(ShellTheme.accent)
+            icon(item.icon)
                 .frame(width: 44, alignment: .center)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
@@ -122,14 +134,22 @@ struct ShellWhatsNewSheet: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
+    private func icon(_ icon: WhatsNewItem.Icon) -> some View {
+        switch icon {
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(ShellTheme.accent)
+        case .mapBusStop:
+            WhatsNewMapBusStopIcon()
+        }
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 10) {
-                ShellUPExpressLogo(height: 18, tint: ShellTheme.accent)
-                    .fixedSize()
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-                Text(LocalizedStringKey(WhatsNewRelease.footer))
+            if let note = WhatsNewRelease.footer {
+                Text(LocalizedStringKey(note))
                     .font(.system(size: 13))
                     .foregroundStyle(ShellTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -167,6 +187,24 @@ struct ShellWhatsNewSheet: View {
             .frame(maxWidth: .infinity)
     }
 
+}
+
+/// The badge and pin exactly as drawn on the map, shrunk to the icon column.
+private struct WhatsNewMapBusStopIcon: View {
+    private static let now = Date(timeIntervalSinceReferenceDate: 0)
+    private static let stop = MapBusStop(id: "whatsNew", name: "", coordinate: .init(latitude: 0, longitude: 0),
+                                         lineCode: "21", isProminent: true)
+
+    var body: some View {
+        VStack(spacing: 3) {
+            MapArrivalBadge(arrival: MapBusArrival(route: "21", date: Self.now.addingTimeInterval(4 * 60)),
+                            now: Self.now)
+            MapBusStopPin(stop: Self.stop)
+        }
+        .fixedSize()
+        .scaleEffect(0.78, anchor: .top)
+        .frame(width: 44, height: 44, alignment: .top)
+    }
 }
 
 private extension View {
