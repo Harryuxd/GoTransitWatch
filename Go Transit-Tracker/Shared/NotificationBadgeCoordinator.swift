@@ -19,35 +19,60 @@ actor NotificationBadgeCoordinator {
     /// Group container (0xdead10cc). Badge updates often start as the app backgrounds,
     /// so hold a background assertion until the ledger lock is released.
     nonisolated static func updateLedger(_ change: @escaping (inout Ledger) -> Void) -> Ledger {
+        // The notification service extension isn't suspended mid-delivery, and its
+        // writes carry the push badge, so it always takes the lock.
+        let isExtension = Bundle.main.bundleURL.pathExtension == "appex"
         let gate = NSLock()
         var started = false
         var result: Ledger?
         let finished = DispatchSemaphore(value: 0)
-        ProcessInfo.processInfo.performExpiringActivity(withReason: "Update notification badge ledger") { _ in
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Update notification badge ledger") { expired in
             // Called a second time (expired) if time runs out mid-update; the first call
-            // owns the work. Without an assertion at all, still run once rather than hang.
+            // owns the work. Once the assertion is gone, returning lets iOS suspend us, so
+            // never *start* a locked write without one: apply the change in memory only.
+            // (1.3 build 354 was killed on Dec 7, 2026 with the write still in flight.)
             gate.lock()
             if started { gate.unlock(); return }
             started = true
             gate.unlock()
-            result = lockedUpdateLedger(change)
+            if expired && !isExtension {
+                var state = readLedger()
+                change(&state)
+                result = state
+            } else {
+                result = lockedUpdateLedger(change)
+            }
             finished.signal()
         }
         finished.wait()
         return result ?? Ledger()
     }
 
-    nonisolated private static func lockedUpdateLedger(_ change: (inout Ledger) -> Void) -> Ledger {
-        let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.harryuxd.gotransittracker")
+    nonisolated private static var ledgerDirectory: URL {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.harryuxd.gotransittracker")
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    }
+
+    nonisolated private static var ledgerURL: URL { ledgerDirectory.appendingPathComponent("notification-badge.json") }
+
+    nonisolated private static func readLedger() -> Ledger {
+        (try? Data(contentsOf: ledgerURL)).flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
+    }
+
+    nonisolated private static func lockedUpdateLedger(_ change: (inout Ledger) -> Void) -> Ledger {
+        let directory = ledgerDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("notification-badge.json")
+        // Keep the locked section to read → change → one plain write.
         let descriptor = open(directory.appendingPathComponent("notification-badge.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
         if descriptor >= 0 { _ = flock(descriptor, LOCK_EX) }
         defer { if descriptor >= 0 { _ = flock(descriptor, LOCK_UN); close(descriptor) } }
-        var state = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? Ledger()
+        var state = readLedger()
         change(&state)
-        if let data = try? JSONEncoder().encode(state) { try? data.write(to: url, options: .atomic) }
+        // Not .atomic: the flock already serializes the app and the extension, and an
+        // atomic write creates a temp directory + rename in the shared container while
+        // the lock is held — the slow step in the Dec 7 crash. A torn file just decodes
+        // as an empty ledger (badge counts reset), which is acceptable.
+        if let data = try? JSONEncoder().encode(state) { try? data.write(to: ledgerURL) }
         return state
     }
 
