@@ -189,6 +189,13 @@ struct TransitV2RootView: View {
                 focusCoordinates(for: payload),
                 lineCode: payload.lineCode
             )
+            // A bus trip shows its stops, with the bus's departure at the first one.
+            let isBus = payload.mode == "bus"
+                || (GOLine.find(code: payload.lineCode) == nil && payload.lineCode?.first?.isNumber == true)
+            if isBus, let route = payload.lineCode, let codes = payload.stopCodes, codes.count >= 2 {
+                mapController.setBusStops(MapBusStop.stops(stopCodes: codes, route: route,
+                                                           departure: payload.departureDate))
+            }
         } else {
             mapController.setFocusPath([], lineCode: nil)
         }

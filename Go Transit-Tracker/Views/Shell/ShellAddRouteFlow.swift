@@ -1786,6 +1786,12 @@ struct ShellAddRouteFlow: View {
                 let coords = Self.coordinates(for: run)
                 if coords.count >= 2 {
                     mapController.setFocusPath(coords, lineCode: route.code)
+                    mapController.setBusStops(run.compactMap { stop -> MapBusStop? in
+                        guard let point = GOStopCoordinateDirectory.coordinate(forCode: stop.code) else { return nil }
+                        return MapBusStop(id: "search-route-\(stop.code)", name: stop.name,
+                                          coordinate: CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
+                                          lineCode: route.code, isProminent: false)
+                    })
                     return
                 }
             }

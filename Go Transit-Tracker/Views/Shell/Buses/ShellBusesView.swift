@@ -248,6 +248,9 @@ struct ShellBusesView: View {
 
     private var departureStop: GOStation? { from }
 
+    private var nearbyMapStops: [MapBusStop] {
+        isActive && showsNearby ? MapBusStop.stops(fromNearby: nearby.buses, now: now) : []
+    }
     private var showsNearby: Bool { selectedBus == nil && pair == nil && !sameStop && stopScheduleRequest == nil }
 
     private var serviceDay: Date { Calendar.current.startOfDay(for: viewModel.selectedServiceDate) }
@@ -382,6 +385,9 @@ struct ShellBusesView: View {
         }
         .onChange(of: nearby.closestStop) { _, _ in fillFromClosestStop() }
         .onReceive(nearby.$buses) { store.nearbyBusesChanged($0) }
+        // Nearby stops and their next buses on the map, only while this list is showing.
+        .onChange(of: nearbyMapStops, initial: true) { _, stops in mapController.setNearbyBusStops(stops) }
+        .onDisappear { mapController.setNearbyBusStops([]) }
         .onChange(of: isActive) { _, active in
             if active { activate() } else { viewModel.stopAutoRefresh() }
         }
@@ -1034,7 +1040,8 @@ struct ShellBusesView: View {
             guard coordinates.count >= 2 else { return nil }
             return .init(id: pattern.id, coordinates: coordinates, lineCode: route)
         }
-        mapController.showBusRoute(route, segments: segments)
+        mapController.showBusRoute(route, segments: segments,
+                                   stops: MapBusStop.stops(fromPatterns: patterns, route: route, now: now))
     }
 
     // MARK: - Nearby

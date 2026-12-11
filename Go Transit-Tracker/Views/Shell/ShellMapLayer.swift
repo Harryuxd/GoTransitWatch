@@ -182,19 +182,40 @@ final class ShellMapController: ObservableObject {
                      startLabel: access == nil ? from.routeHeadlineName : (startLabel ?? from.routeHeadlineName),
                      endLabel: egress == nil ? to.routeHeadlineName : (endLabel ?? to.routeHeadlineName))
         focusSegments = segments
+        busStops = MapBusStop.stops(fromLegs: legs)
         focusWaypoints = [
             access.flatMap { $0.coordinates.last }.map { .init(id: "board", name: from.routeHeadlineName, coordinate: $0) },
             egress.flatMap { $0.coordinates.first }.map { .init(id: "alight", name: to.routeHeadlineName, coordinate: $0) },
         ].compactMap { $0 }
     }
 
-    func showBusRoute(_ lineCode: String, segments: [SearchJourneyMap.Segment]) {
+    func showBusRoute(_ lineCode: String, segments: [SearchJourneyMap.Segment], stops: [MapBusStop] = []) {
         lineMode = .custom
         customLineCodes = []
         targetCoordinate = nil
         targetCoordinateLabel = nil
         setFocusPath(segments.flatMap(\.coordinates), lineCode: lineCode)
         focusSegments = segments
+        busStops = stops
+    }
+
+    /// Stops along the focused path (a picked route, or a trip's bus legs).
+    /// Cleared with the path.
+    @Published private(set) var busStops: [MapBusStop] = []
+    /// Stops around the rider, with their next buses. Owned by the Buses tab.
+    @Published private(set) var nearbyBusStops: [MapBusStop] = []
+
+    func setBusStops(_ stops: [MapBusStop]) {
+        guard stops != busStops else { return }
+        busStops = stops
+    }
+
+    func setNearbyBusStops(_ stops: [MapBusStop]) {
+        guard stops != nearbyBusStops else { return }
+        let firstShown = nearbyBusStops.isEmpty && !stops.isEmpty
+        nearbyBusStops = stops
+        // Bring them into view when they first appear; later refreshes leave the camera alone.
+        if firstShown { fit(stops.map(\.coordinate)) }
     }
 
     /// Where a walk or ride meets GO.
@@ -218,11 +239,12 @@ final class ShellMapController: ObservableObject {
     @Published var showsRider = false
     /// The map gives away where the rider is, or a place they chose: their dot, or a walk
     /// or ride drawn from it. Replays hide it (`ShellRiderMapReplayMask`).
-    var hidesInReplay: Bool { showsRider || !focusWaypoints.isEmpty }
+    var hidesInReplay: Bool { showsRider || !focusWaypoints.isEmpty || !nearbyBusStops.isEmpty }
     /// Sets the highlighted My Trips / corridor path; no-op if unchanged.
     func setFocusPath(_ coords: [CLLocationCoordinate2D], lineCode: String? = nil, startLabel: String? = nil, endLabel: String? = nil) {
         focusSegments = nil
         focusWaypoints = []
+        busStops = []
         let validCoords = coords.filter {
             $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
         }
@@ -250,6 +272,10 @@ struct ShellMapLayer: View {
     var onSelectStation: (MapStationPoint) -> Void = { _ in }
 
     @State private var cameraPosition: MapCameraPosition = .automatic
+    /// Camera heading, so direction chevrons keep pointing along the path.
+    @State private var mapHeading: Double = 0
+    /// Rough height of the visible map in metres; sets the chevron spacing.
+    @State private var visibleMeters: Double = 40_000
     @State private var hasSetInitialRegion = false
     @State private var shouldRecenterOnUser = false
     @State private var isCentredOnUser = false
@@ -385,6 +411,27 @@ struct ShellMapLayer: View {
         return code.first?.isNumber == true
     }
 
+    /// Chevrons along the focused rides (trains and buses), about eight per screen.
+    /// Walks and lifts have no direction worth showing.
+    private var directionArrows: [MapPathArrows.Arrow] {
+        guard hasFocusPath else { return [] }
+        let spacing = max(150, visibleMeters / 8)
+        if let segments = controller.focusSegments {
+            return segments.filter { !$0.walking && !$0.riding }.flatMap {
+                MapPathArrows.arrows(along: $0.coordinates, spacing: spacing, limit: 30, idPrefix: $0.id)
+            }
+        }
+        return MapPathArrows.arrows(along: controller.focusPath, spacing: spacing, limit: 40, idPrefix: "focus")
+    }
+
+    /// Route dots first so pins and badges draw over them.
+    private var drawnBusStops: [MapBusStop] {
+        let focused = hasFocusPath ? controller.busStops : []
+        let nearbyIDs = Set(controller.nearbyBusStops.map { $0.coordinate.latitude * 1e6 + $0.coordinate.longitude })
+        let route = focused.filter { !nearbyIDs.contains($0.coordinate.latitude * 1e6 + $0.coordinate.longitude) }
+        return route.filter { !$0.isProminent } + route.filter(\.isProminent) + controller.nearbyBusStops
+    }
+
     var body: some View {
         Map(position: $cameraPosition, interactionModes: .all) {
             ForEach(lineOverlays) { line in
@@ -420,7 +467,8 @@ struct ShellMapLayer: View {
                         .stroke(focusPathColor, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                 }
 
-                if controller.focusSegments == nil && isBusFocusPath && controller.focusPath.count > 2 {
+                if controller.focusSegments == nil && isBusFocusPath && controller.focusPath.count > 2
+                    && controller.busStops.isEmpty {
                     ForEach(Array(controller.focusPath.dropFirst().dropLast().enumerated()), id: \.offset) { _, coord in
                         Annotation("", coordinate: coord) {
                             Circle()
@@ -429,6 +477,13 @@ struct ShellMapLayer: View {
                                 .overlay(Circle().stroke(focusPathColor, lineWidth: 1.5))
                         }
                     }
+                }
+
+                ForEach(directionArrows) { arrow in
+                    Annotation("", coordinate: arrow.coordinate) {
+                        MapDirectionChevron(bearing: arrow.bearing, mapHeading: mapHeading)
+                    }
+                    .annotationTitles(.hidden)
                 }
 
                 ForEach(controller.focusWaypoints) { waypoint in
@@ -453,6 +508,13 @@ struct ShellMapLayer: View {
             } else if let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
                 Annotation(controller.targetCoordinateLabel ?? "Selected", coordinate: target) {
                     tappableFocusEndpoint(at: target, fill: focusPathColor, label: controller.targetCoordinateLabel)
+                }
+                .annotationTitles(.hidden)
+            }
+
+            ForEach(drawnBusStops) { stop in
+                Annotation(stop.name, coordinate: stop.coordinate, anchor: stop.showsBadges ? .bottom : .center) {
+                    MapBusStopAnnotation(stop: stop)
                 }
                 .annotationTitles(.hidden)
             }
@@ -489,6 +551,13 @@ struct ShellMapLayer: View {
             }
         }
         .mapStyle(mapStyle)
+        .onMapCameraChange(frequency: .onEnd) { context in
+            mapHeading = context.camera.heading
+            // Bucket by zoom level so a small pan doesn't move every chevron.
+            let meters = max(1_000, context.region.span.latitudeDelta * 111_000)
+            let bucket = pow(2, (log2(meters)).rounded())
+            if bucket != visibleMeters { visibleMeters = bucket }
+        }
         // The map fills under the status bar (parent ignores safe area), so the
         // native compass would otherwise hug the very top. Nudge the map's top
         // safe area down so the compass sits comfortably below the status bar.
