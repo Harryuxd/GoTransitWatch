@@ -70,6 +70,8 @@ final class ShellMapController: ObservableObject {
     /// Points of the map hidden behind the bottom sheet (0 when there is none, e.g.
     /// side-panel layouts). Centring keeps the target in the strip above it.
     @Published var sheetCoverHeight: CGFloat = 0
+    /// Set by the tab that can show a stop's departures (Buses); nil leaves pins untappable.
+    @Published var onBusStopTap: ((MapBusStop) -> Void)?
     /// Base map layer (standard / hybrid / satellite) chosen from the map-layer menu.
     @Published var mapStyleMode: ShellMapStyleMode = .explore
 
@@ -282,6 +284,8 @@ struct ShellMapLayer: View {
     @State private var hasSetInitialRegion = false
     /// The map's full size (it runs under the status bar and the sheet).
     @State private var mapSize: CGSize = .zero
+    /// North–south metres the map shows; badges thin out by it.
+    @State private var spanMeters: Double = 40_000
     @State private var shouldRecenterOnUser = false
     @State private var isCentredOnUser = false
     @Environment(\.shellUsesWideLayout) private var usesWideLayout
@@ -434,7 +438,36 @@ struct ShellMapLayer: View {
         let focused = hasFocusPath ? controller.busStops : []
         let nearbyIDs = Set(controller.nearbyBusStops.map { $0.coordinate.latitude * 1e6 + $0.coordinate.longitude })
         let route = focused.filter { !nearbyIDs.contains($0.coordinate.latitude * 1e6 + $0.coordinate.longitude) }
-        return route.filter { !$0.isProminent } + route.filter(\.isProminent) + controller.nearbyBusStops
+        let shown = Self.thinningBadges(controller.nearbyBusStops + route.filter(\.isProminent),
+                                        metersPerPoint: mapSize.height > 0 ? spanMeters / mapSize.height : 0)
+        let nearbyCount = controller.nearbyBusStops.count
+        return route.filter { !$0.isProminent } + shown.dropFirst(nearbyCount) + shown.prefix(nearbyCount)
+    }
+
+    /// Hides badges that would sit on top of badges already kept, in priority order,
+    /// so a long route zoomed out shows a few readable badges instead of a pile.
+    /// The stop's pin stays; only its badges go.
+    static func thinningBadges(_ stops: [MapBusStop], metersPerPoint: Double) -> [MapBusStop] {
+        guard metersPerPoint > 0 else { return stops }
+        let badgeWidth: Double = 130, badgeHeight: Double = 30, pinHeight: Double = 26
+        var kept: [CGRect] = []
+        return stops.map { stop in
+            guard stop.showsBadges else { return stop }
+            let count = Double(min(stop.arrivals.count, 2))
+            let height = badgeHeight * count + pinHeight
+            let metersPerDegree = 111_000.0
+            let x = stop.coordinate.longitude * metersPerDegree * cos(stop.coordinate.latitude * .pi / 180) / metersPerPoint
+            let y = -stop.coordinate.latitude * metersPerDegree / metersPerPoint
+            // Anchored at the bottom, so the badges stack above the stop.
+            let rect = CGRect(x: x - badgeWidth / 2, y: y - height, width: badgeWidth, height: height)
+            if kept.contains(where: { $0.intersects(rect) }) {
+                var hidden = stop
+                hidden.badgesHidden = true
+                return hidden
+            }
+            kept.append(rect)
+            return stop
+        }
     }
 
     var body: some View {
@@ -519,7 +552,21 @@ struct ShellMapLayer: View {
 
             ForEach(drawnBusStops) { stop in
                 Annotation(stop.name, coordinate: stop.coordinate, anchor: stop.showsBadges ? .bottom : .center) {
-                    MapBusStopAnnotation(stop: stop)
+                    if let onTap = controller.onBusStopTap, stop.stopCode != nil {
+                        Button {
+                            ShellHaptics.selection()
+                            onTap(stop)
+                        } label: {
+                            MapBusStopAnnotation(stop: stop)
+                                // Route dots are 8 pt; give fingers a fair target.
+                                .frame(minWidth: 30, minHeight: 30, alignment: .bottom)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text("Shows this stop's departures", comment: "Map bus stop pin accessibility hint."))
+                    } else {
+                        MapBusStopAnnotation(stop: stop)
+                    }
                 }
                 .annotationTitles(.hidden)
             }
@@ -560,6 +607,7 @@ struct ShellMapLayer: View {
             mapHeading = context.camera.heading
             // Bucket by zoom level so a small pan doesn't move every chevron.
             let meters = max(1_000, context.region.span.latitudeDelta * 111_000)
+            if abs(meters - spanMeters) / spanMeters > 0.05 { spanMeters = meters }
             let bucket = pow(2, (log2(meters)).rounded())
             if bucket != visibleMeters { visibleMeters = bucket }
         }

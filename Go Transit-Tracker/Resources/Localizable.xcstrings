@@ -42932,6 +42932,47 @@
         }
       }
     },
+    "Shows this stop's departures" : {
+      "comment" : "Map bus stop pin accessibility hint.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Muestra las salidas de esta parada"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Affiche les départs de cet arrêt"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "इस स्टॉप के प्रस्थान दिखाता है"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਇਸ ਸਟਾਪ ਦੀਆਂ ਰਵਾਨਗੀਆਂ ਦਿਖਾਉਂਦਾ ਹੈ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示此站的发车时间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示此站的開出時間"
+          }
+        }
+      }
+    },
     "Shows the tour next time Buses is open" : {
       "comment" : "Release introduction: What’s New highlight or Buses coach mark. Generic tab names refer to the localized app tabs; keep GO and UP Express unchanged.",
       "extractionState" : "stale",

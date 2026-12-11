@@ -28,12 +28,18 @@ struct MapBusStop: Identifiable, Equatable {
     /// Nearby stops and journey board stops get full pins with badges; the rest of a
     /// route's stops are small dots so a 40-stop route stays readable.
     var isProminent = false
+    /// GO stop code, when tapping the pin can open the stop's departures.
+    var stopCode: String?
 
-    var showsBadges: Bool { isProminent && !arrivals.isEmpty }
+    /// Set by the map when this stop's badges would cover another's at the current zoom.
+    var badgesHidden = false
+
+    var showsBadges: Bool { isProminent && !badgesHidden && !arrivals.isEmpty }
 
     static func == (lhs: MapBusStop, rhs: MapBusStop) -> Bool {
         lhs.id == rhs.id && lhs.name == rhs.name && lhs.arrivals == rhs.arrivals
             && lhs.lineCode == rhs.lineCode && lhs.isProminent == rhs.isProminent
+            && lhs.badgesHidden == rhs.badgesHidden && lhs.stopCode == rhs.stopCode
             && lhs.coordinate.latitude == rhs.coordinate.latitude
             && lhs.coordinate.longitude == rhs.coordinate.longitude
     }
@@ -55,7 +61,7 @@ struct MapBusStop: Identifiable, Equatable {
             if byStop[stop.code] == nil {
                 order.append(stop.code)
                 byStop[stop.code] = MapBusStop(id: "nearby-\(stop.code)", name: stop.name, coordinate: coordinate,
-                                               isProminent: true)
+                                               isProminent: true, stopCode: stop.code)
             }
             if let next = bus.departures.first(where: { $0.date > now.addingTimeInterval(-60) }),
                !(byStop[stop.code]?.arrivals.contains { $0.route == bus.route } ?? false) {
@@ -106,7 +112,7 @@ struct MapBusStop: Identifiable, Equatable {
                 result.append(MapBusStop(
                     id: "route-\(code)", name: stop.name, coordinate: coordinate,
                     arrivals: next.map { [MapBusArrival(route: route, date: $0)] } ?? [],
-                    lineCode: route, isProminent: isProminent
+                    lineCode: route, isProminent: isProminent, stopCode: stop.code
                 ))
             }
         }
@@ -280,6 +286,9 @@ struct MapArrivalBadge: View {
                 .background(minutes < 2 ? Color.orange : Color(red: 0.16, green: 0.62, blue: 0.29),
                             in: Self.half(leading: false))
         }
+        .lineLimit(1)
+        // Annotations propose a narrow width; take the badge's own size so times never truncate.
+        .fixedSize()
         .padding(3)
         .background(.regularMaterial, in: Capsule())
         .shadow(color: .black.opacity(0.15), radius: 2, y: 1)

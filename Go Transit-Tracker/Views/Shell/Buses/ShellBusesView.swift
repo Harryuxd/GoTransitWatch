@@ -388,6 +388,10 @@ struct ShellBusesView: View {
         // Nearby stops and their next buses on the map, only while this list is showing.
         .onChange(of: nearbyMapStops, initial: true) { _, stops in mapController.setNearbyBusStops(stops) }
         .onDisappear { mapController.setNearbyBusStops([]) }
+        // Tapping a stop pin opens its departures here, but only while Buses is the tab in front.
+        .onChange(of: isActive, initial: true) { _, active in
+            mapController.onBusStopTap = active ? { pickMapStop($0) } : nil
+        }
         .onChange(of: isActive) { _, active in
             if active { activate() } else { viewModel.stopAutoRefresh() }
         }
@@ -701,6 +705,13 @@ struct ShellBusesView: View {
         settings.recordRecentBusStop(station.stopCode)
         endStopSearch()
         pairChanged()
+    }
+
+    private func pickMapStop(_ stop: MapBusStop) {
+        guard let code = stop.stopCode else { return }
+        let station = GOStopSearchCatalog.shared.resolveStation(forCode: code)
+            ?? .transient(code: code, name: stop.name, locationType: nil)
+        pickSearchedStop(station)
     }
 
     private func openRouteInSearch(_ route: String) {
