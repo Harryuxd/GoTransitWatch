@@ -28,6 +28,8 @@ final class LiveVehicleTracker: ObservableObject {
         let color: Color
         let coordinate: CLLocationCoordinate2D
         let heading: Double?
+        let formation: MapTrainFormation?
+        let track: (path: LiveBusPath, along: Double)?
     }
 
     /// Drives the drawing layer's clock; it sleeps while there is nothing to draw.
@@ -35,7 +37,7 @@ final class LiveVehicleTracker: ObservableObject {
     /// Camera heading, kept current while the map turns (not published: read per frame).
     var mapHeading: Double = 0
 
-    private struct Info { let kind: Kind; let route: String; let color: Color }
+    private struct Info { let kind: Kind; let route: String; let trip: String; let color: Color; var formation: MapTrainFormation? }
 
     private var busRoutes: Set<String> = []
     private var allBuses = false
@@ -46,6 +48,10 @@ final class LiveVehicleTracker: ObservableObject {
     private var motions: [String: LiveBusMotion] = [:]
     private var info: [String: Info] = [:]
     private var lastFrame: Date?
+    /// Every GO bus road shape, so each bus follows its own road (loaded once).
+    private var shapeIndex: GOBusShapeIndex?
+    private var isLoadingShapes = false
+    private var shapePaths: [String: LiveBusPath] = [:]
 
     /// A vehicle that hasn't reported for this long is parked or off-line.
     private static let staleAfter: TimeInterval = 10 * 60
@@ -86,6 +92,7 @@ final class LiveVehicleTracker: ObservableObject {
         }
         refreshHasVehicles()
         guard allBuses || !busRoutes.isEmpty || !trainLines.isEmpty else { return }
+        if wantsBuses { loadShapesIfNeeded() }
         await pollLoop()
     }
 
@@ -99,7 +106,8 @@ final class LiveVehicleTracker: ObservableObject {
             guard let info = info[id] else { continue }
             motions[id]?.advance(to: date, dt: dt)
             guard let motion = motions[id] else { continue }
-            markers.append(Marker(kind: info.kind, color: info.color, coordinate: motion.displayed, heading: motion.heading))
+            markers.append(Marker(kind: info.kind, color: info.color, coordinate: motion.displayed, heading: motion.heading,
+                                  formation: info.formation, track: info.formation == nil ? nil : motion.trackPosition))
         }
         // Trains over buses.
         return markers.sorted { $0.kind == .bus && $1.kind == .train }
@@ -114,8 +122,36 @@ final class LiveVehicleTracker: ObservableObject {
         }
     }
 
+    /// What a vehicle snaps to: a train to its line's track; a bus to its own trip's road
+    /// shape, else the route drawn on the map, else every shape of its route.
     private func paths(for info: Info) -> [LiveBusPath] {
-        info.kind == .bus ? busPaths : (trainPaths[info.route] ?? [])
+        guard info.kind == .bus else { return trainPaths[info.route] ?? [] }
+        if let shape = shapeIndex?.tripShape[info.trip], let path = shapePath(shape) { return [path] }
+        if !busPaths.isEmpty { return busPaths }
+        return (shapeIndex?.routeShapes[info.route] ?? []).compactMap(shapePath)
+    }
+
+    private func shapePath(_ id: String) -> LiveBusPath? {
+        if let cached = shapePaths[id] { return cached }
+        guard let points = shapeIndex?.shapes[id], let path = LiveBusPath(id: "shape-\(id)", coordinates: points) else { return nil }
+        shapePaths[id] = path
+        return path
+    }
+
+    private func loadShapesIfNeeded() {
+        guard shapeIndex == nil, !isLoadingShapes else { return }
+        isLoadingShapes = true
+        Task { [weak self] in
+            let index = await GOBusGTFSSchedule.shared.busShapeIndex()
+            guard let self else { return }
+            self.isLoadingShapes = false
+            guard let index else { return }
+            self.shapeIndex = index
+            // Buses already on the map move onto their roads.
+            for (id, info) in self.info where info.kind == .bus {
+                self.motions[id]?.updatePaths(self.paths(for: info))
+            }
+        }
     }
 
     private func pollLoop() async {
@@ -132,7 +168,7 @@ final class LiveVehicleTracker: ObservableObject {
                 reports += trainList.map {
                     Report(kind: .train, trip: $0.tripNumber, codes: [$0.lineCode],
                            latitude: $0.latitude, longitude: $0.longitude, course: $0.course,
-                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate)
+                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate, cars: $0.cars)
                 }
             }
             if let busList {
@@ -158,6 +194,7 @@ final class LiveVehicleTracker: ObservableObject {
         let course: Double?
         let isInMotion: Bool?
         let stamp: String?
+        var cars: String? = nil
     }
 
     /// Applies feed responses; returns seconds until the next fix is likely.
@@ -185,7 +222,10 @@ final class LiveVehicleTracker: ObservableObject {
                 let color = report.kind == .train
                     ? (GOLine.find(code: route)?.displayColor ?? Color("TransitGreen"))
                     : GOBusRouteColor.fill(for: route)
-                info[id] = Info(kind: report.kind, route: route, color: color)
+                info[id] = Info(kind: report.kind, route: route, trip: trip, color: color)
+            }
+            if report.kind == .train {
+                info[id]?.formation = MapTrainFormation(count: TrainConsistArt.parseCars(report.cars))
             }
             guard let entry = info[id] else { continue }
             if motions[id] == nil {
@@ -230,7 +270,14 @@ struct LiveVehicleLayer: View {
             Canvas { context, size in
                 let markers = tracker.frame(at: timeline.date)
                 let mapHeading = tracker.mapHeading
-                let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
+                let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -70, dy: -70)
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let metresPerPoint: Double? = {
+                    guard markers.contains(where: { $0.track != nil }),
+                          let a = proxy.convert(center, from: .local),
+                          let b = proxy.convert(CGPoint(x: center.x + 10, y: center.y), from: .local) else { return nil }
+                    return MKMapPoint(a).distance(to: MKMapPoint(b)) / 10
+                }()
                 let train = context.resolve(Image("GOTrainMapTop").renderingMode(.original))
                 var bus = context.resolve(Image(systemName: "bus.fill"))
                 bus.shading = .color(.white)
@@ -243,8 +290,20 @@ struct LiveVehicleLayer: View {
                     case .train:
                         item.fill(Circle().path(in: CGRect(x: -15, y: -15, width: 30, height: 30)),
                                   with: .color(marker.color.opacity(0.25)))
-                        item.rotate(by: angle)
-                        item.draw(train, in: CGRect(x: -9, y: -24, width: 18, height: 48))
+                        if let formation = marker.formation {
+                            item.withCGContext { cg in
+                                formation.draw(in: cg, heading: angle.radians, spacing: 11) { offset in
+                                    guard let track = marker.track, let scale = metresPerPoint, scale > 0 else { return nil }
+                                    let distance = track.along + offset * scale
+                                    guard distance >= 0, distance <= track.path.length,
+                                          let projected = proxy.convert(track.path.point(at: distance).coordinate, to: .local) else { return nil }
+                                    return CGPoint(x: projected.x - point.x, y: projected.y - point.y)
+                                }
+                            }
+                        } else {
+                            item.rotate(by: angle)
+                            item.draw(train, in: CGRect(x: -9, y: -24, width: 18, height: 48))
+                        }
                     case .bus:
                         if marker.heading != nil {
                             var pointer = item

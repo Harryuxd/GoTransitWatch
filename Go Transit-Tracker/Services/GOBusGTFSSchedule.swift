@@ -226,6 +226,9 @@ actor GOBusGTFSSchedule {
         return metres / 1000
     }
 
+    /// The cached feed (refreshed as `feedData` does), for indexes built outside this actor.
+    func sharedFeedData() async throws -> Data { try await feedData() }
+
     private func feedData() async throws -> Data {
         if let loadFeed {
             if let download { return try await download.value }
