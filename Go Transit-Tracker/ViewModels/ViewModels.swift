@@ -1694,7 +1694,13 @@ class GoViewModel: ObservableObject {
         // that route's schedule while today's full lookup is still running.
         var probedNextTrips: [GoTrip] = []
         let looksAhead = offersNextServiceDay && showsUpcomingDepartures && isSelectedDateToday
-        let nextServiceProbe: Task<[GoTrip], Never>? = looksAhead
+        // Routes doesn't paint the next day early, but when nothing is left today
+        // (as far as the board knows) it still needs the next service. Start that
+        // lookup now instead of after today's full load, so the two don't add up
+        // on corridors with one or two trains a day.
+        let prefetchesNextService = !looksAhead && isSelectedDateToday
+            && !hasUpcomingTrip(on: selectedServiceDate, in: trips)
+        let nextServiceProbe: Task<[GoTrip], Never>? = looksAhead || prefetchesNextService
             ? Task { @MainActor [weak self] in
                 guard let self else { return [] }
                 let day = Calendar.current.startOfDay(for: self.selectedServiceDate)
@@ -1703,7 +1709,7 @@ class GoViewModel: ObservableObject {
             : nil
         defer { nextServiceProbe?.cancel() }
         let earlyPaint = Task { @MainActor [weak self] in
-            guard let nextServiceProbe else { return }
+            guard looksAhead, let nextServiceProbe else { return }
             let found = await nextServiceProbe.value
             guard let self, self.isCurrentLoad(requestID), !found.isEmpty else { return }
             guard !self.hasUpcomingTrip(on: self.selectedServiceDate, in: self.trips) else { return }
@@ -1782,7 +1788,7 @@ class GoViewModel: ObservableObject {
                     nextServiceProbe?.cancel()
                     pinnedNextServiceTrips = []
                     trips = mergedTodayBoard(scheduled: scheduledTrips, live: parsedLiveTrips)
-                } else if let nextServiceProbe {
+                } else if looksAhead, let nextServiceProbe {
                     let found = await nextServiceProbe.value
                     probedNextTrips = found
                     if !found.isEmpty {
@@ -1835,6 +1841,14 @@ class GoViewModel: ObservableObject {
                 self.error = nil
                 didRefreshFromNetwork = offlineScheduleUpdatedAt == nil
             }
+        }
+
+        // The lookahead ran beside today's load; collect it (it's usually done)
+        // so the end-of-day step doesn't start the same lookup over.
+        if probedNextTrips.isEmpty, let nextServiceProbe,
+           !hasUpcomingTrip(on: selectedServiceDate, in: trips) {
+            probedNextTrips = await nextServiceProbe.value
+            guard isCurrentLoad(requestID) else { return }
         }
 
         await handleEndOfDayServiceIfNeeded(
@@ -3844,8 +3858,11 @@ class GoViewModel: ObservableObject {
 
     /// The next departures from one route's schedule, or from a single Journey
     /// window when no route was picked. Stops at the first day that has one.
-    /// Today's check and tomorrow's check run together, so a finished service
-    /// day doesn't add another round trip before the morning trips show.
+    /// Every day's check runs at once: corridors like St. Catharines and Niagara
+    /// Falls have no weekend trains, so from a Friday evening the next train is
+    /// Monday morning, and checking one day at a time cost a round trip (up to
+    /// the per-day budget) for each empty day. The earliest day with trips wins
+    /// as soon as every day before it has answered; the rest are cancelled.
     private func fastUpcomingTrips(from serviceDay: Date, now: Date, limit: Int = 20) async -> [GoTrip] {
         let calendar = Calendar.current
         let horizon = upcomingHorizon(from: now, maxHoursAhead: 36)
@@ -3855,28 +3872,32 @@ class GoViewModel: ObservableObject {
             guard let day = calendar.date(byAdding: .day, value: offset, to: serviceDay), day <= horizon else { break }
             days.append(day)
         }
-        guard let first = days.first else { return [] }
-        let nextDay = Task { @MainActor [weak self] () -> [GoTrip] in
-            guard let self, days.count > 1 else { return [] }
-            return await self.fastTrips(on: days[1], now: now, horizon: horizon)
-        }
-        let firstTrips = await fastTrips(on: first, now: now, horizon: horizon)
-        if !firstTrips.isEmpty {
-            nextDay.cancel()
-            return Array(firstTrips.prefix(cap))
-        }
-        if Task.isCancelled {
-            nextDay.cancel()
+        guard !days.isEmpty else { return [] }
+        return await withTaskGroup(of: (Int, [GoTrip]).self) { group in
+            for (index, day) in days.enumerated() {
+                group.addTask { @MainActor [weak self] in
+                    guard let self else { return (index, []) }
+                    return (index, await self.fastTrips(on: day, now: now, horizon: horizon))
+                }
+            }
+            var answered = [[GoTrip]?](repeating: nil, count: days.count)
+            var next = 0
+            for await (index, trips) in group {
+                answered[index] = trips
+                while next < days.count, let trips = answered[next] {
+                    if !trips.isEmpty {
+                        group.cancelAll()
+                        return Array(trips.prefix(cap))
+                    }
+                    next += 1
+                }
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return []
+                }
+            }
             return []
         }
-        let secondTrips = await nextDay.value
-        if !secondTrips.isEmpty { return Array(secondTrips.prefix(cap)) }
-        for day in days.dropFirst(2) {
-            if Task.isCancelled { return [] }
-            let trips = await fastTrips(on: day, now: now, horizon: horizon)
-            if !trips.isEmpty { return Array(trips.prefix(cap)) }
-        }
-        return []
     }
 
     /// One day's next trips, without the full Journey sweep or the rail zip.
