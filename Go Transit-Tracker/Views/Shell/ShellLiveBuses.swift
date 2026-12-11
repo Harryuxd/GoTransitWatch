@@ -3,14 +3,19 @@
 //  Go Transit-Tracker
 //
 //  Live GO trains and buses on the persistent map: trains on the lines it draws,
-//  buses on the bus routes it is showing. Service at a Glance reports each vehicle
-//  about once a minute; `LiveBusMotion` fills the gap so markers keep rolling along
-//  the track or route instead of hopping. The map is only asked to redraw once a
-//  second, and MapKit animates each marker linearly over that second, so the motion
-//  stays smooth without rebuilding the map every frame.
+//  buses on the bus routes it is showing (or every bus, from Union's bus board).
+//  Service at a Glance reports each vehicle about once a minute; `LiveBusMotion`
+//  fills the gap by carrying each one along its track or route at the speed it was
+//  last measured doing.
+//
+//  Markers are drawn in a `Canvas` over the map, one frame at a time, rather than
+//  as map annotations: moving an annotation means rebuilding the whole map, so it
+//  can only step. Each frame projects the vehicles through the `MapProxy`, so they
+//  move continuously at their own speed and stay put on the map while it pans.
 //
 
 import SwiftUI
+import MapKit
 import CoreLocation
 import Combine
 
@@ -18,36 +23,30 @@ import Combine
 final class LiveVehicleTracker: ObservableObject {
     enum Kind: Equatable { case train, bus }
 
-    struct Marker: Identifiable, Equatable {
-        let id: String
+    struct Marker {
         let kind: Kind
-        /// Bus route number or GO line code.
-        let route: String
-        let title: String
-        var coordinate: CLLocationCoordinate2D
-        /// Unwrapped (may pass 360) so a turn through north doesn't spin the arrow.
-        var heading: Double?
-
-        static func == (a: Marker, b: Marker) -> Bool {
-            a.id == b.id && a.kind == b.kind && a.route == b.route && a.title == b.title && a.heading == b.heading
-                && a.coordinate.latitude == b.coordinate.latitude && a.coordinate.longitude == b.coordinate.longitude
-        }
+        let color: Color
+        let coordinate: CLLocationCoordinate2D
+        let heading: Double?
     }
 
-    @Published private(set) var markers: [Marker] = []
+    /// Drives the drawing layer's clock; it sleeps while there is nothing to draw.
+    @Published private(set) var hasVehicles = false
+    /// Camera heading, kept current while the map turns (not published: read per frame).
+    var mapHeading: Double = 0
 
-    private struct Info { let kind: Kind; let route: String; let title: String }
+    private struct Info { let kind: Kind; let route: String; let color: Color }
 
     private var busRoutes: Set<String> = []
+    private var allBuses = false
+    private var allBusesFilter: String?
     private var trainLines: Set<String> = []
     private var busPaths: [LiveBusPath] = []
     private var trainPaths: [String: [LiveBusPath]] = [:]
     private var motions: [String: LiveBusMotion] = [:]
     private var info: [String: Info] = [:]
-    private var unwrappedHeadings: [String: Double] = [:]
+    private var lastFrame: Date?
 
-    /// Seconds between redraws; MapKit animates each marker across it.
-    private static let frame: TimeInterval = 1
     /// A vehicle that hasn't reported for this long is parked or off-line.
     private static let staleAfter: TimeInterval = 10 * 60
 
@@ -64,10 +63,15 @@ final class LiveVehicleTracker: ObservableObject {
         return code
     }
 
-    /// Follows buses on `busRoutes` (snapped to `busSegments`) and trains on `trainLines`
-    /// (snapped to the GO track) until the task is cancelled.
-    func track(busRoutes: Set<String>, busSegments: [SearchJourneyMap.Segment], trainLines: Set<String>) async {
+    /// Follows buses on `busRoutes` (snapped to `busSegments`), or every bus when
+    /// `allBuses` (optionally one route), and trains on `trainLines` (snapped to the
+    /// GO track) until the task is cancelled.
+    func track(busRoutes: Set<String>, busSegments: [SearchJourneyMap.Segment],
+               allBuses: Bool = false, allBusesFilter: String? = nil,
+               trainLines: Set<String>) async {
         self.busRoutes = busRoutes
+        self.allBuses = allBuses
+        self.allBusesFilter = allBusesFilter
         self.trainLines = trainLines
         busPaths = busSegments.compactMap { LiveBusPath(id: $0.id, coordinates: $0.coordinates) }
         trainPaths = [:]
@@ -77,22 +81,37 @@ final class LiveVehicleTracker: ObservableObject {
             }
         }
         for id in Array(motions.keys) {
-            guard let info = info[id], isTracked(info) else { remove(id); continue }
+            guard let info = info[id], isTracked(kind: info.kind, route: info.route) else { remove(id); continue }
             motions[id]?.updatePaths(paths(for: info))
         }
-        guard !busRoutes.isEmpty || !trainLines.isEmpty else {
-            if !markers.isEmpty { markers = [] }
-            return
-        }
-        publish(animated: false)
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.pollLoop() }
-            group.addTask { await self.frameLoop() }
-        }
+        refreshHasVehicles()
+        guard allBuses || !busRoutes.isEmpty || !trainLines.isEmpty else { return }
+        await pollLoop()
     }
 
-    private func isTracked(_ info: Info) -> Bool {
-        info.kind == .bus ? busRoutes.contains(info.route) : trainLines.contains(info.route)
+    /// Every vehicle where it should be drawn at `date`. Called once per frame.
+    func frame(at date: Date) -> [Marker] {
+        let dt = lastFrame.map { min(0.25, max(0, date.timeIntervalSince($0))) } ?? 0
+        lastFrame = date
+        var markers: [Marker] = []
+        markers.reserveCapacity(motions.count)
+        for id in motions.keys {
+            guard let info = info[id] else { continue }
+            motions[id]?.advance(to: date, dt: dt)
+            guard let motion = motions[id] else { continue }
+            markers.append(Marker(kind: info.kind, color: info.color, coordinate: motion.displayed, heading: motion.heading))
+        }
+        // Trains over buses.
+        return markers.sorted { $0.kind == .bus && $1.kind == .train }
+    }
+
+    private var wantsBuses: Bool { allBuses || !busRoutes.isEmpty }
+
+    private func isTracked(kind: Kind, route: String) -> Bool {
+        switch kind {
+        case .train: return trainLines.contains(route)
+        case .bus: return allBuses ? BusRouteFilterMenu.matches(route, filter: allBusesFilter) : busRoutes.contains(route)
+        }
     }
 
     private func paths(for info: Info) -> [LiveBusPath] {
@@ -101,7 +120,7 @@ final class LiveVehicleTracker: ObservableObject {
 
     private func pollLoop() async {
         while !Task.isCancelled {
-            let wantsTrains = !trainLines.isEmpty, wantsBuses = !busRoutes.isEmpty
+            let wantsTrains = !trainLines.isEmpty, wantsBuses = wantsBuses
             async let trains = wantsTrains ? try? GOTransitService.shared.getActiveTrains().activeTrains : nil
             async let buses = wantsBuses ? try? GOTransitService.shared.getActiveBuses().activeBuses : nil
             let (trainList, busList) = await (trains, buses)
@@ -111,7 +130,7 @@ final class LiveVehicleTracker: ObservableObject {
             if let trainList {
                 answered.insert(.train)
                 reports += trainList.map {
-                    Report(kind: .train, trip: $0.tripNumber, codes: [$0.lineCode], title: $0.display,
+                    Report(kind: .train, trip: $0.tripNumber, codes: [$0.lineCode],
                            latitude: $0.latitude, longitude: $0.longitude, course: $0.course,
                            isInMotion: $0.isInMotion, stamp: $0.modifiedDate)
                 }
@@ -119,7 +138,7 @@ final class LiveVehicleTracker: ObservableObject {
             if let busList {
                 answered.insert(.bus)
                 reports += busList.map {
-                    Report(kind: .bus, trip: $0.tripNumber, codes: [$0.routeNumber, $0.lineCode], title: $0.display,
+                    Report(kind: .bus, trip: $0.tripNumber, codes: [$0.routeNumber, $0.lineCode],
                            latitude: $0.latitude, longitude: $0.longitude, course: $0.course,
                            isInMotion: $0.isInMotion, stamp: $0.modifiedDate)
                 }
@@ -129,26 +148,11 @@ final class LiveVehicleTracker: ObservableObject {
         }
     }
 
-    private func frameLoop() async {
-        var last = Date()
-        while !Task.isCancelled {
-            let now = Date()
-            let dt = min(5, now.timeIntervalSince(last))
-            last = now
-            // Aim one frame ahead: MapKit spends that frame gliding there.
-            let ahead = now.addingTimeInterval(Self.frame)
-            for id in Array(motions.keys) { motions[id]?.advance(to: ahead, dt: dt) }
-            publish(animated: true)
-            try? await Task.sleep(for: .seconds(Self.frame))
-        }
-    }
-
     /// One vehicle from either feed.
     private struct Report {
         let kind: Kind
         let trip: String?
         let codes: [String?]
-        let title: String?
         let latitude: Double?
         let longitude: Double?
         let course: Double?
@@ -160,11 +164,12 @@ final class LiveVehicleTracker: ObservableObject {
     private func ingest(_ reports: [Report], answered: Set<Kind>, now: Date) -> TimeInterval {
         var seen = Set<String>()
         var newest: Date?
-        var added = false
         for report in reports {
-            let wanted = report.kind == .bus ? busRoutes : trainLines
-            guard let trip = Self.routeKey(report.trip),
-                  let route = report.codes.compactMap(Self.routeKey).first(where: wanted.contains),
+            let keys = report.codes.compactMap(Self.routeKey)
+            let route: String? = report.kind == .bus && allBuses
+                ? keys.first.flatMap { isTracked(kind: .bus, route: $0) ? $0 : nil }
+                : keys.first { isTracked(kind: report.kind, route: $0) }
+            guard let route, let trip = Self.routeKey(report.trip),
                   let lat = report.latitude, let lon = report.longitude, lat != 0, lon != 0,
                   let stamp = report.stamp, let time = Self.feedDate.date(from: stamp),
                   now.timeIntervalSince(time) < Self.staleAfter else { continue }
@@ -176,12 +181,15 @@ final class LiveVehicleTracker: ObservableObject {
             newest = max(newest ?? time, time)
             let fix = LiveBusMotion.Fix(coordinate: coordinate, time: time, course: report.course,
                                         isInMotion: report.isInMotion ?? true)
-            let entry = Info(kind: report.kind, route: route,
-                             title: report.title?.trimmingCharacters(in: .whitespaces) ?? route)
-            info[id] = entry
+            if info[id]?.route != route {
+                let color = report.kind == .train
+                    ? (GOLine.find(code: route)?.displayColor ?? Color("TransitGreen"))
+                    : GOBusRouteColor.fill(for: route)
+                info[id] = Info(kind: report.kind, route: route, color: color)
+            }
+            guard let entry = info[id] else { continue }
             if motions[id] == nil {
                 motions[id] = LiveBusMotion(fix: fix, paths: paths(for: entry))
-                added = true
             } else {
                 motions[id]?.receive(fix, paths: paths(for: entry))
             }
@@ -190,7 +198,7 @@ final class LiveVehicleTracker: ObservableObject {
         for id in Array(motions.keys) where !seen.contains(id) {
             if let kind = info[id]?.kind, answered.contains(kind) { remove(id) }
         }
-        if added { publish(animated: false) }
+        refreshHasVehicles()
         // Vehicles report on a shared minute; ask again just after the next round lands.
         if let newest {
             let wait = newest.addingTimeInterval(63).timeIntervalSince(now)
@@ -202,96 +210,63 @@ final class LiveVehicleTracker: ObservableObject {
     private func remove(_ id: String) {
         motions[id] = nil
         info[id] = nil
-        unwrappedHeadings[id] = nil
     }
 
-    private func publish(animated: Bool) {
-        let next: [Marker] = motions.keys.sorted().compactMap { id in
-            guard let motion = motions[id], let info = info[id] else { return nil }
-            return Marker(id: id, kind: info.kind, route: info.route, title: info.title,
-                          coordinate: motion.displayed, heading: unwrap(motion.heading, id: id))
-        }
-        guard next != markers else { return }
-        if animated {
-            withAnimation(.linear(duration: Self.frame)) { markers = next }
-        } else {
-            markers = next
-        }
-    }
-
-    private func unwrap(_ heading: Double?, id: String) -> Double? {
-        guard let heading else { return unwrappedHeadings[id] }
-        guard let previous = unwrappedHeadings[id] else {
-            unwrappedHeadings[id] = heading
-            return heading
-        }
-        let delta = (heading - previous + 540).truncatingRemainder(dividingBy: 360) - 180
-        let value = previous + delta
-        unwrappedHeadings[id] = value
-        return value
+    private func refreshHasVehicles() {
+        let has = !motions.isEmpty
+        if has != hasVehicles { hasVehicles = has }
+        if !has { lastFrame = nil }
     }
 }
 
-/// Route-coloured bus puck with a pointer showing which way it's going.
-struct LiveBusMapMarker: View {
-    let route: String
-    let heading: Double?
-    let mapHeading: Double
+/// Draws the live vehicles over the map every frame (up to 60 fps), pinned to the
+/// map through `proxy`. Not interactive: touches go to the map underneath.
+struct LiveVehicleLayer: View {
+    @ObservedObject var tracker: LiveVehicleTracker
+    let proxy: MapProxy
 
     var body: some View {
-        let color = GOBusRouteColor.fill(for: route)
-        ZStack {
-            if let heading {
-                LiveBusPointer()
-                    .fill(color)
-                    .frame(width: 10, height: 7)
-                    .offset(y: -16)
-                    .rotationEffect(.degrees(heading - mapHeading))
+        TimelineView(.animation(paused: !tracker.hasVehicles)) { timeline in
+            Canvas { context, size in
+                let markers = tracker.frame(at: timeline.date)
+                let mapHeading = tracker.mapHeading
+                let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
+                let train = context.resolve(Image("GOTrainMapTop").renderingMode(.original))
+                var bus = context.resolve(Image(systemName: "bus.fill"))
+                bus.shading = .color(.white)
+                for marker in markers {
+                    guard let point = proxy.convert(marker.coordinate, to: .local), bounds.contains(point) else { continue }
+                    let angle = Angle.degrees((marker.heading ?? 0) - mapHeading)
+                    var item = context
+                    item.translateBy(x: point.x, y: point.y)
+                    switch marker.kind {
+                    case .train:
+                        item.fill(Circle().path(in: CGRect(x: -15, y: -15, width: 30, height: 30)),
+                                  with: .color(marker.color.opacity(0.25)))
+                        item.rotate(by: angle)
+                        item.draw(train, in: CGRect(x: -9, y: -24, width: 18, height: 48))
+                    case .bus:
+                        if marker.heading != nil {
+                            var pointer = item
+                            pointer.rotate(by: angle)
+                            var arrow = Path()
+                            arrow.move(to: CGPoint(x: 0, y: -19))
+                            arrow.addLine(to: CGPoint(x: 5, y: -12))
+                            arrow.addLine(to: CGPoint(x: -5, y: -12))
+                            arrow.closeSubpath()
+                            pointer.fill(arrow, with: .color(marker.color))
+                        }
+                        let disc = Circle().path(in: CGRect(x: -12, y: -12, width: 24, height: 24))
+                        item.fill(Circle().path(in: CGRect(x: -13, y: -12, width: 26, height: 26)),
+                                  with: .color(.black.opacity(0.18)))
+                        item.fill(disc, with: .color(marker.color))
+                        item.stroke(disc, with: .color(.white), lineWidth: 2)
+                        item.draw(bus, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                    }
+                }
             }
-            Circle()
-                .fill(color)
-                .frame(width: 24, height: 24)
-                .overlay(Circle().stroke(.white, lineWidth: 2))
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            Image(systemName: "bus.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
         }
-        .frame(width: 40, height: 40)
-        .accessibilityElement(children: .ignore)
-    }
-}
-
-/// Top-down GO train (the trip map's avatar) in a line-coloured halo, pointing along the track.
-struct LiveTrainMapMarker: View {
-    let lineCode: String
-    let heading: Double?
-    let mapHeading: Double
-
-    var body: some View {
-        let color = GOLine.find(code: lineCode)?.displayColor ?? Color("TransitGreen")
-        ZStack {
-            Circle().fill(color.opacity(0.22)).frame(width: 30, height: 30)
-            Image("GOTrainMapTop")
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 18, height: 48)
-                .rotationEffect(.degrees((heading ?? 0) - mapHeading))
-        }
-        .frame(width: 48, height: 48)
-        .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
-        .accessibilityElement(children: .ignore)
-    }
-}
-
-private struct LiveBusPointer: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -177,7 +177,7 @@ struct TransitV2RootView: View {
         if section == .union {
             mapController.lineMode = .all
             mapController.setFocusPath([], lineCode: nil)
-            mapController.fitNetwork()
+            mapController.focusUnion()
             return
         }
 

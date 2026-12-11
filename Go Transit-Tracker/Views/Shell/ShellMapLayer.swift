@@ -111,6 +111,22 @@ final class ShellMapController: ObservableObject {
         }
     }
 
+    /// Union's Buses board is showing: draw every live GO bus. `allBusesFilter` keeps
+    /// one route (the board's route filter); nil shows them all.
+    @Published var showsAllBuses = false
+    @Published var allBusesFilter: String?
+
+    /// Union is the hub every line runs into: frame downtown and the inner ends of
+    /// the corridors rather than the whole network out to Niagara and Barrie.
+    func focusUnion() {
+        let union = CLLocationCoordinate2D(latitude: 43.6453, longitude: -79.3806)
+        fit([
+            // Centred on Union; the fit lifts it into the map above the sheet.
+            CLLocationCoordinate2D(latitude: union.latitude + 0.035, longitude: union.longitude - 0.09),
+            CLLocationCoordinate2D(latitude: union.latitude - 0.035, longitude: union.longitude + 0.09),
+        ])
+    }
+
     func recenterOnUser() { recenterTrigger &+= 1 }
     func fitNetwork() { fitNetworkTrigger &+= 1 }
 
@@ -419,8 +435,12 @@ struct ShellMapLayer: View {
 
     /// GO lines and bus routes on the map, with the bus shapes their buses are snapped to.
     private var liveVehicleRequest: (key: String, busRoutes: Set<String>, busSegments: [SearchJourneyMap.Segment],
-                                     trainLines: Set<String>) {
-        guard scenePhase == .active else { return ("off", [], [], []) }
+                                     allBuses: Bool, trainLines: Set<String>) {
+        guard scenePhase == .active else { return ("off", [], [], false, []) }
+        // Union's bus board: every GO bus (or its one filtered route), no trains.
+        if controller.showsAllBuses {
+            return ("all-buses|" + (controller.allBusesFilter ?? ""), [], [], true, [])
+        }
         let trainLines = Set(visibleLineCodes.compactMap(LiveVehicleTracker.routeKey))
         let segments: [SearchJourneyMap.Segment]
         if !hasFocusPath {
@@ -435,7 +455,7 @@ struct ShellMapLayer: View {
         let routes = Set(segments.compactMap { LiveVehicleTracker.routeKey($0.lineCode) })
         let key = trainLines.sorted().joined(separator: ",") + "|" + routes.sorted().joined(separator: ",") + "|"
             + segments.map { "\($0.id):\($0.coordinates.count)" }.joined(separator: ",")
-        return (key, routes, segments, trainLines)
+        return (key, routes, segments, false, trainLines)
     }
 
     private var isBusFocusPath: Bool {
@@ -494,6 +514,7 @@ struct ShellMapLayer: View {
     }
 
     var body: some View {
+        MapReader { proxy in
         Map(position: $cameraPosition, interactionModes: .all) {
             ForEach(lineOverlays) { line in
                 MapPolyline(coordinates: line.coordinates)
@@ -594,17 +615,6 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
-            ForEach(liveVehicles.markers) { vehicle in
-                Annotation(vehicle.title, coordinate: vehicle.coordinate, anchor: .center) {
-                    if vehicle.kind == .train {
-                        LiveTrainMapMarker(lineCode: vehicle.route, heading: vehicle.heading, mapHeading: mapHeading)
-                    } else {
-                        LiveBusMapMarker(route: vehicle.route, heading: vehicle.heading, mapHeading: mapHeading)
-                    }
-                }
-                .annotationTitles(.hidden)
-            }
-
             let focused = labelledFocusCoordinates
             ForEach(stationPoints.filter { point in !focused.contains { Self.isNear($0, point.coordinate) } }) { station in
                 Annotation(station.title, coordinate: station.coordinate) {
@@ -645,6 +655,12 @@ struct ShellMapLayer: View {
             let bucket = pow(2, (log2(meters)).rounded())
             if bucket != visibleMeters { visibleMeters = bucket }
         }
+        // Live vehicles turn with the map while it rotates, not only once it settles.
+        .onMapCameraChange(frequency: .continuous) { context in
+            liveVehicles.mapHeading = context.camera.heading
+        }
+        .overlay { LiveVehicleLayer(tracker: liveVehicles, proxy: proxy) }
+        }
         // The map fills under the status bar (parent ignores safe area), so the
         // native compass would otherwise hug the very top. Nudge the map's top
         // safe area down so the compass sits comfortably below the status bar.
@@ -663,6 +679,7 @@ struct ShellMapLayer: View {
         .task(id: liveVehicleRequest.key) {
             let request = liveVehicleRequest
             await liveVehicles.track(busRoutes: request.busRoutes, busSegments: request.busSegments,
+                                     allBuses: request.allBuses, allBusesFilter: controller.allBusesFilter,
                                      trainLines: request.trainLines)
         }
         .task {

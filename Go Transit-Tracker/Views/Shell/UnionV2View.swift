@@ -21,6 +21,7 @@ struct UnionV2View: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
     @EnvironmentObject private var navigation: AppShellNavigationModel
+    @EnvironmentObject private var mapController: ShellMapController
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @ObservedObject private var ads = AdsManager.shared
     @Environment(\.shellBottomInset) private var bottomInset
@@ -100,7 +101,11 @@ struct UnionV2View: View {
             }
             .onChange(of: busRouteFilter) { _, _ in
                 ShellHaptics.selection()
+                syncMapBuses()
             }
+            // On Buses, the map shows every live GO bus (or the filtered route).
+            .onChange(of: viewModel.boardMode, initial: true) { _, _ in syncMapBuses() }
+            .onAppear { syncMapBuses() }
             .onChange(of: entitlementManager.isProActive) { _, isPro in
                 if isPro {
                     Task {
@@ -112,7 +117,10 @@ struct UnionV2View: View {
                     }
                 }
             }
-            .onDisappear { viewModel.stopLiveRefresh() }
+            .onDisappear {
+                viewModel.stopLiveRefresh()
+                mapController.showsAllBuses = false
+            }
             .onScheduleResume { previous, current in
                 now = current
                 Task { await viewModel.refreshAfterResume(previouslyActiveAt: previous, now: current) }
@@ -120,6 +128,12 @@ struct UnionV2View: View {
             .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { value in
                 now = value
             }
+    }
+
+    private func syncMapBuses() {
+        let showsBuses = viewModel.boardMode == .buses
+        if mapController.showsAllBuses != showsBuses { mapController.showsAllBuses = showsBuses }
+        if mapController.allBusesFilter != busRouteFilter { mapController.allBusesFilter = busRouteFilter }
     }
 
     // MARK: - Header
