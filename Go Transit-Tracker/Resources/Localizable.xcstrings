@@ -165,6 +165,47 @@
         }
       }
     },
+    "No more direct trains today" : {
+      "comment" : "Routes empty-state headline when today's direct trains have ended. The next departure follows below.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No hay más trenes directos hoy"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Plus de trains directs aujourd'hui"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "आज और कोई सीधी ट्रेन नहीं"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਅੱਜ ਹੋਰ ਕੋਈ ਸਿੱਧੀ ਟ੍ਰੇਨ ਨਹੀਂ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今天没有更多直达列车"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "今天沒有更多直達列車"
+          }
+        }
+      }
+    },
     "Now" : {
       "comment" : "Map badge: the bus is arriving now. Keep very short (compact map capsule).",
       "localizations" : {
@@ -43125,6 +43166,47 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "顯示交通地圖"
+          }
+        }
+      }
+    },
+    "Show trips with transfers" : {
+      "comment" : "Routes button when no direct trains are left today: plans today's trips that change trains or buses.",
+      "localizations" : {
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ver viajes con transbordos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voir les trajets avec correspondance"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ट्रांसफ़र वाली यात्राएँ दिखाएँ"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ਟ੍ਰਾਂਸਫ਼ਰ ਵਾਲੇ ਸਫ਼ਰ ਦਿਖਾਓ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "显示需换乘的行程"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "顯示需轉乘的行程"
           }
         }
       }

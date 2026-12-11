@@ -82,7 +82,12 @@ struct RootLaunchGate: View {
 @MainActor
 final class LaunchRoutesPreparation {
     static let shared = LaunchRoutesPreparation()
-    let viewModel = GoViewModel()
+    let viewModel: GoViewModel = {
+        let viewModel = GoViewModel()
+        // Routes offers tomorrow's trains or transfers once today's direct trains end.
+        viewModel.defersTransfersWithoutDirect = true
+        return viewModel
+    }()
     private var preparedRoute: (from: String, to: String)?
     /// Free riders get a capped board; if Pro resolves differently after launch prep,
     /// the prepared board is stale and Routes must reload.

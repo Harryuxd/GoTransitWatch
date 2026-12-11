@@ -32,7 +32,6 @@ struct ShellSearchView: View {
     @State private var leftUPExpressFromMenu = false
     @State private var isEditingFavorites = false
     @State private var hasManuallyChangedFromThisSession: Bool = false
-    @State private var routesListViewportHeight: CGFloat = 0
     @AppStorage(ShellSpotlightTour.seenKey) private var hasSeenSpotlight = false
     @AppStorage(ShellSpotlightTour.favoritesSeenKey) private var hasSeenFavoritesSpotlight = false
     @State private var isShowingSpotlight = false
@@ -234,22 +233,10 @@ struct ShellSearchView: View {
                     fromStation: fromStation,
                     toStation: toStation,
                     lineFilterCode: selectedLineCode,
-                    listViewportHeight: routesListViewportHeight,
                     onRowTap: { handleUpcomingRowTap($0, from: fromStation, to: toStation) },
                     onAddTrain: { addTrain($0, from: fromStation, to: toStation) }
                 )
             }
-        }
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(
-                    key: ShellRoutesListViewportHeightKey.self,
-                    value: geometry.size.height
-                )
-            }
-        }
-        .onPreferenceChange(ShellRoutesListViewportHeightKey.self) { height in
-            routesListViewportHeight = height
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -777,14 +764,6 @@ private struct ShellHomeRouteSelectors: View, Equatable {
 
 // MARK: - Upcoming trains (owns the 1s live clock)
 
-private struct ShellRoutesListViewportHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 private struct ShellHomeUpcomingTrainsSection: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var entitlementManager: EntitlementManager
@@ -795,7 +774,6 @@ private struct ShellHomeUpcomingTrainsSection: View {
     let fromStation: GOStation
     let toStation: GOStation
     var lineFilterCode: String?
-    var listViewportHeight: CGFloat = 0
     let onRowTap: (GoViewModel.GoTrip) -> Void
     let onAddTrain: (GoViewModel.GoTrip) -> Void
 
@@ -872,13 +850,6 @@ private struct ShellHomeUpcomingTrainsSection: View {
         return (lead, followUp.isEmpty ? nil : followUp)
     }
 
-    private var serviceDateNoticeCenteredMinHeight: CGFloat {
-        let headerAllowance: CGFloat = 36
-        let minimum: CGFloat = 280
-        guard listViewportHeight > headerAllowance else { return minimum }
-        return max(minimum, listViewportHeight - headerAllowance)
-    }
-
     var body: some View {
         Section {
             routeResultsRows
@@ -949,6 +920,83 @@ private struct ShellHomeUpcomingTrainsSection: View {
     }
 
     @ViewBuilder
+    private var nextServiceDayButton: some View {
+        if let nextTrip = routeViewModel.nextAvailableTrip {
+            Button {
+                routeViewModel.showNextServiceDay()
+            } label: {
+                Text("Show \(nextServiceDayLabel(for: nextTrip.departDate)) trains")
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 13)
+                    .modifier(ShellRoutesNextServiceDayButtonChrome())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Train icon, a short headline, the next departure, and the two choices.
+    private func serviceDateNoticeRow(_ notice: String) -> some View {
+        let parts = serviceDateNoticeParts(notice)
+        // End of today's direct trains gets a short headline; other notices keep their own.
+        let endsToday = routeViewModel.nextAvailableTrip != nil && routeViewModel.serviceMode == .trains
+        let headline = endsToday
+            ? String(localized: "No more direct trains today", comment: "Routes empty-state headline when today's direct trains have ended. The next departure follows below.")
+            : parts.lead
+        return VStack(spacing: 0) {
+            // Kubai Icons "train" (two-tone, MIT), tinted with the app green.
+            Image("KubaiTrain")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 52, height: 52)
+                .foregroundStyle(ShellTheme.accent)
+                .accessibilityHidden(true)
+                .padding(.bottom, 18)
+            Text(headline)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(ShellTheme.primaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 8)
+            if let followUp = parts.followUp {
+                Text(followUp)
+                    .font(.system(size: 15))
+                    .foregroundStyle(ShellTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 6) {
+                nextServiceDayButton
+                showTransfersButton
+            }
+            .padding(.top, 26)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, ShellTheme.horizontalPadding)
+        .padding(.top, 56)
+        .padding(.bottom, 24)
+    }
+
+    /// Today's direct trains have ended and transfers weren't planned yet.
+    @ViewBuilder
+    private var showTransfersButton: some View {
+        if routeViewModel.skippedTransfers, routeViewModel.error == nil {
+            Button {
+                ShellHaptics.selection()
+                routeViewModel.showTransfersInstead()
+            } label: {
+                Text("Show trips with transfers", comment: "Routes button when no direct trains are left today: plans today's trips that change trains or buses.")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ShellTheme.accent)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
     private var routeResultsRows: some View {
         if routeViewModel.isLoading && routeViewModel.trips.isEmpty {
             ForEach(0..<4, id: \.self) { _ in
@@ -957,48 +1005,9 @@ private struct ShellHomeUpcomingTrainsSection: View {
                     .listRowSeparator(.hidden)
             }
         } else if let notice = routeViewModel.serviceDateNotice, displayedTrips.isEmpty {
-            let parts = serviceDateNoticeParts(notice)
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(spacing: 24) {
-                    VStack(spacing: 14) {
-                        Text(parts.lead)
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(ShellTheme.secondaryText)
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if let followUp = parts.followUp {
-                            Text(followUp)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(ShellTheme.primaryText)
-                                .multilineTextAlignment(.center)
-                                .lineSpacing(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    if let nextTrip = routeViewModel.nextAvailableTrip {
-                        Button {
-                            routeViewModel.showNextServiceDay()
-                        } label: {
-                            Text("Show \(nextServiceDayLabel(for: nextTrip.departDate)) trains")
-                                .font(.system(size: 15, weight: .semibold))
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 13)
-                                .modifier(ShellRoutesNextServiceDayButtonChrome())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, ShellTheme.horizontalPadding)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: serviceDateNoticeCenteredMinHeight)
-            .shellScheduleListRowChrome()
-            .listRowSeparator(.hidden)
+            serviceDateNoticeRow(notice)
+                .shellScheduleListRowChrome()
+                .listRowSeparator(.hidden)
         } else if displayedTrips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(routeViewModel.error == nil ? String(localized: "No upcoming trains on this corridor.") : String(localized: "Schedule unavailable"))
@@ -1007,6 +1016,8 @@ private struct ShellHomeUpcomingTrainsSection: View {
                 Text(routeViewModel.error ?? String(localized: "Try another destination or check again later."))
                     .font(.system(size: 13))
                     .foregroundStyle(ShellTheme.secondaryText)
+                showTransfersButton
+                    .padding(.leading, -16)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ShellTheme.horizontalPadding)

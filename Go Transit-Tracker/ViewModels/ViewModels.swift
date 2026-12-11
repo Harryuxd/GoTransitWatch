@@ -13,6 +13,8 @@ private enum CorridorScheduledTripsCache {
         let mode: RouteServiceMode
         let trips: [GoViewModel.GoTrip]
         let fetchedAt: Date
+        /// Planned without transfers because no direct train was left that day.
+        var skipsTransfers = false
     }
 
     private static var entries: [String: Entry] = [:]
@@ -23,16 +25,20 @@ private enum CorridorScheduledTripsCache {
         return "\(fromCode.uppercased())|\(toCode.uppercased())|\(dayString)|\(mode.rawValue)|\(upcoming)"
     }
 
-    static func sharedTrips(fromCode: String, toCode: String, serviceDay: Date, mode: RouteServiceMode, upcoming: Bool = false) -> [GoViewModel.GoTrip]? {
+    /// - Parameter needsTransfers: a day planned without transfers doesn't answer it.
+    static func sharedTrips(fromCode: String, toCode: String, serviceDay: Date, mode: RouteServiceMode,
+                            upcoming: Bool = false, needsTransfers: Bool = true) -> [GoViewModel.GoTrip]? {
         let key = cacheKey(fromCode: fromCode, toCode: toCode, serviceDay: serviceDay, mode: mode, upcoming: upcoming)
         guard let cached = entries[key],
-              Date().timeIntervalSince(cached.fetchedAt) < TransitDataCache.scheduledTripsCacheTTL else {
+              Date().timeIntervalSince(cached.fetchedAt) < TransitDataCache.scheduledTripsCacheTTL,
+              !(needsTransfers && cached.skipsTransfers) else {
             return nil
         }
         return cached.trips
     }
 
-    static func store(fromCode: String, toCode: String, serviceDay: Date, mode: RouteServiceMode, upcoming: Bool = false, trips: [GoViewModel.GoTrip]) {
+    static func store(fromCode: String, toCode: String, serviceDay: Date, mode: RouteServiceMode, upcoming: Bool = false,
+                      skipsTransfers: Bool = false, trips: [GoViewModel.GoTrip]) {
         let key = cacheKey(fromCode: fromCode, toCode: toCode, serviceDay: serviceDay, mode: mode, upcoming: upcoming)
         if entries.count >= maxEntries {
             entries.removeAll()
@@ -43,7 +49,8 @@ private enum CorridorScheduledTripsCache {
             serviceDay: serviceDay,
             mode: mode,
             trips: trips,
-            fetchedAt: Date()
+            fetchedAt: Date(),
+            skipsTransfers: skipsTransfers
         )
     }
 
@@ -564,6 +571,14 @@ class GoViewModel: ObservableObject {
     /// On-device RAPTOR reads the real GTFS feed from disk, not `service`. Tests
     /// that feed a fake timetable turn it off so real trains don't leak in.
     var plansWithLocalNetwork = true
+    /// Routes: once today's direct trains are gone, skip planning transfers (the
+    /// slow part of the day) until the rider asks for them.
+    var defersTransfersWithoutDirect = false
+    /// The route and day the rider asked to see transfers for.
+    private var transfersRequestedKey: String?
+    /// Today's board was planned without transfers; Routes offers them beside
+    /// the next service day.
+    @Published private(set) var skippedTransfers = false
     /// How long one search source may take before the search stops waiting for it.
     var sourceTimeout: Duration = SourceTimeout.searchBudget
     private let platformPatternsKey = SharedDefaults.platformPatternsKey
@@ -1973,6 +1988,35 @@ class GoViewModel: ObservableObject {
         loadTripsTask = Task { await loadTrips() }
     }
 
+    /// Routes: plan today's transfers after all, since no direct train is left.
+    func showTransfersInstead() {
+        guard skippedTransfers else { return }
+        transfersRequestedKey = transfersKey(fromCode: normalizedScheduleStopCode(fromStation.stopCode),
+                                             toCode: normalizedScheduleStopCode(toStation.stopCode),
+                                             serviceDay: Calendar.current.startOfDay(for: selectedServiceDate))
+        loadTripsTask?.cancel()
+        skippedTransfers = false
+        trips = []
+        nextAvailableTrip = nil
+        serviceDateNotice = nil
+        isLoading = true
+        loadTripsTask = Task { await loadTrips() }
+    }
+
+    private func transfersKey(fromCode: String, toCode: String, serviceDay: Date) -> String {
+        "\(fromCode.uppercased())|\(toCode.uppercased())|\(TransitDataCache.dayFormatter.string(from: serviceDay))"
+    }
+
+    private func wantsTransfers(fromCode: String, toCode: String, serviceDay: Date) -> Bool {
+        !defersTransfersWithoutDirect
+            || transfersRequestedKey == transfersKey(fromCode: fromCode, toCode: toCode, serviceDay: serviceDay)
+    }
+
+    nonisolated static func isUpcomingDirectTrain(_ trip: GoTrip, now: Date) -> Bool {
+        trip.mode == .train && !trip.isMixedMode && trip.transferCount == 0
+            && trip.status != .cancelled && trip.departDate > now
+    }
+
     /// When today's board is empty, find the next day that runs; stay on today instead of auto-advancing.
     private func handleEndOfDayServiceIfNeeded(
         requestID: UUID,
@@ -2861,6 +2905,7 @@ class GoViewModel: ObservableObject {
         // Reuse the day Journey sweep across live polls and other GoViewModel instances (e.g. trip detail alternates).
         // Free riders bypass the shared full-day cache so they never read (or poison
         // it with) more than the free preview.
+        let wantsTransfers = wantsTransfers(fromCode: fromCode, toCode: toCode, serviceDay: serviceDay)
         if freePreviewLimit == nil,
            !forceRefresh,
            let cached = CorridorScheduledTripsCache.sharedTrips(
@@ -2868,7 +2913,8 @@ class GoViewModel: ObservableObject {
                toCode: toCode,
                serviceDay: serviceDay,
                mode: serviceMode,
-               upcoming: showsUpcomingDepartures
+               upcoming: showsUpcomingDepartures,
+               needsTransfers: wantsTransfers
            ) {
             return cached
         }
@@ -3174,14 +3220,29 @@ class GoViewModel: ObservableObject {
         // (no GTFS feed), since its itineraries replace theirs.
         guard !Task.isCancelled else { return [] }
         let planned: [GoTrip]?
+        // Routes, today, with no direct train left: the rider picks tomorrow's
+        // trains or transfers, so don't plan a whole day of transfers up front.
+        // Only on one line: stations without a shared line (Union transfers) have
+        // no direct trains to offer instead.
+        let skipsTransfers = !wantsTransfers && earlyRaptor == nil && calendar.isDateInToday(startOfDay)
+            && sharesRailLine && !plansUnionTransfer && serviceMode == .trains
+            && !journeyTrips.contains { Self.isUpcomingDirectTrain($0, now: Date()) }
         if let earlyRaptor {
             planned = await withinBudget(.raptor, requestID: loadID) { await earlyRaptor.value } ?? nil
+        } else if skipsTransfers {
+            planned = nil
+            finalized = journeyTrips.filter { $0.transferCount == 0 && !$0.isMixedMode }
         } else if raptorAllowed, Self.plansConnections(around: journeyTrips, mode: serviceMode) {
             planned = await withinBudget(.raptor, requestID: loadID) { @MainActor in
                 await self.raptorTrips(from: fromCode, to: toCode, serviceDay: startOfDay, until: endOfDay)
             } ?? nil
         } else {
             planned = nil
+        }
+        if calendar.isDate(startOfDay, inSameDayAs: selectedServiceDate),
+           fromCode == normalizedScheduleStopCode(fromStation.stopCode),
+           toCode == normalizedScheduleStopCode(toStation.stopCode) {
+            skippedTransfers = skipsTransfers
         }
         guard !Task.isCancelled else { return [] }
         if let raptorTrips = planned {
@@ -3193,14 +3254,14 @@ class GoViewModel: ObservableObject {
             railTimetableLoaded = true
             finalized = Self.merging(raptorTrips, into: journeyTrips)
         } else {
-            if plansUnionTransfer, let unionTransfers = await unionTransferTask {
+            if plansUnionTransfer, !skipsTransfers, let unionTransfers = await unionTransferTask {
                 railTimetableLoaded = true
                 if !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode }) {
                     finalized = (finalized + unionTransfers).sorted { $0.departDate < $1.departDate }
                 }
             }
 
-            if showsUpcomingDepartures, serviceMode.includesBuses,
+            if showsUpcomingDepartures, serviceMode.includesBuses, !skipsTransfers,
                !finalized.contains(where: { $0.mode == .train && !$0.isMixedMode && $0.departDate > Date() && $0.status != .cancelled }) {
                 let busFrom = BusConnectionPlanner.busEndpoint(for: fromCode)
                 let busTo = BusConnectionPlanner.busEndpoint(for: toCode)
@@ -3258,6 +3319,7 @@ class GoViewModel: ObservableObject {
                 serviceDay: serviceDay,
                 mode: serviceMode,
                 upcoming: showsUpcomingDepartures,
+                skipsTransfers: skipsTransfers,
                 trips: finalized
             )
         }
