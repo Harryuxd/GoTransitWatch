@@ -85,26 +85,36 @@ struct MapBusStop: Identifiable, Equatable {
     /// Stops closer than this share one pin.
     static let clusterMeters: Double = 250
 
-    /// A picked route's stops. Timepoints (major stops) carry the next arrival.
+    /// A picked route's stops. The first stop, then one about every `badgeSpacingMeters`
+    /// along the way, get a pin with the next bus; the rest are dots. (Route stops carry
+    /// no timepoint flag, so spacing keeps the badges readable instead.)
     static func stops(fromPatterns patterns: [RouteStopsProvider.BusPattern], route: String,
                       now: Date = Date()) -> [MapBusStop] {
         var seen = Set<String>()
         var result: [MapBusStop] = []
         for pattern in patterns {
+            var lastBadge: CLLocationCoordinate2D?
             for (index, stop) in pattern.stops.enumerated() {
                 let code = NearbyBusPlanner.normalizedCode(stop.code)
                 guard seen.insert(code).inserted, let coordinate = coordinate(for: stop.code) else { continue }
                 let next = pattern.arrivals.indices.contains(index)
                     ? pattern.arrivals[index].map(\.date).filter { $0 > now }.min() : nil
+                // The last stop only takes arrivals; nobody boards there.
+                let spaced = lastBadge.map { MapPathArrows.distance($0, coordinate) >= badgeSpacingMeters } ?? true
+                let isProminent = next != nil && index < pattern.stops.count - 1 && (stop.isMajor || spaced)
+                if isProminent { lastBadge = coordinate }
                 result.append(MapBusStop(
                     id: "route-\(code)", name: stop.name, coordinate: coordinate,
                     arrivals: next.map { [MapBusArrival(route: route, date: $0)] } ?? [],
-                    lineCode: route, isProminent: stop.isMajor
+                    lineCode: route, isProminent: isProminent
                 ))
             }
         }
         return result
     }
+
+    /// Distance between badged stops on a picked route.
+    static let badgeSpacingMeters: Double = 2_000
 
     /// The stops of a trip's bus legs: the boarding stop shows that bus's departure.
     static func stops(fromLegs legs: [GoViewModel.JourneyLeg]) -> [MapBusStop] {

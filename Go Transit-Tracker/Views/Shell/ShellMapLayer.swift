@@ -67,6 +67,9 @@ final class ShellMapController: ObservableObject {
     @Published var fitNetworkTrigger = 0
     /// When true the sheet is minimized (Map tab) so the map takes focus.
     @Published var isMapForward = false
+    /// Points of the map hidden behind the bottom sheet (0 when there is none, e.g.
+    /// side-panel layouts). Centring keeps the target in the strip above it.
+    @Published var sheetCoverHeight: CGFloat = 0
     /// Base map layer (standard / hybrid / satellite) chosen from the map-layer menu.
     @Published var mapStyleMode: ShellMapStyleMode = .explore
 
@@ -277,6 +280,8 @@ struct ShellMapLayer: View {
     /// Rough height of the visible map in metres; sets the chevron spacing.
     @State private var visibleMeters: Double = 40_000
     @State private var hasSetInitialRegion = false
+    /// The map's full size (it runs under the status bar and the sheet).
+    @State private var mapSize: CGSize = .zero
     @State private var shouldRecenterOnUser = false
     @State private var isCentredOnUser = false
     @Environment(\.shellUsesWideLayout) private var usesWideLayout
@@ -562,6 +567,7 @@ struct ShellMapLayer: View {
         // native compass would otherwise hug the very top. Nudge the map's top
         // safe area down so the compass sits comfortably below the status bar.
         .safeAreaPadding(.top, Self.compassTopInset)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { mapSize = $0 }
         // Hides the rider from replays. On iPhone `ShellRiderMapReplayMask` covers the map
         // around the sheet instead: the map fills the window behind it, so masking the map
         // would black out the sheet too. Side-panel layouts have no such sheet.
@@ -620,16 +626,45 @@ struct ShellMapLayer: View {
         }
     }
 
+    /// Status bar plus the Settings button: the top of the map nobody can see past.
+    private static let topObscuredHeight: CGFloat = 110
+
+    /// Centres `coordinate` in the part of the map you can actually see: below the
+    /// status bar and above the sheet, whatever the phone's height or sheet detent.
     private func centerMap(on coordinate: CLLocationCoordinate2D) {
         guard coordinate.latitude.isFinite, coordinate.longitude.isFinite, CLLocationCoordinate2DIsValid(coordinate) else { return }
         withAnimation(.easeInOut(duration: 0.35)) {
-            cameraPosition = .region(
-                MKCoordinateRegion(
-                    center: coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-                )
-            )
+            cameraPosition = .region(Self.region(centring: coordinate, in: mapSize,
+                                                 sheetCover: controller.sheetCoverHeight,
+                                                 topCover: Self.topObscuredHeight))
         }
+    }
+
+    /// About 6.4 km across, as before. The latitude span is set to the map's full
+    /// height (with a tiny longitude span, so latitude governs the fit) which makes a
+    /// point offset convert exactly into degrees.
+    static func region(centring coordinate: CLLocationCoordinate2D, in size: CGSize,
+                       sheetCover: CGFloat, topCover: CGFloat) -> MKCoordinateRegion {
+        let widthDegrees: CLLocationDegrees = 0.08
+        guard size.width > 0, size.height > 0 else {
+            return MKCoordinateRegion(center: coordinate,
+                                      span: MKCoordinateSpan(latitudeDelta: widthDegrees, longitudeDelta: widthDegrees))
+        }
+        let cosLat = max(0.2, cos(coordinate.latitude * .pi / 180))
+        let latDelta = widthDegrees * cosLat * Double(size.height / size.width)
+        // Keep at least a sliver visible if the sheet is nearly full height.
+        let visibleBottom = max(topCover + 120, size.height - sheetCover)
+        let targetY = (min(topCover, visibleBottom - 120) + visibleBottom) / 2
+        let offsetPoints = size.height / 2 - targetY
+        let center = CLLocationCoordinate2D(
+            latitude: coordinate.latitude - latDelta * Double(offsetPoints / size.height),
+            longitude: coordinate.longitude)
+        guard CLLocationCoordinate2DIsValid(center) else {
+            return MKCoordinateRegion(center: coordinate,
+                                      span: MKCoordinateSpan(latitudeDelta: widthDegrees, longitudeDelta: widthDegrees))
+        }
+        return MKCoordinateRegion(center: center,
+                                  span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: 0.0001))
     }
 
     /// Fits an arbitrary coordinate path with padding, biased upward so the path

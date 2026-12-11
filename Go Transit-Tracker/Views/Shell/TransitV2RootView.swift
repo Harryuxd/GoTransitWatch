@@ -476,6 +476,10 @@ struct TransitV2RootView: View {
                 Color.clear
                     .onAppear { statusColumnInset = geo.safeAreaInsets.trailing }
                     .onChange(of: geo.safeAreaInsets.trailing) { _, inset in statusColumnInset = inset }
+                    // The map centres things above the sheet, so it needs the sheet's height.
+                    .onChange(of: SheetCoverKey(detent: selectedDetent, height: geo.size.height), initial: true) {
+                        mapController.sheetCoverHeight = sheetCoverHeight(in: geo)
+                    }
             }
         }
     }
@@ -805,4 +809,10 @@ private struct ShellHingeWidthObserver: ViewModifier {
             content
         }
     }
+}
+
+/// Recomputes the sheet cover when the detent or window height changes.
+private struct SheetCoverKey: Equatable {
+    let detent: PresentationDetent
+    let height: CGFloat
 }
