@@ -90,8 +90,8 @@ struct LiveBusMotion {
     static let easing: TimeInterval = 2.5
     /// A gap this big is a new trip or a GPS reset: jump, don't glide.
     static let teleportMeters: Double = 3_000
-    /// Highway buses top out around 105 km/h.
-    static let maxSpeed: Double = 30
+    /// GO trains top out around 150 km/h; highway buses around 105.
+    static let maxSpeed: Double = 45
 
     private(set) var latest: Fix
     private var previous: Fix?

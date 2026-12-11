@@ -273,7 +273,7 @@ struct ShellMapLayer: View {
     @ObservedObject var controller: ShellMapController
     @ObservedObject private var stationCatalog = StationCatalog.shared
     @StateObject private var location = LocationManager()
-    @StateObject private var liveBuses = LiveBusTracker()
+    @StateObject private var liveVehicles = LiveVehicleTracker()
     @Environment(\.scenePhase) private var scenePhase
 
     var onSelectStation: (MapStationPoint) -> Void = { _ in }
@@ -417,22 +417,25 @@ struct ShellMapLayer: View {
         return GOBusRouteColor.fill(for: code ?? "GO")
     }
 
-    /// Bus routes on the map, with the shapes their buses are snapped to.
-    private var liveBusRequest: (key: String, routes: Set<String>, segments: [SearchJourneyMap.Segment]) {
-        guard scenePhase == .active, hasFocusPath else { return ("off", [], []) }
+    /// GO lines and bus routes on the map, with the bus shapes their buses are snapped to.
+    private var liveVehicleRequest: (key: String, busRoutes: Set<String>, busSegments: [SearchJourneyMap.Segment],
+                                     trainLines: Set<String>) {
+        guard scenePhase == .active else { return ("off", [], [], []) }
+        let trainLines = Set(visibleLineCodes.compactMap(LiveVehicleTracker.routeKey))
         let segments: [SearchJourneyMap.Segment]
-        if let focusSegments = controller.focusSegments {
+        if !hasFocusPath {
+            segments = []
+        } else if let focusSegments = controller.focusSegments {
             segments = focusSegments.filter { !$0.walking && !$0.riding && $0.lineCode?.first?.isNumber == true }
         } else if isBusFocusPath {
             segments = [.init(id: "focus", coordinates: controller.focusPath, lineCode: controller.focusPathLineCode)]
         } else {
             segments = []
         }
-        let routes = Set(segments.compactMap { LiveBusTracker.routeKey($0.lineCode) })
-        guard !routes.isEmpty else { return ("off", [], []) }
-        let key = routes.sorted().joined(separator: ",") + "|"
+        let routes = Set(segments.compactMap { LiveVehicleTracker.routeKey($0.lineCode) })
+        let key = trainLines.sorted().joined(separator: ",") + "|" + routes.sorted().joined(separator: ",") + "|"
             + segments.map { "\($0.id):\($0.coordinates.count)" }.joined(separator: ",")
-        return (key, routes, segments)
+        return (key, routes, segments, trainLines)
     }
 
     private var isBusFocusPath: Bool {
@@ -591,9 +594,13 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
-            ForEach(liveBuses.markers) { bus in
-                Annotation(bus.title, coordinate: bus.coordinate, anchor: .center) {
-                    LiveBusMapMarker(route: bus.route, heading: bus.heading, mapHeading: mapHeading)
+            ForEach(liveVehicles.markers) { vehicle in
+                Annotation(vehicle.title, coordinate: vehicle.coordinate, anchor: .center) {
+                    if vehicle.kind == .train {
+                        LiveTrainMapMarker(lineCode: vehicle.route, heading: vehicle.heading, mapHeading: mapHeading)
+                    } else {
+                        LiveBusMapMarker(route: vehicle.route, heading: vehicle.heading, mapHeading: mapHeading)
+                    }
                 }
                 .annotationTitles(.hidden)
             }
@@ -651,10 +658,12 @@ struct ShellMapLayer: View {
             controller.showsRider = status == .authorizedWhenInUse || status == .authorizedAlways
         }
         .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
-        // Live buses on the bus routes being shown; stops polling in the background.
-        .task(id: liveBusRequest.key) {
-            let request = liveBusRequest
-            await liveBuses.track(routes: request.routes, segments: request.segments)
+        // Live trains on the drawn lines and buses on the bus routes being shown;
+        // stops polling in the background.
+        .task(id: liveVehicleRequest.key) {
+            let request = liveVehicleRequest
+            await liveVehicles.track(busRoutes: request.busRoutes, busSegments: request.busSegments,
+                                     trainLines: request.trainLines)
         }
         .task {
             guard !hasSetInitialRegion else { return }
