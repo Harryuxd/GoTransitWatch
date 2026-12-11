@@ -273,6 +273,8 @@ struct ShellMapLayer: View {
     @ObservedObject var controller: ShellMapController
     @ObservedObject private var stationCatalog = StationCatalog.shared
     @StateObject private var location = LocationManager()
+    @StateObject private var liveBuses = LiveBusTracker()
+    @Environment(\.scenePhase) private var scenePhase
 
     var onSelectStation: (MapStationPoint) -> Void = { _ in }
 
@@ -413,6 +415,24 @@ struct ShellMapLayer: View {
     private static func segmentColor(_ code: String?) -> Color {
         if let line = GOLine.find(code: code) { return line.displayColor }
         return GOBusRouteColor.fill(for: code ?? "GO")
+    }
+
+    /// Bus routes on the map, with the shapes their buses are snapped to.
+    private var liveBusRequest: (key: String, routes: Set<String>, segments: [SearchJourneyMap.Segment]) {
+        guard scenePhase == .active, hasFocusPath else { return ("off", [], []) }
+        let segments: [SearchJourneyMap.Segment]
+        if let focusSegments = controller.focusSegments {
+            segments = focusSegments.filter { !$0.walking && !$0.riding && $0.lineCode?.first?.isNumber == true }
+        } else if isBusFocusPath {
+            segments = [.init(id: "focus", coordinates: controller.focusPath, lineCode: controller.focusPathLineCode)]
+        } else {
+            segments = []
+        }
+        let routes = Set(segments.compactMap { LiveBusTracker.routeKey($0.lineCode) })
+        guard !routes.isEmpty else { return ("off", [], []) }
+        let key = routes.sorted().joined(separator: ",") + "|"
+            + segments.map { "\($0.id):\($0.coordinates.count)" }.joined(separator: ",")
+        return (key, routes, segments)
     }
 
     private var isBusFocusPath: Bool {
@@ -571,6 +591,13 @@ struct ShellMapLayer: View {
                 .annotationTitles(.hidden)
             }
 
+            ForEach(liveBuses.markers) { bus in
+                Annotation(bus.title, coordinate: bus.coordinate, anchor: .center) {
+                    LiveBusMapMarker(route: bus.route, heading: bus.heading, mapHeading: mapHeading)
+                }
+                .annotationTitles(.hidden)
+            }
+
             let focused = labelledFocusCoordinates
             ForEach(stationPoints.filter { point in !focused.contains { Self.isNear($0, point.coordinate) } }) { station in
                 Annotation(station.title, coordinate: station.coordinate) {
@@ -624,6 +651,11 @@ struct ShellMapLayer: View {
             controller.showsRider = status == .authorizedWhenInUse || status == .authorizedAlways
         }
         .onAppear { MetalPerformanceHUDSuppressor.reapplyIfNeeded() }
+        // Live buses on the bus routes being shown; stops polling in the background.
+        .task(id: liveBusRequest.key) {
+            let request = liveBusRequest
+            await liveBuses.track(routes: request.routes, segments: request.segments)
+        }
         .task {
             guard !hasSetInitialRegion else { return }
             if hasFocusPath {

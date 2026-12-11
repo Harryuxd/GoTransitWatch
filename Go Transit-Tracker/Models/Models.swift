@@ -1308,6 +1308,10 @@ struct ActiveBus: Codable, Identifiable {
     let prevStopCode: String?
     let nextStopCode: String?
     let atStationCode: String?
+    /// Feed direction of travel, degrees from north.
+    let course: Double?
+    /// When the bus last reported its position (Toronto local time, `yyyy-MM-dd HH:mm:ss`).
+    let modifiedDate: String?
 
     enum CodingKeys: String, CodingKey {
         case tripNumber = "TripNumber"
@@ -1329,6 +1333,8 @@ struct ActiveBus: Codable, Identifiable {
         case prevStopCode = "PrevStopCode"
         case nextStopCode = "NextStopCode"
         case atStationCode = "AtStationCode"
+        case course = "Course"
+        case modifiedDate = "ModifiedDate"
     }
 
     var displayRouteNumber: String {
