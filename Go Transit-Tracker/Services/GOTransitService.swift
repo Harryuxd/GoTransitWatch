@@ -29,6 +29,17 @@ class GOTransitService: ObservableObject {
     /// Coordinates in-flight requests and caches responses with endpoint-appropriate TTLs.
     private static let requestCoordinator = RequestCoordinator()
 
+    /// GO's Open Data API only speaks HTTP/1.1, and `URLSession.shared` opens at most
+    /// 6 connections per host. A day search sends 12 Journey windows at once, and GO
+    /// answers some of them in 4–8 s, so fast calls queued behind them: the line
+    /// timetable, which answers in under a second alone, took 4–8 s inside a search
+    /// (St. Catharines → Union, Dec 2026). Allow the whole sweep in flight at once.
+    nonisolated static let urlSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = 16
+        return URLSession(configuration: configuration)
+    }()
+
     func invalidateCache() async {
         await Self.requestCoordinator.invalidateAll()
     }
@@ -98,7 +109,7 @@ class GOTransitService: ObservableObject {
             }
 
             let task = Task { () throws -> (Data, Int) in
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await GOTransitService.urlSession.data(for: request)
 
                 guard let http = response as? HTTPURLResponse else {
                     throw APIError.noData

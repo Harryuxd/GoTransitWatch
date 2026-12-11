@@ -2076,6 +2076,8 @@ class GoViewModel: ObservableObject {
         case journeyNow
         /// The rest of the day's Journey windows (and the rail timetable).
         case journeyDay
+        /// The line timetable's direct trains, shown before the Journey windows finish.
+        case timetable
         /// The local GTFS planner.
         case raptor
     }
@@ -2132,7 +2134,8 @@ class GoViewModel: ObservableObject {
     private func mergedPartialTrips() -> [GoTrip] {
         var seen = Set<String>()
         var scheduled: [GoTrip] = []
-        for source in [TripSource.journeyNow, .journeyDay] {
+        // Journey rows first so they win matching trips (they carry platforms).
+        for source in [TripSource.journeyNow, .journeyDay, .timetable] {
             for trip in partialTrips[source] ?? [] {
                 let minute = Int(trip.departDate.timeIntervalSince1970 / 60)
                 if seen.insert("\(trip.tripNumber ?? "-")|\(trip.lineCode ?? "-")|\(minute)").inserted {
@@ -2882,11 +2885,7 @@ class GoViewModel: ObservableObject {
         // A bus terminal and a station on another line share no timetable. The rail
         // fallback then parses the whole GTFS zip and blocks the local planner.
         let sharesRailLine = Self.sharesRailLine(from: fromStation, to: toStation)
-        async let railTimetableTask: ScheduleJourneyResponse? = serviceMode.includesTrains && !plansUnionTransfer && sharesRailLine
-            ? (await withinBudget(.journeyDay, requestID: loadID) {
-                try? await scheduleService.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
-            } ?? nil)
-            : nil
+        let loadsRailTimetable = serviceMode.includesTrains && !plansUnionTransfer && sharesRailLine
         async let unionTransferTask: [GoTrip]? = plansUnionTransfer
             ? (await withinBudget(.journeyDay, requestID: loadID) { @MainActor in
                 await RailTransferPlanner.load(service: scheduleService, date: serviceDate, from: fromCode, to: toCode)
@@ -3040,6 +3039,26 @@ class GoViewModel: ObservableObject {
             )
         }
 
+        // The line timetable has every direct train for the day and answers in well
+        // under a second, while GO's Journey windows each take 0.1–8 s at random
+        // (St. Catharines → Union, Dec 2026: the slowest of 12 windows set the board
+        // at 7–9 s). Show the timetable's trains as soon as they land; the full
+        // build below still merges Journey's rows (platforms, transfers) over them.
+        let railTimetableLoad: Task<ScheduleJourneyResponse?, Never>? = loadsRailTimetable
+            ? Task { @MainActor [weak self] in
+                guard let self else { return nil }
+                let timetable = await self.withinBudget(.journeyDay, requestID: loadID) {
+                    try? await scheduleService.getRailGTFSJourneys(for: serviceDate, from: fromCode, to: toCode)
+                } ?? nil
+                if publishesEarly, let partialRequestID, let timetable, !Task.isCancelled {
+                    let rows = ScheduledTripBuilder.build(nowWindowInput(timetable)).trips
+                    if !rows.isEmpty { self.publishPartial(rows, source: .timetable, requestID: partialRequestID) }
+                }
+                return timetable
+            }
+            : nil
+        defer { railTimetableLoad?.cancel() }
+
         let journeyService = service
         let journeyInterval = ShellOpenSignpost.begin("search.journey")
         var journeyTimedOut = false
@@ -3113,7 +3132,7 @@ class GoViewModel: ObservableObject {
         // services for an otherwise operating corridor/date. The official full
         // timetable fills those gaps; API candidates win matching trip keys.
         var railTimetableLoaded = false
-        if let timetable = await railTimetableTask {
+        if let timetable = await railTimetableLoad?.value {
             railTimetableLoaded = true
             decodedResponses.append(timetable)
         }
