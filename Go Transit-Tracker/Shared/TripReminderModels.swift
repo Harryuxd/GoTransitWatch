@@ -545,7 +545,11 @@ nonisolated struct TripReminderActivityAttributes: ActivityAttributes {
     var journeyLegs: [TripLiveActivityJourneyLeg]? = nil
 
     var isBus: Bool { mode == "bus" || (mode == nil && lineCode?.first?.isNumber == true) }
-    var vehicleSymbol: String { isBus ? "bus.fill" : "tram.fill" }
+    /// The vehicle you arrive on: a transfer trip ending on a bus shows a bus.
+    var vehicleSymbol: String {
+        let endsOnBus = journeyLegs?.last.map { $0.mode == "bus" } ?? isBus
+        return endsOnBus ? "bus.fill" : "tram.fill"
+    }
 }
 
 enum ReminderNotificationCategory {

@@ -892,6 +892,13 @@ private func liveActivitySmallFamilyCommuteMode(
         return .arrived
     }
 
+    // Bus and multi-leg trips have no live "left the stop" signal (GO's bus feed has
+    // no GPS), so without this they sat on "Departs now" for the whole ride.
+    if liveActivityIsScheduleTrackedJourney(attributes),
+       now >= state.departureDate.addingTimeInterval(60) {
+        return state.arrivalDate.timeIntervalSince(now) <= 120 ? .arriving : .onBoard
+    }
+
     let hasLeft = liveActivityHasLeftOrigin(
         state: state,
         fromCode: attributes.fromCode,
@@ -922,6 +929,11 @@ private func liveActivitySmallFamilyCommuteMode(
     // CarPlay-first: while driving to the station, default to approach layout
     // (train location + dep countdown) unless the train is already boarding.
     return .approachingOrigin
+}
+
+/// Bus and multi-leg (transfer) trips: progress follows the timetable, leg by leg.
+private func liveActivityIsScheduleTrackedJourney(_ attributes: TripReminderActivityAttributes) -> Bool {
+    attributes.isBus || !(attributes.journeyLegs ?? []).isEmpty
 }
 
 /// Flight-style journey card for CarPlay Dashboard and the Watch Smart Stack.
@@ -1034,20 +1046,38 @@ private struct TripLiveActivitySmallFamilyView: View {
                 } else if mode == .arriving || mode == .arrived || center.isArrived {
                     smallArrivalCard(mode: mode, now: now)
                 } else {
+                    let isJourney = liveActivityIsScheduleTrackedJourney(attributes)
                     VStack(spacing: 2) {
-                        LiveActivityBrandHeader(
-                            compact: true,
-                            centered: true,
-                            lineCode: state.lineCode ?? attributes.lineCode,
-                            lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName
-                        )
-                            .padding(.bottom, 1)
+                        if isJourney {
+                            smallJourneyLegRow(now: now)
+                                .padding(.bottom, 1)
+                        } else {
+                            LiveActivityBrandHeader(
+                                compact: true,
+                                centered: true,
+                                lineCode: state.lineCode ?? attributes.lineCode,
+                                lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName
+                            )
+                                .padding(.bottom, 1)
+                        }
 
                         // Keep arc endpoints clear of UN / AL in the columns below.
-                        smallFamilyTopRow(mode: mode, now: now)
+                        Group {
+                            if isJourney {
+                                smallJourneyArc(now: now)
+                            } else {
+                                smallFamilyTopRow(mode: mode, now: now)
+                            }
+                        }
                             .padding(.bottom, LiveActivitySmallFamilyMetrics.arcBottomClearance)
 
                         switch mode {
+                        case .onBoard where isJourney:
+                            HStack(alignment: .bottom, spacing: LiveActivitySmallFamilyMetrics.columnSpacing) {
+                                smallOriginColumn(departed: true)
+                                smallJourneyOnBoardCenterColumn(now: now)
+                                smallDestinationColumn()
+                            }
                         case .onBoard:
                             smallOnBoardColumns(center: center, now: now)
                         default:
@@ -1066,16 +1096,53 @@ private struct TripLiveActivitySmallFamilyView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func smallFamilyHeaderBar() -> some View {
-        HStack(spacing: 4) {
+    /// The leg the rider is on or about to board: buses and transfers carry legs; a
+    /// plain bus trip gets one synthesized from its route.
+    private func smallFamilyCurrentLeg(now: Date) -> TripLiveActivityJourneyLeg? {
+        if let legs = attributes.journeyLegs, !legs.isEmpty {
+            let index = TripLiveActivityJourneyProgress.guidance(legs: legs, now: now)?.legIndex ?? 0
+            return legs[min(max(index, 0), legs.count - 1)]
+        }
+        guard attributes.isBus else { return nil }
+        return TripLiveActivityJourneyLeg(route: state.lineCode ?? attributes.lineCode ?? "GO", mode: "bus",
+                                          colorHex: "00853F", stopCodes: [attributes.fromCode, attributes.toCode],
+                                          stopNames: [attributes.fromName, attributes.toName],
+                                          stopTimes: [state.departureDate, state.arrivalDate])
+    }
+
+    @ViewBuilder
+    private func smallFamilyHeaderBar(now: Date) -> some View {
+        if let leg = smallFamilyCurrentLeg(now: now), leg.mode == "bus" {
+            // Bus leg: the GO bus circle (route number in its colour) and where this bus goes.
+            HStack(spacing: 6) {
+                LiveActivityBusRouteBadge(route: leg.route, tint: Color(hex: leg.colorHex), size: 24)
+                Text(verbatim: "→ \(liveActivityReadableStationName(compactStationName(leg.alightingName)))")
+                    .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureRouteSize, weight: .bold, design: .rounded))
+                    .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 29)
+            .padding(.horizontal, 8)
+        } else {
+            smallFamilyTrainHeaderBar(lineCode: smallFamilyCurrentLeg(now: now)?.route)
+        }
+    }
+
+    /// Train leg: the GO mark in the line colour, the line name and the station codes.
+    private func smallFamilyTrainHeaderBar(lineCode legLine: String?) -> some View {
+        let code = legLine ?? state.lineCode ?? attributes.lineCode
+        let name = legLine.flatMap { GOLine.find(code: $0)?.name } ?? preDepartureLineName
+        return HStack(spacing: 4) {
             liveActivityLineLogoImage(
-                lineCode: state.lineCode ?? attributes.lineCode,
+                lineCode: code,
                 lineName: state.lineName.isEmpty ? attributes.lineName : state.lineName,
                 height: 10,
-                tint: lineAccent
+                tint: Color(hex: GOLine.find(code: code)?.color ?? "#00853F")
             )
 
-            Text(preDepartureLineName)
+            Text(name)
                 .font(.system(size: LiveActivitySmallFamilyMetrics.preDepartureHeaderSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(LiveActivityTheme.paper.opacity(0.9))
                 .lineLimit(1)
@@ -1128,7 +1195,7 @@ private struct TripLiveActivitySmallFamilyView: View {
             : String(localized: "Arriving at \(destName)", comment: "Live Activity arrival card headline when arriving. Do not translate the station name.")
 
         return VStack(spacing: 0) {
-            smallFamilyHeaderBar()
+            smallFamilyHeaderBar(now: now)
 
             Rectangle()
                 .fill(LiveActivityTheme.paper.opacity(0.22))
@@ -1166,7 +1233,7 @@ private struct TripLiveActivitySmallFamilyView: View {
         )
 
         return VStack(spacing: 0) {
-            smallFamilyHeaderBar()
+            smallFamilyHeaderBar(now: now)
 
             Rectangle()
                 .fill(LiveActivityTheme.paper.opacity(0.22))
@@ -1290,6 +1357,97 @@ private struct TripLiveActivitySmallFamilyView: View {
             )
             .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
         }
+    }
+
+    /// Bus / transfer trips: the arc fills on the timetable, with a dot at each transfer.
+    private func smallJourneyArc(now: Date) -> some View {
+        let start = state.departureDate
+        let total = max(state.arrivalDate.timeIntervalSince(start), 60)
+        let legs = attributes.journeyLegs ?? []
+        let marks: [CGFloat] = legs.dropLast().compactMap { leg in
+            guard let arrival = leg.arrival else { return nil }
+            return CGFloat(min(max(arrival.timeIntervalSince(start) / total, 0.08), 0.92))
+        }
+        return LiveActivitySmallFamilyJourneyArc(
+            start: start,
+            end: state.arrivalDate,
+            now: now,
+            accent: lineAccent,
+            hasDepartedOrigin: now >= start,
+            vehicleSymbol: attributes.vehicleSymbol,
+            transferMarks: marks
+        )
+        .frame(height: LiveActivitySmallFamilyMetrics.arcHeight)
+    }
+
+    /// Bus / transfer trips on the arc card: the current leg (bus route or GO line) and
+    /// where it goes, in the brand row's slot.
+    private func smallJourneyLegRow(now: Date) -> some View {
+        let leg = smallFamilyCurrentLeg(now: now)
+        let tint = Color(hex: leg?.colorHex ?? "00853F")
+        let isBus = leg?.mode == "bus"
+        let route = leg?.route ?? (state.lineCode ?? attributes.lineCode ?? "")
+        let label = isBus ? route : (GOLine.find(code: route)?.code ?? route)
+        let destination = liveActivityReadableStationName(compactStationName(leg?.alightingName ?? attributes.toName))
+        return HStack(spacing: 3) {
+            HStack(spacing: 2) {
+                liveActivityGOLogoImage(height: 5, tint: .white)
+                Text(verbatim: label)
+                    .font(.system(size: 7, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 10)
+            .background(tint.mix(with: .black, by: 0.25), in: Capsule())
+
+            Text(verbatim: "→ \(destination)")
+                .font(.system(size: 7, weight: .semibold, design: .rounded))
+                .foregroundStyle(LiveActivityTheme.paper.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Bus / transfer trips on board: next stop (or where to change) and progress on this leg.
+    private func smallJourneyOnBoardCenterColumn(now: Date) -> some View {
+        let legs = attributes.journeyLegs ?? []
+        let guidance = legs.isEmpty ? nil : TripLiveActivityJourneyProgress.guidance(legs: legs, now: now)
+        let leg = guidance.map { legs[min(max($0.legIndex, 0), legs.count - 1)] }
+        let isLastLeg = guidance.map { $0.legIndex >= legs.count - 1 } ?? true
+        let label: String
+        var progress: CGFloat? = nil
+        if let guidance, let leg, guidance.phase == .transfer {
+            label = String(localized: "Change at \(liveActivityReadableStationName(compactStationName(leg.boardingName)))")
+        } else {
+            let from = leg?.departure ?? state.departureDate
+            let to = leg?.arrival ?? state.arrivalDate
+            progress = CGFloat(min(max(now.timeIntervalSince(from) / max(to.timeIntervalSince(from), 60), 0), 1))
+            if let next = guidance?.nextStopName, !next.isEmpty {
+                label = liveActivityReadableStationName(compactStationName(next))
+            } else if !isLastLeg, let leg {
+                label = String(localized: "Change at \(liveActivityReadableStationName(compactStationName(leg.alightingName)))")
+            } else {
+                label = liveActivityReadableStationName(compactStationName(attributes.toName))
+            }
+        }
+        return VStack(spacing: 2) {
+            Text(verbatim: label)
+                .font(LiveActivitySmallFamilyMetrics.nextStopFont)
+                .foregroundStyle(LiveActivityTheme.paper.opacity(0.92))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let progress {
+                LiveActivitySmallFamilyNextStopProgressBar(progress: progress)
+                    .frame(height: LiveActivitySmallFamilyMetrics.nextStopProgressHeight)
+                    .padding(.horizontal, 2)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(minWidth: 52, maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     /// Yellow departure platform chip — walk icon + P# (matches in-app `ShellPlatformChip`).
@@ -1457,7 +1615,7 @@ private struct TripLiveActivitySmallFamilyView: View {
     /// Origin stop code + scheduled departure (no Departed / Boarding under the time).
     private func smallOriginColumn(departed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(attributes.isBus || attributes.journeyLegs != nil ? attributes.fromName : attributes.fromCode.uppercased())
+            Text(verbatim: liveActivityShortStopLabel(code: attributes.fromCode, name: attributes.fromName))
                 .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
                 .foregroundStyle(departed ? LiveActivityTheme.muted : LiveActivityTheme.paper)
                 .lineLimit(1)
@@ -1554,7 +1712,7 @@ private struct TripLiveActivitySmallFamilyView: View {
     private func smallDestinationColumn(showPlatform: Bool = false) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             HStack(spacing: 4) {
-                Text(attributes.isBus || attributes.journeyLegs != nil ? attributes.toName : attributes.toCode.uppercased())
+                Text(verbatim: liveActivityShortStopLabel(code: attributes.toCode, name: attributes.toName))
                     .font(LiveActivitySmallFamilyMetrics.stationCodeFont)
                     .foregroundStyle(LiveActivityTheme.paper)
                     .lineLimit(1)
@@ -1733,6 +1891,8 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
     /// When set, draws a moving location marker along the arc (commute approach phase).
     var trainAlongArc: CGFloat? = nil
     var vehicleSymbol: String = "tram.fill"
+    /// Where each transfer happens along the arc (0…1), drawn as dots.
+    var transferMarks: [CGFloat] = []
 
     /// White stroke length — trip progress only after leaving the boarding stop.
     /// Pre-boarding: empty arc; optional `trainAlongArc` dot shows upstream train only.
@@ -1787,6 +1947,15 @@ private struct LiveActivitySmallFamilyJourneyArc: View {
                             lineCap: .round
                         )
                     )
+
+                ForEach(Array(transferMarks.enumerated()), id: \.offset) { _, mark in
+                    let reached = progressFill >= mark
+                    Circle()
+                        .fill(reached ? progressColor : LiveActivityTheme.ink)
+                        .frame(width: 8, height: 8)
+                        .overlay { Circle().strokeBorder(progressColor, lineWidth: 1.5) }
+                        .position(arc.point(at: mark))
+                }
 
                 smallFamilyArcEndpoint(
                     systemName: "arrow.up.forward",
@@ -5537,6 +5706,27 @@ private func liveActivityApproachFallbackDisplay(
     return trimmed
 }
 
+/// Two-to-four letter label for the CarPlay columns, which fit only a few characters.
+/// GO stations use their code (UN, NI); bus stops get initials ("York Mills Bus
+/// Terminal" → YM) or, for a single word, its first three letters.
+private func liveActivityShortStopLabel(code: String, name: String) -> String {
+    let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    if (2...3).contains(trimmed.count), trimmed.allSatisfy(\.isLetter) { return trimmed }
+    if let station = GOStation.station(forStopCode: code)?.stopCode.uppercased(),
+       (2...3).contains(station.count), station.allSatisfy(\.isLetter) {
+        return station
+    }
+    let skip: Set<String> = ["BUS", "TERMINAL", "GO", "STATION", "STOP", "PARK", "&", "RIDE", "@", "AT", "THE", "OF"]
+    let words = compactStationName(name)
+        .components(separatedBy: CharacterSet.alphanumerics.inverted)
+        .filter { !$0.isEmpty && !skip.contains($0.uppercased()) }
+    if words.count >= 2 {
+        return String(words.prefix(3).compactMap(\.first)).uppercased()
+    }
+    if let word = words.first { return String(word.prefix(3)).uppercased() }
+    return trimmed.isEmpty ? name : trimmed
+}
+
 private func compactStationName(_ name: String) -> String {
     name
         .replacingOccurrences(of: " Station", with: "")
@@ -5619,6 +5809,9 @@ private func liveActivityRouteEndpointsCaption(
     return "\(left) – \(right)"
 }
 
+/// How long before departure a missing live fix starts to look like a problem.
+private let liveActivityLiveDataExpectedLead: TimeInterval = 15 * 60
+
 private func liveActivityDepartTimeColor(
     _ state: TripReminderActivityAttributes.ContentState,
     attributes: TripReminderActivityAttributes
@@ -5630,7 +5823,11 @@ private func liveActivityDepartTimeColor(
     if lower.contains("cancel") {
         return LiveActivityTheme.delayed
     }
-    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+    // No live position is normal well before departure (GO buses rarely report until
+    // close to it): only grey out once a live fix should exist, so a newly added trip
+    // doesn't look disconnected.
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable,
+       state.departureDate.timeIntervalSinceNow < liveActivityLiveDataExpectedLead {
         return LiveActivityTheme.muted.opacity(0.85)
     }
     return LiveActivityTheme.lime
@@ -5676,7 +5873,11 @@ private func liveActivityPreDepartureStatusColor(
     if liveActivityIsDelayed(state, fromCode: attributes.fromCode, toCode: attributes.toCode) {
         return LiveActivityTheme.delayed
     }
-    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable {
+    // No live position is normal well before departure (GO buses rarely report until
+    // close to it): only grey out once a live fix should exist, so a newly added trip
+    // doesn't look disconnected.
+    if lower.contains("unavailable") || DepartureStatus(fromString: state.statusLabel) == .trackingUnavailable,
+       state.departureDate.timeIntervalSinceNow < liveActivityLiveDataExpectedLead {
         return LiveActivityTheme.muted.opacity(0.85)
     }
     return LiveActivityTheme.paper.opacity(0.9)
@@ -6238,6 +6439,12 @@ private enum BusJourneyPreviewData {
     let (attributes, state) = BusJourneyPreviewData.make()
     TripLiveActivityFullView(attributes: attributes, state: state)
         .frame(width: 380, height: 160)
+}
+
+#Preview("CarPlay · Bus · riding to transfer") {
+    let (attributes, state) = BusJourneyPreviewData.make()
+    TripLiveActivitySmallFamilyView(attributes: attributes, state: state)
+        .frame(width: 168, height: 72)
 }
 
 #Preview("Bus · Transfer to 47D") {

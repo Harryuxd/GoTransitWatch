@@ -1257,6 +1257,64 @@ private extension String {
     }
 }
 
+// Service at a Glance calls both decks "Coach". GTFS-RT carries the physical
+// vehicle number in vehicle.vehicle.id and the service date, line and trip in trip_id.
+struct BusFleetFeed: Decodable {
+    struct Entity: Decodable {
+        let vehicle: Position?
+    }
+    struct Position: Decodable {
+        let trip: Trip?
+        let vehicle: Vehicle?
+        let timestamp: Double?
+    }
+    struct Trip: Decodable {
+        let trip_id: String?
+    }
+    struct Vehicle: Decodable {
+        let id: String?
+    }
+    let entity: [Entity]
+
+    func index(now: Double) -> BusFleetIndex {
+        var types: [String: String] = [:]
+        for row in entity {
+            guard let fix = row.vehicle, let stamp = fix.timestamp,
+                  now - stamp >= -60, now - stamp < 600,
+                  let tripID = fix.trip?.trip_id, let number = fix.vehicle?.id else { continue }
+            let parts = tripID.components(separatedBy: "-")
+            guard parts.count == 3, parts[0].count == 8, Int(parts[0]) != nil,
+                  Int(parts[1]) != nil, !parts[2].isEmpty else { continue }
+            let key = parts[1] + "-" + parts[2]
+            let type = BusFleetIndex.body(number: number)
+            // Never resolve conflicting assignments by feed order.
+            if let previous = types[key], previous != type {
+                types[key] = "unknown"
+            } else {
+                types[key] = type
+            }
+        }
+        return BusFleetIndex(types: types)
+    }
+}
+
+struct BusFleetIndex {
+    let types: [String: String]
+
+    static func body(number: String) -> String {
+        guard number.count == 4, let n = Int(number) else { return "unknown" }
+        if n >= 8000 && n <= 8999 { return "double" }
+        if (n >= 2000 && n <= 2999) || (n >= 5000 && n <= 5999) { return "coach" }
+        return "unknown"
+    }
+
+    func lookup(line: String?, trip: String?) -> String {
+        guard let line, let trip else { return "unknown" }
+        let key = line.trimmingCharacters(in: .whitespacesAndNewlines) + "-" + trip.trimmingCharacters(in: .whitespacesAndNewlines)
+        return types[key] ?? "unknown"
+    }
+}
+
 struct ActiveBusesResponse: Codable {
     let serviceataGlance: BusServiceAtGlance?
     let trips: ActiveBusTrips?

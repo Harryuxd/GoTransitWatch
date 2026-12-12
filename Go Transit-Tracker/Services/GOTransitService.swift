@@ -426,6 +426,11 @@ class GOTransitService: ObservableObject {
     }
 
     /// GET /ServiceataGlance/Buses/All
+    func busFleetIndex() async throws -> BusFleetIndex {
+        let feed: BusFleetFeed = try await fetch("/Gtfs/Feed/VehiclePosition")
+        return feed.index(now: Date().timeIntervalSince1970)
+    }
+
     func getActiveBuses() async throws -> ActiveBusesResponse {
         try await fetch("/ServiceataGlance/Buses/All")
     }

@@ -35,6 +35,7 @@ struct TripCorridorStaticMap: View {
     var stopPins: [StopPin]
     var trainCoordinate: CLLocationCoordinate2D?
     var trainHeading: Double? = nil
+    var trainFormation: MapTrainFormation? = nil
     var lineColor: Color
     var cornerRadius: CGFloat = 16
 
@@ -72,7 +73,7 @@ struct TripCorridorStaticMap: View {
         }
         let train = trainCoordinate.map { "\(round5($0.latitude)),\(round5($0.longitude))" } ?? "-"
         let w = Int(size.width.rounded()), h = Int(size.height.rounded())
-        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|s\(segments.count)|t\(train)|heading\(trainHeading ?? 0)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
+        return "\(tag(fullCoordinates))|\(tag(passedCoordinates))|\(tag(upcomingCoordinates))|s\(segments.count)|t\(train)|cars\(trainFormation?.rawValue ?? 0)|heading\(trainHeading ?? 0)|\(w)x\(h)|\(colorScheme == .dark ? "d" : "l")"
     }
 
     private func regenerateIfNeeded(size: CGSize) async {
@@ -95,6 +96,7 @@ struct TripCorridorStaticMap: View {
             stopPins: stopPins,
             train: trainCoordinate,
             trainHeading: trainHeading,
+            trainFormation: trainFormation,
             lineColor: uiLine,
             scheme: scheme
         )
@@ -139,6 +141,7 @@ struct TripCorridorStaticMap: View {
         stopPins: [StopPin],
         train: CLLocationCoordinate2D?,
         trainHeading: Double?,
+        trainFormation: MapTrainFormation?,
         lineColor: UIColor,
         scheme: ColorScheme
     ) async -> UIImage? {
@@ -220,7 +223,13 @@ struct TripCorridorStaticMap: View {
                 let halo = CGRect(x: point.x - 18, y: point.y - 18, width: 36, height: 36)
                 cg.setFillColor(lineColor.withAlphaComponent(0.2).cgColor)
                 cg.fillEllipse(in: halo)
-                if let avatar = UIImage(named: "GOTrainMapTop") {
+                if let trainFormation {
+                    cg.saveGState()
+                    cg.translateBy(x: point.x, y: point.y)
+                    let rail = ProjectedRail.trip(full, at: train) { snapshot.point(for: $0) }
+                    trainFormation.draw(in: cg, heading: (trainHeading ?? 0) * .pi / 180, spacing: 10, project: rail?.point)
+                    cg.restoreGState()
+                } else if let avatar = UIImage(named: "GOTrainMapTop") {
                     // Match the expanded map's 24 × 64 pt avatar without stretching it.
                     let scale = min(24 / avatar.size.width, 64 / avatar.size.height)
                     let size = CGSize(width: avatar.size.width * scale, height: avatar.size.height * scale)

@@ -1402,8 +1402,18 @@ final class TrainTrackingManager: ObservableObject {
         }
 
         let fetchStartedAt = Date()
-        let snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
+        var snapshot = await LiveActivityTripUpdater.refresh(payload: payload)
         guard savedTrips.contains(where: { $0.id == payload.id }) else { return }
+        // A platform our server pushed to the Live Activity (with its "Platform changed"
+        // alert) beats a scheduled or likely one from this fetch. Without this My Trips,
+        // trip detail and shared links kept the old "Likely" platform after the alert.
+        let displayed = (activity ?? trackingKindActivities().first { $0.attributes.sessionID == sessionID })?
+            .content.state
+        if !snapshot.fromPlatformConfirmed, displayed?.fromPlatformConfirmed == true,
+           let pushed = displayed?.fromPlatformText?.trimmingCharacters(in: .whitespacesAndNewlines), !pushed.isEmpty {
+            snapshot.fromPlatformText = pushed
+            snapshot.fromPlatformConfirmed = true
+        }
         if activeSessionID == sessionID {
             isInMotion = snapshot.isInMotion
             motionLabel = motionLabel(for: snapshot)

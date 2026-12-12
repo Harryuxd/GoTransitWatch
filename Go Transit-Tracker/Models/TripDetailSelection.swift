@@ -13,6 +13,8 @@ struct TripDetailSelection: Identifiable, Hashable {
     let from: GOStation
     let to: GOStation
     var focusServiceAlerts: Bool = false
+    /// Opened from a shared trip link: save it to My Trips on open.
+    var addsToMyTrips: Bool = false
 
     static func == (lhs: TripDetailSelection, rhs: TripDetailSelection) -> Bool {
         lhs.id == rhs.id

@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GO buses · Map preview</title>
+<style>
+body{margin:0;background:#11221e;color:#fafcf7;font:16px system-ui}main{max-width:1040px;margin:auto;padding:4vw}
+header,section{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+article{flex:1;min-width:min(320px,100%)}h1{font-size:clamp(32px,4vw,52px);letter-spacing:-.05em;margin:0}
+p{color:#c1d0c8}a{color:#c8ef88}button{border:1px solid #749488;padding:10px 18px;color:white;background:transparent;border-radius:24px;font:inherit}
+img{width:100%}.map{height:185px;border-radius:20px;position:relative;overflow:hidden;background-color:#e7edeb;background-image:linear-gradient(90deg,#fff8 4px,transparent 4px),linear-gradient(#fff8 4px,transparent 4px);background-size:72px 48px}
+.dark{background-color:#263438;background-image:linear-gradient(90deg,#182428 4px,transparent 4px),linear-gradient(#182428 4px,transparent 4px)}
+svg{width:100%;height:100%}.marker{position:absolute;top:0;left:0;width:30px;height:30px;border-radius:50%;background:#00773f47;display:grid;place-content:center;offset-path:path('M-20 150 H95 C255 150 190 36 375 36 H1100');offset-rotate:auto 90deg;animation:drive 17s linear infinite;animation-delay:-4.5s}
+.marker img{width:auto;height:48px;filter:drop-shadow(0 1px 1.5px #0008)}
+@keyframes drive{from{offset-distance:0%}to{offset-distance:100%}}.paused .marker{animation-play-state:paused}
+</style>
+<main><header><h1>GO buses</h1><button id="play">Pause</button></header>
+<p>Simulated route · 48-point map markers</p><section></section></main>
+<script>
+for(const [name,title,theme] of [['GODoubleDecker','Double-decker',''],['GOCoach','Single-deck coach','dark']]){
+const card=document.createElement('article')
+card.innerHTML='<h2>'+title+'</h2><div class="map '+theme+'"><svg><path stroke="#159257" fill="none" stroke-width="4" d="M-20 150 H95 C255 150 190 36 375 36 H1100"/></svg><div class="marker"><img alt="" src="'+name+'-marker.png"></div></div><img src="'+name+'-angle.png" alt="'+title+'"><a href="'+name+'.glb" download>3D model</a> · <a href="'+name+'-top.png">Roof view</a> · <a href="'+name+'-front.png">Front view</a>'
+document.querySelector('section').append(card)
+}
+function pause(){play.textContent=document.body.classList.toggle('paused')?'Play':'Pause'}
+play.onclick=pause
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)pause()
+function resize(){
+ for(const marker of document.querySelectorAll('.marker')){
+ const anim=marker.getAnimations()[0]
+ anim.effect.updateTiming({iterationStart:0})
+ const end=(marker.parentElement.clientWidth+80)/1190
+ anim.effect.setKeyframes([{offsetDistance:'0%'},{offsetDistance:100*end+'%'}])
+ anim.effect.updateTiming({duration:9000,delay:-4200})
+ }
+}
+resize();onresize=resize
+</script>

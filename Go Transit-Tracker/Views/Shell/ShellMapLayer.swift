@@ -100,6 +100,7 @@ final class ShellMapController: ObservableObject {
 
     /// The line codes the map should currently draw.
     var visibleLineCodes: Set<String> {
+        guard !showsAllBuses else { return [] }
         switch lineMode {
         case .myTrains:
             // Fall back to the whole network if the rider has no trips yet.
@@ -115,6 +116,11 @@ final class ShellMapController: ObservableObject {
     /// one route (the board's route filter); nil shows them all.
     @Published var showsAllBuses = false
     @Published var allBusesFilter: String?
+
+    /// Train lines the focused corridor or journey rides. Live trains follow these
+    /// too, so a corridor that draws no lines ("All lines", a search journey) still
+    /// shows the trains on it.
+    @Published private(set) var focusTrainLines: Set<String> = []
 
     /// Union is the hub every line runs into: frame downtown and the inner ends of
     /// the corridors rather than the whole network out to Niagara and Barrie.
@@ -179,6 +185,9 @@ final class ShellMapController: ObservableObject {
         )
         setFocusPath(coordinates, lineCode: lineCode,
                      startLabel: from.routeHeadlineName, endLabel: to.routeHeadlineName)
+        // "All lines": every train line that serves both ends.
+        let trainLines = lineCode.map { [$0] } ?? Set(from.lines).intersection(to.lines)
+        if focusTrainLines != trainLines { focusTrainLines = trainLines }
     }
 
     func showSearchJourney(legs: [GoViewModel.JourneyLeg], from: GOStation, to: GOStation,
@@ -203,6 +212,8 @@ final class ShellMapController: ObservableObject {
                      startLabel: access == nil ? from.routeHeadlineName : (startLabel ?? from.routeHeadlineName),
                      endLabel: egress == nil ? to.routeHeadlineName : (endLabel ?? to.routeHeadlineName))
         focusSegments = segments
+        let trainLines = Set(legs.compactMap(\.lineCode).filter { GOLine.find(code: $0) != nil })
+        if focusTrainLines != trainLines { focusTrainLines = trainLines }
         busStops = MapBusStop.stops(fromLegs: legs)
         focusWaypoints = [
             access.flatMap { $0.coordinates.last }.map { .init(id: "board", name: from.routeHeadlineName, coordinate: $0) },
@@ -266,6 +277,8 @@ final class ShellMapController: ObservableObject {
         focusSegments = nil
         focusWaypoints = []
         busStops = []
+        let trainLines: Set<String> = lineCode.flatMap { GOLine.find(code: $0) == nil ? nil : [$0] } ?? []
+        if focusTrainLines != trainLines { focusTrainLines = trainLines }
         let validCoords = coords.filter {
             $0.latitude.isFinite && $0.longitude.isFinite && CLLocationCoordinate2DIsValid($0)
         }
@@ -313,7 +326,8 @@ struct ShellMapLayer: View {
     private static let userLocationFill = Color("MapLocationGreen")
     /// Extra top inset so the native map compass clears the status bar / notch.
     private static let compassTopInset: CGFloat = 50
-    private var hasFocusPath: Bool { controller.focusPath.count >= 2 }
+    private static let liveVehicleSpace = "liveVehicleMap"
+    private var hasFocusPath: Bool { !controller.showsAllBuses && controller.focusPath.count >= 2 }
 
     private var focusPathColor: Color {
         if controller.focusPathLineCode == UPExpressBrand.routeID { return Color(hex: UPExpressBrand.colorHex) }
@@ -441,7 +455,7 @@ struct ShellMapLayer: View {
         if controller.showsAllBuses {
             return ("all-buses|" + (controller.allBusesFilter ?? ""), [], [], true, [])
         }
-        let trainLines = Set(visibleLineCodes.compactMap(LiveVehicleTracker.routeKey))
+        let trainLines = Set(visibleLineCodes.union(controller.focusTrainLines).compactMap(LiveVehicleTracker.routeKey))
         let segments: [SearchJourneyMap.Segment]
         if !hasFocusPath {
             segments = []
@@ -587,7 +601,7 @@ struct ShellMapLayer: View {
                     }
                     .annotationTitles(.hidden)
                 }
-            } else if let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
+            } else if !controller.showsAllBuses, let target = controller.targetCoordinate, target.latitude.isFinite, target.longitude.isFinite, CLLocationCoordinate2DIsValid(target) {
                 Annotation(controller.targetCoordinateLabel ?? "Selected", coordinate: target) {
                     tappableFocusEndpoint(at: target, fill: focusPathColor, label: controller.targetCoordinateLabel)
                 }
@@ -658,8 +672,28 @@ struct ShellMapLayer: View {
         // Live vehicles turn with the map while it rotates, not only once it settles.
         .onMapCameraChange(frequency: .continuous) { context in
             liveVehicles.mapHeading = context.camera.heading
+            liveVehicles.mapPitch = context.camera.pitch
         }
+        // The drawing and the tap below must share one space: plain `.local` taps come
+        // back offset by the map's top safe-area padding.
+        .coordinateSpace(.named(Self.liveVehicleSpace))
         .overlay { LiveVehicleLayer(tracker: liveVehicles, proxy: proxy) }
+        // Tap a live train or bus for where it's going; a tap elsewhere closes the card.
+        // Simultaneous, so the map's own taps (stations, pins) still work.
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(Self.liveVehicleSpace)).onEnded {
+            liveVehicles.select(at: $0.location)
+        })
+        .overlay(alignment: .top) {
+            if let detail = liveVehicles.selectedDetail {
+                LiveVehicleCard(detail: detail) { liveVehicles.clearSelection() }
+                    // Clear of the status bar and the map buttons down the right edge.
+                    .padding(.leading, 16)
+                    .padding(.trailing, 76)
+                    .padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.3), value: liveVehicles.selectedID)
         }
         // The map fills under the status bar (parent ignores safe area), so the
         // native compass would otherwise hug the very top. Nudge the map's top
@@ -678,6 +712,7 @@ struct ShellMapLayer: View {
         // stops polling in the background.
         .task(id: liveVehicleRequest.key) {
             let request = liveVehicleRequest
+            liveVehicles.clearSelection()
             await liveVehicles.track(busRoutes: request.busRoutes, busSegments: request.busSegments,
                                      allBuses: request.allBuses, allBusesFilter: controller.allBusesFilter,
                                      trainLines: request.trainLines)

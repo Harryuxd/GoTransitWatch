@@ -34,7 +34,8 @@ enum PendingTripDeepLinkPresentation {
             trip: trip,
             from: fromStation,
             to: toStation,
-            focusServiceAlerts: pending.focusTripServiceAlerts
+            focusServiceAlerts: pending.focusTripServiceAlerts,
+            addsToMyTrips: pending.isSharedTrip
         )
     }
 

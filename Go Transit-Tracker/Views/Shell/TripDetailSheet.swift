@@ -26,7 +26,8 @@ struct TripDetailSheet: View {
                 trip: selection.trip,
                 from: selection.from,
                 to: selection.to,
-                focusServiceAlerts: selection.focusServiceAlerts
+                focusServiceAlerts: selection.focusServiceAlerts,
+                addsToMyTrips: selection.addsToMyTrips
             )
                 .environmentObject(AlertsFeed.shared)
         }

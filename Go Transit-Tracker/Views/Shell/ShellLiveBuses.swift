@@ -24,10 +24,12 @@ final class LiveVehicleTracker: ObservableObject {
     enum Kind: Equatable { case train, bus }
 
     struct Marker {
+        let id: String
         let kind: Kind
         let color: Color
         let coordinate: CLLocationCoordinate2D
         let heading: Double?
+        let busBody: String?
         let formation: MapTrainFormation?
         let track: (path: LiveBusPath, along: Double)?
     }
@@ -36,8 +38,57 @@ final class LiveVehicleTracker: ObservableObject {
     @Published private(set) var hasVehicles = false
     /// Camera heading, kept current while the map turns (not published: read per frame).
     var mapHeading: Double = 0
+    /// Camera tilt in degrees (0 = straight down). Tilted maps show the cars' sides.
+    var mapPitch: Double = 0
 
-    private struct Info { let kind: Kind; let route: String; let trip: String; let color: Color; var formation: MapTrainFormation? }
+    private struct Info {
+        let kind: Kind; let route: String; let trip: String; let color: Color
+        var formation: MapTrainFormation?; var busBody: String?
+        var trip_: Trip = .init()
+    }
+
+    /// Where a vehicle is going, from the latest feed fix (stop codes).
+    struct Trip: Equatable {
+        var destination: String?
+        var display: String?
+        var nextStop: String?
+        var atStation: String?
+        var delaySeconds: Int?
+    }
+
+    /// What the tapped vehicle's card shows.
+    struct Detail: Equatable {
+        let id: String
+        let kind: Kind
+        let route: String
+        let color: Color
+        let trip: Trip
+    }
+
+    /// The tapped vehicle, if any; its card stays up until the map is tapped elsewhere.
+    @Published private(set) var selectedID: String?
+    var selectedDetail: Detail? {
+        guard let id = selectedID, let entry = info[id] else { return nil }
+        return Detail(id: id, kind: entry.kind, route: entry.route, color: entry.color, trip: entry.trip_)
+    }
+    /// Where each vehicle was drawn last frame, for tapping (not published: per frame).
+    var drawnPoints: [(id: String, kind: Kind, point: CGPoint)] = []
+
+    /// Selects the vehicle drawn nearest a tap (trains first), or clears the selection.
+    func select(at point: CGPoint) {
+        var best: (id: String, rank: CGFloat)?
+        for drawn in drawnPoints {
+            let distance: CGFloat = hypot(drawn.point.x - point.x, drawn.point.y - point.y)
+            guard distance < 28 else { continue }
+            // Trains win over buses on the same spot.
+            let rank = distance + (drawn.kind == .train ? 0 : 100)
+            if best == nil || rank < best!.rank { best = (drawn.id, rank) }
+        }
+        let id = best?.id
+        if id != selectedID { selectedID = id }
+    }
+
+    func clearSelection() { if selectedID != nil { selectedID = nil } }
 
     private var busRoutes: Set<String> = []
     private var allBuses = false
@@ -106,8 +157,8 @@ final class LiveVehicleTracker: ObservableObject {
             guard let info = info[id] else { continue }
             motions[id]?.advance(to: date, dt: dt)
             guard let motion = motions[id] else { continue }
-            markers.append(Marker(kind: info.kind, color: info.color, coordinate: motion.displayed, heading: motion.heading,
-                                  formation: info.formation, track: info.formation == nil ? nil : motion.trackPosition))
+            markers.append(Marker(id: id, kind: info.kind, color: info.color, coordinate: motion.displayed, heading: motion.heading,
+                                  busBody: info.busBody, formation: info.formation, track: motion.trackPosition))
         }
         // Trains over buses.
         return markers.sorted { $0.kind == .bus && $1.kind == .train }
@@ -159,7 +210,8 @@ final class LiveVehicleTracker: ObservableObject {
             let wantsTrains = !trainLines.isEmpty, wantsBuses = wantsBuses
             async let trains = wantsTrains ? try? GOTransitService.shared.getActiveTrains().activeTrains : nil
             async let buses = wantsBuses ? try? GOTransitService.shared.getActiveBuses().activeBuses : nil
-            let (trainList, busList) = await (trains, buses)
+            async let fleet = wantsBuses ? try? GOTransitService.shared.busFleetIndex() : nil
+            let (trainList, busList, fleetIndex) = await (trains, buses, fleet)
             guard !Task.isCancelled else { return }
             var reports: [Report] = []
             var answered = Set<Kind>()
@@ -168,7 +220,10 @@ final class LiveVehicleTracker: ObservableObject {
                 reports += trainList.map {
                     Report(kind: .train, trip: $0.tripNumber, codes: [$0.lineCode],
                            latitude: $0.latitude, longitude: $0.longitude, course: $0.course,
-                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate, cars: $0.cars)
+                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate, cars: $0.cars,
+                           trip_: Trip(destination: $0.destinationCode, display: $0.display,
+                                       nextStop: $0.nextStopCode, atStation: $0.atStationCode,
+                                       delaySeconds: $0.delaySeconds))
                 }
             }
             if let busList {
@@ -176,7 +231,11 @@ final class LiveVehicleTracker: ObservableObject {
                 reports += busList.map {
                     Report(kind: .bus, trip: $0.tripNumber, codes: [$0.routeNumber, $0.lineCode],
                            latitude: $0.latitude, longitude: $0.longitude, course: $0.course,
-                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate)
+                           isInMotion: $0.isInMotion, stamp: $0.modifiedDate,
+                           busBody: fleetIndex?.lookup(line: $0.lineCode, trip: $0.tripNumber),
+                           trip_: Trip(destination: $0.destinationCode, display: $0.display,
+                                       nextStop: $0.nextStopCode, atStation: $0.atStationCode,
+                                       delaySeconds: $0.delaySeconds))
                 }
             }
             let delay = answered.isEmpty ? 30 : ingest(reports, answered: answered, now: Date())
@@ -195,6 +254,8 @@ final class LiveVehicleTracker: ObservableObject {
         let isInMotion: Bool?
         let stamp: String?
         var cars: String? = nil
+        var busBody: String? = nil
+        var trip_: Trip = .init()
     }
 
     /// Applies feed responses; returns seconds until the next fix is likely.
@@ -226,6 +287,12 @@ final class LiveVehicleTracker: ObservableObject {
             }
             if report.kind == .train {
                 info[id]?.formation = MapTrainFormation(count: TrainConsistArt.parseCars(report.cars))
+            } else {
+                info[id]?.busBody = report.busBody
+            }
+            if info[id]?.trip_ != report.trip_ {
+                info[id]?.trip_ = report.trip_
+                if id == selectedID { objectWillChange.send() }
             }
             guard let entry = info[id] else { continue }
             if motions[id] == nil {
@@ -250,6 +317,7 @@ final class LiveVehicleTracker: ObservableObject {
     private func remove(_ id: String) {
         motions[id] = nil
         info[id] = nil
+        if selectedID == id { selectedID = nil }
     }
 
     private func refreshHasVehicles() {
@@ -270,20 +338,33 @@ struct LiveVehicleLayer: View {
             Canvas { context, size in
                 let markers = tracker.frame(at: timeline.date)
                 let mapHeading = tracker.mapHeading
+                let tilt = sin(min(max(tracker.mapPitch, 0), 80) * .pi / 180)
                 let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -70, dy: -70)
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let metresPerPoint: Double? = {
-                    guard markers.contains(where: { $0.track != nil }),
-                          let a = proxy.convert(center, from: .local),
-                          let b = proxy.convert(CGPoint(x: center.x + 10, y: center.y), from: .local) else { return nil }
-                    return MKMapPoint(a).distance(to: MKMapPoint(b)) / 10
-                }()
                 let train = context.resolve(Image("GOTrainMapTop").renderingMode(.original))
-                var bus = context.resolve(Image(systemName: "bus.fill"))
-                bus.shading = .color(.white)
+                let doubleDecker = context.resolve(Image("GODoubleDeckerMap").renderingMode(.original))
+                let coach = context.resolve(Image("GOCoachMap").renderingMode(.original))
+                var generic = context.resolve(Image(systemName: "bus.fill"))
+                generic.shading = .color(.white)
+                var drawn: [(id: String, kind: LiveVehicleTracker.Kind, point: CGPoint)] = []
+                defer { tracker.drawnPoints = drawn }
                 for marker in markers {
                     guard let point = proxy.convert(marker.coordinate, to: .local), bounds.contains(point) else { continue }
-                    let angle = Angle.degrees((marker.heading ?? 0) - mapHeading)
+                    drawn.append((marker.id, marker.kind, point))
+                    if marker.id == tracker.selectedID {
+                        let ring = Circle().path(in: CGRect(x: point.x - 22, y: point.y - 22, width: 44, height: 44))
+                        context.fill(ring, with: .color(marker.color.opacity(0.22)))
+                        context.stroke(ring, with: .color(marker.color), lineWidth: 2.5)
+                    }
+                    var angle = Angle.degrees((marker.heading ?? 0) - mapHeading)
+                    // Use the on-screen tangent for rigid markers, even on pitched maps.
+                    if marker.formation == nil, let track = marker.track {
+                        let a = track.path.point(at: track.along - 3).coordinate
+                        let b = track.path.point(at: track.along + 3).coordinate
+                        if let start = proxy.convert(a, to: .local), let end = proxy.convert(b, to: .local), start != end {
+                            let opposite = cos(((marker.heading ?? 0) - TrainMapHeading.bearing(from: a, to: b)) * .pi / 180) < 0
+                            angle = .radians(atan2(end.x - start.x, start.y - end.y) + (opposite ? .pi : 0))
+                        }
+                    }
                     var item = context
                     item.translateBy(x: point.x, y: point.y)
                     switch marker.kind {
@@ -291,41 +372,134 @@ struct LiveVehicleLayer: View {
                         item.fill(Circle().path(in: CGRect(x: -15, y: -15, width: 30, height: 30)),
                                   with: .color(marker.color.opacity(0.25)))
                         if let formation = marker.formation {
-                            item.withCGContext { cg in
-                                formation.draw(in: cg, heading: angle.radians, spacing: 11) { offset in
-                                    guard let track = marker.track, let scale = metresPerPoint, scale > 0 else { return nil }
-                                    let distance = track.along + offset * scale
-                                    guard distance >= 0, distance <= track.path.length,
-                                          let projected = proxy.convert(track.path.point(at: distance).coordinate, to: .local) else { return nil }
-                                    return CGPoint(x: projected.x - point.x, y: projected.y - point.y)
+                            let rail = marker.track.map { track in
+                                ProjectedRail(path: track.path, along: track.along, origin: point) {
+                                    proxy.convert($0, to: .local)
                                 }
+                            }
+                            // Marker size far out; true size (a ~26 m car) once zoomed in past it.
+                            var spacing: CGFloat = 11
+                            if let track = marker.track,
+                               let a = proxy.convert(track.path.point(at: track.along - 13).coordinate, to: .local),
+                               let b = proxy.convert(track.path.point(at: track.along + 13).coordinate, to: .local) {
+                                spacing = min(max(11, hypot(b.x - a.x, b.y - a.y)), 220)
+                            }
+                            let width = max(8, spacing * 0.14)
+                            // A bilevel car is about 1.6× as tall as it is wide.
+                            let wall = width * 1.6 * tilt
+                            item.withCGContext { cg in
+                                formation.draw(in: cg, heading: angle.radians, spacing: spacing,
+                                               width: width, wall: wall, project: rail?.point)
                             }
                         } else {
                             item.rotate(by: angle)
                             item.draw(train, in: CGRect(x: -9, y: -24, width: 18, height: 48))
                         }
                     case .bus:
-                        if marker.heading != nil {
-                            var pointer = item
-                            pointer.rotate(by: angle)
-                            var arrow = Path()
-                            arrow.move(to: CGPoint(x: 0, y: -19))
-                            arrow.addLine(to: CGPoint(x: 5, y: -12))
-                            arrow.addLine(to: CGPoint(x: -5, y: -12))
-                            arrow.closeSubpath()
-                            pointer.fill(arrow, with: .color(marker.color))
+                        let halo = Circle().path(in: CGRect(x: -15, y: -15, width: 30, height: 30))
+                        item.fill(halo, with: .color(marker.color.opacity(0.28)))
+                        guard marker.busBody == "double" || marker.busBody == "coach" else {
+                            item.fill(Circle().path(in: CGRect(x: -12, y: -12, width: 24, height: 24)), with: .color(marker.color))
+                            item.draw(generic, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                            continue
                         }
-                        let disc = Circle().path(in: CGRect(x: -12, y: -12, width: 24, height: 24))
-                        item.fill(Circle().path(in: CGRect(x: -13, y: -12, width: 26, height: 26)),
-                                  with: .color(.black.opacity(0.18)))
-                        item.fill(disc, with: .color(marker.color))
-                        item.stroke(disc, with: .color(.white), lineWidth: 2)
-                        item.draw(bus, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                        let bus = marker.busBody == "coach" ? coach : doubleDecker
+                        let busWidth = 48 * bus.size.width / max(1, bus.size.height)
+                        if marker.heading != nil { item.rotate(by: angle) }
+                        item.addFilter(.shadow(color: .black.opacity(0.45), radius: 1.5, y: 1))
+                        item.draw(bus, in: CGRect(x: -busWidth / 2, y: -24, width: busWidth, height: 48))
                     }
                 }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The tapped vehicle: its line, where it's going, its next stop and how late it runs.
+struct LiveVehicleCard: View {
+    let detail: LiveVehicleTracker.Detail
+    let onClose: () -> Void
+
+    private var title: String {
+        if detail.kind == .train, let line = GOLine.find(code: detail.route) { return line.name }
+        return String(localized: "Route \(detail.route)")
+    }
+
+    /// A stop's name, or nil for codes that name no stop (track points such as "CHER").
+    private func stopName(_ code: String?) -> String? {
+        guard let code = code?.trimmingCharacters(in: .whitespaces), !code.isEmpty else { return nil }
+        let name = RouteStopsProvider.name(forStopCode: code)
+        return name == code ? nil : name
+    }
+
+    private var destination: String? {
+        if let name = stopName(detail.trip.destination) { return name }
+        // The feed's headsign reads "LE - Durham College Oshawa GO": drop the line code.
+        guard var display = detail.trip.display?.trimmingCharacters(in: .whitespaces), !display.isEmpty else { return nil }
+        if let dash = display.range(of: " - "), display.distance(from: display.startIndex, to: dash.lowerBound) <= 4 {
+            display = String(display[dash.upperBound...])
+        }
+        return display
+    }
+
+    private var stopLine: String? {
+        if let name = stopName(detail.trip.atStation) {
+            return String(localized: "At \(name)")
+        }
+        if let name = stopName(detail.trip.nextStop) {
+            return String(localized: "Next stop \(name)",
+                          comment: "Map card for a live train or bus: the stop it reaches next. %@ is a station or stop name.")
+        }
+        return nil
+    }
+
+    private var delay: (text: String, late: Bool)? {
+        guard let seconds = detail.trip.delaySeconds else { return nil }
+        let minutes = seconds / 60
+        return minutes >= 2 ? (String(localized: "\(minutes) min late"), true) : (String(localized: "On Time"), false)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if detail.kind == .train {
+                    // The GO mark and line code (e.g. LW) in the line's colour, as on the boards.
+                    GOLineBadge(lineCode: detail.route, logoHeight: 15, fontSize: 17, layout: .stacked)
+                } else {
+                    ShellBusRouteBadge(number: detail.route, numberSize: 15, vertical: true)
+                }
+            }
+            .frame(minWidth: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                // Wraps rather than truncating: station names run long at large text sizes.
+                (Text(title).foregroundStyle(.secondary)
+                    + (delay.map { Text("  ") + Text($0.text).foregroundStyle($0.late ? Color.orange : Color("TransitGreen")) } ?? Text("")))
+                    .font(.system(size: 13, weight: .semibold))
+                if let destination {
+                    Text("To \(destination)")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                }
+                if let stopLine {
+                    Text(stopLine).font(.system(size: 14, weight: .medium))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(.quaternary, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Close"))
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .accessibilityElement(children: .combine)
     }
 }

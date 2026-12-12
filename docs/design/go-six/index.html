@@ -1,0 +1,54 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GO • Train formations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a19;color:#f6faf5;font:15px system-ui}main{max-width:1080px;margin:auto;padding:4vw 3vw}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em;margin:0}small{color:#b8d6bc;font-weight:600;letter-spacing:.1em}select,button{font:inherit;color:inherit;border:1px solid #61716e;background:#20312f;padding:10px 16px;border-radius:25px;cursor:pointer}canvas{display:block;width:100%;height:clamp(260px,38vw,425px);border-radius:22px;margin:24px 0 14px}img{width:100%;display:block;margin:26px auto}p{color:#b8c8c4}a{color:#bcea87}svg{position:absolute;width:0;height:0}
+</style>
+<main><header><div><small>GO TRANSIT &nbsp; / &nbsp; TRAIN FORMATIONS</small><h1>On the curve</h1></div><div><select id="count" aria-label="Train length"><option>6 cars</option><option>10 cars</option><option>12 cars</option></select> <button id="theme">Dark map</button> <button id="play">Pause</button></div></header>
+<canvas aria-label="Connected cars moving along a simulated rail line"></canvas>
+<footer><span>Simulated movement · Illustrative map</span><button id="zoom">Map size</button></footer>
+<img src="angle.png" alt="Three-quarter view of the 3D model"><img src="top.png" alt="Direct overhead view of the full train">
+<a href="GO-six.glb" download>Download 3D model</a></main>
+<svg><path id="track" d="M-800 120 H-280 C-70 120 -90 -95 170 -95 S445 120 690 120 H960"/></svg>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),path=document.querySelector('path'),len=path.getTotalLength()
+const cars=['cab','coach'].map(name=>{const i=new Image();i.src=name+'.png';return i})
+let n=6
+count.onchange=()=>{
+ n=parseInt(count.value)
+ const folder=n===6?'./':'../go-'+n+'/'
+ document.querySelectorAll('img').forEach(img=>img.src=folder+img.src.split('/').pop())
+ document.querySelector('a').href=folder+'GO-'+(n===6?'six':n)+'.glb'
+}
+let dark=false,small=false,running=!matchMedia('(prefers-reduced-motion: reduce)').matches,t=.232,last=0
+function label(){play.textContent=running?'Pause':'Play'}
+label();play.onclick=()=>{running=!running;label()}
+theme.onclick=()=>{dark=!dark;theme.textContent=dark?'Light map':'Dark map'}
+zoom.onclick=()=>{small=!small;zoom.textContent=small?'Close up':'Map size'}
+function frame(now){
+ if(running)t=(t+Math.min(50,now-last)/38000)%1;last=now
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
+ ctx.setTransform(d,0,0,d,0,0)
+ let scale=small?1:Math.min(1.65,w/(n*52),h/(n*44)),s=300+(len-600)*(1-Math.cos(t*2*Math.PI))/2,pt=v=>path.getPointAtLength(v),mid=pt(s)
+ ctx.fillStyle=dark?'#202b32':'#e9edeb';ctx.fillRect(0,0,w,h)
+ ctx.translate(w/2,h/2);ctx.scale(scale,scale);ctx.translate(-mid.x,-mid.y)
+ ctx.save();ctx.rotate(-.31)
+ for(let x=-2000;x<2000;x+=94)for(let y=-900;y<900;y+=56){
+ ctx.fillStyle=(x+y)%17===0?(dark?'#26463b':'#cde5c9'):(dark?'#29353d':'#dce2e1')
+ ctx.beginPath();ctx.roundRect(x,y,89,51,4);ctx.fill()
+ }
+ ctx.restore()
+ const rail=new Path2D(path.getAttribute('d'))
+ for(let [width,c] of [[10,dark?'#18272d':'#fff'],[5,'#158754']]){ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke(rail)}
+ for(let n of [490,1030,1430]){let p=pt(n);ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#158754';ctx.lineWidth=3;ctx.stroke()}
+ const step=small?11:48
+ for(let i=0;i<n;i++){
+ let v=s+(i-(n-1)/2)*step,a=pt(v-step/2),b=pt(v+step/2)
+ ctx.save();ctx.translate((a.x+b.x)/2,(a.y+b.y)/2);ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x)+(i===n-1?Math.PI:0))
+ ctx.shadowColor='#001b26aa';ctx.shadowBlur=3*d;ctx.shadowOffsetY=2*d
+ ctx.drawImage(cars[i===0||i===n-1?0:1],-step*.503,small?-4:-step*.14,step*1.006,small?8:step*.28);ctx.restore()
+ }
+ requestAnimationFrame(frame)
+}
+Promise.all(cars.map(i=>i.decode())).then(()=>requestAnimationFrame(frame))
+</script>

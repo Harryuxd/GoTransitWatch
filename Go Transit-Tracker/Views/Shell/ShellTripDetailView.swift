@@ -24,16 +24,20 @@ struct ShellTripDetailView: View {
     let from: GOStation
     let to: GOStation
     let focusServiceAlerts: Bool
+    let addsToMyTrips: Bool
 
-    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false) {
+    init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false,
+         addsToMyTrips: Bool = false) {
         _selectedTrip = State(initialValue: trip)
         self.from = from
         self.to = to
         self.focusServiceAlerts = focusServiceAlerts
+        self.addsToMyTrips = addsToMyTrips
     }
 
     var body: some View {
         ShellTripDetailContent(trip: selectedTrip, from: from, to: to, focusServiceAlerts: focusServiceAlerts,
+                               addsToMyTrips: addsToMyTrips && resumedSelection == nil,
                                resumedSelection: resumedSelection, initialVerticalOffset: verticalOffset) { selection, offset in
             resumedSelection = selection
             verticalOffset = offset
@@ -64,7 +68,7 @@ private struct ShellTripDetailContent: View {
     @State private var supportMail: SupportMail?
     @State private var dataIssueReport: DataIssueReportContext?
     @State private var mapPosition: MapCameraPosition = .automatic
-    @State private var trainMapCameraHeading: Double = 0
+    @State private var trainMapCamera: MapCamera?
     @State private var isTripMapMounted = false
     @State private var mapMountTask: Task<Void, Never>?
     @State private var hasLoadedStops = false
@@ -131,6 +135,7 @@ private struct ShellTripDetailContent: View {
     let to: GOStation
 
     private let focusServiceAlerts: Bool
+    private let addsToMyTrips: Bool
     private let onSelectDeparture: (JourneyDepartureSelection, CGFloat) -> Void
     private let resumedSelection: JourneyDepartureSelection?
     private let initialVerticalOffset: CGFloat
@@ -138,6 +143,7 @@ private struct ShellTripDetailContent: View {
     @State private var currentVerticalOffset: CGFloat = 0
 
     init(trip: GoViewModel.GoTrip, from: GOStation, to: GOStation, focusServiceAlerts: Bool = false,
+         addsToMyTrips: Bool = false,
          resumedSelection: JourneyDepartureSelection?, initialVerticalOffset: CGFloat,
          onSelectDeparture: @escaping (JourneyDepartureSelection, CGFloat) -> Void) {
         self.resumedSelection = resumedSelection
@@ -145,6 +151,7 @@ private struct ShellTripDetailContent: View {
         _isStopSpineReady = State(initialValue: resumedSelection != nil)
         self.onSelectDeparture = onSelectDeparture
         self.focusServiceAlerts = focusServiceAlerts
+        self.addsToMyTrips = addsToMyTrips
         self.trip = trip
         self.from = from
         self.to = to
@@ -342,6 +349,7 @@ private struct ShellTripDetailContent: View {
         }
         .shellToast($reminderToast)
         .onAppear { ShellOpenSignpost.endTripOpen() }
+        .task(id: trip.id) { await addSharedTripIfNeeded() }
         .task(id: trip.id) {
             isStopSpineReady = resumedSelection != nil
             isSupplementalReady = false
@@ -1421,6 +1429,7 @@ private struct ShellTripDetailContent: View {
             },
             trainCoordinate: displayedTrainCoordinate,
             trainHeading: displayedTrainHeading,
+            trainFormation: MapTrainFormation(count: viewModel.coachCount),
             lineColor: lineColor
         )
         // Same reason as the live map: the rider's train is their location.
@@ -1438,6 +1447,7 @@ private struct ShellTripDetailContent: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(ShellTheme.cardBorder.opacity(0.4))
                 if canMountMap {
+                    MapReader { proxy in
                     Map(position: $mapPosition, interactionModes: interactionModes) {
                         // The whole trip route is one solid line; progress shows on the stop dots.
                         if mapCoordinates.count >= 2 {
@@ -1454,7 +1464,13 @@ private struct ShellTripDetailContent: View {
                         }
                         if let trainCoordinate = displayedTrainCoordinate {
                             Annotation("Your train", coordinate: trainCoordinate, anchor: .center) {
-                                ShellLiveTrainMarker(lineColor: lineColor, heading: (displayedTrainHeading ?? 0) - trainMapCameraHeading)
+                                ShellLiveTrainMarker(
+                                    lineColor: lineColor, formation: MapTrainFormation(count: viewModel.coachCount),
+                                    heading: (displayedTrainHeading ?? 0) - (trainMapCamera?.heading ?? 0),
+                                    rail: ProjectedRail.trip(mapCoordinates, at: trainCoordinate) {
+                                        proxy.convert($0, to: .local)
+                                    }
+                                )
                             }
                         }
                     }
@@ -1462,7 +1478,8 @@ private struct ShellTripDetailContent: View {
                     // The rider's train is their location; keep it out of replays.
                     .postHogMask()
                     .onMapCameraChange(frequency: .continuous) { context in
-                        trainMapCameraHeading = context.camera.heading
+                        trainMapCamera = context.camera
+                    }
                     }
                 }
             }
@@ -1864,6 +1881,26 @@ private struct ShellTripDetailContent: View {
         .frame(maxWidth: .infinity)
         .disabled(isChangingMyTrips || (!isTrackedOnMyTrains && !ScheduleResumePolicy.canSave(departure: trip.departDate, arrival: trip.arrivalDate)))
         .accessibilityLabel(isTrackedOnMyTrains ? "Remove trip from My Trips" : "Add to My Trips")
+    }
+
+    /// A shared trip link saves the trip to My Trips, so the person meeting the rider
+    /// keeps it (and its live platform and alerts) without hunting for the button.
+    /// Waits for the stops so the saved row matches one added by hand.
+    private func addSharedTripIfNeeded() async {
+        guard addsToMyTrips, !isTrackedOnMyTrains,
+              entitlementManager.hasAccess(to: .savedTrips),
+              ScheduleResumePolicy.canSave(departure: trip.departDate, arrival: trip.arrivalDate) else { return }
+        for _ in 0..<20 where !hasLoadedStops {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        guard !Task.isCancelled, !isTrackedOnMyTrains, !isChangingMyTrips else { return }
+        isChangingMyTrips = true
+        defer { isChangingMyTrips = false }
+        await tracker.saveToMyTrains(reminderPayload, entitlementManager: entitlementManager)
+        guard isTrackedOnMyTrains else { return }
+        AppAnalytics.logEvent(.tripSaved(source: "shared_link", line: trip.lineCode))
+        ShellHaptics.trainAdded()
+        reminderToast = ReminderToast(message: String(localized: "Added to My Trips"), style: .success)
     }
 
     private func toggleMyTrips() {
@@ -2801,18 +2838,30 @@ private struct ShellTripDetailContent: View {
 /// Accent live-position marker for the light route map.
 private struct ShellLiveTrainMarker: View {
     let lineColor: Color
+    let formation: MapTrainFormation?
     let heading: Double
+    let rail: ProjectedRail?
 
     var body: some View {
         ZStack {
             Circle().fill(lineColor.opacity(0.2)).frame(width: 36, height: 36)
-            Image("GOTrainMapTop")
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 64)
-                .rotationEffect(.degrees(heading))
+            if let formation {
+                Canvas { context, size in
+                    context.translateBy(x: size.width / 2, y: size.height / 2)
+                    context.withCGContext { formation.draw(in: $0, heading: heading * .pi / 180, spacing: 13, project: rail?.point) }
+                }
+                .frame(width: 166, height: 166)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            } else {
+                Image("GOTrainMapTop")
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 24, height: 64)
+                    .rotationEffect(.degrees(heading))
+                    .accessibilityHidden(true)
+            }
         }
         .shadow(color: .black.opacity(0.22), radius: 4, y: 1)
         .accessibilityLabel("Train position")

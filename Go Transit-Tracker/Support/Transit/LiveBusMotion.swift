@@ -56,14 +56,20 @@ struct LiveBusPath {
         return best
     }
 
-    /// The point `along` metres from the start, and the bearing of the shape there.
-    func point(at along: Double) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
-        let distance = min(max(0, along), length)
+    /// First vertex beyond the fix, so drawing only projects nearby track.
+    func nextVertex(after distance: Double) -> Int {
         var low = 0, high = cumulative.count - 1
         while high - low > 1 {
             let mid = (low + high) / 2
             if cumulative[mid] <= distance { low = mid } else { high = mid }
         }
+        return high
+    }
+
+    /// The point `along` metres from the start, and the bearing of the shape there.
+    func point(at along: Double) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
+        let distance = min(max(0, along), length)
+        let high = nextVertex(after: distance), low = high - 1
         let span = cumulative[high] - cumulative[low]
         let t = span > 0 ? (distance - cumulative[low]) / span : 0
         let a = points[low], b = points[high]
@@ -107,6 +113,11 @@ struct LiveBusMotion {
     private(set) var heading: Double?
     private var displayedAlong: Double?
 
+    var trackPosition: (path: LiveBusPath, along: Double)? {
+        guard let path, let displayedAlong else { return nil }
+        return (path, displayedAlong)
+    }
+
     init(fix: Fix, paths: [LiveBusPath]) {
         latest = fix
         displayed = fix.coordinate
@@ -118,9 +129,11 @@ struct LiveBusMotion {
     /// Takes a newer fix. Older or repeated fixes are ignored.
     mutating func receive(_ fix: Fix, paths: [LiveBusPath]) {
         guard fix.time > latest.time else { return }
+        let oldPath = path?.id
         previous = latest
         latest = fix
         snap(paths: paths)
+        if oldPath != path?.id { displayedAlong = path.map { $0.project(displayed).along } }
         let gap = MKMapPoint(displayed).distance(to: MKMapPoint(fix.coordinate))
         if gap > Self.teleportMeters {
             displayed = fix.coordinate
@@ -170,9 +183,9 @@ struct LiveBusMotion {
             displayedAlong = along
             let point = path.point(at: along)
             displayed = point.coordinate
-            if abs(step) > 0.5 || heading == nil {
-                heading = point.bearing.adjusted(by: step == 0 ? speed : step, course: latest.course)
-            }
+            // At 60 fps even a fast vehicle often moves less than half a metre.
+            // Corrections to a GPS fix must not reverse a stopped vehicle.
+            heading = point.bearing.adjusted(by: speed, course: latest.isInMotion ? latest.course ?? heading : heading)
         } else {
             let from = MKMapPoint(displayed), to = MKMapPoint(goal.coordinate)
             let next = MKMapPoint(x: from.x + (to.x - from.x) * blend, y: from.y + (to.y - from.y) * blend)

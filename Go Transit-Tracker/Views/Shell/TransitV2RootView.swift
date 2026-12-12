@@ -40,7 +40,7 @@ struct TransitV2RootView: View {
     @ObservedObject private var tracker = TrainTrackingManager.shared
     @StateObject private var mapController = ShellMapController()
     @State private var isHomeSheetPresented = true
-    @State private var selectedDetent: PresentationDetent = .large
+    @State private var selectedDetent: PresentationDetent = Self.mediumDetent
     /// MapKit is expensive on first init — paint the sheet chrome first.
     @State private var isMapReady = false
     /// Home chrome sheet is always presented (Find My pattern); never dismissed.
@@ -49,7 +49,7 @@ struct TransitV2RootView: View {
     private static let mediumDetent: PresentationDetent = .fraction(0.52)
     private static let detents: Set<PresentationDetent> = [smallDetent, mediumDetent, .large]
 
-    /// Plan-trip tab: no peek detent — medium is the floor, large is the default.
+    /// Plan tabs: no peek detent; medium is the floor (and the default for Routes and Buses).
     private var homeSheetDetents: Set<PresentationDetent> {
         appShellNavigation.isPresentingExpandedPlanTab
             ? [Self.mediumDetent, .large]
@@ -127,7 +127,7 @@ struct TransitV2RootView: View {
         }
         .onAppear {
             if appShellNavigation.isPresentingExpandedPlanTab {
-                selectedDetent = .large
+                selectedDetent = planTabDetent
             }
             applyDetent(for: selection)
             applyMapContext(for: selection)
@@ -371,6 +371,12 @@ struct TransitV2RootView: View {
         .accessibilityLabel("Change map layer")
     }
 
+    /// Routes and Buses open halfway so the live map shows above them; Search opens
+    /// tall for typing.
+    private var planTabDetent: PresentationDetent {
+        appShellNavigation.isPresentingFindTab ? .large : Self.mediumDetent
+    }
+
     private func defaultDetent(for section: AppSection) -> PresentationDetent {
         section == .map ? Self.smallDetent : Self.mediumDetent
     }
@@ -378,7 +384,7 @@ struct TransitV2RootView: View {
     private func applyDetent(for section: AppSection) {
         withAnimation(.easeInOut(duration: 0.3)) {
             if appShellNavigation.isPresentingExpandedPlanTab {
-                selectedDetent = .large
+                selectedDetent = planTabDetent
                 mapController.isMapForward = false
                 return
             }
@@ -395,7 +401,7 @@ struct TransitV2RootView: View {
     private func applyPlanTabDetent() {
         withAnimation(.easeInOut(duration: 0.3)) {
             selectedDetent = appShellNavigation.isPresentingExpandedPlanTab
-                ? .large
+                ? planTabDetent
                 : defaultDetent(for: selection)
         }
     }
