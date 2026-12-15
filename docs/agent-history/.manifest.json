@@ -710,11 +710,77 @@
       "title": "Live activity disconnections on GO Transit Watch",
       "branch": "release/testflight-1.2",
       "created": "2026-12-08T14:23:59.505Z",
-      "updated": "2026-12-08T16:33:42.401Z",
-      "messages": 285,
+      "updated": "2026-12-09T17:58:54.254Z",
+      "messages": 1077,
       "file": "claude/2026-12-08-6shf28h-live-activity-disconnections-on-go-transit-watch.md",
       "summary": "@\"/Users/harryoluarry/Downloads/go-transit-watch-diagnostics.txt\" live activity was being weird during this trip, help me look at it, it ..."
+    },
+    "3359f8ea-f9ce-44ee-8cf2-5dc735006323": {
+      "provider": "claude",
+      "handle": "fyghwqq",
+      "title": "Live bus movements with interpolation",
+      "branch": "explore/live-bus-motion",
+      "created": "2026-12-11T21:43:27.091Z",
+      "updated": "2026-12-11T22:52:42.785Z",
+      "messages": 416,
+      "file": "claude/2026-12-11-fyghwqq-live-bus-movements-with-interpolation.md",
+      "summary": "can we show live bus movements on map using interpolation where we constantly moves and doesnt lag, im trying to explore stuff"
+    },
+    "01a25170-6e46-7be2-a706-b534ea69b4d0": {
+      "provider": "codex",
+      "handle": "j20qrjs",
+      "title": "Add GO train map avatar",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-07T17:00:30.171Z",
+      "updated": "2026-12-11T22:28:07.261Z",
+      "messages": 1046,
+      "file": "codex/2026-12-07-j20qrjs-add-go-train-map-avatar.md",
+      "summary": "help me make a top view train avatar of the go train for the app in maps, for users loooking for where train is"
+    },
+    "6395ad47-5385-49a8-96bc-d82d6287c0cc": {
+      "provider": "claude",
+      "handle": "h1qfz0m",
+      "title": "PostHog app analytics",
+      "branch": "release/testflight-1.3",
+      "created": "2026-12-11T17:13:19.046Z",
+      "updated": "2026-12-11T18:56:05.886Z",
+      "messages": 238,
+      "file": "claude/2026-12-11-h1qfz0m-posthog-app-analytics.md",
+      "summary": "Can you check posthog and see how our app is doing"
+    },
+    "608803a9-8826-4cce-b89f-72bed3a2dd3a": {
+      "provider": "claude",
+      "handle": "1w6d2hz",
+      "title": "User crash December 7th",
+      "branch": "release/testflight-1.3",
+      "created": "2026-12-10T16:36:15.110Z",
+      "updated": "2026-12-11T17:43:17.058Z",
+      "messages": 1887,
+      "file": "claude/2026-12-10-1w6d2hz-user-crash-december-7th.md",
+      "summary": "looks like we had a crash from a user december 7th"
+    },
+    "9ff1d494-d13c-4808-9977-5bfd142a5869": {
+      "provider": "claude",
+      "handle": "v2a182g",
+      "title": "Route search with transfers option",
+      "branch": "release/testflight-1.3",
+      "created": "2026-12-10T16:36:15.110Z",
+      "updated": "2026-12-11T17:34:47.812Z",
+      "messages": 2286,
+      "file": "claude/2026-12-10-v2a182g-route-search-with-transfers-option.md",
+      "summary": "looks like we had a crash from a user december 7th"
+    },
+    "ad9c7056-d0b4-4df8-a84a-110ba4f54ea6": {
+      "provider": "claude",
+      "handle": "2kp6h6e",
+      "title": "Grouped trip-alert notification opens all alerts",
+      "branch": "release/testflight-1.2",
+      "created": "2026-12-08T17:12:04.306Z",
+      "updated": "2026-12-08T17:49:49.804Z",
+      "messages": 369,
+      "file": "claude/2026-12-08-2kp6h6e-grouped-trip-alert-notification-opens-all-alerts.md",
+      "summary": "Task (from the session that started this one): Background (from the session that started this one): The user (the app's developer) notice..."
     }
   },
-  "lastExport": "2026-12-08"
+  "lastExport": "2026-12-11"
 }

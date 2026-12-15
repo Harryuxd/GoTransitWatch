@@ -1,3 +1,6 @@
 {
-  "freePreviewGrant": null
+  "freePreviewGrant": {
+    "id": "2026-12-extra-30",
+    "days": 30
+  }
 }
